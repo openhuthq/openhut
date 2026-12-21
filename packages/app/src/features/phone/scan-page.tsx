@@ -4,13 +4,13 @@ import { Button } from '@/components/ui/button'
 import { ConfirmButton } from '@/components/confirm-button'
 import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { Hut } from '@/components/hut'
 import { openhut } from '@/lib/openhut'
 import { useEdgeSwipe } from '@/lib/edge'
 import { navigate } from '@/lib/router'
 import { CLOUD, hutAt, hutOf, launchTo, returnTo } from '@/lib/huts'
-import { reachable } from '@/lib/reach'
+import { reachable } from '@/features/phone/reach'
 import { Capacitor } from '@capacitor/core'
 import { hereUrl, cameraAllowed, forgetHut, cameraDenied, coverLoad, inLauncher, LAUNCHER, onCameraAllowed, onLink, openHut, savedHuts, savedInstance, scan, shown, signIn, signInUrl, type Hut as SavedHut } from '@/lib/native'
 
@@ -132,7 +132,7 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
   const line = expired ? 'Each code works once, for 5 minutes. Make a new one in Settings › Phone on your computer.' : problem === 'unreachable' ? `${down} isn’t answering. Check the hut is running and this phone can reach it.` : again ? `You’re signed out of ${location.host}. Scan the code in Settings › Phone there.` : another ? 'Scan the code in Settings › Phone on that hut, on your computer.' : 'Scan the code in Settings › Phone on your computer.'
   return <div ref={page} className={'flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-center text-ink'}>
     <title>{`${title} · OpenHut`}</title>
-    {back && (adding || expired || wrong || lapsed) && <><Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-base text-ink" onClick={() => goBack(back)}><I icon={ArrowLeft01Icon} size={20} />Back</Button><EdgeBack page={page} onBack={() => goBack(back)} /></>}
+    {back && (adding || expired || wrong || lapsed) && <><Button variant="ghost" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50" onClick={() => goBack(back)}><I icon={ArrowLeft01Icon} size={20} />Back</Button><EdgeBack page={page} onBack={() => goBack(back)} /></>}
     <div className="flex flex-1 shrink-0 flex-col items-center px-8 pt-[calc(50dvh-48px-env(safe-area-inset-top))]">
       <Hut mood={expired || wrong ? 'worried' : undefined} className="mb-7 size-24" />
       <h1 className="m-0 text-[24px]/[32px] font-semibold tracking-[-.03em] text-balance">{title}</h1>
@@ -141,10 +141,10 @@ export function ScanPage({ expired = false }: { expired?: boolean }) {
     <div className="flex shrink-0 flex-col items-center gap-4 px-6 pt-4 pb-6">
       {problem === 'camera' && <>
         <p role="alert" className="m-0 text-base/[21px] text-balance text-body">Couldn’t open the camera. Let OpenHut use it in Settings, then come back.</p>
-        <Button type="button" className={BIG} onClick={() => { store(RETURN_KEY, '1'); location.href = 'app-settings:' }}>Open Settings</Button>
+        <Button size="block" onClick={() => { store(RETURN_KEY, '1'); location.href = 'app-settings:' }}>Open Settings</Button>
       </>}
-      {problem !== 'camera' && <Button type="button" className={BIG} disabled={checking} onClick={() => void tap()}>{checking ? <><Spinner />Checking…</> : <><I icon={QrCodeIcon} size={20} />{expired || wrong ? 'Scan again' : 'Scan QR code'}</>}</Button>}
-      {inLauncher() && !back && <Button type="button" variant="link" className="h-11 text-base font-normal text-mute" onClick={() => location.replace(`${CLOUD}/`)}>Sign in with email</Button>}
+      {problem !== 'camera' && <Button size="block" disabled={checking} onClick={() => void tap()}>{checking ? <><Spinner />Checking…</> : <><I icon={QrCodeIcon} size={20} />{expired || wrong ? 'Scan again' : 'Scan QR code'}</>}</Button>}
+      {inLauncher() && !back && <Button variant="quiet" className="min-h-11" onClick={() => location.replace(`${CLOUD}/`)}>Sign in with email</Button>}
     </div>
   </div>
 }
@@ -172,8 +172,8 @@ function Unreachable({ host }: { host: string }) {
       <p className="m-0 mt-2 max-w-[300px] text-base text-balance text-body">{host} isn’t answering.</p>
     </div>
     <div className="flex shrink-0 flex-col items-center gap-3 px-6 pt-4 pb-6">
-      <Button type="button" className={BIG} disabled={trying} onClick={() => { setTrying(true); void savedInstance().then((instance) => location.replace(instance ? `${instance}/` : `${LAUNCHER}/?scan`)) }}>{trying ? <><Spinner />Trying…</> : 'Try again'}</Button>
-      <Button type="button" variant="secondary" className={BIG} onClick={huts}>Your huts</Button>
+      <Button size="block" disabled={trying} onClick={() => { setTrying(true); void savedInstance().then((instance) => location.replace(instance ? `${instance}/` : `${LAUNCHER}/?scan`)) }}>{trying ? <><Spinner />Trying…</> : 'Try again'}</Button>
+      <Button size="block" variant="secondary" onClick={huts}>Your huts</Button>
       {hut && <ConfirmButton variant="link" className="h-11 text-base text-destructive" question={`Remove ${hut.name}?`} detail="Only from this phone." action="Remove" onConfirm={() => forgetHut(hut.origin).then(huts)}>Remove from this phone</ConfirmButton>}
     </div>
   </div>
@@ -196,7 +196,7 @@ export function WithEscape({ children }: { children: ReactNode }) {
   }, [])
   return <>
     {children}
-    <Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50 flex h-11 items-center gap-0.5 px-1 text-base text-ink" onClick={away}><I icon={ArrowLeft01Icon} size={20} />Back</Button>
+    <Button variant="ghost" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+4px)] left-2 z-50" onClick={away}><I icon={ArrowLeft01Icon} size={20} />Back</Button>
   </>
 }
 
@@ -206,6 +206,6 @@ export function NotSetUp() {
     <Hut mood="building" className="mb-7 size-24" />
     <h1 className="m-0 text-[24px]/[32px] font-semibold tracking-[-.03em] text-balance">Not set up yet</h1>
     <p className="m-0 mt-2 max-w-[300px] text-base text-balance text-body">Finish setting up OpenHut on your computer first.</p>
-    <Button type="button" className={cn(BIG, 'mt-8')} onClick={() => location.replace(`${LAUNCHER}/?scan`)}><I icon={QrCodeIcon} size={20} />Scan QR code instead</Button>
+    <Button size="block" className="mt-8" onClick={() => location.replace(`${LAUNCHER}/?scan`)}><I icon={QrCodeIcon} size={20} />Scan QR code instead</Button>
   </div>
 }

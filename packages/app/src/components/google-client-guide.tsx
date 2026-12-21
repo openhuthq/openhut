@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
 import { LinkSquare02Icon } from '@hugeicons/core-free-icons'
-import { buttonVariants } from '@/components/ui/button'
+import { } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { I, PILL } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { CopyButton } from '@/components/copy-button'
 import { Field } from '@/components/sheet'
 import { fieldError } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 
 const CLIENT_URL = 'https://console.cloud.google.com/auth/clients/create'
 const APIS = ['gmail', 'drive', 'docs', 'sheets', 'slides', 'calendar-json', 'chat', 'people']
@@ -17,15 +18,15 @@ export function GoogleClientGuide({ redirectUris, error, apis = false }: { redir
     <GuideStep n={1}>
       <span>In Google Cloud, create an OAuth client of type <b>Web application</b>. One client serves sign-in and the Google apps.</span>
       <div className="flex flex-wrap gap-1.5">
-        <a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href={CLIENT_URL} target="_blank" rel="noreferrer"><I icon={LinkSquare02Icon} size={12} />Open Google Cloud</a>
-        {apis && <a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href={ENABLE_URL} target="_blank" rel="noreferrer"><I icon={LinkSquare02Icon} size={12} />Turn on the APIs</a>}
+        <Button variant="secondary" size="sm" href={CLIENT_URL} target="_blank" rel="noreferrer"><I icon={LinkSquare02Icon} size={12} />Open Google Cloud</Button>
+        {apis && <Button variant="secondary" size="sm" href={ENABLE_URL} target="_blank" rel="noreferrer"><I icon={LinkSquare02Icon} size={12} />Turn on the APIs</Button>}
       </div>
     </GuideStep>
     <GuideStep n={2}>
       <span>Under <b>Authorized redirect URIs</b>, add {redirectUris.length > 1 ? 'both URLs' : 'this URL'}.</span>
       {redirectUris.map((uri) => <div key={uri} className="flex items-center gap-2 rounded-lg bg-tint py-1.5 pr-1.5 pl-3">
         <code className="min-w-0 flex-1 py-1 font-mono text-xs break-all text-ink">{uri}</code>
-        <CopyButton text={uri} label="Copy" variant="ghost" className={PILL} />
+        <CopyButton text={uri} label="Copy" variant="ghost" />
       </div>)}
     </GuideStep>
     <GuideStep n={3}>
@@ -39,7 +40,7 @@ export function GoogleClientGuide({ redirectUris, error, apis = false }: { redir
 }
 
 function GuideSteps({ children }: { children: ReactNode }) {
-  return <ol className="m-0 flex list-none flex-col gap-3 p-0 text-[13px] text-body [&_b]:font-medium [&_b]:text-ink">{children}</ol>
+  return <ol className="m-0 flex list-none flex-col gap-3 p-0 text-caption text-body [&_b]:font-medium [&_b]:text-ink">{children}</ol>
 }
 
 function GuideStep({ n, children }: { n: number; children: ReactNode }) {

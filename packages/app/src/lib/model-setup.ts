@@ -1,15 +1,13 @@
 import { createContext, useEffect, useRef } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import type { Provider, ProviderId } from '@openhut/common/models/provider.ts'
+import type { ProviderId } from '@openhut/common/models/provider.ts'
+import { providers } from '@/db/models'
 import { firstModel } from '@/lib/models'
-import { PROVIDERS_KEY } from '@/lib/query-keys'
 
 type Selection = { id: ProviderId; pick: (model: string) => void }
 
 // Only the picker that started this setup can select a model. A background
 // refresh (including a previous attempt's response) is not a completion.
 export function useModelSetup(active: ProviderId | undefined) {
-  const client = useQueryClient()
   const trigger = useRef<HTMLButtonElement>(null)
   const previous = useRef(active)
   const pending = useRef<Selection | undefined>(undefined)
@@ -27,7 +25,7 @@ export function useModelSetup(active: ProviderId | undefined) {
       const selection = pending.current
       if (active !== id || selection?.id !== id) return false
       pending.current = undefined
-      const model = firstModel(client.getQueryData<Provider[]>(PROVIDERS_KEY), id)
+      const model = firstModel(providers.read(), id)
       if (model) selection.pick(model)
       return true
     },

@@ -1,6 +1,6 @@
 import * as z from 'zod/mini'
 import { sql } from 'kysely'
-import { MIN_APP_VERSION, type Admin, type CodexSignIn, type Health, type SeatSignIn, type SeatUsage, type Update, type UpdateAdmin } from '@openhut/common/admin/admin.ts'
+import { MIN_APP_VERSION, type Admin, type AntigravitySignIn, type CodexSignIn, type Health, type SeatSignIn, type SeatUsage, type Update, type UpdateAdmin } from '@openhut/common/admin/admin.ts'
 import { db } from '../platform/db.ts'
 import { config } from '../platform/config.ts'
 import { updatable } from '../platform/org-scope.ts'
@@ -13,6 +13,7 @@ import { settings } from '../platform/settings.ts'
 import { emit } from '../platform/events.ts'
 import { newId, transferPublicKey } from '../platform/secrets.ts'
 import { codex } from '../integrations/codex/codex.ts'
+import { antigravitySignIn } from '../integrations/antigravity/antigravity.ts'
 import { botService } from '../bots/bot-service.ts'
 import { providerService } from '../../plugins/models/provider-service.ts'
 import type { Caller } from '../team/identity.ts'
@@ -42,6 +43,7 @@ export const adminService = {
       object: 'admin',
       seat: { set: !!settings.seatToken(), mode: config.modelMode, updatedAt: settings.seatAt(), download: null },
       codex: { set: !!settings.codexTokens(), updatedAt: settings.codexAt() },
+      antigravity: { set: !!settings.antigravityTokens(), updatedAt: settings.antigravityAt() },
       server: {
         version: health.version, build: health.build, latestBuild, updateAvailable: updatable() && isNewer({ latest: latestBuild, current: health.build }), update: await currentUpdate({ installing, last }), healthy: health.ok, agentd: health.agentd, firewall: health.firewall,
         running: bots.filter((bot) => states?.[bot.id] === 'running').length, total: bots.length,
@@ -114,6 +116,19 @@ export const adminService = {
       emit({ name: 'admin.codex_signed_in', actor, target: { type: 'admin', id: 'install' } })
     }
     return { id, object: 'codex_sign_in', status: done ? 'complete' : 'open', url: codex.signInUrl, userCode: open.userCode }
+  },
+
+  async startAntigravitySignIn(): Promise<AntigravitySignIn> {
+    return antigravitySignIn.start()
+  },
+
+  async completeAntigravitySignIn({ actor, id, code }: { actor: Caller; id: string; code: string }): Promise<AntigravitySignIn> {
+    const secret = await antigravitySignIn.complete({ id, code })
+    await providerService.signedIn({ id: 'antigravity', secret })
+    await providerService.refresh({ id: 'antigravity' })
+    await botService.adoptPlan({ actor })
+    emit({ name: 'admin.antigravity_signed_in', actor, target: { type: 'admin', id: 'install' } })
+    return { id, object: 'antigravity_sign_in', status: 'complete', url: null }
   },
 
   async update({ actor, patch }: { actor: Caller; patch: UpdateAdmin }): Promise<Admin> {

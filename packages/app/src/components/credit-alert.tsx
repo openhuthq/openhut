@@ -1,11 +1,11 @@
 import { Coins01Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { withBase } from '@/lib/base'
 import { useCredits, useTopUpInterest } from '@/lib/cloud'
-import { useIsAdmin } from '@/lib/queries/people'
+import { useIsAdmin } from '@/db/people'
 import { navigate } from '@/lib/router'
 
 export function CreditAlert({ bot }: { bot: Bot }) {
@@ -17,7 +17,7 @@ export function CreditAlert({ bot }: { bot: Bot }) {
       <I icon={Coins01Icon} size={20} />
       <div className="min-w-0 flex-1 basis-44">
         <strong className="font-medium">Out of compute credits</strong>
-        <p className="m-0 text-[13px]">{bot.name} is paused. <a href={withBase('/settings/usage')} className="underline underline-offset-2">View usage</a></p>
+        <p className="m-0 text-caption">{bot.name} is paused. <a href={withBase('/settings/usage')} className="underline underline-offset-2">View usage</a></p>
       </div>
       {admin ? <MoveButton /> : <span>Ask an admin to move it to your own computer.</span>}
     </Alert>
@@ -25,7 +25,7 @@ export function CreditAlert({ bot }: { bot: Bot }) {
 }
 
 function MoveButton() {
-  return <Button type="button" size="sm" variant="secondary" className="phone:w-full" onClick={() => navigate('/settings/computers')}>Move to a computer</Button>
+  return <Button size="sm" variant="secondary" className="phone:w-full" onClick={() => navigate('/settings/computers')}>Move to a computer</Button>
 }
 
 export function CreditActions({ move = true }: { move?: boolean }) {
@@ -34,10 +34,10 @@ export function CreditActions({ move = true }: { move?: boolean }) {
   return <div className="flex flex-wrap items-center gap-2">
     {move && admin && <MoveButton />}
     {interest.isSuccess
-      ? <p role="status" className="m-0 max-w-72 text-[13px] text-mute">Top-ups aren’t available yet. We recorded your interest. You weren’t charged.</p>
-      : <Button type="button" size="sm" variant="secondary" className="phone:w-full" disabled={interest.isPending} onClick={() => interest.mutate()}>
+      ? <p role="status" className="m-0 max-w-72 text-caption text-mute">Top-ups aren’t available yet. We recorded your interest. You weren’t charged.</p>
+      : <Button size="sm" variant="secondary" className="phone:w-full" disabled={interest.isPending} onClick={() => interest.mutate()}>
         {interest.isPending ? 'Sending…' : 'Top up credits'} <span className="text-xs text-mute">Preview</span>
       </Button>}
-    {interest.isError && <p role="alert" className="m-0 w-full text-[13px] text-fail">We couldn’t record your interest. Try again or email mo@openhut.dev.</p>}
+    {interest.isError && <p role="alert" className="m-0 w-full text-caption text-fail">We couldn’t record your interest. Try again or email mo@openhut.dev.</p>}
   </div>
 }

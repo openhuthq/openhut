@@ -5,14 +5,15 @@ import { Face } from '@/components/bot-face'
 import { EmptyState } from '@/components/empty-state'
 import { SceneLoading } from '@/components/empty-art'
 import { ErrorNote } from '@/components/error-note'
-import { I, MenuCard, Row, Rows } from '@/components/kit'
-import { PhoneHeader } from '@/components/push-list'
+import { Row, Rows, ListRow } from '@/components/rows'
+import { I } from '@/components/ui/icon'
+import { PullIndicator, usePullToRefresh } from '@/components/pull-to-refresh'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuTrigger, MenuCard } from '@/components/ui/dropdown-menu'
 import { threadRoute } from '@/config/paths'
 import { ago } from '@/lib/format'
-import { usePhoneBack } from '@/lib/layout'
-import { useBots } from '@/lib/queries/bots'
+import { useScrollMemory } from '@/lib/scroll-memory'
+import { useBots } from '@/db/bots'
 import { navigate, useSearch } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { useWork } from '@/features/work/api'
@@ -22,10 +23,12 @@ import { STATE_POSE, filterBoard, filterSearch, phoneGroups, readFilter, toggled
 const FILTER = 'grid size-11 place-items-center rounded-full border-0 bg-transparent text-action data-popup-open:bg-hover'
 
 export function PhoneWork() {
-  const back = usePhoneBack()
   const roster = useBots()
   const bots = roster.data ?? []
   const work = useWork()
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const pull = usePullToRefresh({ container: scroller, onRefresh: () => Promise.all([work.refetch(), roster.refetch()]) })
+  useScrollMemory({ key: 'work', element: scroller })
   const filter = readFilter(useSearch())
   const columns = filterBoard({ threads: work.data ?? [], filter })
   const groups = phoneGroups(columns)
@@ -34,28 +37,32 @@ export function PhoneWork() {
   const pick = (bot: string[]) => navigate(`/work${filterSearch({ ...filter, agent: bot })}`, true)
   const byId = new Map(bots.map((bot) => [bot.id, bot]))
   const people = bots.filter((bot) => (work.data ?? []).some((thread) => thread.agentId === bot.id)).sort((a, b) => a.name.localeCompare(b.name))
-  return <section aria-label="Work" className="flex min-w-0 flex-1 flex-col">
-    <PhoneHeader back title="Work" label="Work" onClose={back} action={people.length > 1 && <DropdownMenu>
-        <DropdownMenuTrigger aria-label="Filter by bot" className={cn(FILTER, 'ml-auto', filter.agent.length > 0 && 'bg-[color-mix(in_oklch,var(--action)_14%,transparent)]')}>
+  return <section aria-label="Work" className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
+    <header className="flex h-13 shrink-0 items-center justify-between px-4">
+      <h1 className="m-0 text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink">Work</h1>
+      {people.length > 1 && <DropdownMenu>
+        <DropdownMenuTrigger aria-label="Filter by bot" className={cn(FILTER, filter.agent.length > 0 && 'bg-[color-mix(in_oklch,var(--action)_14%,transparent)]')}>
           <I icon={FilterHorizontalIcon} size={20} />
         </DropdownMenuTrigger>
         <MenuCard label="Bots">{people.map((bot) => <DropdownMenuCheckboxItem key={bot.id} closeOnClick={false} checked={filter.agent.includes(bot.id)} onCheckedChange={() => pick(toggled({ list: filter.agent, value: bot.id }))}>
           <Face bot={bot} size={20} still /><span className="min-w-0 truncate">{bot.name}</span>
         </DropdownMenuCheckboxItem>)}</MenuCard>
-      </DropdownMenu>} />
+      </DropdownMenu>}
+    </header>
     <ErrorNote message={work.error?.message ?? roster.error?.message} />
-      {(work.error || roster.error) && <Button type="button" variant="link" className="self-center phone:min-h-11 phone:min-w-11" disabled={work.isFetching || roster.isFetching} onClick={() => { void work.refetch(); void roster.refetch() }}>Try again</Button>}
+      {(work.error || roster.error) && <Button variant="link" className="self-center" disabled={work.isFetching || roster.isFetching} onClick={() => { void work.refetch(); void roster.refetch() }}>Try again</Button>}
     {(work.isPending || (groups.length > 0 && roster.isPending)) && <SceneLoading />}
     {noMatches && <NoMatches />}
     {work.data && !groups.length && !noMatches && <EmptyState mood="asleep" line="Nothing in progress yet. When a bot takes on work in a thread, it shows up here." className="m-auto px-8 text-center" />}
-    {groups.length > 0 && !roster.isPending && <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-6">
+    {groups.length > 0 && !roster.isPending && <div ref={setScroller} data-scroll-root className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-6">
+        <PullIndicator {...pull} />
         {groups.map(({ column, open: start }) => {
           const opened = open[column.state] ?? start
           return <section key={column.state} aria-label={column.label} className="flex flex-col">
-            <Button type="button" variant="bare" aria-expanded={opened} onClick={() => setOpen({ ...open, [column.state]: !opened })} className="flex h-11 w-full items-center gap-2 px-1 text-[15px] font-medium text-ink">
+            <ListRow aria-expanded={opened} onClick={() => setOpen({ ...open, [column.state]: !opened })}>
               <LaneTitle column={column} />
               <I icon={ArrowDown01Icon} size={16} className={cn('ml-auto text-mute transition-transform', !opened && '-rotate-90')} />
-            </Button>
+            </ListRow>
             {opened && <Rows>{column.threads.flatMap((thread) => {
               const bot = byId.get(thread.agentId)
               if (!bot) return [<p key={thread.id} className="m-0 px-4 py-3 text-sm text-mute">Bot unavailable</p>]

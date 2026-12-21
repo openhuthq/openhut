@@ -1,54 +1,61 @@
-import { useEffect, useRef, useState } from 'react'
-import { I, ICON_BUTTON } from '@/components/kit'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { instantMotion } from '@/lib/motion'
+import { I } from '@/components/ui/icon'
 import { Settings02Icon, SidebarLeftIcon } from '@hugeicons/core-free-icons'
 import { Tooltip } from '@/components/ui/tooltip'
 import { PhoneHeader } from '@/components/push-list'
 import { usePhoneBack } from '@/lib/layout'
 import { SceneLoading } from '@/components/empty-art'
-import { PhonePage } from '@/app/layout/phone-page'
-import { registerPush, shown } from '@/lib/native'
+import { PhonePage, rememberPhoneChat } from '@/app/layout/phone-page'
+import { PhoneTabs } from '@/app/layout/phone-tabs'
+import { NetworkBanner } from '@/components/network-banner'
+import { registerPush, shown, syncBadge } from '@/lib/native'
 import { routeOf, type Route } from '@/app/routes'
 import { BASE } from '@/lib/base'
-import { useOwner } from '@/lib/queries/people'
+import { useOwner } from '@/db/people'
 import { useQueryClient } from '@tanstack/react-query'
-import { THREADS_KEY, LISTED_THREADS_KEY, WORK_KEY } from '@/lib/query-keys'
+import { WORK_KEY } from '@/lib/query-keys'
 import { botPath, threadRoute } from '@/config/paths'
-import { useBots, useShareLocalFaces } from '@/lib/queries/bots'
+import { useBots, useShareLocalFaces } from '@/db/bots'
 import { BotView } from '@/app/routes/bot'
 import { ErrorNote } from '@/components/error-note'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Sidebar, type Contact } from '@/app/layout/sidebar'
-import { useThreads } from '@/features/threads/api/threads'
+import { threads as threadStore, useThreads } from '@/db/threads'
 import { sidebarOrder } from '@/app/layout/sidebar-order'
 import { memberOf } from '@/lib/places'
-import { byCreation, previewOf } from '@/features/bots/progress'
+import { byCreation, previewOf } from '@/app/layout/bot-progress'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, Redirect, useOpen, usePath, useSearch } from '@/lib/router'
 import { cn } from '@/lib/utils'
-import { usePushReady } from '@/lib/queries/setup'
-import { ErrorBoundary, lazyView } from '@/components/error-boundary'
+import { usePushReady } from '@/db/setup'
+import { ErrorBoundary } from '@/components/error-boundary'
 import { ASK_KINDS } from '@/app/asks'
-import { OneAsk } from '@/features/asks/card'
+import { NewBotDialog } from '@/features/bots'
+import { Inbox, OneAsk, useInboxCount } from '@/features/inbox'
+import { NewBotSteps } from '@/features/models'
+import { TemplatesDialog } from '@/features/templates'
+import { NewThread, ThreadsDialog } from '@/features/threads'
+import { PhoneWork, WorkBoard } from '@/features/work'
 
-const NewBotDialog = lazyView(() => import('@/features/bots/components/new-bot').then((module) => module.NewBotDialog))
-const NewBotSteps = lazyView(() => import('@/features/models/models-settings').then((module) => module.NewBotSteps))
-const TemplatesDialog = lazyView(() => import('@/features/templates/templates-dialog').then((module) => module.TemplatesDialog))
-const Inbox = lazyView(() => import('@/features/inbox/inbox').then((module) => module.Inbox))
-const WorkBoard = lazyView(() => import('@/features/work/board').then((module) => module.WorkBoard))
-const PhoneWork = lazyView(() => import('@/features/work/phone').then((module) => module.PhoneWork))
-const NewThread = lazyView(() => import('@/features/threads/components/new-thread').then((module) => module.NewThread))
-const ThreadsDialog = lazyView(() => import('@/features/threads/components/threads-dialog').then((module) => module.ThreadsDialog))
 
-export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'bot' } | { page: 'inbox' } | { page: 'work' } | { page: 'new-thread' } | { page: 'missing' }>
+export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'bot' } | { page: 'inbox' } | { page: 'work' } | { page: 'new-thread' } | { page: 'settings' } | { page: 'missing' }>
 
-export function Shell({ route }: { route: ShellRoute }) {
+type PhoneTab = 'home' | 'inbox' | 'work' | 'settings'
+
+export function Shell({ route, settings }: { route: ShellRoute; settings?: ReactNode }) {
   const bots = useBots()
   useShareLocalFaces(bots.data)
   const ready = !!bots.data || bots.isError
   useEffect(() => { if (ready) return shown() }, [ready])
   const push = usePushReady()
   useEffect(() => { if (ready && push) void registerPush() }, [ready, push])
+  const inboxCount = useInboxCount()
+  useEffect(() => { syncBadge(inboxCount) }, [inboxCount])
+  const path = usePath()
+  useEffect(() => { if (route.page === 'bot') rememberPhoneChat(path) }, [route.page, path])
   const threads = useThreads()
   const owner = useOwner()
   const client = useQueryClient()
@@ -56,8 +63,7 @@ export function Shell({ route }: { route: ShellRoute }) {
   useEffect(() => {
     if (!wake || !Number.isFinite(wake)) return
     const timer = setTimeout(() => {
-      void client.invalidateQueries({ queryKey: THREADS_KEY, exact: true })
-      void client.invalidateQueries({ queryKey: LISTED_THREADS_KEY })
+      void threadStore.again()
       void client.invalidateQueries({ queryKey: WORK_KEY })
     }, Math.min(2_147_483_647, Math.max(1000, wake - Date.now())))
     return () => clearTimeout(timer)
@@ -68,7 +74,17 @@ export function Shell({ route }: { route: ShellRoute }) {
   const search = useSearch()
   const phone = useMedia(PHONE)
   const hidden = collapsed && !phone
+  function toggleSidebar(pointer: boolean) {
+    const toggle = () => setCollapsed((on) => !on)
+    if (!pointer || instantMotion() || !document.startViewTransition || !CSS.supports('selector(:active-view-transition-type(sidebar-open))')) return toggle()
+    document.startViewTransition({
+      types: [hidden ? 'sidebar-open' : 'sidebar-close'],
+      update: () => flushSync(toggle),
+    })
+  }
   const order = useRef<string[]>([])
+  const lastTab = useRef<PhoneTab>('home')
+  if (route.page === 'home' || route.page === 'inbox' || route.page === 'work' || route.page === 'settings') lastTab.current = route.page
   const activeId = route.page === 'bot' ? route.botId : undefined
   const threadId = route.page === 'bot' ? route.threadId : undefined
   const remember = route.page === 'bot' && !route.dialog && !new URLSearchParams(search).has('new')
@@ -80,15 +96,15 @@ export function Shell({ route }: { route: ShellRoute }) {
       else if (threads.data?.some((thread) => thread.id === threadId && thread.agentId === activeId && !thread.readOnly && !thread.snoozedUntil && !thread.archived)) localStorage.setItem(key, threadId)
     } catch {}
   }, [owner, activeId, remember, threadId, threads.data])
+  const onShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.metaKey || event.ctrlKey)) return
+    if (event.key === '\\') { event.preventDefault(); toggleSidebar(true) }
+    const nth = /^[1-9]$/.test(event.key) ? order.current[Number(event.key) - 1] : undefined
+    if (nth) { event.preventDefault(); navigate(nth) }
+  })
   useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey)) return
-      if (event.key === '\\') { event.preventDefault(); setCollapsed((on) => !on) }
-      const nth = /^[1-9]$/.test(event.key) ? order.current[Number(event.key) - 1] : undefined
-      if (nth) { event.preventDefault(); navigate(nth) }
-    }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
+    window.addEventListener('keydown', onShortcut)
+    return () => window.removeEventListener('keydown', onShortcut)
   }, [])
   const created: Contact[] = byCreation((bots.data ?? []).map((bot) => {
     const main = threads.data?.find((thread) => thread.id === bot.id)
@@ -107,30 +123,55 @@ export function Shell({ route }: { route: ShellRoute }) {
   if (route.page === 'new-thread' && bots.data && !lead) return <Redirect to="/" />
   if (bots.error && !bots.data && route.page === 'home') return <div className="mx-auto flex h-dvh max-w-md flex-col items-center justify-center-safe gap-3 overflow-y-auto p-6">
     <ErrorNote message={bots.error.message} />
-    <Button type="button" variant="secondary" disabled={bots.isFetching} onClick={() => void bots.refetch()}>Try again</Button>
+    <Button variant="secondary" disabled={bots.isFetching} onClick={() => void bots.refetch()}>Try again</Button>
   </div>
   const waiting = route.page === 'new-thread' && !lead && <WaitingForLead phone={phone} error={bots.error?.message} retry={() => void bots.refetch()} />
   const retryRoster = bots.error ? () => void bots.refetch() : threads.error ? () => void threads.refetch() : undefined
-  return <div data-collapsed={hidden || undefined} className="group/shell relative flex h-dvh overflow-hidden bg-sidebar pt-[calc(env(safe-area-inset-top)+var(--titlebar,0px))] phone:bg-canvas phone:pl-[env(safe-area-inset-left)] phone:pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] text-left">
-    {!phone && <Tooltip label={hidden ? 'Show sidebar ⌘\\' : 'Hide sidebar ⌘\\'}><Button type="button" variant="bare" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!hidden} onClick={() => setCollapsed((on) => !on)} className={cn(ICON_BUTTON, 'absolute top-[calc(env(safe-area-inset-top)+var(--titlebar,0px)+12px)] left-3 z-30')}><I icon={SidebarLeftIcon} size={18} /></Button></Tooltip>}
-    <ErrorBoundary><Sidebar shortcuts={order} contacts={bots.data && contacts} retry={retryRoster} activeId={activeId} collapsed={hidden} onNew={newBot} /></ErrorBoundary>
-    <div className="relative flex min-w-0 flex-1 overflow-hidden phone:contents min-[641px]:my-3 min-[641px]:mr-3 min-[641px]:rounded-xl min-[641px]:border min-[641px]:border-hair desktop:m-0 desktop:-mt-(--titlebar) desktop:rounded-none desktop:border-0 desktop:border-l">
+  const activeTab = lastTab.current
+  const dialogs = <>
+    {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newBot} />}
+    {opened?.startsWith('threads') && <ThreadsDialog botId={opened.split(':')[1]} title={threadsTitle(bots.data, opened.split(':')[1])} onClose={() => open()} />}
+  </>
+  if (phone) return <div className="group/shell relative flex h-dvh flex-col overflow-hidden bg-canvas pt-[calc(env(safe-area-inset-top)+var(--titlebar,0px))] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-left">
+    <NetworkBanner />
+    <div data-moves className="pushable relative flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', activeTab !== 'home' && 'hidden')}>
+          <ErrorBoundary><Sidebar shortcuts={order} contacts={bots.data && contacts} retry={retryRoster} activeId={activeId} collapsed={false} onNew={newBot} onRefresh={() => Promise.all([bots.refetch(), threads.refetch()])} /></ErrorBoundary>
+          {route.page === 'home' && bots.data && <Home first={contacts[0]} ready={!!threads.data || threads.isError} adding={route.adding} />}
+        </div>
+        {activeTab === 'inbox' && <ErrorBoundary page key="inbox"><Inbox kinds={ASK_KINDS} Body={OneAsk} /></ErrorBoundary>}
+        {activeTab === 'work' && <ErrorBoundary page key="work"><PhoneWork /></ErrorBoundary>}
+        {activeTab === 'settings' && <ErrorBoundary page key="settings">{settings}</ErrorBoundary>}
+      </div>
+      <PhoneTabs active={activeTab} />
+    </div>
+    {route.page === 'bot' && <ErrorBoundary page key={route.botId}><PhonePage key={route.botId} enter={!route.threadId}><BotView botId={route.botId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage></ErrorBoundary>}
+    {route.page === 'new-thread' && <ErrorBoundary page key="new-thread"><PhonePage enter>{lead ? <NewThread key={lead.id} lead={lead} /> : waiting}</PhonePage></ErrorBoundary>}
+    {route.page === 'missing' && <Redirect to="/" />}
+    {dialogs}
+  </div>
+  return <div data-collapsed={hidden || undefined} className="group/shell relative flex h-dvh overflow-hidden bg-sidebar pt-[calc(env(safe-area-inset-top)+var(--titlebar,0px))] pb-[env(safe-area-inset-bottom)] text-left">
+    <NetworkBanner />
+    <Tooltip side={hidden ? 'right' : 'bottom'} label={hidden ? 'Show sidebar ⌘\\' : 'Hide sidebar ⌘\\'}>
+      <Button size="icon" variant="ghost" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!hidden}
+        onClick={(event) => toggleSidebar(event.detail > 0)}
+        className={cn('sidebar-toggle absolute top-[calc(env(safe-area-inset-top)+var(--titlebar,0px)+16px)] z-30', hidden ? 'left-6' : 'left-4')}>
+        <I icon={SidebarLeftIcon} size={18} />
+      </Button>
+    </Tooltip>
+    <ErrorBoundary><Sidebar shortcuts={order} contacts={bots.data && contacts} retry={retryRoster} activeId={activeId} collapsed={hidden} onNew={newBot} onRefresh={() => Promise.all([bots.refetch(), threads.refetch()])} /></ErrorBoundary>
+    <div className="shell-content relative flex min-w-0 flex-1 overflow-hidden min-[641px]:my-3 min-[641px]:mr-3 min-[641px]:rounded-xl min-[641px]:border min-[641px]:border-hair desktop:m-0 desktop:-mt-(--titlebar) desktop:rounded-none desktop:border-0 desktop:border-l">
     <ErrorBoundary page key={activeId ?? route.page}>
-      {route.page === 'bot' && (phone
-        ? <PhonePage key={route.botId}><BotView botId={route.botId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} /></PhonePage>
-        : <BotView key={route.botId} botId={route.botId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />)}
+      {route.page === 'bot' && <BotView key={route.botId} botId={route.botId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />}
       {route.page === 'home' && bots.data && <Home first={contacts[0]} ready={!!threads.data || threads.isError} adding={route.adding} />}
-      {route.page === 'inbox' && (phone ? <PhonePage><Inbox kinds={ASK_KINDS} Body={OneAsk} /></PhonePage> : <Inbox kinds={ASK_KINDS} Body={OneAsk} />)}
-      {route.page === 'work' && !phone && <WorkBoard />}
-      {route.page === 'work' && phone && <PhonePage><PhoneWork /></PhonePage>}
-      {route.page === 'new-thread' && (phone
-        ? <PhonePage>{lead ? <NewThread key={lead.id} lead={lead} /> : waiting}</PhonePage>
-        : lead ? <NewThread key={lead.id} lead={lead} /> : waiting)}
+      {route.page === 'inbox' && <Inbox kinds={ASK_KINDS} Body={OneAsk} />}
+      {route.page === 'work' && <WorkBoard />}
+      {route.page === 'new-thread' && (lead ? <NewThread key={lead.id} lead={lead} /> : waiting)}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
     </div>
-    {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newBot} />}
-    {opened?.startsWith('threads') && <ThreadsDialog botId={opened.split(':')[1]} title={threadsTitle(bots.data, opened.split(':')[1])} onClose={() => open()} />}
+    {dialogs}
   </div>
 }
 
@@ -152,14 +193,14 @@ function Home({ first, ready, adding }: { first: Contact | undefined; ready: boo
   if (first) return ready ? <Redirect to={first.href} /> : null
   return <section className="relative flex min-w-0 flex-1 flex-col bg-canvas">
     <PhoneTop />
-    <EmptyState mood="asleep" line="No bots yet" className="m-auto" action={<Button type="button" variant="link" onClick={() => open('templates')}>Start from a template</Button>} />
+    <EmptyState mood="asleep" line="No bots yet" className="m-auto" action={<Button variant="link" onClick={() => open('templates')}>Start from a template</Button>} />
     {adding && <NewBotDialog onClose={() => navigate('/')} modelSteps={NewBotSteps} />}
   </section>
 }
 
 function PhoneTop() {
   return <span className="absolute top-3 left-4 hidden items-center gap-1.5 phone:flex">
-    <a href="/settings/general" aria-label="Settings" className={cn(ICON_BUTTON, 'float grid size-10 rounded-full bg-card text-ink')}><I icon={Settings02Icon} size={20} /></a>
+    <Button variant="float" size="icon" round href="/settings/general" aria-label="Settings"><I icon={Settings02Icon} size={20} /></Button>
   </span>
 }
 
@@ -177,6 +218,6 @@ function WaitingForLead({ phone, error, retry }: { phone: boolean; error?: strin
   const back = usePhoneBack()
   return <section className="flex min-w-0 flex-1 flex-col bg-canvas">
     {phone && <PhoneHeader back label="New thread" title="New thread" onClose={back} />}
-    {error ? <div className="m-auto"><ErrorNote message={error} /><Button type="button" variant="secondary" onClick={retry}>Try again</Button></div> : <SceneLoading />}
+    {error ? <div className="m-auto"><ErrorNote message={error} /><Button variant="secondary" onClick={retry}>Try again</Button></div> : <SceneLoading />}
   </section>
 }

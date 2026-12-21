@@ -1,5 +1,5 @@
 import { useHold } from '@/lib/hold'
-import { useInboxAsks } from '@/lib/queries/asks'
+import { useInboxAsks } from '@/db/asks'
 
 export function useInboxCount(): number {
   const { away } = useHold()

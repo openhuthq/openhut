@@ -1,6 +1,6 @@
 import { BubbleChatIcon } from '@hugeicons/core-free-icons'
 import { Glyph } from '@/components/glyph'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { PLATFORM_WORD, placeName, type SourcedThread } from '@/lib/places'
 
 const GLYPHS = ['slack', 'telegram', 'discord'] as const

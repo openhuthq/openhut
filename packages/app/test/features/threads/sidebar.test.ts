@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { clusterSpots, groupsOf, repliedAt, shownTitle, rowStatus, sideThreads, unread, type Row, type RowStatus } from '../../../src/features/threads/sidebar.ts'
+import { clusterSpots, groupsOf, repliedAt, shownTitle, rowStatus, sideThreads, unread, type Row, type RowStatus } from '../../../src/features/threads/thread-row.ts'
 import type { SourcedThread } from '../../../src/lib/places.ts'
 
 const thread = (id: string, minutes: number, extra: Partial<SourcedThread> = {}): SourcedThread => ({
@@ -74,6 +74,6 @@ test('a thread sorts by its newest bot reply, not by your own message', () => {
 })
 
 test('a bot row puts its unread dot at the right edge, clear of the working arc on the face', () => {
-  const row = readFileSync(new URL('../../../src/components/sidebar-row.tsx', import.meta.url), 'utf8')
+  const row = readFileSync(new URL('../../../src/app/layout/sidebar-row.tsx', import.meta.url), 'utf8')
   assert.match(row, /\{unread && <UnreadDot className="ml-auto" \/>\}/)
 })

@@ -1,5 +1,5 @@
 import { ProviderId, splitModelKey, type Provider, type ProviderModel } from '@openhut/common/models/provider.ts'
-import type { BrandName } from '@/components/brand-icons'
+import type { BrandName } from '@/config/brand-icons'
 
 const LABS: Record<string, BrandName> = { anthropic: 'anthropic', openai: 'openai', google: 'gemini', 'x-ai': 'xai', deepseek: 'deepseek', qwen: 'qwen', moonshotai: 'kimi', 'z-ai': 'zai', mistralai: 'mistral', meta: 'meta' }
 
@@ -8,6 +8,12 @@ const MAKERS: Partial<Record<ProviderId, BrandName>> = { claude: 'anthropic', co
 export const labOf = (model: ProviderModel) => model.id.includes('/') ? model.id.slice(0, model.id.indexOf('/')) : ''
 
 export function glyphOf({ provider, model }: { provider: ProviderId; model: string }): BrandName {
+  if (provider === 'antigravity') {
+    if (model.startsWith('gemini')) return 'gemini'
+    if (model.startsWith('claude')) return 'anthropic'
+    if (model.startsWith('gpt')) return 'openai'
+    return 'antigravity'
+  }
   return LABS[model.split('/')[0]] ?? MAKERS[provider] ?? provider
 }
 

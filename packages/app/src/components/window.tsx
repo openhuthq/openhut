@@ -1,0 +1,106 @@
+import { createContext, useContext, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowExpand01Icon, ArrowShrink01Icon, Cancel01Icon, Clock01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { Glyph } from '@/components/glyph'
+import { PhoneNav } from '@/components/phone-nav'
+import { PhoneHeader, SheetClose, useEdgeBack } from '@/components/push-list'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogTitle, type PhoneHeading } from '@/components/ui/dialog'
+import { I } from '@/components/ui/icon'
+import { DesktopNav, PageHeader } from '@/components/ui/page-header'
+import type { BrandName } from '@/config/brand-icons'
+import { PHONE, useMedia } from '@/lib/media'
+import { cn } from '@/lib/utils'
+
+export const InWindow = createContext('')
+
+export function PaneHead({ sheet, tabs, title, enlarged, onEnlarge, onClose, children }: { sheet?: boolean; tabs?: ReactNode; title?: ReactNode; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void; children?: ReactNode }) {
+  const phone = useMedia(PHONE)
+  const enlarge = onEnlarge && !(phone && sheet)
+  const controls = <>
+    {children}
+    {enlarge && <Button variant="ghost" size="icon" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
+  </>
+  return <PageHeader as={tabs && !sheet ? 'div' : 'h2'} title={sheet ? title : tabs ?? title}
+    leading={phone ? <PhoneNav onClick={onClose} /> : undefined}
+    trailing={!phone && <DesktopNav label={tabs && !sheet ? 'Close the split' : 'Close'} onClick={onClose} />}
+    actions={children || enlarge ? controls : undefined}
+    className={phone ? undefined : 'mb-0 gap-1 border-b border-hair bg-canvas px-2 [&_[data-actions]>button]:size-7'} />
+}
+
+export function PaneBar({ children }: { children: ReactNode }) {
+  return <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-hair bg-canvas px-2.5 phone:h-auto phone:min-h-11 phone:pb-1">{children}</div>
+}
+
+export function DialogCard({ onClose, dismissable, className, children, ...heading }: PhoneHeading & { onClose: () => void; dismissable?: boolean; className?: string; children: ReactNode }) {
+  return <Dialog {...heading} size="narrow" dismissable={dismissable} onClose={onClose} className={cn('flex flex-col gap-4 rounded-xl p-5', className)}>{children}</Dialog>
+}
+
+export function WindowClose({ onClose }: { onClose: () => void }) {
+  return <Button variant="ghost" size="icon" aria-label="Close" title="Close (Esc)" className="absolute top-2.5 right-2.5 z-10" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
+}
+
+export function AppWindow({ label, back = 'Back', nav, onClose, onEscape, children }: { label: string; back?: string; nav?: ReactNode; onClose: () => void; onEscape?: () => void; children: ReactNode }) {
+  const phone = useMedia(PHONE)
+  return <Dialog size={phone ? 'full' : 'window'} label={label} onClose={onClose} onEscape={onEscape} className="phone:flex-col">
+    <InWindow value={back}><SheetClose value={onClose}>
+      {nav}
+      <section aria-label={label} className="relative flex min-h-0 min-w-0 flex-1 flex-col text-sm phone:overflow-clip">
+        {!phone && <WindowClose onClose={onClose} />}
+        {children}
+      </section>
+    </SheetClose></InWindow>
+  </Dialog>
+}
+
+export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, action, onSubmit, onClose, modal, className, children }: {
+  brand: BrandName; icon?: ReactNode; className?: string; title: string; blurb: ReactNode; action?: ReactNode; eta?: string; safe?: ReactNode; error?: string; foot: ReactNode
+  onSubmit?: (event: FormEvent<HTMLFormElement>) => void; onClose: () => void; phoneClose?: boolean; modal?: boolean; children?: ReactNode
+}) {
+  const phone = useMedia(PHONE)
+  const back = useContext(InWindow)
+  const inWindow = !!back && !modal
+  const page = useRef<HTMLDivElement>(null)
+  const [under, setUnder] = useState(false)
+  useEdgeBack({ page, onBack: onClose })
+  const body = <>
+    {phone ? <>
+      {inWindow && <PhoneHeader back label={back} title={title} onClose={onClose} action={action} />}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-4 phone:in-data-keyboard:hidden">
+        <p className="m-0 min-w-0 flex-1 text-sm text-body wrap-anywhere">{blurb}</p>
+        {eta && <span className="inline-flex items-center gap-1 text-xs text-mute-2"><I icon={Clock01Icon} size={12} />{eta}</span>}
+      </div>
+    </> : <div className={cn('flex shrink-0 items-start gap-3.5 px-5 pt-5 pb-4', inWindow && 'items-center px-8 pt-[26px] pr-14')}>
+      {inWindow && <DesktopNav back onClick={onClose} />}
+      {icon ?? <Glyph name={brand} size={inWindow ? 30 : 28} />}
+      <div className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
+        <div className="flex flex-wrap items-center gap-2">
+          {inWindow ? <h2 className="m-0 text-[24px]/[32px] font-semibold">{title}</h2> : <DialogTitle>{title}</DialogTitle>}
+          {eta && <span className="inline-flex items-center gap-1 text-xs text-mute"><I icon={Clock01Icon} size={12} />{eta}</span>}
+        </div>
+        <p className="m-0 text-sm text-body">{blurb}</p>
+      </div>
+      {action}
+      {!inWindow && <DesktopNav onClick={onClose} />}
+    </div>}
+    {!children && <div className="flex-1" />}
+    {children && <div onScroll={(event) => setUnder(event.currentTarget.scrollTop > 0)} className={cn('flex min-h-0 flex-1 flex-col gap-5 overflow-auto border-t-[0.5px] border-transparent transition-[border-color] px-5 pt-1 pb-5', under && 'border-hair', ' phone:px-4 phone:[&_input]:h-11 phone:[&_input]:text-[16px] phone:pb-6 phone:in-data-keyboard:pb-3', inWindow && 'no-scrollbar fade-b px-8 pb-6 phone:px-4')}>{children}</div>}
+    {error && <p role="alert" className="m-0 border-t border-hair bg-[color-mix(in_oklch,var(--fail)_8%,transparent)] max-h-24 overflow-y-auto px-5 py-2.5 text-caption text-ink wrap-anywhere">{error}</p>}
+    <div className={cn('flex items-center gap-3 border-t-[0.5px] border-hair px-5 py-3 [&_button]:text-caption phone:shrink-0 phone:flex-col phone:items-stretch phone:px-4 phone:[&_button]:text-[16px]', inWindow && 'px-8 phone:px-4 phone:[&:not(:has(button:not([data-cancel]),a[href]))]:hidden')}>
+      {safe && <span className="min-w-0 flex-1 text-xs text-mute phone:in-data-keyboard:hidden">{safe}</span>}
+      <span className={cn('ml-auto flex shrink-0 gap-2 phone:ml-0 phone:flex-wrap phone:[&>*]:h-12 phone:[&>*]:grow phone:[&>*]:justify-center phone:[&>*]:rounded-xl', inWindow && 'phone:[&>[data-cancel]]:hidden')}>{foot}</span>
+    </div>
+  </>
+  const content = onSubmit ? <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>{body}</form> : body
+  if (inWindow) return <div ref={page} className="flex min-h-0 flex-1 flex-col">{content}</div>
+  return <DialogCard phoneTitle={title} phoneAction={action} onClose={onClose} className={cn('max-h-[min(640px,calc(100vh-48px))] w-[540px] gap-0 overflow-hidden p-0', className)}>{content}</DialogCard>
+}
+
+const DOT = { done: 'bg-success-subtle text-success-foreground', now: 'bg-ink text-card', next: 'bg-soft text-mute-2' }
+
+export function Step({ n, title, state = 'next', tag, children }: { n: number; title: string; state?: keyof typeof DOT; tag?: ReactNode; children?: ReactNode }) {
+  return <div className="grid grid-cols-[22px_minmax(0,1fr)] gap-x-3 gap-y-2.5">
+    <span className={cn('grid size-[22px] place-items-center rounded-full text-xs font-semibold', DOT[state])}>{state === 'done' ? <I icon={Tick02Icon} size={12} /> : n}</span>
+    <span className={cn('flex items-center gap-2 text-sm font-medium', state === 'next' && 'text-mute-2')}>{title}{tag && <span className="text-xs font-normal text-mute">· {tag}</span>}</span>
+    {children && <div className="col-start-2 flex flex-col gap-3">{children}</div>}
+  </div>
+}

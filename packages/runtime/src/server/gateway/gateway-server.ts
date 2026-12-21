@@ -61,7 +61,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   void sleep.touch(bot.id).catch((err: unknown) => log.warn({ event: 'gateway.touch_failed', agent: bot.id, error: messageOf(err) }))
   activity.started(bot.id)
   res.on('close', () => activity.ended(bot.id))
-  const pinged = req.method === 'POST' && /^\/coder\/([\w-]{1,60})\/(changed|ended)$/.exec(path)
+  const pinged = req.method === 'POST' && /^\/coder\/([\w-]{1,60})\/(changed|ended|alive)$/.exec(path)
+  if (pinged && pinged[2] === 'alive') return json(res, 202, { ok: true })
   if (pinged && JOB_ID.test(pinged[1]!)) return json(res, 202, { ok: pinged[2] === 'changed' || await jobs.ended({ botId: bot.id, id: pinged[1]! }) })
   if (pinged) return json(res, await runs.ping({ botId: bot.id, threadId: pinged[1]! }) ? 202 : 404, { ok: true })
   const run = /^\/mcp\/(th_\w{1,60})$/.exec(path)?.[1]

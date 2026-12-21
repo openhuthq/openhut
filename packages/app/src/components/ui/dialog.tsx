@@ -1,39 +1,44 @@
-import { PageHeader, DesktopNav } from '@/components/page-header'
+import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { PhoneNav } from '@/components/phone-nav'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { PHONE, TOUCH, slide, useMedia } from '@/lib/media'
+import { PHONE, TOUCH, dragged, slide, useMedia } from '@/lib/media'
 import { sharing } from '@/lib/share'
 import { coverBelow, useEdgeSwipe } from '@/lib/edge'
 import { reducedMotion } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
-const popupVariants = cva('group/dialog fixed inset-0 z-50 overflow-auto phone:overflow-x-hidden phone:overscroll-x-none border-0 bg-card p-0 text-ink', {
+const popupVariants = cva('group/dialog fixed inset-0 z-50 overflow-auto phone:overflow-x-hidden phone:overscroll-x-none border-0 bg-card p-0 text-ink transition-opacity duration-150 data-ending-style:opacity-0 phone:data-ending-style:opacity-100', {
   variants: {
     size: {
       default: 'm-auto h-fit max-h-[calc(100dvh-32px)] w-[min(880px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow',
       narrow: 'm-auto h-fit max-h-[calc(100dvh-32px)] w-[min(560px,calc(100vw-32px))] rounded-xl shadow-dialog animate-grow',
       window: 'm-auto flex h-[min(780px,calc(100vh-96px))] max-h-[calc(100vh-32px)] w-[min(1040px,calc(100vw-32px))] overflow-hidden rounded-xl shadow-dialog outline-none animate-grow',
-      full: 'rides-keyboard m-auto flex h-[min(780px,calc(100vh-96px))] max-h-[calc(100vh-32px)] w-[min(1040px,calc(100vw-32px))] overflow-hidden rounded-xl shadow-dialog outline-none animate-grow data-ending-style:pointer-events-none phone:m-0 phone:h-dvh phone:max-h-dvh phone:w-screen phone:rounded-none phone:border-0 phone:bg-canvas phone:pl-[env(safe-area-inset-left)] phone:pr-[env(safe-area-inset-right)] phone:pt-[env(safe-area-inset-top)] phone:pb-[calc(var(--safe-bottom)+var(--kb))] phone:shadow-none phone:transition-[translate] phone:duration-[420ms] phone:ease-(--ease-spring) phone:data-ending-style:translate-y-full phone:animate-[sheetup_.42s_var(--ease-spring)]',
+      full: 'rides-keyboard m-auto flex h-[min(780px,calc(100vh-96px))] max-h-[calc(100vh-32px)] w-[min(1040px,calc(100vw-32px))] overflow-hidden rounded-xl shadow-dialog outline-none animate-grow data-ending-style:pointer-events-none phone:m-0 phone:h-dvh phone:max-h-dvh phone:w-screen phone:rounded-none phone:border-0 phone:bg-canvas phone:pl-[env(safe-area-inset-left)] phone:pr-[env(safe-area-inset-right)] phone:pt-[env(safe-area-inset-top)] phone:pb-[calc(var(--safe-bottom)+var(--kb))] phone:shadow-none phone:transition-[translate] phone:duration-200 phone:ease-(--ease-spring) phone:data-ending-style:translate-y-full phone:animate-rise',
       confirm: 'm-auto h-fit w-[min(440px,calc(100vw-32px))] max-h-[calc(100dvh-32px)] rounded-xl shadow-dialog wrap-anywhere animate-grow',
-      sheet: 'my-0 mr-0 ml-auto h-dvh max-h-dvh w-[min(560px,100vw)] rounded-none border-l border-hair shadow-sheet animate-sheetin',
+      sheet: 'my-0 mr-0 ml-auto h-dvh max-h-dvh w-[min(560px,100vw)] rounded-none border-l border-hair shadow-sheet animate-slide',
     },
   },
   defaultVariants: { size: 'default' },
 })
 
+const DETENT_SHEET = 'rides-keyboard fixed inset-x-0 bottom-0 top-auto z-50 m-0 flex h-auto max-h-[85dvh] w-screen flex-col overflow-hidden rounded-t-[20px] rounded-b-none border-0 border-t border-hair bg-card p-0 text-ink shadow-[0_-12px_40px_oklch(0%_0_0/.18)] outline-none pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[calc(var(--safe-bottom)+var(--kb))] transition-[translate] duration-200 ease-(--ease-spring) data-ending-style:pointer-events-none data-ending-style:translate-y-full animate-rise'
+
 export type DialogSize = NonNullable<VariantProps<typeof popupVariants>['size']>
 
 export function backdropClass(size: DialogSize, nested = false) {
-  return cn('fixed inset-0 z-50 phone:transition-opacity phone:duration-300 phone:data-ending-style:opacity-0 data-ending-style:pointer-events-none', size === 'sheet' ? 'bg-[oklch(0%_0_0/.1)] backdrop-blur-[4px]' : 'bg-[oklch(0%_0_0/.32)] backdrop-blur-[3px]', nested && 'bg-[oklch(0%_0_0/.18)] backdrop-blur-none', 'phone:bg-[oklch(0%_0_0/.25)] phone:backdrop-blur-none')
+  return cn('sheet-backdrop fixed inset-0 z-50 transition-opacity duration-150 phone:duration-300 data-ending-style:opacity-0 data-ending-style:pointer-events-none', size === 'sheet' ? 'bg-[oklch(0%_0_0/.1)] backdrop-blur-[4px]' : 'bg-[oklch(0%_0_0/.32)] backdrop-blur-[3px]', nested && 'bg-[oklch(0%_0_0/.18)] backdrop-blur-none', 'phone:bg-[oklch(0%_0_0/.35)] phone:backdrop-blur-none')
 }
 
-// Full windows supply their own PhoneHeader and can step back within the window.
-// Cards and confirmations keep the close button outside the scrolling content.
+export function SheetHandle() {
+  return <div aria-hidden className="hidden shrink-0 justify-center pt-2 pb-1 phone:flex"><span className="h-1 w-9 rounded-full bg-mid" /></div>
+}
+
 export function usePopup(size: DialogSize, className?: string) {
   const phone = useMedia(PHONE)
-  const framed = phone && size !== 'full'
+  const detent = phone && (size === 'confirm' || size === 'narrow')
+  const framed = phone && size !== 'full' && !detent
   const popup = useRef<HTMLDivElement>(null)
   const [element, setElement] = useState<HTMLDivElement | null>(null)
   const ref = useCallback((node: HTMLDivElement | null) => {
@@ -75,11 +80,10 @@ export function usePopup(size: DialogSize, className?: string) {
       element.removeAttribute('data-keyboard')
     }
   }, [phone, element])
-  return {
-    popup, ref, element, phone,
-    className: framed ? cn(popupVariants({ size: 'full' }), 'flex-col') : cn(popupVariants({ size }), className),
-    framed,
-  }
+  let resolved = cn(popupVariants({ size }), className)
+  if (detent) resolved = DETENT_SHEET
+  else if (framed) resolved = cn(popupVariants({ size: 'full' }), 'flex-col')
+  return { popup, ref, element, phone, detent, className: resolved, framed }
 }
 
 export type PhoneHeading = { phoneTitle?: string; phoneAction?: ReactNode }
@@ -87,7 +91,7 @@ export type PhoneHeading = { phoneTitle?: string; phoneAction?: ReactNode }
 export function PhoneDialogBody({ onClose, className, children, phoneTitle, phoneAction }: PhoneHeading & { onClose: () => void; className?: string; children: ReactNode }) {
   return <>
     <PageHeader as={DialogTitle} title={phoneTitle} leading={<PhoneNav onClick={onClose} />} actions={phoneAction} />
-    <div data-dialog-body className={cn('relative overflow-auto', className, 'phone:min-h-0 phone:w-full phone:max-w-none phone:pt-0 phone:flex-1 phone:max-h-none phone:overflow-x-hidden phone:wrap-anywhere phone:overscroll-contain phone:rounded-none')}>{children}</div>
+    <div data-dialog-body className={cn('relative overflow-auto [&_button[aria-label=Close]]:hidden', className, 'phone:min-h-0 phone:w-full phone:max-w-none phone:pt-0 phone:flex-1 phone:max-h-none phone:overflow-x-hidden phone:wrap-anywhere phone:overscroll-contain phone:rounded-none')}>{children}</div>
   </>
 }
 
@@ -125,9 +129,11 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, p
     if (back) back.click()
     else if (dismissable) onClose()
   }
-  useEdgeSwipe({ page: layout.phone && dismissable ? popup : none, onBack: () => {
-    // An inner step may keep this popup mounted.
-    if (popup.current && !push) slide({ element: popup.current, to: '0 0' })
+  let axis: 'x' | 'y' | 'both' = 'both'
+  if (push) axis = 'x'
+  else if (layout.detent) axis = 'y'
+  useEdgeSwipe({ page: layout.phone && dismissable ? popup : none, axis, onBack: () => {
+    if (popup.current && !push && !layout.detent) slide({ element: popup.current, to: '0 0' })
     exit()
   } })
   useEffect(() => {
@@ -140,6 +146,9 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, p
       if (!document.querySelector('[data-slide]')) delete root.dataset.pushed
     }
   }, [push, sheet])
+  let content = children
+  if (layout.framed) content = <PhoneDialogBody phoneTitle={phoneTitle} phoneAction={phoneAction} onClose={onClose} className={className}>{children}</PhoneDialogBody>
+  else if (layout.detent) content = <div data-dialog-body className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain [&_button[aria-label=Close]]:hidden', className, 'phone:m-0 phone:w-full phone:max-w-none phone:rounded-none phone:shadow-none')}>{children}</div>
   return <DialogPrimitive.Root open disablePointerDismissal={!dismissable} onOpenChange={(open, details) => {
     if (open) return
     if (details.reason === 'outside-press' && (sharing() || (details.event.target instanceof Element && details.event.target.closest('[data-toasts]')))) return
@@ -148,8 +157,9 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, p
   }}>
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop ref={backdrop} forceRender className={cn(backdropClass(size, nested), push && 'phone:bg-transparent')} />
-      <DialogPrimitive.Popup ref={layout.ref} initialFocus={() => size === 'window' || size === 'full' || layout.framed || matchMedia(TOUCH).matches ? popup.current ?? true : firstFocusable(popup.current)} data-size={size} data-moves={layout.phone || undefined} aria-label={label} className={cn(layout.className, push && 'phone:animate-[pushin_.42s_var(--ease-spring)]')} onMouseDown={keepField}>
-        {layout.framed ? <PhoneDialogBody phoneTitle={phoneTitle} phoneAction={phoneAction} onClose={onClose} className={className}>{children}</PhoneDialogBody> : children}
+      <DialogPrimitive.Popup ref={layout.ref} initialFocus={() => size === 'window' || size === 'full' || layout.framed || layout.detent || matchMedia(TOUCH).matches ? popup.current ?? true : firstFocusable(popup.current)} data-size={size} data-moves={layout.phone || undefined} aria-label={label} className={cn(layout.className, push && 'phone:animate-push')} onMouseDown={keepField}>
+        {layout.phone && dismissable && !push && <SheetHandle />}
+        {content}
       </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>
   </DialogPrimitive.Root>
@@ -185,31 +195,35 @@ export function prepareExit(ghost: HTMLElement) {
 }
 
 function leaveAfter({ sheet, backdrop, push }: { sheet: HTMLElement | null; backdrop: HTMLElement | null; push: boolean }) {
-  if (!sheet?.isConnected || !matchMedia(PHONE).matches || reducedMotion()) return
+  if (!sheet?.isConnected) return
+  const phone = matchMedia(PHONE).matches
+  const fade = !phone || reducedMotion()
   clearExits()
+  if (phone && !dragged(sheet)) return
   const rest = sheet.getBoundingClientRect()
   // A swipe carries the sheet out in the direction of the drag.
-  const horizontal = push || rest.left > 0
+  const horizontal = push || (rest.left > 0 && rest.top <= 0)
   const gone = horizontal ? rest.left >= innerWidth - 1 : rest.top >= innerHeight - 1
-  for (const [element, to] of [[backdrop, { opacity: '0' }], [gone ? null : sheet, { translate: horizontal ? '100% 0' : '0 100%' }]] as const) {
+  const away = fade ? { opacity: '0' } : { translate: horizontal ? '100% 0' : `0 ${innerHeight - rest.top}px` }
+  for (const [element, to] of [[backdrop, { opacity: '0' }], [gone ? null : sheet, away]] as const) {
     // Never clone a form containing a secret into a second live DOM tree.
     const sensitive = element?.querySelector('input[type=password], [data-secret], [autocomplete=one-time-code]')
+    if (sensitive && !phone) continue
     const ghost = element?.cloneNode(!sensitive)
     if (!(ghost instanceof HTMLElement)) continue
     const copies = prepareExit(ghost)
-    Object.assign(ghost.style, { animation: 'none', pointerEvents: 'none', transition: 'translate .42s var(--ease-spring), opacity .42s var(--ease-spring)' })
+    Object.assign(ghost.style, { animation: 'none', pointerEvents: 'none', transition: fade ? 'opacity .15s ease-out' : 'translate .28s var(--ease-nav), opacity .28s var(--ease-nav)' })
     document.body.append(ghost)
     // cloneNode resets scroll positions. Keep the outgoing page at the row the user closed.
     if (element === sheet && !sensitive) {
-      ghost.style.top = '0px'
-      ghost.style.translate = `${rest.left}px ${rest.top}px`
+      if (phone) Object.assign(ghost.style, { top: '0px', translate: `${rest.left}px ${rest.top}px` })
       sheet.querySelectorAll('*').forEach((node, i) => {
         if (node.scrollTop) copies[i].scrollTop = node.scrollTop
         if (node.scrollLeft) copies[i].scrollLeft = node.scrollLeft
       })
     }
     requestAnimationFrame(() => requestAnimationFrame(() => { if (ghost.isConnected) Object.assign(ghost.style, to) }))
-    setTimeout(() => ghost.remove(), 520)
+    setTimeout(() => ghost.remove(), fade ? 200 : 340)
   }
 }
 

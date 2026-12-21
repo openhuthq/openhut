@@ -1,7 +1,7 @@
-import { Moon02Icon } from '@hugeicons/core-free-icons'
+import { Loading03Icon, Moon02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { Button } from '@/components/ui/button'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { cn } from '@/lib/utils'
 
 export function LoadingState({ icon, line, sub, asleep, failed, onRetry, screen }: { icon: IconSvgElement; line: string; sub?: string; asleep?: boolean; failed?: boolean; onRetry?: () => void; screen?: boolean }) {
@@ -10,10 +10,11 @@ export function LoadingState({ icon, line, sub, asleep, failed, onRetry, screen 
       <I icon={icon} size={48} />
       {asleep && !failed && <span className={cn('absolute -right-3 -bottom-2 grid size-8 place-items-center rounded-full border-[3px] bg-[#2a3550] text-[#b9cbff]', screen ? 'border-[#0b0d10]' : 'border-card')}><I icon={Moon02Icon} size={16} /></span>}
     </span>
-    <p className={cn('m-0 max-w-full text-base font-medium', screen ? 'text-white' : 'text-ink')}>
+    <p className={cn('m-0 flex max-w-full items-center justify-center gap-2 text-base font-medium', screen ? 'text-white' : 'text-ink')}>
+      {!failed && <I icon={Loading03Icon} size={16} className="animate-spin" />}
       {line}
     </p>
-    {sub && <p className={cn('m-0 max-w-[34ch] text-[13px]', screen ? 'text-white/70' : 'text-body')}>{sub}</p>}
-    {failed && onRetry && <Button type="button" size="sm" variant="secondary" className={cn('mt-3', screen && 'bg-white/10 text-white hover:bg-white/15')} onClick={onRetry}>Try again</Button>}
+    {sub && <p className={cn('m-0 max-w-[34ch] text-caption', screen ? 'text-white/70' : 'text-body')}>{sub}</p>}
+    {failed && onRetry && <Button size="sm" variant="secondary" data-theme={screen ? 'dark' : undefined} className="mt-3" onClick={onRetry}>Try again</Button>}
   </div>
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { QueryClient } from '@tanstack/react-query'
-import { saveChanges } from '../../../src/lib/queries/access-changes.ts'
+import { saveChanges } from '../../../src/db/access-changes.ts'
 import { ACCESS_CHANGES_KEY } from '../../../src/lib/query-keys.ts'
 
 const bots = ['A', 'B', 'C'].map((name) => ({ id: name, name }))

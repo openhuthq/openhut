@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fitColumns } from '../../src/lib/table-fit.ts'
+import { fitColumns } from '../../src/features/threads/table-fit.ts'
 
 test('a table too wide for its room shrinks only its widest columns, to one shared width', () => {
   assert.deepEqual(fitColumns({ widths: [90, 40, 200, 60], room: 300 }), [90, 40, 110, 60])

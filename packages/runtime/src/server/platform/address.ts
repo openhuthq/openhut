@@ -4,7 +4,7 @@ import { HttpError } from './http-error.ts'
 import { settings } from './settings.ts'
 import { orgScope } from './org-scope.ts'
 
-const UPSTREAM = `reverse_proxy openhut:${config.port} {\n\t\tlb_try_duration 180s\n\t\tlb_try_interval 250ms\n\t}`
+const UPSTREAM = `encode zstd gzip\n\treverse_proxy openhut:${config.port} {\n\t\tlb_try_duration 180s\n\t\tlb_try_interval 250ms\n\t}`
 
 export const publicAddress = (): string => config.cloud ? `${config.cloud}/${orgScope.slugOf(orgScope.current())}` : settings.address() || `http://127.0.0.1:${config.port}`
 

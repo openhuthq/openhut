@@ -5,11 +5,13 @@ import { Button } from '@/components/ui/button'
 import { ConfirmButton } from '@/components/confirm-button'
 import { Feedback } from '@/components/feedback'
 import { ErrorNote } from '@/components/error-note'
-import { I, PILL, Row, Rows, Section, SettingsSkeleton, Step } from '@/components/kit'
+import { Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
+import { I } from '@/components/ui/icon'
+import { Step } from '@/components/window'
 import { DEVICE_HUE, DEVICE_ICONS } from '@/components/custom/device'
 import { QrCode } from '@/components/qr-code'
 import { dayOf, timeOf } from '@/lib/when'
-import { useMakeCode, usePhones, useSignOutPhone } from '@/features/settings/api/phone'
+import { useMakeCode, usePhones, useSignOutPhone } from '@/features/settings/api/phones'
 
 export function PhoneSettings() {
   const code = useMakeCode()
@@ -32,10 +34,10 @@ export function PhoneSettings() {
         <Step n={2} state="now" title="Open it and tap Scan QR code" />
         <Step n={3} state="now" title="Point the camera at this code" />
         <div className="ml-[34px] flex flex-col items-start gap-2">
-          <p className="m-0 text-[13px]/[18px] text-mute tabular-nums">This code signs you in once.</p>
+          <p className="m-0 text-caption text-mute tabular-nums">This code signs you in once.</p>
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="secondary" size="sm" disabled={loading} onClick={() => mutate()}>New code</Button>
-            {left > 0 && <span className="text-[13px] text-mute tabular-nums">{clock(left)} left</span>}
+            <Button variant="secondary" size="sm" disabled={loading} onClick={() => mutate()}>New code</Button>
+            {left > 0 && <span className="text-caption text-mute tabular-nums">{clock(left)} left</span>}
           </div>
         </div>
       </div>
@@ -52,7 +54,7 @@ function PhoneRow({ phone }: { phone: Phone }) {
   const at = new Date(phone.signedInAt)
   return <Row icon={<I icon={phone.device === 'iPad' ? Tablet01Icon : DEVICE_ICONS.iphone} size={20} className={DEVICE_HUE} />} title={phone.device}
     note={<>Signed in {relative(dayOf({ at, now: new Date() }))} at {timeOf(at)}<Feedback error={signOut.error} message="This device may still be signed in. Check the list and try again." /></>}>
-    <ConfirmButton variant="destructive-ghost" className={PILL} label={`Sign out ${phone.device}`} question={`Sign out this ${phone.device}?`} detail="You’ll need a new code to sign in again." action="Sign out" disabled={signOut.isPending} onConfirm={() => signOut.mutate({ id: phone.id })}>Sign out</ConfirmButton>
+    <ConfirmButton size="sm" variant="destructive-ghost" label={`Sign out ${phone.device}`} question={`Sign out this ${phone.device}?`} detail="You’ll need a new code to sign in again." action="Sign out" disabled={signOut.isPending} onConfirm={() => signOut.mutate({ id: phone.id })}>Sign out</ConfirmButton>
   </Row>
 }
 

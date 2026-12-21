@@ -1,9 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { botAnchor, botCapacity, elapsedLabel } from '../../../src/features/threads/bot-viewport.ts'
+import { botAnchor, elapsedLabel } from '../../../src/features/threads/bot-viewport.ts'
 
-test('opening height is compact and bounded, timers stay nonnegative through minute rollover', () => {
-  assert.deepEqual([1, 3, 4, 8, 30, 1284].map(botCapacity), [1, 3, 4, 8, 8, 8])
+test('timers stay nonnegative through minute rollover', () => {
   assert.deepEqual([-1, 59999, 60000, 61000].map(time => elapsedLabel(0, time)), ['0s', '59s', '1m', '1m'])
 })
 

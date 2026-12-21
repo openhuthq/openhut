@@ -3,16 +3,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { Feedback } from '@/components/feedback'
-import { recoveryKey, type Action } from '../settlement-cache'
-import { useSettle, useSettlementProblems } from '@/features/threads/api/threads'
-import { shownTitle } from '@/features/threads/sidebar'
-import { busyNow } from '@/lib/thread-live'
-import { canSettle, running, EMPTY, failureGroups, keepSettled, needsWarning, pendingChange, recoveryProblems, settlementAction, SETTLED_MS, type Outcome, type Recovery, type Target } from '@/features/threads/settle'
+import { recoveryKey, type Action } from '@/db/settlement-cache'
+import { useSettle, useSettlementProblems } from '@/db/threads'
+import { shownTitle } from '@/features/threads/thread-row'
+import { busyNow } from '@/db/presence'
+import { canSettle, settlementTarget, running, EMPTY, failureGroups, keepSettled, needsWarning, pendingChange, recoveryProblems, settlementAction, SETTLED_MS, type Outcome, type Recovery, type Target } from '@/db/settle'
 import { cn } from '@/lib/utils'
 
 type Surface = { phoneList?: boolean; agentId?: string; parentId?: string; onChange?: (outcome: Outcome) => void; active?: Target[]; open?: Target[]; archived?: Target[] }
 
-const BUTTON = 'h-8 shrink-0 text-[13px] focus-visible:underline phone:h-11 phone:text-[15px] phone:text-action'
+const BUTTON = 'h-8 shrink-0 text-caption focus-visible:underline phone:h-11 phone:text-[15px] phone:text-action'
 const PANEL = 'flex shrink-0 flex-wrap items-center justify-between gap-x-3 px-3 py-1 text-sm'
 
 function describe(threads: Target[]) {
@@ -48,11 +48,14 @@ export function useSettleActions({ phoneList, agentId: botId, parentId, onChange
   const anchor = useRef<HTMLSpanElement>(null)
   const focusAfter = useRef<{ active: Element | null; bulk: boolean; error: boolean; id?: string }>(undefined)
   const busy = !!state.pending
-  const working = new Set(open?.filter(row => running(row, busyNow(row.id))).map(row => row.id))
+  const unavailable = new Set(open?.filter(row => !settlementTarget(row, botId) || running(row, busyNow(row.id))).map(row => row.id))
   const present = new Set([...(live ?? []), ...(open ?? []), ...(archived ?? [])].map(row => row.id))
-  const eligible = new Set(open?.filter(row => !working.has(row.id)).map(row => row.id))
-  const problems = recoveryProblems({ failures, scope: scopeId, visible: present, eligible })
-  const blocked = new Set([...working, ...problems.map(item => item.thread.id)])
+  const eligible = new Set(open?.filter(row => !unavailable.has(row.id)).map(row => row.id))
+  const problems = recoveryProblems({
+    failures: failures.filter(item => !item.settled || settlementTarget(item.thread, botId)),
+    scope: scopeId, visible: present, eligible,
+  })
+  const blocked = new Set([...unavailable, ...problems.map(item => item.thread.id)])
   const visible = (thread: Target) => !blocked.has(thread.id) && !open?.some((row) => row.id === thread.id) && (!archived || archived.some((row) => row.id === thread.id))
   const recent = state.recent.filter(row => visible(row) && (row.expires ?? 0) > Date.now())
   const batch = state.batch.filter(visible)
@@ -76,7 +79,7 @@ export function useSettleActions({ phoneList, agentId: botId, parentId, onChange
     const { threads, settled = true, checkOnly, bulk = false } = action
     const read = () => client.getQueryData<Recovery>(key) ?? EMPTY
     if (!threads.length || read().pending) return
-    if (settled && !checkOnly && !canSettle(threads, open, busyNow)) {
+    if (settled && !checkOnly && !canSettle(threads, open, busyNow, botId)) {
       announce({ message: 'The available threads changed. Check the selection and try again.', sequence: read().sequence })
       return
     }
@@ -144,12 +147,12 @@ export function useSettleActions({ phoneList, agentId: botId, parentId, onChange
       const label = bulk ? 'Retry failed' : 'Retry'
       return <div key={description} className={PANEL}>
         <Feedback id={description} className="max-h-28 min-w-[45%] flex-1 overflow-y-auto" error message={summary + reason} />
-        <Button type="button" variant="link" data-retry disabled={busy} aria-busy={busy} aria-describedby={description} className={BUTTON} onClick={() => change({ threads, settled, retry: operation, bulk, checkOnly })}>{checkOnly ? 'Check status' : label}</Button>
+        <Button variant="link" data-retry disabled={busy} aria-busy={busy} aria-describedby={description} className={BUTTON} onClick={() => change({ threads, settled, retry: operation, bulk, checkOnly })}>{checkOnly ? 'Check status' : label}</Button>
       </div>
     })}
     {batch.length > 0 && <div className={PANEL}>
       <span>{batch.length === 1 && !unresolved ? '1 thread settled' : count}</span>
-      <Button type="button" variant="link" data-recover disabled={busy} className={BUTTON} onClick={() => change({ threads: batch, settled: false, bulk: true })}>Reopen {batch.length}</Button>
+      <Button variant="link" data-recover disabled={busy} className={BUTTON} onClick={() => change({ threads: batch, settled: false, bulk: true })}>Reopen {batch.length}</Button>
     </div>}
   </>
   return { issue: problems.length ? (problems.some(item => item.unknown || item.absent) ? 'Check status' : 'Retry') : undefined, busy, saving: new Set(state.settling), blocked, change, reopen, feedback, batch, settled: recent, failedPicks, hasFeedback: busy || !!problems.length || !!batch.length }
@@ -217,7 +220,7 @@ export function SettledInPlace({ anchored, thread, className, disabled, onReopen
           {expires ? <svg viewBox="0 0 14 14" className="size-3.5 animate-settled-pop motion-reduce:animate-none"><circle cx="7" cy="7" r="7" fill="currentColor" /><path d="M4 7.3 6.2 9.4 10.1 4.9" pathLength="1" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1" className="animate-settled-tick motion-reduce:animate-none" /></svg> : <span className="size-2 rounded-full bg-mute" />}
         </span>
         <span className={compact ? 'sr-only' : 'shrink-0 text-xs text-mute'}>{expires ? 'Settled' : 'Settling…'}</span>
-        <Button type="button" variant="link" data-thread-id={thread.id} aria-label={`${expires ? 'Reopen' : 'Settling'} ${shownTitle(thread.title)}`} disabled={disabled} className={cn(BUTTON, 'inline-flex w-16 items-center justify-center text-center', compact && 'h-11 text-action phone:text-[13px]')} onClick={onReopen}>{expires ? 'Reopen' : 'Saving…'}</Button>
+        <Button variant="link" data-thread-id={thread.id} aria-label={`${expires ? 'Reopen' : 'Settling'} ${shownTitle(thread.title)}`} disabled={disabled} className={cn(BUTTON, 'w-16 text-center', compact && 'h-11 text-action phone:text-caption')} onClick={onReopen}>{expires ? 'Reopen' : 'Saving…'}</Button>
       </div>
     </div>
   </div>

@@ -3,7 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Deleted } from '@openhut/common/api.ts'
 import { Connection, ConnectionAuthorization, type CreateConnection, type CreateConnectionAuthorization, type ReconnectConnection } from '@openhut/common/connections/connection.ts'
 import { request, RequestError } from '@/lib/api-client'
-import { connectionKey, CONNECTIONS_KEY, connectionToolsKey, GRANTS_KEY } from '@/lib/query-keys'
+import { connections, grants } from '@/db/connections'
+import { connectionToolsKey } from '@/lib/query-keys'
 import { navigate } from '@/lib/router'
 import { closeInApp, isPhone, openInApp } from '@/lib/native'
 import { connectedPath, ForBot } from '@/features/connections/for-bot'
@@ -13,22 +14,17 @@ const DELETED_CONNECTION = Deleted('connection')
 
 export function useReconnect(connection: Connection) {
   const client = useQueryClient()
-  return useMutation({
-    mutationFn: (body: ReconnectConnection) => request({ schema: Connection, path: `/api/connections/${encodeURIComponent(connection.id)}`, method: 'PATCH', body }),
-    onSuccess: () => Promise.all([CONNECTIONS_KEY, connectionToolsKey(connection.id)].map((queryKey) => client.invalidateQueries({ queryKey }))),
+  return connections.useChange({
+    send: (body: ReconnectConnection) => request({ schema: Connection, path: `/api/connections/${encodeURIComponent(connection.id)}`, method: 'PATCH', body }),
+    after: () => client.invalidateQueries({ queryKey: connectionToolsKey(connection.id) }),
   })
 }
 
 export function useCreateConnection() {
-  const client = useQueryClient()
   const botId = useContext(ForBot)
-  return useMutation({
-    mutationFn: (body: CreateConnection) => request({ schema: Connection, path: '/api/connections', method: 'POST', body }),
-    onSuccess: (connection) => {
-      void client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
-      client.setQueryData(connectionKey(connection.id), connection)
-      navigate(connectedPath({ connectionId: connection.id, botId }), withoutBase(location.pathname).startsWith('/connections/new/'))
-    },
+  return connections.useChange({
+    send: (body: CreateConnection) => request({ schema: Connection, path: '/api/connections', method: 'POST', body }),
+    after: (connection) => navigate(connectedPath({ connectionId: connection.id, botId }), withoutBase(location.pathname).startsWith('/connections/new/')),
   })
 }
 
@@ -45,7 +41,6 @@ export function openSignInTab(): Window | null {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export function useAuthorizeConnection({ stay = false }: { stay?: boolean } = {}) {
-  const client = useQueryClient()
   const botId = useContext(ForBot)
   const live = useRef(true)
   const [url, setUrl] = useState<string>()
@@ -86,7 +81,7 @@ export function useAuthorizeConnection({ stay = false }: { stay?: boolean } = {}
       }
     },
     onSuccess: (done) => {
-      void client.invalidateQueries({ queryKey: CONNECTIONS_KEY })
+      void connections.again()
       if (!done?.connectionId) return
       if (stay) return
       navigate(connectedPath({ connectionId: done.connectionId, botId }), withoutBase(location.pathname).startsWith('/connections/new/'))
@@ -96,12 +91,11 @@ export function useAuthorizeConnection({ stay = false }: { stay?: boolean } = {}
 }
 
 export function useDeleteConnection(connection: Connection) {
-  const client = useQueryClient()
   return useMutation({
     mutationFn: () => request({ schema: DELETED_CONNECTION, path: `/api/connections/${encodeURIComponent(connection.id)}`, method: 'DELETE' }),
-    onSuccess: () => {
-      client.setQueryData<Connection[]>(CONNECTIONS_KEY, (connections) => connections?.filter((each) => each.id !== connection.id))
-      void client.invalidateQueries({ queryKey: GRANTS_KEY })
+    onSuccess: async () => {
+      await connections.drop(connection.id)
+      void grants.again()
     },
   })
 }

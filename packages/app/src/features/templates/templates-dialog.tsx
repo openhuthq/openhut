@@ -1,19 +1,20 @@
-import { PageHeader, DesktopNav } from '@/components/page-header'
+import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { useRef, useState, type ReactNode } from 'react'
 import { ArrowDown01Icon, PlusSignIcon, Link01Icon, PencilEdit02Icon, UserGroupIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
+import { Button, Press } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CopyButton, useCopy } from '@/components/copy-button'
 import { Face, lookOf } from '@/components/bot-face'
-import { PersonFace } from '@/components/custom/person-face'
-import { useMe, usePeople } from '@/lib/queries/people'
+import { PersonFace } from '@/components/person-face'
+import { useMe, usePeople } from '@/db/people'
 import { Glyph } from '@/components/glyph'
-import { isBrand } from '@/components/brand-icons'
+import { isBrand } from '@/config/brand-icons'
 import { CONNECTION_TITLES } from '@openhut/common/connections/connection.ts'
 import { personName } from '@/lib/format'
-import { I, Row, Rows } from '@/components/kit'
+import { Row, Rows } from '@/components/rows'
+import { I } from '@/components/ui/icon'
 import { PhoneHeader, useEdgeBack } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { open } from '@/lib/router'
@@ -73,28 +74,28 @@ function Grid({ children }: { children: ReactNode }) {
 }
 
 function Card({ template, onOpen, big = false, by }: { template: Template; onOpen: (id: string) => void; big?: boolean; by?: string }) {
-  return <Button type="button" variant="bare" aria-label={`About ${template.name}`} onClick={() => onOpen(template.id)}
+  return <Press aria-label={`About ${template.name}`} onClick={() => onOpen(template.id)}
     className="group flex min-w-0 flex-col items-stretch overflow-hidden rounded-xl border border-hair bg-card text-left transition-colors duration-150 hover:border-mute-2 focus-visible:border-mute-2">
     {big
       ? <span className="grid h-[132px] place-items-center" style={{ background: backdrop(template) }}><span className="transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><Face bot={shown(template)} size={84} /></span></span>
       : <span className="px-4 pt-4"><Face bot={shown(template)} size={40} /></span>}
     <span className={cn('flex flex-col gap-1 px-4 pb-4', big ? 'pt-3.5' : 'pt-3')}>
       <span className="text-sm font-medium text-ink">{template.name}</span>
-      <span className="line-clamp-2 min-h-[36px] text-[13px]/[18px] font-book text-mute">{template.summary}</span>
+      <span className="line-clamp-2 min-h-[36px] text-caption font-book text-mute">{template.summary}</span>
       {by && <SharedBy email={by} className="mt-1" />}
     </span>
-  </Button>
+  </Press>
 }
 
 function Scratch({ onClick }: { onClick: () => void }) {
-  return <Button type="button" variant="bare" onClick={onClick}
+  return <Press onClick={onClick}
     className="group flex min-w-0 flex-col items-stretch overflow-hidden rounded-xl border border-dashed border-mid bg-card text-left transition-colors duration-150 hover:border-mute-2 focus-visible:border-mute-2">
     <span className="grid h-[132px] place-items-center bg-tint"><span className="grid size-14 place-items-center rounded-full border border-mid text-body transition-transform duration-200 ease-(--ease-spring) group-hover:scale-105"><I icon={PlusSignIcon} size={22} /></span></span>
     <span className="flex flex-col gap-1 px-4 pt-3.5 pb-4">
       <span className="text-sm font-medium text-ink">{BLANK.title}</span>
-      <span className="line-clamp-2 min-h-[36px] text-[13px]/[18px] font-book text-mute">{BLANK.note}</span>
+      <span className="line-clamp-2 min-h-[36px] text-caption font-book text-mute">{BLANK.note}</span>
     </span>
-  </Button>
+  </Press>
 }
 
 function backdrop(template: Template) {
@@ -107,7 +108,7 @@ function PhoneActions({ template, link }: { template: Template; link: string }) 
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize })
   const { copy, feedback } = useCopy()
   return <div className="mt-4 flex flex-col gap-4">
-    <Button type="button" size="lg" className="w-full" disabled={create.isPending} onClick={() => make(false)}>Create</Button>
+    <Button size="block" disabled={create.isPending} onClick={() => make(false)}>Create</Button>
     <Rows>
       <Row icon={<I icon={UserGroupIcon} size={20} className="text-hue-blue" />} title="Create for the team" disabled={create.isPending} onClick={() => make(true)} />
       <Row icon={<I icon={PencilEdit02Icon} size={20} className="text-hue-blue" />} title="Customize first" disabled={create.isPending} onClick={() => make(false, true)} />
@@ -123,10 +124,10 @@ function CreateButton({ template }: { template: Template }) {
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize })
   return <>
     <span className="inline-flex">
-      <Button type="button" className="rounded-r-none" disabled={create.isPending} onClick={() => make(false)}>Create</Button>
+      <Button className="rounded-r-none" disabled={create.isPending} onClick={() => make(false)}>Create</Button>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button type="button" size="icon" aria-label={`More ways to create ${template.name}`} disabled={create.isPending}
-          className="rounded-l-none border-l border-primary-foreground/20" />}><I icon={ArrowDown01Icon} size={14} /></DropdownMenuTrigger>
+        <DropdownMenuTrigger render={<Button size="icon" aria-label={`More ways to create ${template.name}`} disabled={create.isPending}
+          className="rounded-l-none" />}><I icon={ArrowDown01Icon} size={14} /></DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           <DropdownMenuItem onClick={() => make(false)}><I icon={UserIcon} size={16} />Just for me</DropdownMenuItem>
           <DropdownMenuItem onClick={() => make(true)}><I icon={UserGroupIcon} size={16} />For the whole team</DropdownMenuItem>
@@ -145,14 +146,14 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
   useEdgeBack({ page: body, onBack })
   return <>
     <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 phone:px-4">
-      <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 phone:pb-4 animate-[fadein_160ms_ease-out] phone:my-0 phone:pt-0">
+      <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 phone:pb-4 animate-fade phone:my-0 phone:pt-0">
         <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:gap-3.5 phone:rounded-2xl phone:border-0 phone:bg-card phone:p-4 dark:phone:bg-raised/75">
           <span className="shrink-0"><Face bot={shown(template)} size={phone ? 56 : 96} /></span>
           <div className="flex min-w-0 flex-col phone:w-full">
             {!phone && <h2 className="m-0 text-[24px]/[32px] font-semibold text-ink wrap-anywhere">{template.name}</h2>}
             <p className="m-0 mt-2 phone:mt-0 text-base/[1.55] text-body phone:text-base/[20px]">{template.summary}</p>
             {!phone && <div className="mt-5 flex flex-wrap items-center gap-2"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>}
-            {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-[13px] text-mute">Works with
+            {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-caption text-mute">Works with
               {template.apps.filter(isBrand).map((kind) => <span key={kind} role="img" aria-label={CONNECTION_TITLES[kind]} title={CONNECTION_TITLES[kind]} className="inline-flex"><Glyph name={kind} size={16} /></span>)}</p>}
             {template.team && <Shared team={template.team} onRemoved={onBack} />}
           </div>
@@ -167,14 +168,14 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
 
 function SharedBy({ email, className }: { email: string; className?: string }) {
   const name = usePeople().data?.find((person) => person.email === email)?.name || personName(email)
-  return <span className={cn('text-[13px] text-mute', className)}>Shared by {name}</span>
+  return <span className={cn('text-caption text-mute', className)}>Shared by {name}</span>
 }
 
 function Shared({ team, onRemoved }: { team: NonNullable<Template['team']>; onRemoved: () => void }) {
   const remove = useRemoveTemplate()
-  return <p className="m-0 mt-4 flex items-center gap-2 text-[13px]">
-    <SharedBy email={team.sharedBy} className="text-[13px]" />
-    {team.canRemove && <Button type="button" variant="link" disabled={remove.isPending} onClick={() => remove.mutate(team.id, { onSuccess: onRemoved })}>Remove</Button>}
+  return <p className="m-0 mt-4 flex items-center gap-2 text-caption">
+    <SharedBy email={team.sharedBy} className="text-caption" />
+    {team.canRemove && <Button variant="link" disabled={remove.isPending} onClick={() => remove.mutate(team.id, { onSuccess: onRemoved })}>Remove</Button>}
     <Feedback error={remove.error} message="Couldn’t remove the template. Refresh and try again." />
   </p>
 }
@@ -185,12 +186,12 @@ function Examples({ template }: { template: Template }) {
     {template.examples.map((example) => <div key={example.ask} className="flex flex-col gap-4">
       <div className="flex gap-3">
         {me ? <PersonFace name={me.name} email={me.email} size={28} /> : <span className="size-7 shrink-0" />}
-        <div className="flex min-w-0 flex-col items-start gap-1"><span className="text-[13px] text-body">{me?.name ?? 'You'}</span>
+        <div className="flex min-w-0 flex-col items-start gap-1"><span className="text-caption text-body">{me?.name ?? 'You'}</span>
           <span className="rounded-[4px_14px_14px_14px] bg-soft px-3.5 py-2 text-sm text-ink">{example.ask}</span></div>
       </div>
       <div className="flex gap-3">
         <span className="-mx-[3px] -mt-[3px]"><Face bot={shown(template)} size={34} /></span>
-        <div className="flex min-w-0 flex-col gap-1"><span className="text-[13px] text-body">{template.name}</span>
+        <div className="flex min-w-0 flex-col gap-1"><span className="text-caption text-body">{template.name}</span>
           <span className="text-sm text-ink">{example.answer}</span></div>
       </div>
     </div>)}

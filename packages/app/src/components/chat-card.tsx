@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
+import { mergeProps } from '@base-ui/react/merge-props'
+import { useRender } from '@base-ui/react/use-render'
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { cn } from '@/lib/utils'
 
 export type CardTone = 'needs' | 'done' | 'info' | 'failed'
@@ -15,10 +17,14 @@ const TILE: Record<CardTone, string> = {
 const LINE: Record<CardTone, string> = { needs: 'text-tone-amber', done: 'text-tone-green', info: 'text-mute', failed: 'text-tone-red' }
 const DOT: Record<CardTone, string> = { needs: 'bg-amber', done: 'bg-tone-green', info: 'bg-mute-2', failed: 'bg-tone-red' }
 
-export const CARD_SHELL = 'flex w-full max-w-[560px] min-w-0 flex-col overflow-hidden rounded-lg border border-hair bg-card text-ink'
+const SHELL = 'flex w-full max-w-[560px] min-w-0 flex-col overflow-hidden rounded-lg border border-hair bg-card text-ink'
+
+export function ChatCard({ className, render, ...props }: useRender.ComponentProps<'div'>) {
+  return useRender({ defaultTagName: 'div', props: mergeProps<'div'>({ className: cn(SHELL, className) }, props), render })
+}
 
 export function CardHead({ icon, media, tone = 'info', title, status, aside, opens }: { icon?: ReactNode; media?: ReactNode; tone?: CardTone; title: ReactNode; status?: ReactNode; aside?: ReactNode; opens?: boolean }) {
-  return <div data-card-head className="flex min-w-0 items-center gap-3 px-3.5 py-3">
+  return <div data-card-head className="card-head flex min-w-0 items-center gap-3 px-3.5 py-3">
     {media}
     {icon && <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', TILE[tone])}>{icon}</span>}
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -36,13 +42,11 @@ export function CardBody({ children, className }: { children: ReactNode; classNa
 
 export function CardFoot({ quiet, children }: { quiet?: ReactNode; children?: ReactNode }) {
   return <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-hair px-3.5 py-2.5">
-    {quiet && <span className="flex min-w-0 items-center gap-3 text-[13px] text-mute">{quiet}</span>}
+    {quiet && <span className="flex min-w-0 items-center gap-3 text-caption text-mute">{quiet}</span>}
     <span className="ml-auto flex flex-wrap items-center justify-end gap-2">{children}</span>
   </div>
 }
 
-export const CARD_BUTTON = 'h-8 rounded-lg px-3 text-[13px] font-medium'
-export const CARD_SECONDARY = 'bg-soft text-ink not-disabled:hover:bg-[color-mix(in_oklch,var(--soft),var(--ink)_6%)]'
 
 export function Fields({ children }: { children: ReactNode }) {
   return <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">{children}</dl>

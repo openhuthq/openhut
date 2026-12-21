@@ -1,4 +1,4 @@
-import { PageHeader, DesktopNav } from '@/components/page-header'
+import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { AccessFailures } from './access-failures'
 import { ErrorNote } from '@/components/error-note'
 import { PHONE, useMedia } from '@/lib/media'
@@ -10,11 +10,13 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Glyph } from '@/components/glyph'
-import { I, InWindow, PILL, Row, Rows, TINT } from '@/components/kit'
-import { useConnections } from '@/lib/queries/connections'
+import { Row, Rows } from '@/components/rows'
+import { I } from '@/components/ui/icon'
+import { InWindow } from '@/components/window'
+import { useConnections } from '@/db/connections'
 import { byName, INTEGRATIONS, type Integration } from '@/config/catalog'
 import { ConnectSheet, useQuickConnect } from '@/features/connections/components/connect-sheets'
-import { useMe } from '@/lib/queries/people'
+import { useMe } from '@/db/people'
 import { useMoreBelow } from '@/lib/more-below'
 import { cn } from '@/lib/utils'
 
@@ -56,7 +58,7 @@ export function AddAppDialog({ onClose }: { onClose: () => void }) {
       <ErrorNote message={quick.error} />
       <AccessFailures />
       <Rows>{byName(items, (item) => item.title).map((item) => <Row key={item.name} icon={<Glyph name={item.name} size={20} />} title={item.title} note={item.short} disabled={quick.pending} onClick={() => connect(item)}>
-        <span data-add-app={item.name} className={cn(PILL, TINT, 'inline-flex items-center')}>Connect</span>
+        <span data-add-app={item.name} className="text-caption font-medium phone:text-[16px] phone:font-normal phone:text-action">Connect</span>
       </Row>)}</Rows>
       {!items.length && <p className="m-0 py-6 text-center text-base text-mute">No app matches “{query.trim()}”.</p>}
     </div>
@@ -72,10 +74,10 @@ export function AddAppDialog({ onClose }: { onClose: () => void }) {
     <div ref={list.ref} className={cn('no-scrollbar min-h-0 flex-1 overflow-y-auto pb-3', list.more && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-32px),transparent)]')}>
       {items.map((item) => <div key={item.name} className="flex min-h-[54px] items-center gap-3.5">
         <Glyph name={item.name} size={28} />
-        <span className="grid min-w-0 flex-1 gap-0.5"><b className="truncate text-sm font-medium">{item.title}</b><small className="truncate text-[13px] text-mute">{item.short}</small></span>
-        <Button type="button" variant="ghost" size="sm" disabled={quick.pending} onClick={() => connect(item)}>Connect</Button>
+        <span className="grid min-w-0 flex-1 gap-0.5"><b className="truncate text-sm font-medium">{item.title}</b><small className="truncate text-caption text-mute">{item.short}</small></span>
+        <Button variant="ghost" size="sm" disabled={quick.pending} onClick={() => connect(item)}>Connect</Button>
       </div>)}
-      {!items.length && <p className="m-0 py-6 text-center text-[13px] text-mute">No app matches “{query.trim()}”.</p>}
+      {!items.length && <p className="m-0 py-6 text-center text-caption text-mute">No app matches “{query.trim()}”.</p>}
     </div>
     {connecting && me && <ConnectSheet me={me} item={connecting} onClose={() => setConnecting(undefined)} />}
   </Dialog>

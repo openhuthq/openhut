@@ -11,7 +11,7 @@ export function joinsOf({ messages, lead }: { messages: Said[]; lead: string }):
   const seen = new Set([lead])
   const fresh = (ids: string[]) => ids.filter((id) => !seen.has(id) && seen.add(id))
   return messages.map((message) => {
-    const meta = z.safeParse(Addressed, message.metadata).data
+    const meta = message.metadata == null ? undefined : z.safeParse(Addressed, message.metadata).data
     const before = message.role === 'assistant' && meta?.agentId ? fresh([meta.agentId]) : []
     return { before, after: fresh(meta?.to ?? []) }
   })

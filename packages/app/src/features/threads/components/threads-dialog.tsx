@@ -3,27 +3,30 @@ import { useState } from 'react'
 import { Checkbox } from '@base-ui/react/checkbox'
 import { Archive02Icon, ArrowRight01Icon, Clock01Icon, Message01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { Face } from '@/components/bot-face'
-import { useBots } from '@/lib/queries/bots'
-import { I, TINT } from '@/components/kit'
+import { useBots } from '@/db/bots'
+import { I } from '@/components/ui/icon'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { LIST_ROW, ListDialog, ListGroup, ListNote } from '@/components/list-dialog'
+import { ListDialog, ListGroup, ListNote } from '@/features/threads/components/list-dialog'
 import { PlaceMark } from '@/components/place-icon'
 import { ErrorNote } from '@/components/error-note'
 import { threadRoute } from '@/config/paths'
-import { useListedThreads, useRenameThread } from '@/features/threads/api/threads'
-import { groupsOf, markOf, shownTitle, sideThreads, type Row } from '@/features/threads/sidebar'
-import { THREAD_ICONS, ThreadTitle, SnoozeButton, LIFTED, membersOf, RenameField, RowFaces, StatusIcon, ThreadMenu, useRows } from '@/features/threads/components/thread-list'
+import { settlementTarget } from '@/db/settle'
+import { useListedThreads, useRenameThread } from '@/db/threads'
+import { groupsOf, markOf, shownTitle, sideThreads, type Row } from '@/features/threads/thread-row'
+import { THREAD_ICONS, ThreadTitle, SnoozeButton, membersOf, RenameField, RowFaces, StatusIcon, ThreadMenu, useRows } from '@/features/threads/components/thread-list'
 import { memberOf, type SourcedThread } from '@/lib/places'
-import { useOwner, usePeople } from '@/lib/queries/people'
+import { useOwner, usePeople } from '@/db/people'
 import { ago, personName } from '@/lib/format'
 import { PHONE, useMedia } from '@/lib/media'
 import { SettledInPlace, useInPlace, useSettleActions } from '@/features/threads/components/settle-actions'
 import { useCopy } from '@/components/copy-button'
 import { withBase } from '@/lib/base'
 import { cn } from '@/lib/utils'
-import { SwipeAction } from '@/components/swipe-action'
+import { SwipeAction } from '@/features/threads/components/swipe-action'
 
+const LIST_ROW = 'flex h-9 w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-normal text-ink no-underline outline-none hover:bg-hover focus-visible:bg-hover phone:h-12 phone:rounded-none phone:px-3.5 phone:text-[16px]'
+const LIFTED = 'pointer-coarse:data-popup-open:scale-[.96] pointer-coarse:data-popup-open:bg-card pointer-coarse:data-popup-open:shadow-menu'
 const ROW = cn(LIST_ROW, 'h-auto min-h-9 gap-2 py-1 phone:h-auto phone:min-h-12 phone:[&_[data-blank]]:hidden', LIFTED)
 
 const CARD = 'flex flex-col gap-1 phone:gap-0 phone:overflow-hidden phone:rounded-lg phone:border-[0.5px] phone:border-hair phone:bg-card phone:[&>*+*]:shadow-[inset_0_1px_0_var(--hair)]'
@@ -62,11 +65,11 @@ export function ThreadsDialog({ botId, title = 'Threads', onClose }: { botId?: s
   const rowOf = (row: Row) => {
     if (kept.settling(row)) return <SettledInPlace anchored key={row.thread.id} thread={row.thread} className={cn(ROW, 'py-0 pr-1.5 phone:pr-1')} disabled={busy} onReopen={() => reopen([row.thread])} expires={kept.expires(row)} />
     if (picked) return <PickRow key={row.thread.id} row={row} disabled={busy || blocked.has(row.thread.id)} checked={!blocked.has(row.thread.id) && picked.includes(row.thread.id)} onPick={() => pick(row.thread.id)} />
-    return <DialogRow key={row.thread.id} row={row} busy={busy} disabled={busy || blocked.has(row.thread.id)} onSettle={() => change({ threads: [row.thread] })} />
+    return <DialogRow key={row.thread.id} row={row} busy={busy} disabled={busy || blocked.has(row.thread.id)} onSettle={settlementTarget(row.thread, botId) ? () => change({ threads: [row.thread] }) : undefined} />
   }
   const renderRows = (items: Row[]) => <div className={CARD}>{items.map(rowOf)}</div>
-  const tools = <Button type="button" variant="bare" disabled={busy || (!picked && !rows.length)} aria-busy={busy} aria-label={busy ? 'Updating threads' : undefined} onClick={() => setPicked(picked ? null : [])}
-    className={cn('relative grid h-8 w-16 focus-visible:underline place-items-center rounded-md px-2 text-sm font-normal text-ink hover:bg-hover phone:h-11 phone:text-[16px]', ACTION, picked && 'font-semibold', !busy && !picked && !rows.length && 'invisible')}>
+  const tools = <Button variant="ghost" size="sm" disabled={busy || (!picked && !rows.length)} aria-busy={busy} aria-label={busy ? 'Updating threads' : undefined} onClick={() => setPicked(picked ? null : [])}
+    className={cn('w-16', picked && 'font-semibold', !busy && !picked && !rows.length && 'invisible')}>
     <span className={busy ? 'invisible' : undefined}>{picked ? 'Done' : 'Select'}</span>
     {busy && <Spinner className="absolute" />}
   </Button>
@@ -79,7 +82,7 @@ export function ThreadsDialog({ botId, title = 'Threads', onClose }: { botId?: s
         {[0, 1, 2].map(key => <div key={key} className={LIST_ROW}><span className="h-3 w-2/3 rounded bg-soft" /></div>)}
       </div>}
       {open.isError && <LoadError onRetry={() => void open.refetch()} />}
-      {groups.map((group) => <ListGroup key={group.label} label={group.label} icon={THREAD_ICONS[group.label]} count={live(group.rows).length} {...fold(group.label)} action={!picked && group.label === 'Finished' && finished.length > 0 && <Button type="button" disabled={busy} variant="bare" onClick={() => change({ threads: finished.map((row) => row.thread), bulk: true })} className={cn('h-7 rounded-md px-1.5 text-xs font-normal text-mute hover:bg-hover hover:text-ink phone:h-11 phone:text-[13px]', ACTION)}>{finished.length === 1 ? 'Settle 1' : `Settle all ${finished.length}`}{!phone && ' finished'}</Button>}>
+      {groups.map((group) => <ListGroup key={group.label} label={group.label} icon={THREAD_ICONS[group.label]} count={live(group.rows).length} {...fold(group.label)} action={!picked && group.label === 'Finished' && finished.length > 0 && <Button variant="quiet" size="sm" disabled={busy} onClick={() => change({ threads: finished.map((row) => row.thread), bulk: true })}>{finished.length === 1 ? 'Settle 1' : `Settle all ${finished.length}`}{!phone && ' finished'}</Button>}>
         {renderRows(group.rows)}
       </ListGroup>)}
       {snoozed.length > 0 && <ListGroup label="Snoozed" count={live(snoozed).length} icon={<I icon={Clock01Icon} size={17} className="text-mute" />} {...fold('Snoozed')}>
@@ -92,8 +95,8 @@ export function ThreadsDialog({ botId, title = 'Threads', onClose }: { botId?: s
       {loaded && !kept.rows.length && !gone.length && !batch.length && <ListNote>No threads yet.</ListNote>}
       {picked && !retrying && <div className="sticky bottom-0 mt-auto flex items-center gap-2 bg-card pt-3 pl-2.5 phone:-mx-4 phone:bg-sidebar phone:px-4 phone:pb-3 phone:shadow-[inset_0_0.5px_0_var(--hair)]">
         <span className="flex-1 text-sm text-mute phone:hidden">{chosen.length} selected</span>
-        <Button type="button" variant="secondary" disabled={busy} onClick={() => setPicked(null)} className="phone:h-11 phone:flex-1 phone:text-[16px]">Cancel</Button>
-        <Button type="button" disabled={busy || !chosen.length} onClick={() => change({ threads: chosen, bulk: true })} className="phone:h-11 phone:flex-1 phone:text-[16px]">Settle {chosen.length || ''}</Button>
+        <Button variant="secondary" disabled={busy} onClick={() => setPicked(null)} className="phone:flex-1 phone:text-[16px]">Cancel</Button>
+        <Button disabled={busy || !chosen.length} onClick={() => change({ threads: chosen, bulk: true })} className="phone:flex-1 phone:text-[16px]">Settle {chosen.length || ''}</Button>
       </div>}
     </ThreadViewport>
   </ListDialog>
@@ -122,11 +125,11 @@ function useStarter(thread: SourcedThread, shown: boolean): string | null {
 function LoadError({ settled, onRetry }: { settled?: boolean; onRetry: () => void }) {
   return <div className="flex items-center gap-2">
     <ErrorNote message={settled ? 'Couldn’t load settled threads.' : 'Couldn’t load threads.'} />
-    <Button type="button" variant="link" className="shrink-0 phone:h-11" onClick={onRetry}>Try again</Button>
+    <Button variant="link" onClick={onRetry}>Try again</Button>
   </div>
 }
 
-function DialogRow({ row, busy, disabled, onSettle }: { row: Row; busy: boolean; disabled: boolean; onSettle: () => void }) {
+function DialogRow({ row, busy, disabled, onSettle }: { row: Row; busy: boolean; disabled: boolean; onSettle?: () => void }) {
   const { thread } = row
   const starter = useStarter(thread, true)
   const [renaming, setRenaming] = useState(false)
@@ -155,12 +158,12 @@ function DialogRow({ row, busy, disabled, onSettle }: { row: Row; busy: boolean;
       </a>
     </ThreadMenu>
     <SnoozeButton thread={thread} disabled={busy} />
-    <Button type="button" variant="ghost" size="icon" className="hidden phone:inline-flex phone:w-16 focus-visible:bg-hover" aria-label={`Settle ${shownTitle(thread.title)}`} title="Settle" disabled={disabled} onClick={onSettle}>
+    {onSettle && <Button variant="ghost" size="icon" className="hidden phone:inline-flex phone:w-16" aria-label={`Settle ${shownTitle(thread.title)}`} title="Settle" disabled={disabled} onClick={onSettle}>
       <I icon={Tick02Icon} size={19} className="size-[19px]" />
-    </Button>
+    </Button>}
     {!copied && feedback}
   </div>
-  return <SwipeAction disabled={disabled} label="Settle" tone="bg-pass" onAction={onSettle}>{content}</SwipeAction>
+  return onSettle ? <SwipeAction disabled={disabled} label="Settle" tone="bg-pass" onAction={onSettle}>{content}</SwipeAction> : content
 }
 
 function PickRow({ row, checked, disabled, onPick }: { row: Row; disabled: boolean; checked: boolean; onPick: () => void }) {
@@ -184,7 +187,7 @@ function SettledRow({ thread, failed, disabled, onReopen }: { failed: boolean; t
       <PlaceMark place={thread.place} />
       <span className="contents phone:hidden"><RowFaces ids={membersOf(thread)} /></span>
     </a>
-    {!failed && <Button type="button" variant="secondary" size="sm" aria-label={`Reopen ${shownTitle(thread.title)}`} className={cn(TINT, 'focus-visible:underline')} data-thread-id={thread.id} disabled={disabled} onClick={onReopen}>Reopen</Button>}
+    {!failed && <Button size="sm" tint variant="secondary" aria-label={`Reopen ${shownTitle(thread.title)}`} data-thread-id={thread.id} disabled={disabled} onClick={onReopen}>Reopen</Button>}
   </div>
   return <SwipeAction disabled={disabled || failed} label="Reopen" tone="bg-primary" onAction={onReopen}>{row}</SwipeAction>
 }

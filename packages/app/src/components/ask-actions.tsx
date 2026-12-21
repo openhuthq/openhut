@@ -2,12 +2,12 @@ import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowUp02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
-import { CARD_LINK, I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { PhoneHeader } from '@/components/push-list'
 import { Dialog } from '@/components/ui/dialog'
 import { PHONE, useMedia } from '@/lib/media'
 import { Button } from '@/components/ui/button'
-import { useAnswer } from '@/lib/queries/asks'
+import { useAnswer } from '@/db/asks'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 const typed = new Map<string, string>()
@@ -38,18 +38,18 @@ export function AskActions({ bot, ask, words, children }: { bot: Bot; ask: Ask; 
     <input name="words" aria-label={`Reply to ${bot.name}`} placeholder={placeholder} maxLength={maxLength} autoComplete="off" enterKeyHint="send" autoFocus value={text}
       onChange={(event) => { typed.set(ask.id, event.target.value); setText(event.target.value) }}
       className="min-w-0 flex-1 border-0 bg-transparent text-sm text-ink outline-none placeholder:text-mute phone:text-[16px]" />
-    {text.trim() && <Button type="submit" data-tool size="icon-sm" aria-label="Send" className="rounded-full"><I icon={ArrowUp02Icon} size={15} className="text-primary-foreground" /></Button>}
+    {text.trim() && <Button type="submit" data-tool size="icon-sm" aria-label="Send" round><I icon={ArrowUp02Icon} size={15} className="text-primary-foreground" /></Button>}
   </form>
   const reply = words === false ? null : phone ? <>
-    <Button ref={trigger} type="button" data-tool variant="bare" className={CARD_LINK} aria-haspopup="dialog" aria-expanded={writing} onClick={() => setWriting(true)}>Reply</Button>
+    <Button size="xs" variant="quiet" ref={trigger} data-tool aria-haspopup="dialog" aria-expanded={writing} onClick={() => setWriting(true)}>Reply</Button>
     {writing && <Dialog size="full" label={`Reply to ${bot.name}`} onClose={close} className="flex-col">
       <PhoneHeader title={`Reply to ${bot.name}`} label="Reply" onClose={close} />
       <div className="min-h-0 overflow-auto px-4 pb-4">{field}</div>
     </Dialog>}
   </> : <Popover open={writing} onOpenChange={setWriting}>
-    <PopoverTrigger render={<Button type="button" data-tool variant="bare" className={CARD_LINK} />}>Reply</PopoverTrigger>
+    <PopoverTrigger render={<Button size="xs" variant="quiet" data-tool />}>Reply</PopoverTrigger>
     <PopoverContent align="start" className="w-[min(360px,calc(100vw-24px))] p-2">{field}</PopoverContent>
   </Popover>
-  const dismiss = ask.status === 'open' && ask.kind !== 'call_tool' && <Button type="button" data-tool variant="bare" className={CARD_LINK} onClick={() => answer.mutate({ id: ask.id, verb: 'declines', body: {}, said: 'Dismissed' })}>Dismiss</Button>
-  return <div data-answers className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 phone:[&_button]:min-h-11! phone:[&_button]:min-w-11 pointer-coarse:[&_button]:min-h-11! pointer-coarse:[&_button]:min-w-11">{children}{reply}{dismiss}</div>
+  const dismiss = ask.status === 'open' && ask.kind !== 'call_tool' && <Button size="xs" variant="quiet" data-tool onClick={() => answer.mutate({ id: ask.id, verb: 'declines', body: {}, said: 'Dismissed' })}>Dismiss</Button>
+  return <div data-answers className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 [&_[data-slot=button]:not([data-tool])]:h-auto [&_[data-slot=button]:not([data-tool])]:min-h-[30px] [&_[data-slot=button]:not([data-tool])]:max-w-full [&_[data-slot=button]:not([data-tool])]:rounded-[15px] [&_[data-slot=button]:not([data-tool])]:px-3.5 [&_[data-slot=button]:not([data-tool])]:py-1 [&_[data-slot=button]:not([data-tool])]:whitespace-normal phone:[&_[data-slot=button]:not([data-tool])]:min-h-11 phone:[&_[data-slot=button]:not([data-tool])]:rounded-xl phone:[&_button]:min-h-11! phone:[&_button]:min-w-11 pointer-coarse:[&_button]:min-h-11! pointer-coarse:[&_button]:min-w-11">{children}{reply}{dismiss}</div>
 }

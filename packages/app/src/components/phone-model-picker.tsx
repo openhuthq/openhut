@@ -1,10 +1,11 @@
-import { PageHeader } from '@/components/page-header'
+import { PageHeader } from '@/components/ui/page-header'
 import { PhoneNav } from '@/components/phone-nav'
+import { PushPage } from '@/components/push-list'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight01Icon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { EFFORT_NAMES, EFFORTS, modelKey, PROVIDERS, providerInfo, reasons, type Effort, type Provider, type ProviderId } from '@openhut/common/models/provider.ts'
 import { Glyph } from '@/components/glyph'
-import { I, SOFT_TRIGGER } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import type { ModelPickerProps } from '@/components/model-picker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
@@ -23,10 +24,10 @@ export function PhoneModelPicker(props: ModelPickerProps) {
   const { split, model } = find({ providers, key: value })
   const description = split ? [model?.name ?? split.model, providerInfo(split.provider).short, effort && reasons(split.provider) && EFFORT_NAMES[effort]].filter(Boolean).join(', ') : none?.name ?? 'Choose a model'
   return <>
-    <button ref={trigger} type="button" className={cn(className ?? SOFT_TRIGGER, 'phone:h-auto phone:min-h-11 phone:py-1.5 focus-visible:bg-picked')} disabled={disabled}
+    <Button ref={trigger} variant={props.variant === 'field' ? 'field' : 'secondary'} size="sm" className={cn(className ?? 'w-full min-w-0 justify-between', 'phone:h-auto phone:py-1.5')} disabled={disabled}
       aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${description}`} onClick={() => setOpen(true)}>
       {children}
-    </button>
+    </Button>
     {open && !disabled && <PickerDialog {...props} close={() => { setOpen(false); trigger.current?.focus({ preventScroll: true }) }} />}
   </>
 }
@@ -62,33 +63,43 @@ function PickerDialog({ providers, only, except, value, onSetUp, onPick, onEffor
     navigation.current?.focus({ preventScroll: true })
   }, [shown])
   return <Dialog size="full" nested onClose={close} className="flex-col">
-    <div ref={fitViewport} data-model-picker className="flex min-h-0 flex-1 flex-col [container-type:size]">
-      <PageHeader as={DialogTitle} title={phoneTitle ?? label}
-        leading={<PhoneNav ref={navigation} back={!!provider && !only} onClick={provider && !only ? () => show(undefined) : close} />} />
-      {provider ? <PhoneModels key={provider.id} provider={provider} value={value} effort={onEffort && reasons(provider.id) ? effort : undefined}
-        onPick={(key, draft) => { close(); onPick(key, draft) }} /> :
-        <div ref={choices} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">
-          {none && <button type="button" className={ROW} aria-pressed={value === null} onClick={() => { close(); if (value !== null) onPick(null) }}>{none.icon}{none.name}{value === null && <Check />}</button>}
-          {(['subscription', 'key'] as const).map((kind) => {
-            const group = offered.filter((info) => info.kind === kind)
-            return group.length > 0 && <div key={kind}>
-              <h3 className="mx-3 mt-4 mb-1 text-[14px] font-medium text-mute">{kind === 'subscription' ? 'Subscriptions' : 'API keys'}</h3>
-              {group.map(({ id, short }) => {
-                const ready = connected(id)
-                const current = split?.provider === id && model?.on
-                return <button type="button" key={id} data-provider={id} aria-current={current || undefined} disabled={!ready && !onSetUp} className={cn(ROW, 'disabled:text-mute')} onClick={() => {
-                  if (ready) { previous.current = { id, top: choices.current?.scrollTop ?? 0 }; show(id) }
-                  else { close(); onSetUp?.(id) }
-                }}>
-                  <Glyph name={id} size={20} />
-                  <span className="min-w-0 flex-1">{short}{current && <span className="block text-[14px] text-mute">{model.name}</span>}</span>
-                  {current && <Check />}
-                  {ready ? <I icon={ArrowRight01Icon} /> : <span className="text-[14px]">{onSetUp ? 'Connect' : 'Not set up'}</span>}
-                </button>
-              })}
-            </div>
-          })}
-        </div>}
+    <div ref={fitViewport} data-model-picker className="model-picker relative flex min-h-0 flex-1 flex-col overflow-clip [container-type:size]">
+      {only && provider ? <>
+        <PageHeader as={DialogTitle} title={phoneTitle ?? label} leading={<PhoneNav ref={navigation} onClick={close} />} />
+        <PhoneModels key={provider.id} provider={provider} value={value} effort={onEffort && reasons(provider.id) ? effort : undefined}
+          onPick={(key, draft) => { close(); onPick(key, draft) }} />
+      </> : <>
+        <section data-moves className="push-under flex min-h-0 flex-1 flex-col">
+          <PageHeader as={DialogTitle} title={phoneTitle ?? label}
+            leading={<PhoneNav ref={navigation} onClick={close} />} />
+          <div ref={choices} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">
+            {none && <button type="button" className={ROW} aria-pressed={value === null} onClick={() => { close(); if (value !== null) onPick(null) }}>{none.icon}{none.name}{value === null && <Check />}</button>}
+            {(['subscription', 'key'] as const).map((kind) => {
+              const group = offered.filter((info) => info.kind === kind)
+              return group.length > 0 && <div key={kind}>
+                <h3 className="mx-3 mt-4 mb-1 text-[14px] font-medium text-mute">{kind === 'subscription' ? 'Subscriptions' : 'API keys'}</h3>
+                {group.map(({ id, short }) => {
+                  const ready = connected(id)
+                  const current = split?.provider === id && model?.on
+                  return <button type="button" key={id} data-provider={id} aria-current={current || undefined} disabled={!ready && !onSetUp} className={cn(ROW, 'disabled:text-mute')} onClick={() => {
+                    if (ready) { previous.current = { id, top: choices.current?.scrollTop ?? 0 }; show(id) }
+                    else { close(); onSetUp?.(id) }
+                  }}>
+                    <Glyph name={id} size={20} />
+                    <span className="min-w-0 flex-1">{short}{current && <span className="block text-[14px] text-mute">{model.name}</span>}</span>
+                    {current && <Check />}
+                    {ready ? <I icon={ArrowRight01Icon} /> : <span className="text-[14px]">{onSetUp ? 'Connect' : 'Not set up'}</span>}
+                  </button>
+                })}
+              </div>
+            })}
+          </div>
+        </section>
+        {provider && <PushPage key={provider.id} back={phoneTitle ?? label} label={providerInfo(provider.id).short} onBack={() => show(undefined)}>
+          <PhoneModels provider={provider} value={value} effort={onEffort && reasons(provider.id) ? effort : undefined}
+            onPick={(key, draft) => { close(); onPick(key, draft) }} />
+        </PushPage>}
+      </>}
     </div>
   </Dialog>
 }
@@ -134,7 +145,7 @@ function PhoneModels({ provider, value, effort, onPick }: Pick<ModelPickerProps,
             event.currentTarget.focus({ preventScroll: true })
             if (!picked) setDraft({ key, effort })
           }}>
-          {provider.kind === 'key' && <Glyph name={glyphOf({ provider: provider.id, model: model.id })} size={18} />}
+          {(provider.kind === 'key' || provider.id === 'antigravity') && <Glyph name={glyphOf({ provider: provider.id, model: model.id })} size={18} />}
           <span className="min-w-0 flex-1">{model.name}{side && <span className="block text-[14px] font-normal text-mute">{side}</span>}</span>
           <span className="size-6 shrink-0">{picked && <Check />}</span>
         </button>
@@ -147,7 +158,7 @@ function PhoneModels({ provider, value, effort, onPick }: Pick<ModelPickerProps,
     {selected && (effort || changed) && <footer className="shrink-0 border-t border-hair px-4 py-2">
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-[15px] font-medium">{changed || query ? selected.name : 'Reasoning effort'}</span>
-        {changed && <Button type="button" className="rounded-full focus-visible:underline" onClick={() => onPick(draft.key, draft.effort)}>Done</Button>}
+        {changed && <Button round onClick={() => onPick(draft.key, draft.effort)}>Done</Button>}
       </div>
       {draft.effort && <ToggleGroup variant="segmented" aria-label={`Reasoning effort for ${selected.name}`} className="mt-1.5 flex w-full rounded-xl" value={draft.effort} onPick={(next) => setDraft({ ...draft, effort: next as Effort })}>
         {EFFORTS.map((each) => <ToggleGroupItem key={each} type="button" value={each} className="h-11 min-w-0 flex-1 justify-center rounded-[10px] px-0 focus-visible:bg-picked data-pressed:text-action phone:text-[14px]">{EFFORT_NAMES[each]}</ToggleGroupItem>)}

@@ -1,17 +1,16 @@
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { CODER_LOOK } from '@openhut/common/bots/bot.ts'
 import type { StartedRun } from '@openhut/common/threads/delegation.ts'
-import { CARD_SHELL } from '@/components/chat-card'
 import { CoderMark } from '@/components/coder-mark'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { StatusMark } from '@/components/status-mark'
 import { artifactPath, THREAD_PREFIX } from '@/config/paths'
-import { useDelegations } from '@/features/threads/api/threads'
+import { useDelegations } from '@/db/threads'
 import { WORD } from '@/features/threads/components/tracked-threads'
 import { usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
-const CARD = cn(CARD_SHELL, 'relative w-[440px] max-w-full flex-row items-center gap-3 px-3.5 py-3 text-left no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] aria-current:border-hue-blue aria-current:bg-tint')
+const CARD = cn('flex min-w-0 flex-col overflow-hidden rounded-lg border border-hair bg-card text-ink relative w-[440px] max-w-full flex-row items-center gap-3 px-3.5 py-3 text-left no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] aria-current:border-hue-blue aria-current:bg-tint')
 
 export function RunCard({ botId, threadId, leadId, run }: { botId: string; threadId: string; leadId: string; run: StartedRun }) {
   const live = useDelegations({ parentId: threadId, enabled: true }).data?.find((each) => each.id === run.id)

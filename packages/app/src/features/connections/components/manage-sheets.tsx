@@ -12,12 +12,12 @@ import { ErrorNote } from '@/components/error-note'
 import { Face } from '@/components/bot-face'
 import { ConfirmButton } from '@/components/confirm-button'
 import { RefreshIcon } from '@hugeicons/core-free-icons'
-import { useCreateGrant, useDeleteGrant, useGrants } from '@/lib/queries/grants'
-import { useBots } from '@/lib/queries/bots'
+import { useCreateGrant, useDeleteGrant, useGrants, useConnections } from '@/db/connections'
+import { useBots } from '@/db/bots'
 import { openSignInTab, useAuthorizeConnection, useDeleteConnection, useReconnect } from '@/features/connections/api/connections'
-import { useConnections } from '@/lib/queries/connections'
 import { connectionBrand, integration, kindNote } from '@/config/catalog'
-import { I, Section, BotCheck, SettingsSkeleton } from '@/components/kit'
+import { Section, BotCheck, SettingsSkeleton } from '@/components/rows'
+import { I } from '@/components/ui/icon'
 import { Field, Success } from '@/components/sheet'
 import { Input } from '@/components/ui/input'
 import { fieldError, formError } from '@/lib/api-client'
@@ -26,7 +26,7 @@ import { shortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { leave } from '@/lib/router'
 import { firstPicks } from '@/features/connections/for-bot'
-import { useAccessChanges } from '@/lib/queries/access-changes'
+import { useAccessChanges } from '@/db/access-changes'
 import { Feedback } from '@/components/feedback'
 
 const close = () => leave('/connections')
@@ -152,7 +152,7 @@ function ManageSheet({ connection, bots, fresh }: { connection: Connection; bots
     <span className="size-1.5 shrink-0 rounded-full bg-hue-amber" /><span className="shrink-0 font-medium text-hue-amber">{problem.title}</span><span className="text-mute">·</span><span className="truncate phone:whitespace-normal">{note}</span>
   </span> : note
   const action = <Button ref={reconnectButton} variant="secondary" aria-expanded={field ? keying : undefined} disabled={!fresh || authorize.isPending || reconnect.isPending} onClick={() => keying ? setKeying(false) : start()}
-    className={cn('shrink-0 gap-1.5 text-[13px]', problem && 'bg-[color-mix(in_oklch,var(--hue-amber)_16%,transparent)] text-[color-mix(in_oklch,var(--hue-amber)_60%,var(--ink))] hover:bg-[color-mix(in_oklch,var(--hue-amber)_24%,transparent)]')}>
+    className={cn('text-caption', problem && 'bg-[color-mix(in_oklch,var(--hue-amber)_16%,transparent)] text-[color-mix(in_oklch,var(--hue-amber)_60%,var(--ink))] hover:bg-[color-mix(in_oklch,var(--hue-amber)_24%,transparent)]')}>
     <I icon={RefreshIcon} size={14} />{label}
   </Button>
   return <ConnectionSetup brand={connectionBrand(connection)} title={connection.name} blurb={blurb} action={action} error={field ? formError(reconnect.error, [field.name]) : undefined} onClose={close}
@@ -166,7 +166,7 @@ function ManageSheet({ connection, bots, fresh }: { connection: Connection; bots
     {keying && field && <form onSubmit={save} className="flex animate-grow flex-col gap-2 rounded-lg border border-hair bg-tint p-3">
       <Field label={problem ? `${problem.title}. ${field.label}` : field.label} error={fieldError(reconnect.error, field.name)}>
         <span className="flex gap-2 phone:grid phone:grid-cols-2 phone:[&>input]:col-span-full"><Input mono name={field.name} type="password" required autoFocus autoComplete="off" placeholder={field.placeholder} className="min-w-0 flex-1" />
-          <Button type="button" variant="ghost" onClick={() => { setKeying(false); reconnectButton.current?.focus() }}>Cancel</Button><Button type="submit" disabled={!fresh || reconnect.isPending}>{reconnect.isPending ? 'Checking…' : 'Save'}</Button></span>
+          <Button variant="ghost" onClick={() => { setKeying(false); reconnectButton.current?.focus() }}>Cancel</Button><Button type="submit" disabled={!fresh || reconnect.isPending}>{reconnect.isPending ? 'Checking…' : 'Save'}</Button></span>
       </Field>
     </form>}
     <Section flush title="Who can use it"><BotGrants fresh={fresh} connection={connection} bots={bots} /></Section>

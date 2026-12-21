@@ -45,8 +45,8 @@ export function useCopy(success = 'Copied') {
         <Textarea readOnly aria-label="Text to copy" autoComplete="off" spellCheck={false} value={manual} className="max-h-[35dvh] select-text" onFocus={(event) => event.currentTarget.select()} />
       </div>
       <DialogFoot>
-        <Button type="button" variant="secondary" onClick={clear}>Done</Button>
-        <Button type="button" onClick={() => void copy(manual)}>Try again</Button>
+        <Button variant="secondary" onClick={clear}>Done</Button>
+        <Button onClick={() => void copy(manual)}>Try again</Button>
       </DialogFoot>
     </Dialog>
   return { copy, clear, copied, feedback }
@@ -55,7 +55,7 @@ export function useCopy(success = 'Copied') {
 export function CopyButton({ text, label, plain = false, variant = 'secondary', size = 'sm', className }: { text: string; label: string; plain?: boolean; className?: string } & ButtonVariants) {
   const { copy, feedback, copied } = useCopy()
   return <>
-    <Button type="button" variant={variant} size={size} className={className} onClick={() => void copy(text)}>
+    <Button variant={variant} size={size} className={className} onClick={() => void copy(text)}>
       <span aria-hidden className="inline-flex w-4 shrink-0 justify-center">{copied ? ICONS.check : !plain && ICONS.copy}</span>
       {label}
     </Button>

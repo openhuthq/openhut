@@ -1,10 +1,11 @@
 import { useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Button } from '@/components/ui/button'
+import { ListRow } from '@/components/rows'
 import { Face } from '@/components/bot-face'
-import { PersonFace } from '@/components/custom/person-face'
+import { PersonFace } from '@/components/person-face'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { useBots } from '@/lib/queries/bots'
-import { useOwner, usePeople } from '@/lib/queries/people'
+import { useBots } from '@/db/bots'
+import { useOwner, usePeople } from '@/db/people'
 import { matching, mentionAfter, mentionAt, mentionBefore, ROOM_AFTER, ROOM_BEFORE, taggedPeople } from '@/features/threads/members'
 import { cn } from '@/lib/utils'
 
@@ -49,12 +50,12 @@ export function PickList({ groups, at, label, onPick, onHover, className, style 
       {group.picks.map((pick) => {
         index += 1
         const mine = index
-        return <Button key={`${pick.kind}:${pick.id}`} type="button" variant="bare" role="option" aria-selected={mine === at}
-          className={cn('flex h-8 w-full phone:h-11 items-center justify-start gap-2 rounded-md px-2 text-left font-normal', mine === at && 'bg-tint')}
+        return <ListRow size="sm" picked={mine === at} key={`${pick.kind}:${pick.id}`} role="option" aria-selected={mine === at}
+         
           onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => { if (matchMedia("(hover: hover)").matches) onHover(mine) }} onClick={() => onPick(pick)}>
           {pick.kind === 'agent' ? <Face bot={pick.agent} size={24} className="-my-1" /> : <PersonFace name={pick.name} email={pick.email} size={20} className="mx-1" />}
           <span className="flex min-w-0 flex-1 items-baseline gap-1.5"><span className="shrink-0 font-book text-ink/85 phone:max-w-full phone:truncate">{pick.name}</span>{pick.kind === 'person' && <span className="min-w-0 truncate text-xs font-book text-mute">{pick.email}</span>}</span>
-        </Button>
+        </ListRow>
       })}
     </div>)}
   </div>

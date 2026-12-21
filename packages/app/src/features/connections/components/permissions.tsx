@@ -1,7 +1,8 @@
 import { Add01Icon, Delete02Icon, HelpCircleIcon, Settings02Icon, UnfoldMoreIcon, ViewIcon } from '@hugeicons/core-free-icons'
 import type { Permission, ToolGroup } from '@openhut/common/connections/connection.ts'
-import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Choice, I, MenuCard, FIELD_TRIGGER } from '@/components/kit'
+import { DropdownMenu, DropdownMenuTrigger, Choice, MenuCard } from '@/components/ui/dropdown-menu'
+import { Button } from '@/components/ui/button'
+import { I } from '@/components/ui/icon'
 import { cn } from '@/lib/utils'
 
 export const PERMISSIONS: { value: Permission; label: string; state: string; dot: string }[] = [
@@ -30,13 +31,13 @@ function Dot({ permission }: { permission: Permission }) {
 }
 
 export function PermissionState({ permission }: { permission: Permission }) {
-  return <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] text-ink"><Dot permission={permission} />{stateOf(permission)}</span>
+  return <span className="inline-flex shrink-0 items-center gap-1.5 text-caption text-ink"><Dot permission={permission} />{stateOf(permission)}</span>
 }
 
 export function PermissionPicker({ value, label, choices = PERMISSIONS.map((each) => each.value), disabled, compact, onPick }: { value: Permission | undefined; label: string; choices?: Permission[]; disabled?: boolean; compact?: boolean; onPick: (permission: Permission) => void }) {
   if (disabled) return value ? <PermissionState permission={value} /> : null
   return <DropdownMenu>
-    <DropdownMenuTrigger aria-label={label} className={cn(FIELD_TRIGGER, 'w-32 shrink-0 phone:h-11 phone:w-full', compact && 'h-7 border-transparent bg-transparent text-[13px]')}>
+    <DropdownMenuTrigger aria-label={label} render={<Button variant={compact ? 'ghost' : 'field'} size={compact ? 'sm' : 'default'} className="w-32 justify-between phone:w-full" />}>
       {value ? <><Dot permission={value} /><span className="min-w-0 flex-1 truncate text-left">{stateOf(value)}</span></> : <span className="min-w-0 flex-1 truncate text-left text-mute">Mixed</span>}<I icon={UnfoldMoreIcon} size={12} className="text-mute" />
     </DropdownMenuTrigger>
     <MenuCard label={label}>{PERMISSIONS.filter((each) => choices.includes(each.value)).map((each) => <Choice key={each.value} icon={<Dot permission={each.value} />} name={each.state} selected={value === each.value} onClick={() => onPick(each.value)} />)}</MenuCard>

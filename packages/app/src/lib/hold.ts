@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Ask } from '@openhut/common/asks/ask.ts'
-import type { Answer } from '@/lib/queries/asks'
+import type { Answer } from '@/db/asks'
 
 export const HOLD_MS = 5000
 export const SETTLE_MS = 400

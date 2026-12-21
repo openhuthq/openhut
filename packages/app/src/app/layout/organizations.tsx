@@ -1,8 +1,8 @@
 import { PlusSignIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { orgUrl, useCloud } from '@/lib/cloud'
-import { useCloudUrl } from '@/lib/queries/setup'
+import { useCloudUrl } from '@/db/setup'
 import { BASE, sameHut } from '@/lib/base'
 
 export function OrganizationsMenu() {

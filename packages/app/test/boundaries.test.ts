@@ -37,3 +37,12 @@ function crossings() {
 test('shared code imports no feature or app, and a feature imports no app or other feature', () => {
   assert.deepEqual(crossings(), [])
 })
+
+function deepImports() {
+  const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file))
+  return files.filter((file) => zoneOf(file) === 'app').flatMap((file) => importsOf(file).filter((target) => /^features\/[^/]+\/./.test(target)).map((target) => `${file} -> ${target}`)).sort()
+}
+
+test('the app reaches a feature only through its index.ts', () => {
+  assert.deepEqual(deepImports(), [])
+})

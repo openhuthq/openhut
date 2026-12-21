@@ -1,3 +1,4 @@
+import { setImmediate as nextTick } from 'node:timers/promises'
 import { randomBytes } from 'node:crypto'
 import type { FastifyReply } from 'fastify'
 import type { Selectable } from 'kysely'
@@ -53,6 +54,7 @@ export const JPEG = Buffer.from([0xff, 0xd8, 0xff])
 const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/
 
 const cache = new Map<string, Promise<Said[]>>()
+const facts = new WeakMap<Said[], Facts>()
 const answeredHere = new Map<string, string>()
 const stops = new Map<string, { cut: string; at: number }>()
 const covering = new Map<string, string>()
@@ -119,13 +121,14 @@ export const threadService = {
       if (!bot || (isMainRow(row) && !progress)) return []
       return [isMainRow(row) ? { id: bot.id, agent: bot } : { id: row.id, agent: bot, row }]
     })]
+    loadSaid(chats)
     const threads = await Promise.all(chats.map(async (chat) => {
       const said = await saidOf(chat).catch(() => [])
       if (!said.length && (!progress || chat.row)) return []
       const main = progress && !chat.row ? view.mains.get(chat.id) : undefined
       const thread = { ...threadOf({ chat, said, view }), ...main && { title: main.title } }
       if (!progress && thread.archived !== archived) return []
-      return !mine || mineFor({ thread, view }) ? [thread] : []
+      return !mine || thread.mine ? [thread] : []
     }))
     return threads.flat().sort((a, b) => rankOf(a) - rankOf(b) || b.updatedAt.localeCompare(a.updatedAt))
   },
@@ -447,6 +450,7 @@ export const threadService = {
     const { asks } = await waitingOn()
     for (const { id, progress_state } of rows) {
       if (progress_state && progress_state !== 'done') continue
+      await nextTick()
       const chat = await chatOf(id).catch(() => undefined)
       if (!chat) continue
       if (!limits.has(chat.agent.id)) limits.set(chat.agent.id, botService.find({ id: chat.agent.id }).then((facts) => facts.value.autoArchiveDays, () => null))
@@ -703,7 +707,6 @@ function startTurn({ chat, bot, final }: { chat: Chat; bot: BotRow; final: boole
     covering.set(`${chat.id}:${bot.id}`, waiting.at(-1)?.id ?? '')
     const started = Date.now()
     began = started
-    void sleep.awake(bot.id).catch(() => undefined)
     const work = turnWork({ bot, started })
     const live = liveThreads.turn({ thread: chat.id, botId: bot.id, turnId: id, answering: authorsOf(waiting) })
     signal.addEventListener('abort', () => live.end(), { once: true })
@@ -748,11 +751,14 @@ function startTurn({ chat, bot, final }: { chat: Chat; bot: BotRow; final: boole
     retryIn = failed && unavailable && waiting.every((each) => isWake(each.message)) ? laterRetry(`${chat.id}:${bot.id}`) : undefined
     if (!retryIn) unavailableTries.delete(`${chat.id}:${bot.id}`)
     if (skipped || !answered || retryIn || (failed && !web && !final && !noAnswer)) return
+    const answer = foldCard(message)
+    const words = textOf(answer)
+    // Before the reply is saved, so its file links never depend on the bot's computer.
+    if (!SILENT.test(words)) await chatFiles.keep({ botId: bot.id, threadId: chat.id, messageId: id, text: words }).catch((err: unknown) => log.warn({ event: 'thread.files_not_kept', agent: bot.id, thread: chat.id, error: messageOf(err) }))
     const said = await saidOf(chat)
     if (cutOf({ said, botId: bot.id, lead }) >= answered) return
     if (!web && !failed && unanswered({ said, botId: bot.id, lead }).at(-1)?.id !== answered) return
-    const answer = foldCard(message)
-    text = textOf(answer)
+    text = words
     const empty = !answer.parts.some((part) => part.type !== 'step-start')
     const silent = (empty && !aborted) || SILENT.test(text)
     const hops = Math.max(0, ...waiting.map((each) => hopsOf(each.message))) + 1
@@ -778,7 +784,6 @@ function startTurn({ chat, bot, final }: { chat: Chat; bot: BotRow; final: boole
     saved = true
     const ended = failed ? 'failed' : 'done'
     if (began) emit({ name: 'run.finished', target: { type: 'run', id, agentId: bot.id }, properties: { asked_by: scheduled({ waiting, said }) ? 'schedule' : 'person', outcome: aborted ? 'stopped' : ended, ms: Date.now() - began, tokens } })
-    if (!silent) void chatFiles.keep({ botId: bot.id, threadId: chat.id, messageId: id, text }).catch((err: unknown) => log.warn({ event: 'thread.files_not_kept', agent: bot.id, thread: chat.id, error: messageOf(err) }))
   }
   return { id, done: turns.start({ id, thread: chat.id, botId: bot.id, run, save }), text: () => text, saved: () => saved, retryIn: () => retryIn }
 }
@@ -963,12 +968,44 @@ async function runner({ actor, id }: { actor: Caller; id: string }): Promise<Bot
 function saidOf({ id, agent: bot }: Chat): Promise<Said[]> {
   const held = cache.get(id)
   if (held) return held
-  const found = db.selectFrom('message').select(['id', 'body', 'session']).where('thread_id', '=', id).orderBy('id').execute().then((rows) => rows.flatMap((row) => {
+  return keepSaid({ id, rows: db.selectFrom('message').select(['id', 'body', 'session']).where('thread_id', '=', id).orderBy('id').execute() })
+}
+
+function loadSaid(chats: Chat[]): void {
+  const ids = chats.map((chat) => chat.id).filter((id) => !cache.has(id))
+  if (ids.length < 2) return
+  const all = db.selectFrom('message').select(['thread_id', 'id', 'body', 'session']).where('thread_id', 'in', ids).orderBy('id').execute().then((rows) => {
+    const byThread = new Map<string, typeof rows>(ids.map((id) => [id, []]))
+    for (const row of rows) byThread.get(row.thread_id)?.push(row)
+    return byThread
+  })
+  for (const id of ids) void keepSaid({ id, rows: all.then((byThread) => byThread.get(id) ?? []) })
+}
+
+function keepSaid({ id, rows }: { id: string; rows: Promise<{ id: string; body: string; session: string | null }[]> }): Promise<Said[]> {
+  const found = rows.then((each) => each.flatMap((row) => {
     const message = z.safeParse(ChatMessage, JSON.parse(row.body)).data
     return message ? [{ id: row.id, by: HERE, message: { ...message, id: row.id }, session: row.session ?? undefined }] : []
   }))
   cache.set(id, found)
   found.catch(() => { if (cache.get(id) === found) cache.delete(id) })
+  return found
+}
+
+function factsOf({ said, lead }: { said: Said[]; lead: string }): Facts {
+  const held = facts.get(said)
+  if (held?.lead === lead) return held
+  const first = said.find((each) => each.message.role === 'user' && !isWake(each.message))
+  const found: Facts = {
+    lead, members: membersOf({ said, lead }), ends: endsOf({ said, lead }), preview: previewOf(said), author: first && metaOf(first.message).author,
+    last: said.findLast((each) => !metaOf(each.message).silent && !isWake(each.message)), activeId: said.findLast((each) => !isWake(each.message))?.id,
+    setups: said.flatMap((each, index) => each.message.parts.flatMap((part) => {
+      const card = z.safeParse(SetupPart, part).data
+      const done = card && said.slice(index + 1).some((later) => later.message.role === 'user' && textOf(later.message).trim() === `Done: ${card.data.title}`)
+      return card && !done ? [{ webhookId: card.data.webhookId, at: timeOf(each.id) }] : []
+    })),
+  }
+  facts.set(said, found)
   return found
 }
 
@@ -1073,17 +1110,16 @@ function waitsOn({ id, view }: { id: string; view: View }): boolean {
   })
 }
 
-function statusOf({ id, said, view, member }: { id: string; said: Said[]; view: View; member?: MemberRow }): ThreadStatus | null {
+function statusOf({ id, last, view, member }: { id: string; last?: Said; view: View; member?: MemberRow }): ThreadStatus | null {
   const seen = member?.seen_at ? new Date(member.seen_at).getTime() : 0
   if (waitsOn({ id, view }) || (member?.mentioned_at && new Date(member.mentioned_at).getTime() > seen)) return 'needs'
   if (turns.current(id) || view.busy.has(id)) return 'working'
-  const last = said.findLast((each) => !metaOf(each.message).silent && !isWake(each.message))
   if (last?.message.role === 'assistant' && metaOf(last.message).failed === true) return 'failed'
   if (last?.message.role === 'assistant' && metaOf(last.message).stopped === true) return 'stopped'
   return last?.message.role === 'assistant' && timeOf(last.id) > seen ? 'done' : null
 }
 
-function mineFor({ thread, view }: { thread: Thread; view: View }): boolean {
+function mineFor({ thread, view }: { thread: Pick<Thread, 'id' | 'agentId' | 'source'>; view: View }): boolean {
   if (thread.id === thread.agentId) return false
   if (view.members.get(thread.id)?.joined_at || waitsOn({ id: thread.id, view })) return true
   return view.owned.has(thread.agentId) && (thread.source === 'routine' || thread.source === 'webhook')
@@ -1092,14 +1128,9 @@ function mineFor({ thread, view }: { thread: Thread; view: View }): boolean {
 const RANKS: Record<ThreadStatus, number> = { needs: 0, failed: 0, stopped: 0, working: 1, done: 2 }
 const rankOf = (thread: Thread): number => thread.status ? RANKS[thread.status] : 2
 
-function isWaiting({ id, said, view }: { id: string; said: Said[]; view: View }): boolean {
+function isWaiting({ id, setups, view }: { id: string; setups: Facts['setups']; view: View }): boolean {
   if (waitsOn({ id, view })) return true
-  const { waiting } = view
-  return said.some((each, index) => each.message.parts.some((part) => {
-    const card = z.safeParse(SetupPart, part).data
-    if (!card || (waiting.calledAt.get(card.data.webhookId) ?? Infinity) > timeOf(each.id)) return false
-    return !said.slice(index + 1).some((later) => later.message.role === 'user' && textOf(later.message).trim() === `Done: ${card.data.title}`)
-  }))
+  return setups.some(({ webhookId, at }) => (view.waiting.calledAt.get(webhookId) ?? Infinity) <= at)
 }
 
 const LEADING = /^(?:(?:(?:hey|hi|hello|and|can you|could you|please)\b|[&,+:!.-])\s*)+/i
@@ -1198,15 +1229,15 @@ function threadOf({ chat: { id, agent: bot, row }, said, view }: { chat: Chat; s
   const at = (each: string | undefined) => new Date(each ? timeOf(each) : row?.created_at ?? bot.created_at).toISOString()
   const member = view.members.get(id)
   const origin = row ? JSON.parse(row.origin) as ThreadOrigin : APP_ORIGIN
-  const first = said.find((each) => each.message.role === 'user' && !isWake(each.message))
-  const author = first && metaOf(first.message).author
+  const { members, ends, preview, author, last, activeId, setups } = factsOf({ said, lead: bot.id })
+  const source = origin.platform as ThreadSource
   return {
-    id, object: 'thread', agentId: bot.id, lead: bot.id, members: membersOf({ said, lead: bot.id }), title: row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, said, view }), activeTurn: turns.current(id), turns: turns.states(id), ends: endsOf({ said, lead: bot.id }), preview: previewOf(said), archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
+    id, object: 'thread', mine: mineFor({ thread: { id, agentId: bot.id, source }, view }), agentId: bot.id, lead: bot.id, members, title: row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, setups, view }), activeTurn: turns.current(id), turns: turns.states(id), ends, preview, archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
     activeWork: !!turns.current(id) || view.busy.has(id),
-    archived: !!row && !!(row.archived_at || member?.archived_at), startedBy: typeof author === 'string' && view.people.has(author) ? author : null, status: statusOf({ id, said, view, member }),
+    archived: !!row && !!(row.archived_at || member?.archived_at), startedBy: typeof author === 'string' && view.people.has(author) ? author : null, status: statusOf({ id, last, view, member }),
     snoozedUntil: member?.snoozed_until && new Date(member.snoozed_until).getTime() > Date.now() ? new Date(member.snoozed_until).toISOString() : null,
-    seenAt: member?.seen_at ? new Date(member.seen_at).toISOString() : null, source: origin.platform as ThreadSource, titleBy: row?.title_by ?? 'auto', progress: progressOf({ row: row ?? view.mains.get(id), links: view.links.get(id) ?? [], working: !!turns.current(id) || view.busy.has(id) }),
-    createdAt: at(said[0]?.id), updatedAt: activeAt({ chat: { id, agent: bot, row }, said }).toISOString(),
+    seenAt: member?.seen_at ? new Date(member.seen_at).toISOString() : null, source, titleBy: row?.title_by ?? 'auto', progress: progressOf({ row: row ?? view.mains.get(id), links: view.links.get(id) ?? [], working: !!turns.current(id) || view.busy.has(id) }),
+    createdAt: at(said[0]?.id), updatedAt: at(activeId),
   }
 }
 
@@ -1253,6 +1284,7 @@ const scheduled = ({ waiting, said }: { waiting: Said[]; said: Said[] }): boolea
   || said.every((each) => each.message.role !== 'user' || isWake(each.message))
 const isWake = (message: ChatMessage): boolean => z.safeParse(Woken, message).success
 
+type Facts = { lead: string; members: string[]; ends: BotEnd[]; preview: string; author: unknown; last?: Said; activeId?: string; setups: { webhookId: string; at: number }[] }
 type Said = { id: string; by: string; message: ChatMessage; session?: string }
 type Inbound = { ref: string; at: Date; author: string; text: string; parts: ChatMessage['parts']; meta: Record<string, unknown> }
 type Waiting = { asks: Map<string, { agentId: string; anyone: boolean; personId: string | null }[]>; calledAt: Map<string, number> }

@@ -2,18 +2,19 @@ import { useId, useRef, useState } from 'react'
 import { ConfirmButton, ConfirmDialog } from '@/components/confirm-button'
 import { Delete02Icon, Link01Icon, Building03Icon, ComputerIcon, Download04Icon, Globe02Icon, Mic01Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon, MicOff01Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { I, PILL, Row, Rows, SettingsSkeleton } from '@/components/kit'
-import { useIsAdmin, useIsOwner, useMe, useOwner, useUpdateMe } from '@/lib/queries/people'
-import { useCloudUrl } from '@/lib/queries/setup'
+import { Row, Rows, SettingsSkeleton } from '@/components/rows'
+import { I } from '@/components/ui/icon'
+import { useIsAdmin, useIsOwner, useMe, useOwner, useUpdateMe } from '@/db/people'
+import { useCloudUrl } from '@/db/setup'
 import { cloudCall } from '@/lib/cloud'
 import { BASE } from '@/lib/base'
 import * as z from 'zod/mini'
-import { PersonFace } from '@/components/custom/person-face'
+import { PersonFace } from '@/components/person-face'
 import { personName } from '@/lib/format'
-import { useInstallSettings, useUpdateInstallSettings } from '@/lib/queries/install-settings'
+import { useInstallSettings, useUpdateInstallSettings } from '@/db/install-settings'
 import { setTheme, useLook, useTheme, type Theme } from '@/lib/theme'
 import { Feedback } from '@/components/feedback'
 import { ErrorNote } from '@/components/error-note'
@@ -84,7 +85,7 @@ function DeleteOrgRow() {
 
 function ExportRow() {
   return <Row icon={<I icon={Download04Icon} size={20} className="text-hue-slate" />} title="Export data" note="Download a copy of your team’s data">
-    <a href="/api/export" download className={cn(buttonVariants({ variant: 'ghost' }), PILL)}>Download</a>
+    <Button variant="ghost" size="sm" href="/api/export" download>Download</Button>
   </Row>
 }
 
@@ -101,7 +102,7 @@ export function ProfileSettings() {
     <ThemeRow />
   </Rows>
   {cloudUrl && <div className="mt-auto flex shrink-0 justify-center border-t border-hair pt-4">
-    <Button type="button" variant="destructive-ghost" onClick={() => location.assign('/delete-account')}><I icon={Delete02Icon} />Delete account</Button>
+    <Button variant="destructive-ghost" onClick={() => location.assign('/delete-account')}><I icon={Delete02Icon} />Delete account</Button>
   </div>}
   </>
 }
@@ -140,8 +141,8 @@ function SaveField({ name, label, value, placeholder, onSave, failed, pending, r
     {failed && <>
       <Feedback id={id} error message={`${label} wasn’t saved. Check it and try again.`} />
       <span className="flex gap-2">
-        <Button type="button" size="sm" onClick={save}>Save</Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => { if (input.current) input.current.value = value; reset(); input.current?.focus() }}>Revert</Button>
+        <Button size="sm" onClick={save}>Save</Button>
+        <Button size="sm" variant="ghost" onClick={() => { if (input.current) input.current.value = value; reset(); input.current?.focus() }}>Revert</Button>
       </span>
     </>}
   </span>
@@ -152,7 +153,7 @@ function ThemeRow() {
   const look = useLook()
   return <Row icon={<I icon={look === 'dark' ? Moon02Icon : Sun03Icon} size={20} className="text-hue-slate" />} title="Theme" note={isPhone() ? 'On this phone' : 'In this browser'} wide>
     <ToggleGroup variant="segmented" aria-label="Theme" value={theme} onPick={(value) => setTheme(value as Theme)} className="phone:grid phone:w-full phone:grid-cols-3">
-      {THEMES.map(({ value, name, icon }) => <ToggleGroupItem key={value} value={value} className="text-[13px] justify-center phone:h-11 phone:px-1 phone:text-[15px] phone:[&_svg]:hidden"><I icon={icon} size={14} />{name}</ToggleGroupItem>)}
+      {THEMES.map(({ value, name, icon }) => <ToggleGroupItem key={value} value={value} className="text-caption justify-center phone:h-11 phone:px-1 phone:text-[15px] phone:[&_svg]:hidden"><I icon={icon} size={14} />{name}</ToggleGroupItem>)}
     </ToggleGroup>
   </Row>
 }
@@ -178,7 +179,7 @@ function DictationRow() {
         const choice = voice.choices.find((each) => each.id === id)
         const name = choice?.name ?? providerInfo(id).name
         return { id, name, icon: <Glyph name={id} size={16} />, disabled: !choice, selected: voice.provider === id, pick: () => setVoice.mutate(id) }
-      }), { id: 'off', name: 'Off', icon: <I icon={MicOff01Icon} className="text-mute" />, selected: voice.provider === null, pick: () => setVoice.mutate(null) }]} /> : <span className="text-[13px] text-ink">{current?.name ?? 'Off'}</span>)}
+      }), { id: 'off', name: 'Off', icon: <I icon={MicOff01Icon} className="text-mute" />, selected: voice.provider === null, pick: () => setVoice.mutate(null) }]} /> : <span className="text-caption text-ink">{current?.name ?? 'Off'}</span>)}
   </Row>
 }
 

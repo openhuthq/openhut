@@ -31,7 +31,6 @@ export const agentd = {
   stop: ({ id }: { id: string }) => ask({ request: { cmd: 'stop', id }, doing: 'stop the bot', schema: z.object({ stopped: z.string() }) }),
   pause: ({ id }: { id: string }) => ask({ request: { cmd: 'pause', id }, doing: 'put the bot to sleep', schema: z.object({ paused: z.boolean() }) }),
   resume: ({ id }: { id: string }) => ask({ request: { cmd: 'resume', id }, doing: 'wake the bot', schema: z.object({ resumed: z.boolean() }) }),
-  processes: ({ id }: { id: string }) => ask({ request: { cmd: 'top', id }, doing: 'list the bot\'s processes', schema: z.object({ processes: z.array(z.string()) }) }),
   remove: ({ id, trash = false }: { id: string; trash?: boolean }) => ask({ request: { cmd: 'rm', id, trash }, doing: 'delete the bot', schema: z.object({ removed: z.string() }) }),
   skills: ({ id }: { id: string }) => ask({ request: { cmd: 'skills', id }, doing: 'list the skills', schema: z.object({ skills: z.array(z.object({ path: z.string(), head: z.string() })), bundled: z.string() }) }),
   read: async ({ id, path }: { id: string; path: string }): Promise<Buffer | null> => {
@@ -70,13 +69,13 @@ export function computerEvents({ id, onLine, onEnd }: { id: string; onLine: (lin
 }
 
 export type Hop = { key: string; https: boolean; host: string; port?: number; hostHeader: string; cookie?: string; query?: string }
-const exposed = new Map<string, URL | null>()
+const exposed = new Map<string, URL>()
 
 export async function portOf({ botId, net, port }: { botId: string; net: number; port: number }): Promise<Hop> {
   const key = `${botId}:${port}`
   if (config.cloud && !exposed.has(key)) {
     const { url } = await agentd.expose({ id: botId, port })
-    exposed.set(key, url ? new URL(url) : null)
+    if (url) exposed.set(key, new URL(url))
   }
   const boat = exposed.get(key)
   if (!boat) return { key, https: false, host: config.fakeAgents ? '127.0.0.1' : `${botSubnet(net)}.2`, port, hostHeader: `localhost:${port}` }
@@ -163,7 +162,7 @@ function overSsh(): Promise<{ id: string }[]> {
   return config.cloud ? orgScope.everywhere(() => db.selectFrom('agent').select('id').where('computer_id', 'is not', null).execute()) : Promise.resolve([])
 }
 
-function send({ request, body = '', doing }: { request: Record<string, unknown>; body?: string; doing: string }): Promise<unknown> {
+function send({ request, body, doing }: { request: Record<string, unknown>; body?: string; doing: string }): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const socket = connectAgentd()
     let buffer = ''
@@ -187,7 +186,7 @@ function send({ request, body = '', doing }: { request: Record<string, unknown>;
       clearTimeout(timer)
       reject(new HttpError(503, 'Bots can\'t run right now. Restart OpenHut.'))
     })
-    socket.write(`${JSON.stringify(request)}\n${body && `${body}\n`}`)
+    socket.write(`${JSON.stringify({ ...request, body })}\n`)
   })
 }
 

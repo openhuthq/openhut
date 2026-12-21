@@ -1,15 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { Button } from '@/components/ui/button'
+import { Button, Press } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { PhoneHeader } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { PersonFace } from '@/components/custom/person-face'
+import { PersonFace } from '@/components/person-face'
 import { Face, FaceStack } from '@/components/bot-face'
-import { useOwner } from '@/lib/queries/people'
-import { useBots } from '@/lib/queries/bots'
-import { namesLine, typingLine, usePresence, type BotLive, type LivePerson } from '@/lib/thread-live'
+import { useOwner } from '@/db/people'
+import { useBots } from '@/db/bots'
+import { namesLine, typingLine, usePresence, type BotLive, type LivePerson } from '@/db/presence'
 import { personName } from '@/lib/format'
 import { livePose } from '@/lib/face'
 import { cn } from '@/lib/utils'
@@ -49,14 +49,14 @@ export function PresenceFaces({ bot: viewed, threadId, members }: { bot: Bot; th
   </>
   const close = () => setOpen(false)
   if (phone) return <>
-    <Button type="button" variant="bare" {...trigger} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{stack}</Button>
+    <Press {...trigger} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{stack}</Press>
     {open && <Dialog size="full" label="In this thread" onClose={close} className="flex-col">
       <PhoneHeader title="In this thread" label="In this thread" onClose={close} />
       <div className="min-h-0 overflow-auto px-2 pb-2 text-sm">{rows}</div>
     </Dialog>}
   </>
   return <Popover>
-    <PopoverTrigger render={<Button type="button" variant="bare" {...trigger} />}>{stack}</PopoverTrigger>
+    <PopoverTrigger render={<Press {...trigger} />}>{stack}</PopoverTrigger>
     <PopoverContent className="w-[280px] gap-0 p-2">
       <p className="m-0 px-2 pt-1 pb-1.5 text-xs text-mute">In this thread</p>
       {rows}
@@ -65,7 +65,7 @@ export function PresenceFaces({ bot: viewed, threadId, members }: { bot: Bot; th
 }
 
 function Row({ face, name, you, state, tone }: { face: ReactNode; name: string; you?: boolean; state: string; tone?: string }) {
-  return <div className="flex h-9 items-center gap-2.5 px-2 text-[13px]">
+  return <div className="flex h-9 items-center gap-2.5 px-2 text-caption">
     {face}
     <span className="min-w-0 flex-1 truncate text-ink">{name}{you && <span className="text-mute"> (you)</span>}</span>
     <span className={cn('shrink-0 text-mute', tone)}>{state}</span>
@@ -76,7 +76,7 @@ export function TypingNow({ threadId }: { threadId: string }) {
   const me = useOwner()
   const typing = usePresence(threadId).typing.filter((person) => person.email !== me)
   if (!typing.length) return null
-  return <p role="status" className="absolute bottom-full left-4 m-0 mb-2 flex items-center gap-1.5 text-[13px] text-mute">
+  return <p role="status" className="absolute bottom-full left-4 m-0 mb-2 flex items-center gap-1.5 text-caption text-mute">
     <span className="flex items-center gap-0.5">{typing.slice(0, 3).map((person) => <PersonFace key={person.id} name={nameOf(person)} email={person.email} size={18} />)}</span>
     {typingLine(typing.map((person) => nameOf(person).split(' ')[0]))}…
   </p>

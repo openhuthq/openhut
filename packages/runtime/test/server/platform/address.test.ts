@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { caddyfile, checkAddress } from '../../../src/server/platform/address.ts'
 
 test('the proxy serves plain HTTP on :80 before an address is set, then the address with its own certificate, and holds requests while the server restarts', () => {
-  assert.match(caddyfile(undefined), /auto_https off[\s\S]*:80 \{\n\treverse_proxy openhut:\d+ \{\n\t\tlb_try_duration 180s/)
+  assert.match(caddyfile(undefined), /auto_https off[\s\S]*:80 \{\n\tencode zstd gzip\n\treverse_proxy openhut:\d+ \{\n\t\tlb_try_duration 180s/)
   assert.equal(caddyfile('https://bots.example.com').split('\n')[0], 'bots.example.com {')
   assert.doesNotMatch(caddyfile('https://bots.example.com'), /auto_https|:80 /)
-  assert.match(caddyfile('https://bots.example.com'), /\n:8787 \{\n\treverse_proxy openhut:8787 \{/)
+  assert.match(caddyfile('https://bots.example.com'), /\n:8787 \{\n\tencode zstd gzip\n\treverse_proxy openhut:8787 \{/)
 })
 
 test('the address must be an HTTPS domain, kept as its origin', () => {

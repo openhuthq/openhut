@@ -88,6 +88,19 @@ export function useLive(botId: string) {
   return { state, busy, page, held, mine, actions, error, hold: (on: boolean) => send({ type: 'hold', held: on }), input }
 }
 
+export type ScreenState = 'wake' | 'load' | 'live' | 'fail'
+export type ScreenFatal = { code: number; reason: string }
+
+export function isFatalScreenClose(code: number): boolean {
+  return code >= 4400 && code < 4500
+}
+
+export function screenStateOf({ up, failed, fatal, asleep, slow }: { up: boolean; failed: boolean; fatal?: ScreenFatal; asleep: boolean; slow: boolean }): ScreenState {
+  if (up) return 'live'
+  if (failed || fatal) return 'fail'
+  return asleep || slow ? 'wake' : 'load'
+}
+
 export function holdOf(message: Record<string, unknown>) {
   const held = message.held === true
   return { held, mine: typeof message.mine === 'boolean' ? message.mine : held }

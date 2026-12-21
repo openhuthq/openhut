@@ -1,3 +1,4 @@
+import { setImmediate as nextTick } from 'node:timers/promises'
 import { SPEC_DATA_PART_TYPE } from '@json-render/core'
 import { parseCard, type CardSpec } from '@openhut/common/cards/card.ts'
 import { replyOf, replyText } from '@openhut/common/threads/reply.ts'
@@ -137,7 +138,10 @@ export const chat = {
 
 
   async sweep(): Promise<void> {
-    for (const threadId of await threadService.all()) await chat.flush(threadId).catch((err: unknown) => log.warn({ event: 'chat.flush_failed', thread: threadId, error: messageOf(err) }))
+    for (const threadId of await threadService.all()) {
+      await nextTick()
+      await chat.flush(threadId).catch((err: unknown) => log.warn({ event: 'chat.flush_failed', thread: threadId, error: messageOf(err) }))
+    }
   },
 
   async send({ botId, place, text, card }: { botId: string; place: ThreadPlace; text: string; card?: CardSpec }): Promise<string> {

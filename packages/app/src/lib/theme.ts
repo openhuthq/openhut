@@ -18,8 +18,21 @@ export function resolveTheme({ theme, systemDark }: { theme: Theme; systemDark: 
   return theme
 }
 
+const THEME_COLOR = { light: '#fcfcfc', dark: '#161616' } as const
+
+function syncChrome(look: Look) {
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (!meta) {
+    meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    document.head.append(meta)
+  }
+  meta.content = THEME_COLOR[look]
+}
+
 function apply() {
   const look = resolveTheme({ theme: savedTheme(), systemDark: matchMedia(DARK).matches })
+  syncChrome(look)
   if (document.documentElement.dataset.theme === look) return
   document.documentElement.dataset.theme = look
   dispatchEvent(new Event('themechange'))

@@ -3,17 +3,17 @@ import { ArrowRight01Icon, Cancel01Icon, CircleIcon, FilterHorizontalIcon, GitPu
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Face } from '@/components/bot-face'
 import { Creature } from '@/components/creature'
-import { PersonFace } from '@/components/custom/person-face'
-import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuEmpty, DropdownMenuFilter, DropdownMenuInput, DropdownMenuList, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { PersonFace } from '@/components/person-face'
+import { Button, Press } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuEmpty, DropdownMenuFilter, DropdownMenuInput, DropdownMenuList, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger, MenuCard } from '@/components/ui/dropdown-menu'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorNote } from '@/components/error-note'
-import { I, MenuCard, ICON_BUTTON, PICKED } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { StatusMark } from '@/components/status-mark'
 import { threadRoute } from '@/config/paths'
 import { ago } from '@/lib/format'
-import { useBots } from '@/lib/queries/bots'
-import { usePeople } from '@/lib/queries/people'
+import { useBots } from '@/db/bots'
+import { usePeople } from '@/db/people'
 import { navigate, useSearch } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { useWork } from '@/features/work/api'
@@ -35,7 +35,7 @@ export function BoardView({ roster, work, filter }: { roster: ReturnType<typeof 
       <h1 className="m-0 text-sm font-medium text-ink">Work</h1>
       {(work.error || roster.error) && <div className="flex min-w-0 items-center">
         <ErrorNote className="max-h-10 overflow-y-auto py-0" message={work.error?.message ?? roster.error?.message} />
-        <Button type="button" variant="link" disabled={work.isFetching || roster.isFetching} onClick={() => { void work.refetch(); void roster.refetch() }}>Try again</Button>
+        <Button variant="link" disabled={work.isFetching || roster.isFetching} onClick={() => { void work.refetch(); void roster.refetch() }}>Try again</Button>
       </div>}
       <span className="ml-auto flex min-w-0 items-center gap-1.5">
         {filter.status.length > 0 && <Chip icon={<StatusMark mark="todo" size={13} />} field="Status" values={filter.status.map((state) => ({ id: state, name: STATE_LABEL[state], mark: <StatusMark mark={STATE_MARK[state]} size={13} /> }))} many="statuses" onRemove={() => setFilter({ ...filter, status: [] })} />}
@@ -44,7 +44,7 @@ export function BoardView({ roster, work, filter }: { roster: ReturnType<typeof 
           return { id, name: bot?.name ?? 'Unknown bot', mark: bot && <Face bot={bot} size={14} still /> }
         })} many="bots" onRemove={() => setFilter({ ...filter, agent: [] })} />}
         <DropdownMenu>
-          <DropdownMenuTrigger aria-label="Filter" title="Filter" className={cn(ICON_BUTTON, 'size-7 rounded-md data-popup-open:bg-picked', on && PICKED)}><I icon={FilterHorizontalIcon} size={15} /></DropdownMenuTrigger>
+          <DropdownMenuTrigger aria-label="Filter" title="Filter" render={<Button variant="ghost" size="icon-tight" aria-pressed={on} />}><I icon={FilterHorizontalIcon} size={15} /></DropdownMenuTrigger>
           <MenuCard label="Filter" row>
             <FilterSub label="Status" icon={<StatusMark mark="todo" size={16} />} count={filter.status.length}>
               {STATES.map((state) => <Check key={state} label={STATE_LABEL[state]} checked={filter.status.includes(state)} onChange={() => setFilter({ ...filter, status: toggled({ list: filter.status, value: state }) })}><StatusMark mark={STATE_MARK[state]} size={16} /></Check>)}
@@ -63,7 +63,7 @@ export function BoardView({ roster, work, filter }: { roster: ReturnType<typeof 
 }
 
 export function NoMatches() {
-  return <EmptyState className="m-auto" line="No work matches these filters." action={<Button type="button" variant="secondary" onClick={() => navigate('/work', true)}>Clear filters</Button>} />
+  return <EmptyState className="m-auto" line="No work matches these filters." action={<Button variant="secondary" onClick={() => navigate('/work', true)}>Clear filters</Button>} />
 }
 
 function FilterSub({ label, icon, count, children }: { label: string; icon: ReactNode; count: number; children: ReactNode }) {
@@ -93,14 +93,14 @@ function Check({ label, checked, onChange, children }: { label: string; checked:
 }
 
 function Chip({ icon, field, values, many, onRemove }: { icon: ReactNode; field: string; values: { id: string; name: string; mark: ReactNode }[]; many: string; onRemove: () => void }) {
-  return <span className="flex h-7 min-w-0 items-center divide-x-[0.5px] divide-hair rounded-md border-[0.5px] border-hair text-[13px]">
+  return <span className="flex h-7 min-w-0 items-center divide-x-[0.5px] divide-hair rounded-md border-[0.5px] border-hair text-caption">
     <span className="flex h-full shrink-0 items-center gap-1.5 px-2 text-body"><span className="flex text-mute">{icon}</span>{field}</span>
     <span className="flex h-full shrink-0 items-center px-2 text-mute">{values.length > 1 ? 'is any of' : 'is'}</span>
     <span className="flex h-full min-w-0 items-center gap-1.5 px-2 text-ink">
       <span className="flex shrink-0 items-center gap-0.5">{values.slice(0, 3).map((value) => <span key={value.id} className="flex">{value.mark}</span>)}</span>
       <span className="truncate">{values.length > 2 ? `${values.length} ${many}` : values.map((value) => value.name).join(', ')}</span>
     </span>
-    <Button type="button" variant="bare" aria-label={`Remove ${field.toLowerCase()} filter`} title="Remove filter" onClick={onRemove} className="grid h-full w-7 shrink-0 place-items-center rounded-none rounded-r-md text-mute hover:bg-hover hover:text-ink"><I icon={Cancel01Icon} size={12} /></Button>
+    <Press aria-label={`Remove ${field.toLowerCase()} filter`} title="Remove filter" onClick={onRemove} className="grid h-full w-7 shrink-0 place-items-center rounded-none rounded-r-md text-mute hover:bg-hover hover:text-ink"><I icon={Cancel01Icon} size={12} /></Press>
   </span>
 }
 
@@ -123,7 +123,7 @@ const CHIP = 'flex h-5 shrink-0 items-center gap-1 rounded-md border-[0.5px] bor
 
 function Lane({ column, byId, loaded, pending }: { pending: boolean; column: Column; byId: Map<string, Bot>; loaded: boolean }) {
   return <section aria-label={column.label} className="flex min-w-[220px] flex-1 basis-0 flex-col">
-    <h2 className="m-0 flex h-9 shrink-0 items-center gap-2 px-1 text-[13px] font-medium text-ink"><LaneTitle column={column} loaded={loaded} /></h2>
+    <h2 className="m-0 flex h-9 shrink-0 items-center gap-2 px-1 text-caption font-medium text-ink"><LaneTitle column={column} loaded={loaded} /></h2>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-1 pb-2">
       {pending && <div role="status" aria-label="Loading work" className={CARD}><span className="size-9 shrink-0 rounded-full bg-soft" /><span className="mt-2 h-3 w-2/3 rounded-md bg-soft" /></div>}
       {!pending && column.threads.map(thread => {
@@ -153,7 +153,7 @@ function Empty({ state }: { state: Column['state'] }) {
     <span className="flex w-12 shrink-0 justify-center"><Badge state={state}><Creature id={`work-${state}`} size={28} snug still className="opacity-45 grayscale" /></Badge></span>
     <span className="flex min-w-0 flex-col gap-1">
       <span className="text-sm/5 text-body">{title}</span>
-      <span className="text-[13px]/[18px] text-mute">{hint}</span>
+      <span className="text-caption text-mute">{hint}</span>
     </span>
   </div>
 }

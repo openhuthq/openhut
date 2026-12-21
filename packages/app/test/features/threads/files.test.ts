@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attachmentBatch, fileLines, mediaTypeOf, playable, unplayable, fileNames, filesNamedIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
+import { attachmentBatch, fileLines, hasInlineVideo, mediaTypeOf, playable, unplayable, fileNames, filesNamedIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
 import { homePathsIn, MAX_FILE_BYTES, MAX_FILES } from '@openhut/common/threads/thread.ts'
 
 test('finds bare home paths with an extension in plain text, without trailing punctuation', () => {
@@ -32,7 +32,7 @@ test('only paths found in the home become links, and text inside links or code s
   linkHomeFiles(new Set(['/opt/data/home/a.csv']))()(tree)
   assert.deepEqual(tree.children?.[0].children, [
     { type: 'text', value: 'Saved ' },
-    { type: 'link', url: '/opt/data/home/a.csv', children: [{ type: 'text', value: '/opt/data/home/a.csv' }] },
+    { type: 'link', url: '/opt/data/home/a.csv', href: '/opt/data/home/a.csv', children: [{ type: 'text', value: '/opt/data/home/a.csv' }] },
     { type: 'text', value: ' and /opt/data/home/missing.csv.' },
   ])
   assert.deepEqual(tree.children?.[1].children, [{ type: 'link', url: 'https://x.test', children: [{ type: 'text', value: '/opt/data/home/a.csv' }] }])
@@ -79,4 +79,19 @@ test('videos and music play by their extension, in home paths and in https links
   const kinds = ['/opt/data/home/uploads/clip.MP4', '~/song.mp3', '~/take.m4a', '~/tone.wav', '~/loop.flac', 'https://cdn.test/a/song.ogg?sig=1#t=3', '~/chart.png', '~/notes.md', 'https://cdn.test/video.mp4.html', '~/odd.constructor']
     .map((path) => [mediaTypeOf(path), playable(mediaTypeOf(path))])
   assert.deepEqual(kinds, [['video/mp4', true], ['audio/mpeg', true], ['audio/mp4', true], ['audio/wav', true], ['audio/flac', true], ['audio/ogg', true], ['image/png', false], ['', false], ['', false], ['', false]])
+})
+
+test('files inside list items are linked too', () => {
+  const tree: MdNode = { type: 'root', children: [{ type: 'list', items: [{ type: 'listItem', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'See /opt/data/home/a.csv' }] }] }] }] }
+  linkHomeFiles(new Set(['/opt/data/home/a.csv']))()(tree)
+  assert.deepEqual(tree.children?.[0].items?.[0].children?.[0].children?.[1], { type: 'link', url: '/opt/data/home/a.csv', href: '/opt/data/home/a.csv', children: [{ type: 'text', value: '/opt/data/home/a.csv' }] })
+})
+
+test('explicit video references use the final renderer while streaming, bare paths wait for lookup', () => {
+  for (const text of ['[one](~/one.mp4)', '`/opt/data/home/two takes.MOV`', '![](~/clip.webm)', '[clip](https://cdn.test/a.m4v?t=1)']) {
+    assert.equal(hasInlineVideo(text), true, text)
+  }
+  for (const text of ['~/one.mp4', '[unfinished](~/one.mp4', '`~/../one.mp4`', '[sound](~/a.mp3)', '[doc](~/a.mp4.txt)']) {
+    assert.equal(hasInlineVideo(text), false, text)
+  }
 })

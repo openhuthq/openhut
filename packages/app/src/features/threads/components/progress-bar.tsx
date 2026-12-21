@@ -2,9 +2,9 @@ import { GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon, Tick02Icon 
 import type { IconSvgElement } from '@hugeicons/react'
 import type { Checks, Link, PrState, Progress, ProgressState } from '@openhut/common/threads/progress.ts'
 import { Glyph } from '@/components/glyph'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { StatusMark } from '@/components/status-mark'
-import { useThreads } from '@/features/threads/api/threads'
+import { useThreads } from '@/db/threads'
 import { cn } from '@/lib/utils'
 
 const MARK = { needs_you: 'needs', working: 'working', in_review: 'review', done: 'done' } as const
@@ -23,7 +23,7 @@ export function PlanCard({ threadId }: { threadId: string }) {
   const now = progress.steps.findIndex((step) => !step.done)
   const done = progress.steps.filter((step) => step.done).length
   return <section aria-label="Plan" className="ml-[38px] w-[calc(100%-38px)] max-w-[560px] phone:ml-0 phone:w-full overflow-hidden rounded-lg border border-hair bg-card py-1">
-    <header className="flex h-9 items-center gap-2 px-3.5 text-[13px]">
+    <header className="flex h-9 items-center gap-2 px-3.5 text-caption">
       <span className="font-medium text-ink">Plan</span>
       {(progress.state !== 'done' || done === progress.steps.length) && <span className="text-mute-2">{WORD[progress.state]}</span>}
       <span className="ml-auto text-xs text-mute-2 tabular-nums">{done} of {progress.steps.length}</span>

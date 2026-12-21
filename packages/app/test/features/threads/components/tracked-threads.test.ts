@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isValidElement, type ReactElement, type ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { createServer } from 'vite'
 
 type Props = { className?: string; 'aria-label'?: string; onClick?: () => void; children?: ReactNode }
@@ -21,8 +23,11 @@ test('a bot row settles from its own Settle button, with no menu, and settling n
   try {
     const { Row } = await vite.ssrLoadModule('/src/features/threads/components/tracked-threads.tsx')
     const calls: string[] = []
-    const row = { id: 'th_1', title: 'Verify the tracker', agentId: 'ag_1', mark: 'done', at: new Date().toISOString(), to: 'thread', working: false }
-    const nodes = all(Row({ row, face: { id: 'ag_1', name: 'Hut' }, onOpen: () => calls.push('open'), onSettle: () => calls.push('settle') }))
+    const botId = 'ag_1'
+    const row = { thread: { id: 'th_1', agentId: botId }, id: 'th_1', title: 'Verify the tracker', agentId: 'ag_1', mark: 'done', at: new Date().toISOString(), to: 'thread', working: false }
+    const nodes = all(Row({ botId, row, face: { id: 'ag_1', name: 'Hut' }, onOpen: () => calls.push('open'), onSettle: () => calls.push('settle') }))
+    assert.match(nodes[0].props.className!, /hover:bg-hover/)
+    assert.match(nodes[0].props.className!, /active:bg-mid/)
     const labels = nodes.map((node) => node.props['aria-label']).filter(Boolean)
     assert.ok(labels.includes('Settle Verify the tracker'), labels.join(', '))
     assert.ok(!labels.some((label) => label?.startsWith('More')), labels.join(', '))
@@ -30,7 +35,7 @@ test('a bot row settles from its own Settle button, with no menu, and settling n
     settle.props.onClick?.()
     assert.deepEqual(calls, ['settle'])
     for (const started of [Date.now(), undefined]) {
-      const working = all(Row({ row: { ...row, working: true, mark: 'working', started } }))
+      const working = all(Row({ botId, row: { ...row, working: true, mark: 'working', started } }))
       const main = working.find(node => node.props['aria-label'] === 'Verify the tracker: Working')
       assert.ok(main)
       assert.equal(main.props.className, nodes.find(node => node.props['aria-label'] === 'Verify the tracker: Done')?.props.className)
@@ -78,13 +83,28 @@ test('only direct, visible bot tasks contribute, with elapsed time from a matchi
   }
 })
 
-test('a Claude Code or Codex run shows in the pill while it works and settles when it ends, though it is never in the thread list', async () => {
+test('coder runs and other bots’ tasks stay openable with status and never offer Settle', async () => {
   const vite = await server()
   try {
-    const { botRows } = await vite.ssrLoadModule('/src/features/threads/components/tracked-threads.tsx')
+    const { botRows, Row } = await vite.ssrLoadModule('/src/features/threads/components/tracked-threads.tsx')
     const now = Date.now()
     const at = new Date(now - 1000).toISOString()
     const run = { id: 'th_run', title: 'Fix the link', agentId: 'ag_1', at, to: 'codex' }
+    for (const to of ['codex', 'claude', 'gemini', 'thread']) {
+      for (const mark of ['needs', 'done']) {
+        const task = { ...run, to, mark, agentId: to === 'thread' ? 'ag_2' : run.agentId }
+        const cached = { ...task, createdAt: at, turns: [] }
+        for (const threads of to === 'thread' ? [[cached]] : [[], [cached]]) {
+          const [row] = botRows([task], threads, now)
+          let opened = false
+          const nodes = all(Row({ botId: 'ag_1', row, onOpen: () => { opened = true } }))
+          const labels = nodes.filter(node => node.props['aria-label'])
+          assert.deepEqual(labels.map(node => node.props['aria-label']), ['Fix the link: ' + (mark === 'needs' ? 'Needs you' : 'Done')])
+          labels[0].props.onClick?.()
+          assert.ok(opened)
+        }
+      }
+    }
     const working = botRows([{ ...run, mark: 'working' }], [], now)
     assert.deepEqual(working.map((row: { id: string; mark: string; working: boolean }) => [row.id, row.mark, row.working]), [['th_run', 'working', true]])
     const busy = JSON.parse(JSON.stringify({ ...run, mark: 'needs', activeWork: true }))
@@ -92,6 +112,32 @@ test('a Claude Code or Codex run shows in the pill while it works and settles wh
     const paused = botRows([{ ...run, mark: 'needs' }], [], now)
     assert.deepEqual(paused.map((row: { mark: string; working: boolean }) => [row.mark, row.working]), [['needs', false]])
     assert.deepEqual(botRows([{ ...run, to: 'thread', mark: 'working' }], [], now), [])
+  } finally {
+    await vite.close()
+  }
+})
+
+test('the popover keeps shared threads openable but only offers Settle on owned threads', async () => {
+  const vite = await server()
+  try {
+    const { ThreadsList } = await vite.ssrLoadModule('/src/features/threads/components/threads-card.tsx')
+    const rows = ['own', 'shared'].map(id => ({
+      status: 'done',
+      thread: { id, title: id, agentId: id === 'own' ? 'a' : 'b', members: ['a'], updatedAt: new Date().toISOString(), turns: [] },
+    }))
+    function Probe() {
+      const tree = ThreadsList({ botId: 'a', threadId: 'a', list: { rows } })
+      // Inspect the links and actions without mounting the router-dependent snooze menu.
+      return all(tree).flatMap(({ type, props }) => {
+        if (!('row' in props) || typeof type !== 'function') return []
+        return all((type as (props: Props) => ReactNode)(props)).filter(node => node.props['aria-label'] || 'data-thread-id' in node.props)
+      })
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { queryFn: () => [] } } })
+    const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(Probe)))
+    assert.match(html, /data-thread-id="shared"/)
+    assert.match(html, /aria-label="Settle own"/)
+    assert.doesNotMatch(html, /aria-label="Settle shared"/)
   } finally {
     await vite.close()
   }

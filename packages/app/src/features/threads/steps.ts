@@ -1,6 +1,6 @@
 import type { ChatCall, ToolCall, ToolProgress, Work } from '@openhut/common/threads/thread.ts'
 import type { BotLive } from '@openhut/common/live.ts'
-import { LIVE_WORD } from '../../lib/stage.ts'
+import { LIVE_WORD } from './stage.ts'
 import { toolLabel } from '../../lib/tool-label.ts'
 import { durationOf, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
 
@@ -171,10 +171,6 @@ export function stillFailing(error: string): string {
 export function errorParts(error: string): { head: string; hint: string } {
   const at = error.search(/(?<=[.!?])\s+(Retry|Start)\b/)
   return at < 0 ? { head: error, hint: '' } : { head: error.slice(0, at), hint: error.slice(at).trim() }
-}
-
-export function botRowHeight({ named, answered }: { named: boolean; answered: boolean }): string {
-  return named && !answered ? 'phone:h-[84px]' : ''
 }
 
 // The model's latest thinking step, as the status line shows it: its last line, without Markdown marks.

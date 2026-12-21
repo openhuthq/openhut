@@ -1,10 +1,11 @@
 import { useId, useState } from 'react'
 import { OfficeIcon, SquareLock02Icon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { canUse, type Bot } from '@openhut/common/bots/bot.ts'
-import { PersonFace } from '@/components/custom/person-face'
-import { I } from '@/components/kit'
+import { PersonFace } from '@/components/person-face'
+import { I } from '@/components/ui/icon'
 import { TooltipContent, TooltipRoot, TooltipTrigger } from '@/components/ui/tooltip'
-import { useOwner, usePeople } from '@/lib/queries/people'
+import { useOwner, usePeople } from '@/db/people'
+import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { accessOf } from './sidebar-order'
 
@@ -14,6 +15,7 @@ export function SidebarAccess({ bot, tile = false }: { bot: Bot; tile?: boolean 
   const access = accessOf(bot)
   const tooltipId = useId()
   const [open, setOpen] = useState(false)
+  if (useMedia(TOUCH)) return null
   return <TooltipRoot open={open} onOpenChange={setOpen}>
     <TooltipTrigger aria-label={`${bot.name} · ${access}`} aria-describedby={open ? tooltipId : undefined} delay={250} closeOnClick={false} onClick={() => setOpen(true)}
       className={cn('relative grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-mute-2 opacity-0 hover:text-ink group-hover/bot:opacity-100 group-focus-within/bot:opacity-100 data-popup-open:opacity-100 pointer-coarse:hidden', tile ? 'size-5' : 'mr-1.5 size-6')}>

@@ -1,9 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Bot } from '@openhut/common/bots/bot.ts'
 import { Deleted, List } from '@openhut/common/api.ts'
 import { TeamTemplate } from '@openhut/common/templates.ts'
 import { request } from '@/lib/api-client'
-import { BOTS_KEY, botKey, startFailedKey, TEMPLATES_KEY } from '@/lib/query-keys'
+import { botKey, startFailedKey } from '@/lib/query-keys'
+import { bots, putBot } from '@/db/bots'
+import { defineStore } from '@/db/store'
 import { holdKickoff, kickoff } from '@/lib/kickoff'
 import { botPath } from '@/config/paths'
 import { highlight } from '@/lib/highlight'
@@ -17,29 +19,31 @@ const TEMPLATE_DELETED = Deleted('template')
 
 export type Make = { template: Template; shared: boolean; customize?: boolean }
 
+export const templates = defineStore<TeamTemplate>({
+  name: 'templates',
+  order: (a, b) => b.createdAt.localeCompare(a.createdAt),
+  load: async () => (await request({ schema: TEMPLATE_LIST, path: '/api/templates' })).data,
+})
+
 export function useTeamTemplates() {
-  return useQuery({ queryKey: TEMPLATES_KEY, queryFn: async () => (await request({ schema: TEMPLATE_LIST, path: '/api/templates' })).data })
+  return templates.use()
 }
 
 export function useCreateFromTemplate() {
   const client = useQueryClient()
-  const keep = (bot: Bot) => {
-    client.setQueryData(botKey(bot.id), bot)
-    client.setQueryData<Bot[]>(BOTS_KEY, (bots) => bots && [...bots.filter((each) => each.id !== bot.id), bot])
-  }
   return useMutation({
     mutationFn: ({ template, shared, customize }: Make) => {
       const text = template.kickoff
-      const taken = client.getQueryData<Bot[]>(BOTS_KEY)?.map((bot) => bot.name) ?? []
+      const taken = bots.read()?.map((bot) => bot.name) ?? []
       return launch({
         create: () => request({ schema: Bot, path: '/api/bots', method: 'POST', body: { name: freeName({ name: template.name, taken }), instructions: template.instructions, ...template.face && { face: template.face }, summary: template.summary, profile: template.id, shared } }),
         show: (bot) => {
           if (customize) holdKickoff({ botId: bot.id, text: text ?? '' })
-          keep(bot)
+          void putBot(bot)
           highlight(bot.id)
           navigate(botPath({ botId: bot.id, dialog: customize ? 'customize' : undefined, detail: customize ? 'draft' : undefined }))
         },
-        start: (bot) => request({ schema: Bot, path: `/api/bots/${encodeURIComponent(bot.id)}`, method: 'PATCH', body: { wanted: 'running' } }).then(keep),
+        start: (bot) => request({ schema: Bot, path: `/api/bots/${encodeURIComponent(bot.id)}`, method: 'PATCH', body: { wanted: 'running' } }).then(putBot),
         kickoff: (bot) => {
           if (!customize && text) void kickoff({ botId: bot.id, text })
         },
@@ -53,17 +57,12 @@ export function useCreateFromTemplate() {
 }
 
 export function useShareAsTemplate() {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (bot: Bot) => request({ schema: TeamTemplate, path: '/api/templates', method: 'POST', body: { agent: bot.id, face: bot.face ?? JSON.stringify(lookOf(bot)) } }),
-    onSuccess: (shared) => client.setQueryData<TeamTemplate[]>(TEMPLATES_KEY, (list) => list && [shared, ...list.filter((each) => each.id !== shared.id)]),
-  })
+  return templates.useChange({ send: (bot: Bot) => request({ schema: TeamTemplate, path: '/api/templates', method: 'POST', body: { agent: bot.id, face: bot.face ?? JSON.stringify(lookOf(bot)) } }) })
 }
 
 export function useRemoveTemplate() {
-  const client = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => request({ schema: TEMPLATE_DELETED, path: `/api/templates/${encodeURIComponent(id)}`, method: 'DELETE' }),
-    onSuccess: ({ id }) => client.setQueryData<TeamTemplate[]>(TEMPLATES_KEY, (list) => list?.filter((each) => each.id !== id)),
+    onSuccess: ({ id }) => templates.drop(id),
   })
 }

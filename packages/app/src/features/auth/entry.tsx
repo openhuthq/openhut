@@ -12,12 +12,11 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
 import { Hut } from '@/components/hut'
-import { Room } from '@/components/room'
-import { SampleProduct } from '@/components/sample-product'
+import { Room } from '@/features/auth/room'
+import { SampleProduct } from '@/features/auth/sample-product'
 import { formError } from '@/lib/api-client'
 import type { Mood } from '@/lib/hut'
 
-export const BIG = 'h-10 w-full justify-center gap-2 rounded-lg text-sm native:h-[52px] native:rounded-[14px] native:text-base'
 
 type EntryBack = { label: string; onClick: () => void }
 
@@ -38,7 +37,7 @@ export function AuthForm({ title, line, mood, error, fields, busy, button, foot,
     <form className="flex w-full flex-col gap-4 text-left phone:gap-3" noValidate onSubmit={(event) => { event.preventDefault(); onSubmit(event) }}>
       <ErrorNote message={formError(error, fields)} />
       {children}
-      <Button type="submit" className={BIG} disabled={busy}>{busy ? `${button}…` : button}</Button>
+      <Button size="block" type="submit" disabled={busy}>{busy ? `${button}…` : button}</Button>
     </form>
   </EntryScreen>
 }
@@ -73,7 +72,7 @@ export function EntryScreen({ title, panel, line, foot, back, close, icon, mood,
   const stack = !split && panel
   const exit = back?.onClick ?? close
   const footer = back && !phone
-    ? <Button type="button" variant="link" className="h-auto text-[13px] font-normal text-mute" onClick={back.onClick}>{back.label}</Button>
+    ? <Button variant="quiet" onClick={back.onClick}>{back.label}</Button>
     : foot
   const none = useRef<HTMLDivElement>(null)
   useEdgeSwipe({ page: phone && back ? screen : none, onBack: () => {
@@ -111,7 +110,7 @@ export function EntryScreen({ title, panel, line, foot, back, close, icon, mood,
       </div>
       <div key={title} className="flex flex-col gap-4 text-sm empty:hidden phone:mx-auto phone:min-h-0 phone:w-full phone:max-w-[460px] phone:overflow-y-auto phone:px-6 phone:pt-4 phone:pb-5 phone:[&_input:not([type=checkbox],[type=radio])]:min-h-11 phone:[&>*]:shrink-0">
         {children && <div className={cn('flex w-full flex-col gap-3 empty:hidden', panel && '[&>form]:gap-4')}>{children}</div>}
-        {footer && <div className="text-[13px]/[18px] text-mute phone:text-center">{footer}</div>}
+        {footer && <div className="text-caption text-mute phone:text-center">{footer}</div>}
       </div>
     </main>
   </div>
@@ -131,11 +130,11 @@ function EntryPanel({ mood, face = EGGHEAD.face, stack = false }: Panel & { stac
       {CREW.map(({ head, place }, index) => <Pop key={head} place={place}>
         <Creature look={lookFor(head, head)} state={mood === 'thinking' && index % 2 ? 'waiting' : mood} />
       </Pop>)}
-      <Pop place="-bottom-[5%] left-[28%] w-[44%] delay-300"><Creature look={lookOf({ ...EGGHEAD, face })} state={mood === 'thinking' ? 'idle' : mood} /></Pop>
+      <Pop place="-bottom-[5%] left-[28%] w-[44%]"><Creature look={lookOf({ ...EGGHEAD, face })} state={mood === 'thinking' ? 'idle' : mood} /></Pop>
     </div>
   </aside>
 }
 
 function Pop({ place, children }: { place: string; children: ReactNode }) {
-  return <div className={cn('absolute aspect-square motion-safe:transition-[translate] motion-safe:duration-700 motion-safe:ease-[var(--ease-spring)] motion-safe:starting:translate-y-[160%]', place)}>{children}</div>
+  return <div className={cn('absolute aspect-square', place)}>{children}</div>
 }

@@ -1,8 +1,8 @@
 import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { client } from '@/db/client'
 import { ASKS } from '@/app/ask-slots'
 import { BotReply, ChatAsks } from '@/features/threads/components/messages'
-import { BOTS_KEY, CONNECTIONS_KEY, asksKey } from '@/lib/query-keys'
 import sprite from '@/logos.svg?raw'
 import '@fontsource-variable/inter/wght.css'
 import '@fontsource/geist-mono/400.css'
@@ -10,11 +10,11 @@ import '@fontsource/geist-mono/500.css'
 import '@/index.css'
 
 document.body.insertAdjacentHTML('afterbegin', sprite)
-const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } })
+client.setDefaultOptions({ queries: { enabled: false } })
 const bot = { id: 'ops', name: 'Outreach', instructions: '', canEdit: true }
 const target = { id: 'release', name: 'Release Engineering', summary: '', instructions: '' }
-client.setQueryData(BOTS_KEY, [bot, target])
-client.setQueryData(CONNECTIONS_KEY, [{ id: 'mail', kind: 'gmail' }, { id: 'repo', kind: 'github' }])
+client.setQueryData(['bots', 'all'], [bot, target])
+client.setQueryData(['connections', 'all'], [{ id: 'mail', kind: 'gmail' }, { id: 'repo', kind: 'github' }])
 const asks = [
   ['gmail', 'call_tool', 'Send preview email', 'Release update for Alex', { connectionId: 'mail', name: 'Send email' }],
   ['github', 'call_tool', 'Create issue', 'Track the rollout checklist', { connectionId: 'repo', name: 'Create issue' }],
@@ -24,7 +24,7 @@ const asks = [
   ['missing', 'call_tool', 'Run tool', 'Check the latest report.', { connectionId: 'unavailable', name: 'Fetch report' }],
   ['standalone', 'call_tool', 'Send follow-up', 'Confirm the schedule.', { connectionId: 'mail', name: 'Send email' }],
 ].map(([id, kind, title, description, input]) => ({ id, agentId: bot.id, kind, title, description, input, status: 'open', createdAt: new Date().toISOString() }))
-client.setQueryData(asksKey(bot.id), asks)
+client.setQueryData(['asks', bot.id], asks)
 const inline = asks.slice(0, -1)
 const root = document.getElementById('root')
 root.style.cssText = 'max-width:620px;margin:32px auto;padding:0 16px;display:grid;gap:28px'

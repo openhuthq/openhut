@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
-import { adminOf } from '@/lib/queries/admin'
+import { adminOf } from '@/db/admin'
 import { UPDATES_KEY } from '@/lib/query-keys'
 
 export const POLL_MS = 3000

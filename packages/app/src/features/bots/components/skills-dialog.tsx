@@ -5,9 +5,10 @@ import remarkGfm from 'remark-gfm'
 import { Delete02Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { SKILL_MAX_LENGTH, type Skill } from '@openhut/common/bots/skill.ts'
-import { isBrand } from '@/components/brand-icons'
+import { isBrand } from '@/config/brand-icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ListRow } from '@/components/rows'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ConfirmIcon } from '@/components/confirm-button'
@@ -17,7 +18,8 @@ import { EmptyState } from '@/components/empty-state'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { skillIcon } from '@/components/icons'
-import { I, Loading } from '@/components/kit'
+import { Loading } from '@/components/status'
+import { I } from '@/components/ui/icon'
 import { useDeleteSkill, useSkill, useSkills, useUpdateSkill } from '@/features/bots/api/skills'
 import { readable } from '@/features/bots/skill-text'
 import { Feedback } from '@/components/feedback'
@@ -69,12 +71,12 @@ export function SkillsBrowser({ bot, head, selection }: { selection?: SkillSelec
     {all.length > 0 && <nav ref={list} aria-label="Skills" className="no-scrollbar -ml-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 phone:pr-0 pb-2">
       {groups.filter(([, list]) => list.length).map(([label, list]) => <section key={label} className="flex flex-col not-first:mt-4">
         <h3 className="m-0 px-2.5 pb-1 text-xs font-medium text-mute">{label}</h3>
-        {list.map((skill) => <Button key={skill.id} type="button" variant="bare" data-skill={skill.id} onClick={() => select(skill.id)}
-          className="flex h-[52px] w-full shrink-0 items-center gap-3 rounded-md px-2.5 text-left hover:bg-hover">
+        {list.map((skill) => <ListRow size="lg" key={skill.id} data-skill={skill.id} onClick={() => select(skill.id)}
+         >
           <SkillMark skill={skill} />
-          <span className="grid min-w-0 flex-1"><span className="truncate text-sm font-medium text-ink">{skill.name}</span><span className="truncate text-[13px] text-mute">{skill.description || skill.path}</span></span>
+          <span className="grid min-w-0 flex-1"><span className="truncate text-sm font-medium text-ink">{skill.name}</span><span className="truncate text-caption text-mute">{skill.description || skill.path}</span></span>
           {skill.id in drafts && <span className="size-1.5 shrink-0 rounded-full bg-ink" title="Unsaved changes" aria-label="Unsaved changes" />}
-        </Button>)}
+        </ListRow>)}
       </section>)}
     </nav>}
   </>
@@ -103,7 +105,7 @@ function SkillDetail({ bot, skillId, draft, setDraft, onDeleted }: { bot: Bot; s
       </ToggleGroup>
       {skill.data?.builtIn && <Badge variant="secondary">Built in · read-only</Badge>}
       <span className="ml-auto flex items-center gap-1">
-        {skill.data && skill.data.path !== skill.data.name && <CopyButton text={skill.data.path} label="Copy path" variant="ghost" size="xs" className="text-mute phone:h-11 phone:px-1" />}
+        {skill.data && skill.data.path !== skill.data.name && <CopyButton text={skill.data.path} label="Copy path" variant="ghost" size="xs" className="text-mute" />}
         {editable && <ConfirmIcon label="Delete skill" icon={Delete02Icon} danger question={`Delete ${skill.data?.name}?`} action="Delete" busy={deleteSkill.isPending}
           onConfirm={(done) => deleteSkill.mutate(undefined, { onSuccess: () => { done(); setDraft(undefined); onDeleted() } })} />}
       </span>
@@ -114,15 +116,15 @@ function SkillDetail({ bot, skillId, draft, setDraft, onDeleted }: { bot: Bot; s
     {!skill.data && !skill.error && <Loading />}
     {skill.data && (view === 'rendered'
       ? <div className="no-scrollbar min-h-0 flex-1 overflow-auto pb-4">
-        {skill.data.description && <p className="m-0 mb-3 text-[13px]/[19px] text-body">{skill.data.description}</p>}
+        {skill.data.description && <p className="m-0 mb-3 text-caption/[19px] text-body">{skill.data.description}</p>}
         {readable({ body, name: skill.data.name }).trim() && <div className={PROSE}><Markdown remarkPlugins={[remarkGfm]}>{readable({ body, name: skill.data.name })}</Markdown></div>}
       </div>
-      : <Textarea variant="editor" aria-label="Skill" maxLength={SKILL_MAX_LENGTH} readOnly={!editable} value={body} onChange={(event) => setDraft(event.target.value === saved ? undefined : event.target.value)} className="min-h-0 flex-1 rounded-lg text-[13px]" />)}
+      : <Textarea variant="editor" aria-label="Skill" maxLength={SKILL_MAX_LENGTH} readOnly={!editable} value={body} onChange={(event) => setDraft(event.target.value === saved ? undefined : event.target.value)} className="min-h-0 flex-1 rounded-lg text-caption" />)}
     {editable && (view === 'source' || changed) && <div className="mt-3 flex items-center gap-2 phone:pb-2 phone:[&_button]:px-2">
       <span className="text-xs text-mute">{body.length.toLocaleString('en')} / {SKILL_MAX_LENGTH.toLocaleString('en')} characters</span>
       <span className="ml-auto flex gap-2">
-        {changed && <Button type="button" variant="secondary" onClick={() => { updateSkill.reset(); setDraft(undefined) }}>Discard</Button>}
-        <Button type="button" disabled={!changed || updateSkill.isPending} onClick={() => updateSkill.mutate(body, { onSuccess: () => setDraft(undefined) })}>Save</Button>
+        {changed && <Button variant="secondary" onClick={() => { updateSkill.reset(); setDraft(undefined) }}>Discard</Button>}
+        <Button disabled={!changed || updateSkill.isPending} onClick={() => updateSkill.mutate(body, { onSuccess: () => setDraft(undefined) })}>Save</Button>
       </span>
     </div>}
   </div>

@@ -1,9 +1,3 @@
-// Pick a compact viewport once per opening. The surrounding flex layout may
-// still shrink it when the keyboard or a smaller viewport takes space.
-export function botCapacity(count: number) {
-  return Math.max(1, Math.min(8, count))
-}
-
 export type BotPosition = { id: string; top: number; height: number }
 
 export function botAnchor(rows: BotPosition[], next: Set<string>, height: number, preferred?: string) {

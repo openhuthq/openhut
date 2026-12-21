@@ -1,10 +1,10 @@
 import { DialogTitle } from '@/components/ui/dialog'
-import { PageHeader, DesktopNav } from '@/components/page-header'
+import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { AiMagicIcon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { SeatUsage } from '@openhut/common/admin/admin.ts'
 import { KEY_MESSAGE, KEY_PROVIDERS, PROVIDERS, ProviderId, providerInfo, type Provider, type ProviderModel } from '@openhut/common/models/provider.ts'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Field, FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
@@ -13,17 +13,20 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CopyButton } from '@/components/copy-button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { useBots } from '@/lib/queries/bots'
+import { useBots } from '@/db/bots'
 import { EmptyState } from '@/components/empty-state'
 import { afterPageChange, PhoneTitle } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
-import { Busy, DialogCard, InWindow, HINT, I, PILL, FIELD_TRIGGER, SettingsSkeleton, SetupSheet, Section, Status, ListNote, Row, Rows, TINT } from '@/components/kit'
+import { SettingsSkeleton, Section, ListNote, Row, Rows, Hint } from '@/components/rows'
+import { Busy, Status } from '@/components/status'
+import { I } from '@/components/ui/icon'
+import { DialogCard, InWindow, SetupSheet } from '@/components/window'
 import { ModelPicker } from '@/components/model-picker'
-import { useMe } from '@/lib/queries/people'
+import { useMe } from '@/db/people'
 import { useConfirming } from '@/components/confirm-button'
 import { ModelSetup } from '@/lib/model-setup'
-import { useCodexSignIn, useConnectProvider, useDisconnectProvider, useRefreshProvider, useSetModel, useAdmin, useCompleteSeatSignIn, useSeatUsage, useStartSeatSignIn } from '@/features/models/api'
-import { useProviders, useSetDefaultModel } from '@/lib/queries/models'
+import { useCodexSignIn, useCompleteAntigravitySignIn, useConnectProvider, useDisconnectProvider, useRefreshProvider, useSetModel, useAdmin, useCompleteSeatSignIn, useSeatUsage, useStartAntigravitySignIn, useStartSeatSignIn } from '@/features/models/api'
+import { useProviders, useSetDefaultModel } from '@/db/models'
 import { consequence, count, describe, firstModel, foundNotice, glyphOf, matches, plural, updatedAgo, inUse } from '@/lib/models'
 import { open, Redirect, useOpen } from '@/lib/router'
 import { formValues } from '@/lib/form'
@@ -42,7 +45,7 @@ const KEYS = KEY_PROVIDERS
 // A cached admin may have been demoted. Wait for this observer's /me
 // check before mounting a step that can start a sign-in on its own.
 function useModelAdmin() {
-  const me = useMe()
+  const me = useMe({ fresh: true })
   if (!me.isFetchedAfterMount && me.isFetching) return undefined
   const role = me.isSuccess && !me.failureCount && me.isFetchedAfterMount ? me.data.user.role : undefined
   return role === 'owner' || role === 'admin'
@@ -98,7 +101,7 @@ function DefaultModel({ providers, editable }: { providers: Provider[]; editable
     <ListNote>New bots start on this model. Each bot can switch in its own settings.</ListNote>
     <Rows>
       <Row icon={<I icon={AiMagicIcon} size={20} className="text-hue-violet" />} title="Default model" wide>
-        <ModelPicker key={editable ? 'edit' : 'view'} providers={providers} value={value} onPick={(key) => editable && key && !set.isPending && set.mutate(key)} disabled={!editable} className={FIELD_TRIGGER} label="Default model" row />
+        <ModelPicker key={editable ? 'edit' : 'view'} providers={providers} value={value} onPick={(key) => editable && key && !set.isPending && set.mutate(key)} disabled={!editable} variant="field" label="Default model" row />
       </Row>
       <Feedback error={set.error} message="Couldn’t save the default model. Choose a model again." />
     </Rows>
@@ -123,8 +126,8 @@ function ProviderRow({ editable, provider, note, lead, used }: { editable: boole
   return <Row icon={<Glyph name={provider.id} size={20} />} title={<span className="phone:whitespace-normal phone:wrap-anywhere">{providerInfo(provider.id).short}</span>} note={<>{used ? `${note}, in use` : note}{provider.connected && <span className="hidden phone:inline phone:whitespace-nowrap">{` · ${subscription ? 'Signed in' : 'Connected'}`}</span>}</>}>
     {provider.connected && <span className="phone:hidden"><Status tone="on">{subscription ? 'Signed in' : 'Connected'}</Status></span>}
     {editable && (provider.connected
-      ? <Button type="button" variant="ghost" className={cn(PILL, TINT)} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id) }}>Manage</Button>
-      : <Button type="button" variant={lead ? 'default' : 'ghost'} className={cn(PILL, TINT)} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id === 'claude' ? 'seat' : provider.id) }}>{subscription ? 'Sign in' : 'Add key'}</Button>)}
+      ? <Button tint size="sm" variant="ghost" data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id) }}>Manage</Button>
+      : <Button tint size="sm" variant={lead ? 'default' : 'ghost'} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id === 'claude' ? 'seat' : provider.id) }}>{subscription ? 'Sign in' : 'Add key'}</Button>)}
   </Row>
 }
 
@@ -167,10 +170,14 @@ function ProviderStep({ id }: { id: ProviderId }) {
     return <><StepTitle id={id}>{title}</StepTitle>{body}</>
   }
   if (id === 'claude') return <Redirect to="/settings/models" />
-  const connect = id === 'codex'
-    ? <CodexSignInStep onSignedIn={() => setConnected(id)} />
-    : <ConnectKey provider={provider} onConnected={() => setConnected(id)} />
+  const connect = connectStep({ id, provider, onDone: () => setConnected(id) })
   return inWindow ? <div className="contents phone:flex phone:min-h-0 phone:flex-1 phone:flex-col">{connect}</div> : connect
+}
+
+function connectStep({ id, provider, onDone }: { id: ProviderId; provider: Provider; onDone: () => void }) {
+  if (id === 'codex') return <CodexSignInStep onSignedIn={onDone} />
+  if (id === 'antigravity') return <AntigravitySignInStep onSignedIn={onDone} />
+  return <ConnectKey provider={provider} onConnected={onDone} />
 }
 
 export function leave(id: ProviderId) {
@@ -205,7 +212,7 @@ function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected
       if (apiKey.length >= MIN_KEY) connect.mutate({ id: provider.id, apiKey, baseUrl }, { onSuccess: onConnected })
     }}
     foot={<>
-      <Button type="button" data-cancel variant="secondary" onClick={() => leave(provider.id)}>Cancel</Button>
+      <Button data-cancel variant="secondary" onClick={() => leave(provider.id)}>Cancel</Button>
       {connect.isPending ? <Busy label="Connecting…" /> : <Button type="submit">Connect</Button>}
     </>}>
     {provider.id === 'compatible' && <Field label="Base URL" strong hint="The address before /chat/completions." error={baseError}>
@@ -221,13 +228,73 @@ function CodexSignInStep({ onSignedIn }: { onSignedIn: () => void }) {
   const cancel = () => leave('codex')
   const { signIn, error, restart } = useCodexSignIn(onSignedIn)
   return <SetupSheet brand="codex" title="ChatGPT" blurb="Sign in with your ChatGPT plan. One for this whole install." error={error?.message} onClose={cancel}
-    foot={<><Button type="button" variant="ghost" onClick={cancel}>Cancel</Button>{error && <Button type="button" onClick={restart}>Start again</Button>}</>}>
+    foot={<><Button variant="ghost" onClick={cancel}>Cancel</Button>{error && <Button onClick={restart}>Start again</Button>}</>}>
     <div className="flex items-center gap-3 rounded-lg bg-sidebar py-3 pr-3 pl-4">
       <span className="flex-1 font-mono text-[24px] tracking-[.08em]" aria-label="Sign-in code">{signIn?.userCode ?? '····-····'}</span>
-      {signIn && <CopyButton text={signIn.userCode} label="Copy" variant="ghost" className={PILL} />}
+      {signIn && <CopyButton text={signIn.userCode} label="Copy" variant="ghost" />}
     </div>
-    {signIn && <a href={signIn.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'default' }), 'h-10 justify-center phone:h-11')}>Sign in with ChatGPT</a>}
-    {!error && <span className="inline-flex items-center gap-2 text-[13px] text-mute"><Spinner />{signIn ? 'Enter the code above, then come back.' : 'Getting a code…'}</span>}
+    {signIn && <Button size="block" href={signIn.url} target="_blank" rel="noreferrer">Sign in with ChatGPT</Button>}
+    {!error && <span className="inline-flex items-center gap-2 text-caption text-mute"><Spinner />{signIn ? 'Enter the code above, then come back.' : 'Getting a code…'}</span>}
+  </SetupSheet>
+}
+
+function AntigravitySignInStep({ onSignedIn }: { onSignedIn: () => void }) {
+  const cancel = () => leave('antigravity')
+  const phone = useMedia(PHONE)
+  const start = useStartAntigravitySignIn()
+  const complete = useCompleteAntigravitySignIn()
+  const started = useRef(false)
+  const code = useRef<HTMLInputElement>(null)
+  const [picked, setPicked] = useState(false)
+  const [opened, setOpened] = useState(false)
+  const { mutate, isIdle, isError } = start
+  useEffect(() => {
+    if (started.current || !(isIdle || isError)) return
+    started.current = true
+    mutate()
+  }, [mutate, isIdle, isError])
+  const signIn = start.data
+  useEffect(() => {
+    const pick = () => void navigator.clipboard.readText().then((text) => {
+      const found = text.trim()
+      if (!code.current || code.current.value) return
+      const isCode = /^[\w./~-]{10,2048}$/.test(found)
+      const isCallback = found.startsWith('https://antigravity.google/oauth-callback?') && found.includes('code=')
+      if (!isCode && !isCallback) return
+      code.current.value = found
+      setPicked(true)
+    }, () => undefined)
+    addEventListener('focus', pick)
+    return () => removeEventListener('focus', pick)
+  }, [])
+  const blurb = opened
+    ? 'Sign in with Google, then paste the code or page URL from antigravity.google here.'
+    : 'Sign in with your Google Antigravity plan. One for this whole install.'
+  const foot = opened
+    ? <>
+      <Button data-cancel variant="secondary" onClick={cancel}>Cancel</Button>
+      {complete.isPending ? <Busy label="Connecting…" /> : <Button type="submit">Connect</Button>}
+    </>
+    : <>
+      <Button variant="ghost" onClick={cancel}>Cancel</Button>
+      {start.error && <Button onClick={() => start.mutate()}>Start again</Button>}
+    </>
+  return <SetupSheet brand="antigravity" title="Antigravity" blurb={blurb} error={start.error?.message} onClose={cancel}
+    onSubmit={opened ? (event) => {
+      const value = formValues(event)('code').trim()
+      if (signIn && value.length >= 10) complete.mutate({ id: signIn.id, code: value }, { onSuccess: onSignedIn })
+    } : undefined}
+    foot={foot}>
+    {!opened && !start.error && (signIn?.url
+      ? <Button size="block" href={signIn.url} target="_blank" rel="noreferrer" onClick={() => setTimeout(() => setOpened(true), 0)}>Sign in with Google</Button>
+      : <span className="inline-flex items-center gap-2 text-caption text-mute"><Spinner />Getting ready…</span>)}
+    {opened && <>
+      <Field label="Code or URL" strong error={complete.error?.message}>
+        {(control) => <Input {...control} ref={code} mono name="code" required minLength={10} maxLength={4096} autoComplete="off" spellCheck={false} aria-label="Code from Google" placeholder="Paste the code or page URL" className="phone:h-11 phone:shrink-0 phone:text-[16px]" autoFocus={!phone} onInput={() => { setPicked(false); complete.reset() }} />}
+      </Field>
+      {picked && <p className="m-0 -mt-2 text-xs text-mute">Pasted from clipboard.</p>}
+      {signIn?.url && <Button variant="quiet" size="text" className="w-fit" href={signIn.url} target="_blank" rel="noreferrer">Reopen Google</Button>}
+    </>}
   </SetupSheet>
 }
 
@@ -280,12 +347,12 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
   const question = `${off}${subscription ? ' of' : ''} ${info.short}?`
   const actions = confirming
     ? <>
-      <Button ref={confirmFocus} type="button" variant="secondary" className={PILL} onClick={() => setConfirming(false)}>Cancel</Button>
-      <Button type="button" variant="destructive" className={PILL} disabled={disconnect.isPending} onClick={() => disconnect.mutate(provider.id)}>{off}</Button>
+      <Button size="sm" ref={confirmFocus} variant="secondary" onClick={() => setConfirming(false)}>Cancel</Button>
+      <Button size="sm" variant="destructive" disabled={disconnect.isPending} onClick={() => disconnect.mutate(provider.id)}>{off}</Button>
     </>
     : <>
-      {!fixed && <Button type="button" variant="ghost" className={PILL} disabled={refresh.isPending} onClick={() => { clearNotice(); refresh.mutate(provider.id) }}>{refresh.isPending ? 'Refreshing…' : 'Refresh models'}</Button>}
-      {!keepsSignedIn && <Button ref={confirmFocus} type="button" variant="destructive-ghost" className={PILL} onClick={() => setConfirming(true)}>{off}</Button>}
+      {!fixed && <Button size="sm" variant="ghost" disabled={refresh.isPending} onClick={() => { clearNotice(); refresh.mutate(provider.id) }}>{refresh.isPending ? 'Refreshing…' : 'Refresh models'}</Button>}
+      {!keepsSignedIn && <Button size="sm" ref={confirmFocus} variant="destructive-ghost" onClick={() => setConfirming(true)}>{off}</Button>}
     </>
   return <div className="no-scrollbar fade-b flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-6 pt-[18px] pb-10 phone:gap-3 phone:px-4 phone:pt-0 phone:pb-6">
     {!phone ? <div ref={box}><Rows>
@@ -294,15 +361,15 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
         {actions}
       </Row>
     </Rows></div> : (confirming || provider.keyHint || updated || !keepsSignedIn) && <div ref={box} className="flex flex-wrap items-center gap-2 px-2.5 phone:px-0">
-      {(confirming || provider.keyHint || updated) && <div className="min-w-0 flex-auto basis-48 text-[13px] wrap-anywhere text-mute">
+      {(confirming || provider.keyHint || updated) && <div className="min-w-0 flex-auto basis-48 text-caption wrap-anywhere text-mute">
         {confirming ? <><div className="text-sm font-medium text-ink">{question}</div>{effect}</> : metadata}
       </div>}
       <div className="flex flex-wrap gap-2 empty:hidden">{actions}</div>
     </div>}
     <Feedback error={disconnect.error} message="Couldn’t confirm the disconnection. Check the provider and try again." />
     <Feedback error={refresh.error} message="Couldn’t get the latest models. Try Refresh models again." />
-    {notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-[13px]/[18px] text-body"><I icon={Tick02Icon} size={16} className="text-success-foreground" />{notice}</p>}
-    {refresh.isSuccess && !notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-[13px]/[18px] text-body"><I icon={Tick02Icon} size={16} className="text-success-foreground" />Up to date. {plural({ count: provider.models.length, one: 'model', many: 'models' })}.</p>}
+    {notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-caption text-body"><I icon={Tick02Icon} size={16} className="text-success-foreground" />{notice}</p>}
+    {refresh.isSuccess && !notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-caption text-body"><I icon={Tick02Icon} size={16} className="text-success-foreground" />Up to date. {plural({ count: provider.models.length, one: 'model', many: 'models' })}.</p>}
     <div ref={modelList} className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
@@ -311,12 +378,12 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
         </div>
         <ToggleGroup className="phone:[&>button]:min-h-11 phone:[&>button]:min-w-11 phone:[&>button]:justify-center" variant={phone ? 'segmented' : undefined} value={only ? 'on' : 'all'} onPick={(value) => setOnly(value === 'on')} aria-label="Filter"><ToggleGroupItem value="all">All</ToggleGroupItem><ToggleGroupItem value="on">On</ToggleGroupItem></ToggleGroup>
       </div>
-      <p className={cn(HINT, 'px-2.5 pt-2.5 pb-1')}>Models you turn off are hidden when you choose a bot’s model.</p>
+      <Hint className="px-2.5 pt-2.5 pb-1">Models you turn off are hidden when you choose a bot’s model.</Hint>
       <Rows>
         {visible.map((model) => <ModelRow key={model.id} provider={provider} model={model} onSwitch={clearStatus} />)}
         {!shown.length && <p className="m-0 px-2.5 py-1 text-xs text-mute">No models match.</p>}
       </Rows>
-      {!query.trim() && !all && shown.length > FIRST_SHOWN && <div className="px-2.5 pt-1.5"><Button type="button" variant="link" className="text-xs phone:min-h-11" onClick={() => setAll(true)}>Show all {count(shown.length)}</Button></div>}
+      {!query.trim() && !all && shown.length > FIRST_SHOWN && <div className="px-2.5 pt-1.5"><Button variant="link" onClick={() => setAll(true)}>Show all {count(shown.length)}</Button></div>}
     </div>
   </div>
 }
@@ -416,16 +483,16 @@ function SeatSignIn({ start: prepared, onClose = () => open(), onDone = () => op
     <form className="contents" onSubmit={(event) => signIn && complete.mutate({ id: signIn.id, code: formValues(event)('code') }, { onSuccess: onDone })}>
       {!phone && <PageHeader as={DialogTitle} title={<><Glyph name="claude" size={20} />Claude</>}
         trailing={<DesktopNav onClick={onClose} />} className="mb-0 px-0" />}
-      <p className="m-0 text-[13px]/[18px] text-body">{opened ? <>Press <b>Authorize</b> on claude.ai, then paste the code here.</> : 'Sign in with your Claude plan. One for this whole install.'}</p>
+      <p className="m-0 text-caption text-body">{opened ? <>Press <b>Authorize</b> on claude.ai, then paste the code here.</> : 'Sign in with your Claude plan. One for this whole install.'}</p>
       {start.error && <FieldError>{start.error.message}</FieldError>}
       {!opened && !start.error && (signIn?.url
-        ? <a href={signIn.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'default' }), 'h-10 justify-center phone:h-11')} onClick={() => setOpened(true)}>Sign in with Claude</a>
-        : <span className="inline-flex items-center gap-2 text-[13px] text-mute"><Spinner />{download ? `Getting Claude Code ready · ${download.total ? Math.floor((download.done / download.total) * 100) : 0}%` : 'Getting ready…'}</span>)}
+        ? <Button size="block" href={signIn.url} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}>Sign in with Claude</Button>
+        : <span className="inline-flex items-center gap-2 text-caption text-mute"><Spinner />{download ? `Getting Claude Code ready · ${download.total ? Math.floor((download.done / download.total) * 100) : 0}%` : 'Getting ready…'}</span>)}
       {opened && <>
         <Input ref={code} mono name="code" required minLength={10} autoComplete="off" spellCheck={false} aria-label="Code from claude.ai" placeholder="Paste the code from claude.ai" className="phone:h-11 phone:shrink-0 phone:text-[16px]" autoFocus={!phone} onInput={() => setPicked(false)} />
         {picked && <p className="m-0 -mt-1 text-xs text-mute">Pasted your code from claude.ai.</p>}
         {complete.error && <FieldError>{complete.error.message}</FieldError>}
-        <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" disabled={complete.isPending}>{complete.isPending ? 'Connecting…' : 'Connect'}</Button></div>
+        <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" disabled={complete.isPending}>{complete.isPending ? 'Connecting…' : 'Connect'}</Button></div>
       </>}
     </form>
   </DialogCard>

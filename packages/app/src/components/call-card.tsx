@@ -1,4 +1,4 @@
-import { PageHeader, DesktopNav } from '@/components/page-header'
+import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { useState, type ReactNode } from 'react'
 import { ArrowUpRight01Icon, ViewIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
@@ -6,11 +6,11 @@ import { PHONE, useMedia } from '@/lib/media'
 import { PhoneHeader } from '@/components/push-list'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { CopyButton } from '@/components/copy-button'
-import { DialogCard } from '@/components/kit'
+import { DialogCard } from '@/components/window'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { cn } from '@/lib/utils'
-import { CARD_SHELL } from '@/components/chat-card'
+import { ChatCard } from '@/components/chat-card'
 import { initialsOf } from '@/lib/format'
 import { brandColor, clockOf, payloadOf, pretty, statusLabel, tileOf, toneOf, type Call, type CallCard, type CallRow, type Tone } from '@/lib/webhook-call'
 
@@ -48,8 +48,8 @@ export function CallCardBody({ card, name, seen, calls, children }: { card: Call
         {!many && (seen ?? 0) > 1 && <Pill>Seen {seen}×</Pill>}
         {card.status && <Pill tone={toneOf(card.status)} dot>{statusLabel(card.status)}</Pill>}
       </div>
-      {card.details && <span className="text-[13px] text-mute [overflow-wrap:anywhere]">{card.details}</span>}
-      {many && <div className="mt-1.5 grid w-fit grid-cols-[max-content_max-content_max-content] items-center gap-x-4 gap-y-1 border-l border-hair pl-2.5 text-[13px]">
+      {card.details && <span className="text-caption text-mute [overflow-wrap:anywhere]">{card.details}</span>}
+      {many && <div className="mt-1.5 grid w-fit grid-cols-[max-content_max-content_max-content] items-center gap-x-4 gap-y-1 border-l border-hair pl-2.5 text-caption">
         {many.map((row, index) => <CallLine key={index} row={row} />)}
       </div>}
       {children}
@@ -71,7 +71,7 @@ export function PayloadButton({ title, text }: { title: string; text: string }) 
   const phone = useMedia(PHONE)
   const json = pretty(payloadOf(text))
   return <>
-    <Button type="button" variant="bare" className="h-auto cursor-pointer p-0 text-sm text-mute underline underline-offset-2 hover:text-ink" onClick={() => setOpen(true)}>Show payload</Button>
+    <Button variant="link" onClick={() => setOpen(true)}>Show payload</Button>
     {open && <DialogCard phoneTitle={title} phoneAction={<CopyButton text={json} label="Copy" />} onClose={() => setOpen(false)} className="max-h-[min(680px,calc(100vh-48px))] w-[640px]">
       {!phone && <PageHeader as={DialogTitle} title={title} trailing={<DesktopNav onClick={() => setOpen(false)} />}
         actions={<CopyButton text={json} label="Copy" />} className="mb-0 px-0" />}
@@ -81,14 +81,14 @@ export function PayloadButton({ title, text }: { title: string; text: string }) 
 }
 
 export function CallCardMessage({ call, card, name, text }: { call: Call; card: CallCard; name: string; text: string }) {
-  return <div className={cn(CARD_SHELL, 'w-fit max-w-[440px] min-w-[280px] px-3.5 py-3 text-sm')}>
+  return <ChatCard className="w-fit max-w-[440px] min-w-[280px] px-3.5 py-3 text-sm">
     <CallCardBody card={card} name={name} seen={call.seen} calls={call.calls}>
       <span className="mt-1 flex flex-wrap items-center gap-x-3">
         {card.link && <a href={card.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-sm text-mute underline underline-offset-2 hover:text-ink">Open run<I icon={ArrowUpRight01Icon} size={12} /></a>}
         <PayloadButton title={`${name} payload`} text={text} />
       </span>
     </CallCardBody>
-  </div>
+  </ChatCard>
 }
 
 export function PreviewCard({ card, name }: { card: CallCard; name: string }) {
@@ -101,14 +101,14 @@ export function PreviewCard({ card, name }: { card: CallCard; name: string }) {
     <CallCardBody card={card} name={name} />
   </>
   if (phone) return <>
-    <Button type="button" variant="ghost" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{trigger}</Button>
+    <Button variant="ghost" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{trigger}</Button>
     {open && <Dialog size="full" nested label="Preview card" onClose={close} className="flex-col">
       <PhoneHeader title="Preview card" label="Preview card" onClose={close} />
       <div className="flex min-h-0 flex-col gap-2 overflow-auto px-4 pb-4 text-sm">{content}</div>
     </Dialog>}
   </>
   return <Popover>
-    <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" className="-my-1 shrink-0 text-body data-popup-open:bg-soft data-popup-open:text-ink" />}>{trigger}</PopoverTrigger>
+    <PopoverTrigger render={<Button variant="ghost" size="sm" className="-my-1" />}>{trigger}</PopoverTrigger>
     <PopoverContent side="top" align="end" className="gap-2">{content}</PopoverContent>
   </Popover>
 }

@@ -5,14 +5,15 @@ import { Usage, type BotUsage, type CreditSummary } from '@openhut/common/usage.
 import { Face } from '@/components/bot-face'
 import { CreditActions } from '@/components/credit-alert'
 import { ErrorNote } from '@/components/error-note'
-import { I, Row, Rows, Section, SettingsSkeleton } from '@/components/kit'
+import { Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
+import { I } from '@/components/ui/icon'
 import { Button } from '@/components/ui/button'
 import { request } from '@/lib/api-client'
 import { useEnableCredits } from '@/lib/cloud'
-import { dollars, pace } from '@/lib/credits'
-import { useBots } from '@/lib/queries/bots'
-import { useIsOwner } from '@/lib/queries/people'
-import { useCloudUrl } from '@/lib/queries/setup'
+import { dollars, pace } from '@/features/settings/credits'
+import { useBots } from '@/db/bots'
+import { useIsOwner } from '@/db/people'
+import { useCloudUrl } from '@/db/setup'
 import { USAGE_KEY } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
@@ -35,7 +36,7 @@ export function UsageReport({ phone = false }: { phone?: boolean }) {
     {cloud && (credits ? <Balance credits={credits} phone={phone} /> : <NoCredits />)}
     <Section title={phone ? 'All time' : 'By bot, all time'} action={phone && bots.length > 0 && <span className="text-mute">{cloud ? 'Compute' : 'Est. AI cost'}</span>}>
       <UsageTable phone={phone} bots={bots} cloud={cloud} out={credits?.left === 0} />
-      <div className="grid gap-1.5 px-2.5 text-[13px]/[18px] text-mute">
+      <div className="grid gap-1.5 px-2.5 text-caption text-mute">
         {phone ? <details className="group">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-action [&::-webkit-details-marker]:hidden">
             About usage <I icon={ArrowRight01Icon} size={14} className="transition-transform group-open:rotate-90 motion-reduce:transition-none" />
@@ -65,7 +66,7 @@ function Balance({ credits: { granted, used, left, over, weekUsd }, phone }: { c
     <div role="img" aria-label={`${dollars(used)} of ${dollars(granted)} used`} className="h-1.5 overflow-hidden rounded-full bg-mid">
       <div className={cn('h-full rounded-full', out ? 'bg-fail' : 'bg-primary')} style={{ width: `${out ? 100 : Math.min(100, left / granted * 100)}%` }} />
     </div>
-    <p className="m-0 text-[13px]/[19px] text-mute phone:text-[14px]">
+    <p className="m-0 text-caption/[19px] text-mute phone:text-[14px]">
       {dollars(used)} used of {dollars(granted)}.
       {out ? over >= 0.01 && (phone ? ` ${dollars(over)} over.` : ` The last run went ${dollars(over)} over.`) : lasts && ` ${lasts}`}
     </p>
@@ -75,8 +76,8 @@ function Balance({ credits: { granted, used, left, over, weekUsd }, phone }: { c
       </p>}
       <CreditActions move={out} />
     </> : out
-      ? paused.length > 0 && <p className="m-0 text-[13px]/[19px] text-mute"><strong className="font-medium text-ink">{names.format(paused)} {paused.length === 1 ? 'is' : 'are'} paused.</strong> Top up, or move them to your own computer. Bots there keep working.</p>
-      : <p className="m-0 text-[13px]/[19px] text-mute">Updates when a bot finishes.</p>}
+      ? paused.length > 0 && <p className="m-0 text-caption/[19px] text-mute"><strong className="font-medium text-ink">{names.format(paused)} {paused.length === 1 ? 'is' : 'are'} paused.</strong> Top up, or move them to your own computer. Bots there keep working.</p>
+      : <p className="m-0 text-caption/[19px] text-mute">Updates when a bot finishes.</p>}
   </section>
 }
 
@@ -112,13 +113,13 @@ function UsageTable({ bots, cloud, out, phone }: { bots: BotUsage[]; cloud: bool
       <span className="ml-auto text-right">
         <span className="mr-3 text-[14px] font-normal text-mute">{tokenLabel(counted ? tokens : null)}</span>
         {cloud ? compute : estimate}
-        {!cloud && partial && <small className="block text-[13px] font-normal text-mute">{priced.length} of {bots.length} agents</small>}
+        {!cloud && partial && <small className="block text-caption font-normal text-mute">{priced.length} of {bots.length} agents</small>}
       </span>
     </div>
   </Rows>
   const columns = cn('grid items-center gap-2 px-2.5 text-right tabular-nums', cloud ? 'grid-cols-[minmax(0,1fr)_72px_80px_96px]' : 'grid-cols-[minmax(0,1fr)_80px_96px]')
   return <div className="text-sm text-ink">
-    <div className={cn(columns, 'border-b border-hair pb-2 text-[13px] text-mute')}>
+    <div className={cn(columns, 'border-b border-hair pb-2 text-caption text-mute')}>
       <span className="text-left">Bot</span>{cloud && <span>Compute</span>}<span>AI tokens</span><span>Est. AI cost</span>
     </div>
     {bots.map(({ id, name, lifetime, runtimeSeconds, tokens: used, aiCost }) => {
@@ -138,7 +139,7 @@ function UsageTable({ bots, cloud, out, phone }: { bots: BotUsage[]; cloud: bool
           <span title={used ? count.format(used.total) : undefined}>{used ? compact.format(used.total) : '—'}</span>
           <span className={aiCost === null ? 'text-mute' : undefined}>{cost}</span>
         </summary>
-        <dl className="m-0 flex flex-wrap gap-x-6 gap-y-2 px-2.5 pb-3 pl-12 text-[13px] text-mute tabular-nums">
+        <dl className="m-0 flex flex-wrap gap-x-6 gap-y-2 px-2.5 pb-3 pl-12 text-caption text-mute tabular-nums">
           {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="m-0 text-ink">{value}</dd></div>)}
         </dl>
       </details>

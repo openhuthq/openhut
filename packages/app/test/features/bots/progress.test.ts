@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { byCreation, lastEnd, previewOf } from '../../../src/features/bots/progress.ts'
+import { byCreation, lastEnd, previewOf } from '../../../src/app/layout/bot-progress.ts'
 
 test('a bot row shows its newest message and when it came, the main thread included', () => {
   const bot = { id: 'ag_1', name: 'CI Police', instructions: '# CI Police' }

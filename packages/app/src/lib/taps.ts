@@ -12,6 +12,18 @@ export function backs({ dx, width, speed }: { dx: number; width: number; speed: 
   return dx > width * 0.3 || (speed > 0.5 && dx > 20)
 }
 
+export function dismisses({ dy, height, speed }: { dy: number; height: number; speed: number }): boolean {
+  return dy > Math.min(160, height * 0.25) || (speed > 0.5 && dy > 24)
+}
+
+export function forwardSwipe({ dx, width, speed }: { dx: number; width: number; speed: number }): boolean {
+  return -dx > Math.min(120, width * 0.25) || (-speed > 0.5 && -dx > 24)
+}
+
+export function shouldDismissKeyboard({ dy }: { dy: number }): boolean {
+  return dy > 28
+}
+
 export type Sent = { x: number; y: number; until: number }
 
 export function echoOf({ sent, x, y, now }: { sent: Sent[]; x: number; y: number; now: number }): number {

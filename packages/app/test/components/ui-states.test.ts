@@ -12,7 +12,7 @@ test('pending answers keep their labels, long attachments keep removal and missi
   try {
     const { Option } = await vite.ssrLoadModule('/src/components/request-card.tsx')
     const { FileChip } = await vite.ssrLoadModule('/src/features/threads/components/file-drop.tsx')
-    const { PersonFace } = await vite.ssrLoadModule('/src/components/custom/person-face.tsx')
+    const { PersonFace } = await vite.ssrLoadModule('/src/components/person-face.tsx')
     const { ErrorNote } = await vite.ssrLoadModule('/src/components/error-note.tsx')
     const render = (component: ComponentType, props: object) => renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(component, props)))
     const label = 'Send the revised agreement to the project group'
@@ -45,29 +45,32 @@ test('pending answers keep their labels, long attachments keep removal and missi
   }
 })
 
-test('dock reversal keeps a single layout width while clipping, resize remains live and full mode releases the split', async () => {
+test('unified split panel glides outer width with fixed inner content, keeps resize live and releases split in full mode', async () => {
   const root = new URL('../../', import.meta.url).pathname
   const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
   try {
-    const { SplitPane } = await vite.ssrLoadModule('/src/features/artifacts/artifact-pane.tsx')
+    const { SplitPane } = await vite.ssrLoadModule('/src/components/split-panel.tsx')
     const render = (closing: boolean, total = 1166, dragging = false, full = false) => renderToStaticMarkup(createElement(SplitPane, {
-      split: { total, fraction: 0.5, dragging, handlers: () => ({}) }, label: 'Preview', full, closing, instant: false, children: () => 'Content',
+      split: { total, fraction: 0.5, dragging, handlers: () => ({}) }, label: 'Preview', full, closing, children: () => 'Content',
     }))
     for (const closing of [false, true, false, true, false]) {
       const html = render(closing)
       assert.match(html, /--pw:583px/)
-      assert.match(html, /transition-\[clip-path\]/)
+      assert.match(html, /transition-\[width\]/)
+      assert.match(html, /transition-\[transform,opacity\]/)
       assert.equal(html.includes('inert=""'), closing)
       assert.equal(html.includes('duration-150'), closing)
-      assert.doesNotMatch(html, /transition-\[width\]/)
+      assert.equal(/(?:^|[\s"])w-0(?=["\s])/.test(html), closing)
+      assert.ok(html.includes('w-(--pw)'))
     }
     const drag = render(false, 1050, true)
     assert.match(drag, /--pw:525px/)
-    assert.doesNotMatch(drag, /transition-\[clip-path\]/)
+    assert.doesNotMatch(drag, /transition-\[width\]/)
+    assert.doesNotMatch(drag, /transition-\[transform,opacity\]/)
     for (const full of [true, false]) for (const closing of [false, true, false]) {
       const html = render(closing, 1050, false, full)
       assert.equal(html.includes('w-(--pw)'), !full)
-      assert.ok(html.includes('transition-[clip-path]'))
+      assert.equal(html.includes('transition-[width]'), !full)
       assert.equal(html.includes('inert=""'), closing)
     }
   } finally {

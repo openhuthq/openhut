@@ -7,7 +7,9 @@ import { Input } from '@/components/ui/input'
 import { ConfirmButton } from '@/components/confirm-button'
 import { CopyButton } from '@/components/copy-button'
 import { ErrorNote } from '@/components/error-note'
-import { I, PILL, Row, Rows, Section, SettingsSkeleton, Step } from '@/components/kit'
+import { Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
+import { I } from '@/components/ui/icon'
+import { Step } from '@/components/window'
 import { QrCode } from '@/components/qr-code'
 import { authCall } from '@/lib/auth-call'
 import { formValues } from '@/lib/form'
@@ -60,13 +62,13 @@ export function SecuritySettings() {
         note={user.twoFactorEnabled ? 'Signing in asks for a code from your phone, or a backup code.' : 'Ask for a code from your phone each time you sign in on a new browser.'}>
         {user.twoFactorEnabled
           ? <>
-            <Button type="button" variant="ghost" className={cn(PILL, 'phone:min-w-[9.5rem]! phone:px-1')} ref={codesButton} onClick={() => start('codes')}>New backup codes</Button>
+            <Button size="sm" variant="ghost" className="phone:min-w-[9.5rem]!" ref={codesButton} onClick={() => start('codes')}>New backup codes</Button>
             {hasPassword
-              ? <Button type="button" variant="destructive-ghost" className={PILL} ref={toggleButton} onClick={() => start('disable')}>Turn off</Button>
-              : <ConfirmButton variant="destructive-ghost" className={PILL} question="Turn off two-factor?" detail="Signing in will only need your email again. Your backup codes stop working." action="Turn off"
+              ? <Button size="sm" variant="destructive-ghost" ref={toggleButton} onClick={() => start('disable')}>Turn off</Button>
+              : <ConfirmButton size="sm" variant="destructive-ghost" question="Turn off two-factor?" detail="Signing in will only need your email again. Your backup codes stop working." action="Turn off"
                 onConfirm={() => run('disable')}>Turn off</ConfirmButton>}
           </>
-          : <Button type="button" variant="ghost" className={PILL} ref={toggleButton} onClick={() => start('enable')}>Turn on</Button>}
+          : <Button size="sm" variant="ghost" ref={toggleButton} onClick={() => start('enable')}>Turn on</Button>}
       </Row>
     </Rows>}
   </Section>
@@ -74,8 +76,8 @@ export function SecuritySettings() {
 
 function PasswordStep({ action, onPassword, onCancel }: { action: string; onPassword: (password: string) => void; onCancel: () => void }) {
   return <form className="flex max-w-[360px] flex-col gap-3 px-2.5" onSubmit={(event) => { event.preventDefault(); onPassword(formValues(event)('password')) }}>
-    <label className="flex flex-col gap-1.5 text-[13px] font-medium">Your password<Input name="password" type="password" required autoFocus autoComplete="current-password" /></label>
-    <div className="flex gap-2"><Button type="submit" size="sm">{action}</Button><Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button></div>
+    <label className="flex flex-col gap-1.5 text-caption font-medium">Your password<Input name="password" type="password" required autoFocus autoComplete="current-password" /></label>
+    <div className="flex gap-2"><Button type="submit" size="sm">{action}</Button><Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button></div>
   </form>
 }
 
@@ -85,13 +87,13 @@ function ScanStep({ enabled, onVerified, onCancel }: { enabled: Enabled; onVerif
   const secret = new URL(enabled.totpURI).searchParams.get('secret') ?? ''
   return <div className="flex flex-col gap-6 px-2.5">
     <Step n={1} state="now" title="Scan this code with an authenticator app">
-      <p className="m-0 text-[13px]/[18px] text-mute">1Password, Google Authenticator, Authy or your iPhone’s Passwords app all work.</p>
+      <p className="m-0 text-caption text-mute">1Password, Google Authenticator, Authy or your iPhone’s Passwords app all work.</p>
       <div className="flex items-center gap-5 max-[840px]:flex-col">
         <div className="grid size-[176px] shrink-0 place-items-center overflow-hidden rounded-lg border border-hair bg-white p-1.5 [&_canvas]:block [&_canvas]:size-[164px]!"><QrCode text={enabled.totpURI} label="Authenticator QR code" /></div>
-        <div className="flex min-w-0 flex-col gap-2 text-[13px] text-mute">
+        <div className="flex min-w-0 flex-col gap-2 text-caption text-mute">
           <span>Can’t scan it? Enter this key.</span>
-          <code className="rounded-md bg-sunken px-2 py-1.5 font-mono text-[13px] tracking-wider break-all text-ink">{secret.match(/.{1,4}/g)?.join(' ')}</code>
-          <CopyButton text={secret} label="Copy key" variant="ghost" className={cn(PILL, '-ml-3 self-start')} />
+          <code className="rounded-md bg-sunken px-2 py-1.5 font-mono text-caption tracking-wider break-all text-ink">{secret.match(/.{1,4}/g)?.join(' ')}</code>
+          <CopyButton text={secret} label="Copy key" variant="ghost" className="-ml-3 self-start" />
         </div>
       </div>
     </Step>
@@ -104,7 +106,7 @@ function ScanStep({ enabled, onVerified, onCancel }: { enabled: Enabled; onVerif
       }}>
         <Input name="code" aria-label="Code" required inputMode="numeric" autoComplete="one-time-code" maxLength={7} placeholder="000 000" className="h-9 w-[140px] text-center font-mono text-base tracking-[.2em]" />
         <Button type="submit" size="sm" disabled={busy}>{busy ? 'Checking…' : 'Turn on'}</Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+        <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
       </form>
     </Step>
   </div>
@@ -114,9 +116,9 @@ function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void })
   return <div className="flex flex-col gap-4 px-2.5">
     <div className="flex flex-col gap-1">
       <span className="text-sm font-medium">Save your backup codes</span>
-      <span className="text-[13px]/[18px] text-mute">If you lose your phone, each code signs you in once. Keep them in your password manager. You won’t see them again.</span>
+      <span className="text-caption text-mute">If you lose your phone, each code signs you in once. Keep them in your password manager. You won’t see them again.</span>
     </div>
     <ol className="m-0 grid max-w-[420px] grid-cols-2 gap-x-6 max-[380px]:grid-cols-1 gap-y-1.5 rounded-lg border border-hair bg-sunken px-5 py-4 font-mono text-sm tracking-wide">{codes.map((code) => <li key={code} className="list-none">{code}</li>)}</ol>
-    <div className="flex flex-wrap gap-2"><CopyButton text={codes.join('\n')} label="Copy codes" /><Button type="button" size="sm" onClick={onDone}>I saved them</Button></div>
+    <div className="flex flex-wrap gap-2"><CopyButton text={codes.join('\n')} label="Copy codes" /><Button size="sm" onClick={onDone}>I saved them</Button></div>
   </div>
 }

@@ -1,10 +1,12 @@
 import { createRoot } from 'react-dom/client'
 import { App } from '@/app/app'
-import { AppProvider, queryClient } from '@/app/provider'
-import { DEV_LABEL } from '@/components/dev-pill'
+import { loadBeforeClick } from '@/app/preload'
+import { AppProvider } from '@/app/provider'
+import { DEV_LABEL } from '@/app/dev-pill'
 import hutDev from '@/favicon-dev.svg'
 import { openhut } from '@/lib/openhut'
-import { followEvents } from '@/lib/live'
+import { followEvents } from '@/db/live'
+import { showWithoutMotion } from '@/lib/first-load'
 import { followTheme } from '@/lib/theme'
 import { guardForms } from '@/lib/forms'
 import sprite from '@/logos.svg?raw'
@@ -13,9 +15,11 @@ import '@fontsource/geist-mono/400.css'
 import '@fontsource/geist-mono/500.css'
 import '@/index.css'
 
-followEvents(queryClient)
+showWithoutMotion()
+followEvents()
 followTheme()
 guardForms()
+loadBeforeClick()
 document.body.insertAdjacentHTML('afterbegin', sprite)
 if (DEV_LABEL) {
   Reflect.set(globalThis, 'openhutFetch', (path: string, init?: RequestInit) => openhut.fetch({ path, init }))

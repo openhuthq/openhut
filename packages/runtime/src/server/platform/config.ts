@@ -99,6 +99,8 @@ export const config = {
   codexApi: 'https://chatgpt.com/backend-api/codex',
   chatgptTranscribe: 'https://chatgpt.com/backend-api/transcribe',
   codexAuthApi: 'https://auth.openai.com',
+  antigravityApi: env.get('OPENHUT_ANTIGRAVITY_API').default('https://daily-cloudcode-pa.googleapis.com').asString(),
+  antigravityHostBin: env.get('OPENHUT_ANTIGRAVITY').asString(),
   agentdSocket: AGENTD_SOCK ?? '/run/agentd/agentd.sock',
   agentdInProcess: (FAKE_SANDBOX || BOAT) && !AGENTD_SOCK,
   secret: env.get('OPENHUT_SECRET').asString(), // the install's auth secret from the OS keychain (desktop); removed from the env below
@@ -107,7 +109,7 @@ export const config = {
   installDir: INSTALL_DIR,
   claudeHostBin: env.get('OPENHUT_CLAUDE').default('claude').asString(), // the Claude CLI the server runs itself for the seat sign-in
   claudeHostDownload: CLAUDE_URL && CLAUDE_SHA256 ? { url: CLAUDE_URL, sha256: CLAUDE_SHA256 } : undefined, // the image: the Claude CLI isn't in it, so the seat sign-in downloads this build once, checked by its sha256
-  path: env.get('PATH').default('/usr/bin:/bin').asString(), // the PATH Claude sign-in runs with
+  path: env.get('PATH').default('/usr/local/bin:/usr/bin:/bin').asString(), // the PATH host CLIs run with
   started: Math.floor(Date.now() / 1000),
   demoFailDelayMs: env.get('OPENHUT_DEMO_FAIL_DELAY_MS').default('0').asInt(), // the demo only: how long a known-down bot's turn waits before it fails, so the app's pending state shows
   durableInline: env.get('OPENHUT_DURABLE_INLINE').default('false').asBool(), // tests only: a durable task runs inside send(), once

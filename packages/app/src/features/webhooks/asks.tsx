@@ -1,7 +1,7 @@
 import { CopyButton } from '@/components/copy-button'
 import { Details } from '@/components/request-card'
 import { webhookOf, type AskExtra } from '@/lib/asks'
-import { useWebhooks } from '@/lib/queries/webhooks'
+import { useWebhooks } from '@/db/webhooks'
 
 const AddressAndSecret: AskExtra = ({ bot, ask }) => {
   const webhooks = useWebhooks(bot.id, bot.canEdit && ask.status === 'done').data ?? []

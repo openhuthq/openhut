@@ -2,11 +2,11 @@ import { Clock01Icon, Delete02Icon, HelpCircleIcon, Message01Icon, ShieldUserIco
 import { ASK_KINDS } from '@/app/asks'
 import { CoderMark } from '@/components/coder-mark'
 import { Glyph } from '@/components/glyph'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { ChatAskIcon } from '@/components/request-card'
-import { AskCards, PendingAsks } from '@/features/asks/card'
-import type { AskSlots } from '@/features/threads/components/messages'
 import type { AskIcon } from '@/lib/asks'
+import { AskCards, PendingAsks } from '@/features/inbox'
+import { type AskSlots } from '@/features/threads'
 
 const RequestIcon: AskIcon = ({ ask }) => {
   const Icon = Object.hasOwn(ASK_KINDS.icons, ask.kind) && ASK_KINDS.icons[ask.kind]

@@ -2,15 +2,14 @@ import { useState, type MouseEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight01Icon, BrowserIcon, Download04Icon, File01Icon, File02Icon, GridTableIcon, Image01Icon, Link01Icon, SquareLock02Icon, TextAlignLeftIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
-import { I } from '@/components/kit'
-import { Button } from '@/components/ui/button'
+import { I } from '@/components/ui/icon'
+import { Button, Press } from '@/components/ui/button'
 import { artifactPath } from '@/config/paths'
 import { request, RequestError } from '@/lib/api-client'
 import { PHONE } from '@/lib/media'
 import { Feedback } from '@/components/feedback'
 import { usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
-import { CARD_SHELL } from '@/components/chat-card'
 import { ArtifactCard, ArtifactView, metaOf, titleParts, type ArtifactAccess, type ArtifactKind } from '@/features/artifacts/artifact'
 import { withBase } from '@/lib/base'
 
@@ -101,8 +100,8 @@ function CardLink({ botId, threadId, card }: { botId: string; threadId: string; 
     </span>
     <I icon={card.kind === 'file' ? Download04Icon : ArrowRight01Icon} size={16} className="shrink-0 text-mute" />
   </>
-  if (card.kind === 'file') return <Button type="button" variant="bare" onClick={() => void download()} aria-label={`Download ${shown.title}`} className={cn(CARD, 'cursor-pointer')}>{body}</Button>
+  if (card.kind === 'file') return <Press onClick={() => void download()} aria-label={`Download ${shown.title}`} className={cn(CARD, 'cursor-pointer')}>{body}</Press>
   return <a href={href} onClick={click} aria-current={open || undefined} aria-label={`Open ${shown.title}`} className={CARD}>{body}</a>
 }
 
-const CARD = cn(CARD_SHELL, 'w-[440px] max-w-full flex-row items-center gap-3 px-3.5 py-3 text-left no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] aria-current:bg-tint')
+const CARD = cn('flex min-w-0 flex-col overflow-hidden rounded-lg border border-hair bg-card text-ink w-[440px] max-w-full flex-row items-center gap-3 px-3.5 py-3 text-left no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] aria-current:bg-tint')

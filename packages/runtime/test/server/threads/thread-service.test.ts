@@ -1,7 +1,7 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
-import { isUploadName } from '../../../src/agentd/home/uploads.ts'
+import { isUploadName } from '../../../src/agentd/files/uploads.ts'
 import { agentd } from '../../../src/server/platform/agentd.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors, HttpError } from '../../../src/server/platform/http-error.ts'
@@ -208,14 +208,14 @@ test('a webhook call into an archived thread brings it back, its message takes t
   assert.deepEqual(asked?.metadata, { author: 'CI', ref: 'hd_run2', to: ['ag_chatunar'], call: { webhookId: 'wh_x', seen: 2 } })
 })
 
-test('threads need the enrolled key, and a message to a sleeping bot wakes its box but is answered without waiting for it', async () => {
+test('threads need the enrolled key, and a message to a sleeping bot is answered without waking its box', async () => {
   const thread = { id: 'ag_chatrunn' }
   assert.equal((await app.inject({ method: 'GET', url: `/api/threads/${thread.id}`, headers: { authorization: 'Bearer wrong' } })).statusCode, 401)
   assert.equal((await app.inject({ method: 'GET', url: '/api/threads' })).statusCode, 401)
   const resume = mock.method(agentd, 'resume', () => new Promise<never>(() => {}))
   const res = await say('ag_chatstop', 'hi')
   assert.equal(res.statusCode, 200)
-  assert.equal(resume.mock.callCount(), 1)
+  assert.equal(resume.mock.callCount(), 0)
   const kept = (await app.inject({ method: 'GET', url: `/api/threads/ag_chatstop`, headers: as() })).json()
   assert.deepEqual(kept.messages.map((message: { role: string }) => message.role), ['user', 'assistant'])
   resume.mock.restore()
@@ -815,6 +815,16 @@ test('a message in a main chat that tags another bot moves to a new thread with 
   const moved = await threadService.get({ id: movedTo })
   assert.deepEqual([moved.lead, moved.members.sort(), moved.messages.map((each) => each.role)], ['ag_chatrunn', ['ag_chatcard', 'ag_chatrunn'], ['user', 'assistant']])
   assert.deepEqual((await threadService.get({ id: 'ag_chatrunn' })).members, ['ag_chatrunn'], 'a main chat only ever has its own bot')
+})
+
+test('a thread read with messages=false carries its row and no messages', async () => {
+  const full = (await app.inject({ method: 'GET', url: '/api/threads/ag_chatrunn', headers: as() })).json()
+  const res = await app.inject({ method: 'GET', url: '/api/threads/ag_chatrunn?messages=false', headers: as() })
+  assert.equal(res.statusCode, 200, res.body)
+  const row = res.json()
+  assert.equal(row.id, full.id)
+  assert.equal(row.messages, undefined)
+  assert.ok(res.body.length < JSON.stringify(full).length)
 })
 
 test('until the model names it, a thread is named from its first message: no tags, joiners, greetings or quotes, cut at the first : . ? ! or 6 words', () => {

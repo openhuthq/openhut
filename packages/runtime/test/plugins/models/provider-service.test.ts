@@ -135,3 +135,23 @@ test('disconnecting a key forgets it', async () => {
   const gone = await providerService.disconnect({ actor, id: 'openai' })
   assert.deepEqual([gone.connected, gone.keyHint, gone.models, settings.providerKey('openai')], [false, null, [], ''])
 })
+
+test('Antigravity is a subscription: cannot take an API key, saves tokens, switches models and forgets them on sign out', async () => {
+  await assert.rejects(providerService.update({ actor, id: 'antigravity', patch: { apiKey: GOOD } }), /signs in with an account/)
+  await providerService.signedIn({
+    id: 'antigravity',
+    secret: { accessToken: 'ya29.test', refreshToken: '1//test', expiry: new Date(Date.now() + 3600_000).toISOString(), rawToken: '{}', projectId: 'proj-1', at: new Date().toISOString() },
+  })
+  await settings.setCatalog('antigravity', {
+    at: new Date().toISOString(),
+    models: [{ id: 'gemini-3.1-pro', name: 'Gemini 3.1 Pro', tier: 'big', note: null, contextLength: 1_000_000, inputPrice: null, outputPrice: null, on: true }],
+  })
+  const connected = providerService.get({ id: 'antigravity' })
+  assert.equal(connected.connected, true)
+  assert.equal(connected.kind, 'subscription')
+  assert.deepEqual(connected.models.map((model) => [model.id, model.on]), [['gemini-3.1-pro', true]])
+  const switched = await providerService.update({ actor, id: 'antigravity', patch: { models: [{ id: 'gemini-3.1-pro', on: false }] } })
+  assert.equal(switched.models[0]?.on, false)
+  const gone = await providerService.disconnect({ actor, id: 'antigravity' })
+  assert.deepEqual([gone.connected, gone.models, settings.antigravityTokens()], [false, [], undefined])
+})

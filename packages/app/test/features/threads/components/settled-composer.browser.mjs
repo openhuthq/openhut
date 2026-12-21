@@ -33,7 +33,7 @@ try {
     await draft.fill('Keep this draft', { timeout: 30000 })
     if (phone) await page.evaluate(async () => {
       const { keyboardTracker } = await import('/src/lib/keyboard.ts')
-      keyboardTracker({ root: document.documentElement, later: setTimeout })(260)
+      keyboardTracker(document.documentElement)(260)
     })
     const pill = page.locator('[data-bots] button[aria-expanded]')
     if (phone) {
@@ -63,7 +63,7 @@ try {
       const finished = await layout()
       assert.equal(await pill.innerText(), '3 threads')
       await page.evaluate(async () => {
-        const { liveThreads } = await import('/src/lib/thread-live.ts')
+        const { liveThreads } = await import('/src/db/presence.ts')
         liveThreads.receive({ type: 'agents', agents: [{ id: 'ag_1', threads: [{ id: 'th_1', agent: { state: 'working', step: 'Comparing prices' } }] }] })
       })
       await card.getByRole('button', { name: 'Lunch options: Working', exact: true }).waitFor()
@@ -114,9 +114,8 @@ try {
       const log = page.locator('[aria-live="polite"].overflow-y-auto:not([inert] *)')
       const atBottom = async () => page.waitForFunction(node => node.scrollHeight - node.clientHeight - node.scrollTop <= 2, await log.elementHandle())
       const latest = page.getByRole('button', { name: 'Scroll to the latest message' })
-      await page.waitForFunction(() => document.documentElement.hasAttribute('data-keyboard-steady'))
-      // Wait out the chat's initial scroll lock before simulating a reader moving up.
-      await page.waitForTimeout(550)
+      // The first scroll after opening a chat must be able to leave the bottom.
+      await atBottom()
       await log.evaluate(node => { node.scrollTop = 42 })
       await latest.waitFor()
       await pill.tap()

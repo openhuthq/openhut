@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Cancel01Icon, Csv02Icon, Doc02Icon, File01Icon, Image01Icon, MusicNote01Icon, Pdf02Icon, Ppt01Icon, SourceCodeIcon, Video01Icon, Xls02Icon, Zip02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import type { ChatFile } from '@openhut/common/threads/thread.ts'
-import { Button } from '@/components/ui/button'
+import { Button, Press } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { deleteUpload, uploadFile } from '@/features/threads/api/threads'
 import { attachmentBatch, RASTER } from '@/features/threads/files'
 import { cn } from '@/lib/utils'
@@ -130,7 +130,7 @@ export function FileChip({ name, image, detail, busy, onOpen, onRemove, classNam
     <span className="flex min-w-0 flex-col gap-0.5 text-left leading-tight"><span className="truncate text-sm text-ink">{name}</span><span className="truncate text-xs text-mute">{detail ?? kindOf(name)}</span></span>
   </>
   const card = cn('flex h-12 w-[280px] max-w-full items-center gap-2.5 rounded-xl border-[0.5px] border-hair bg-card px-3 font-sans font-normal', className)
-  if (onOpen) return <Button type="button" variant="bare" className={cn(card, 'cursor-pointer justify-start hover:bg-hover')} title={`Open ${name}`} onClick={onOpen}>{body}</Button>
+  if (onOpen) return <Press className={cn(card, 'cursor-pointer justify-start hover:bg-hover')} title={`Open ${name}`} onClick={onOpen}>{body}</Press>
   return <span className={cn(card, 'group relative', onRemove && 'pr-8 phone:pr-12')} title={name}>{body}{onRemove && <Remove name={name} onRemove={onRemove} />}</span>
 }
 
@@ -143,7 +143,7 @@ export function FileTile({ name, thumb, busy, onRemove }: { name: string; thumb:
 }
 
 function Remove({ name, onRemove }: { name: string; onRemove: () => void }) {
-  return <Button type="button" variant="bare" className="absolute top-1.5 right-1.5 grid size-5 cursor-pointer place-items-center phone:top-0.5 phone:right-0.5 phone:size-11 focus-visible:brightness-75" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}><span className="grid size-5 place-items-center rounded-full bg-black/60 text-white"><I icon={Cancel01Icon} size={10} /></span></Button>
+  return <Press className="absolute top-1.5 right-1.5 grid size-5 cursor-pointer place-items-center phone:top-0.5 phone:right-0.5 phone:size-11 focus-visible:brightness-75" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}><span className="grid size-5 place-items-center rounded-full bg-black/60 text-white"><I icon={Cancel01Icon} size={10} /></span></Press>
 }
 
 export function fileDrop(onFiles?: (files: File[]) => void) {

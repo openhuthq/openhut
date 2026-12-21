@@ -1,12 +1,13 @@
-import { PageHeader } from '@/components/page-header'
+import { PageHeader } from '@/components/ui/page-header'
 import { PhoneNav } from '@/components/phone-nav'
-import { createContext, useContext, useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
-import { I } from '@/components/kit'
+import { Press } from '@/components/ui/button'
+import { I } from '@/components/ui/icon'
 import { coverBelow, useEdgeSwipe } from '@/lib/edge'
 import { PHONE, slide } from '@/lib/media'
+import { useScrollMemory } from '@/lib/scroll-memory'
 
 export const SheetClose = createContext<(() => void) | undefined>(undefined)
 
@@ -20,9 +21,11 @@ export function PhoneHeader({ title, label, onClose, action, back }: { title: Re
 
 export type PushItem = { slug: string; name: string; icon: IconSvgElement; hue: string }
 
-export const GROUPED = 'flex shrink-0 flex-col overflow-hidden rounded-2xl bg-card dark:bg-raised/75 [&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:top-0 [&>*+*]:before:right-0 [&>*+*]:before:left-[58px] [&>*+*]:before:h-px [&>*+*]:before:bg-hair'
+const GROUPED = 'flex shrink-0 flex-col overflow-hidden rounded-2xl bg-card dark:bg-raised/75 [&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:top-0 [&>*+*]:before:right-0 [&>*+*]:before:left-[58px] [&>*+*]:before:h-px [&>*+*]:before:bg-hair'
 
-export function PushList<T extends PushItem>({ head, items, onPick, group, label }: { head: ReactNode; label: string; items: readonly T[]; onPick: (slug: string) => void; group?: (item: T) => string }) {
+export function PushList<T extends PushItem>({ head, items, onPick, group, label, inline = false, scrollKey }: { head: ReactNode; label: string; items: readonly T[]; onPick: (slug: string) => void; group?: (item: T) => string; inline?: boolean; scrollKey?: string }) {
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  useScrollMemory({ key: scrollKey ?? '', element: scrollKey ? scroller : null })
   const groups = new Map<string, T[]>()
   for (const item of items) {
     const title = group?.(item) ?? ''
@@ -30,15 +33,17 @@ export function PushList<T extends PushItem>({ head, items, onPick, group, label
     if (rows) rows.push(item)
     else groups.set(title, [item])
   }
-  return <section aria-label="Sections" data-moves className="push-under flex min-h-0 flex-1 flex-col">
-    <PhoneHeader label={label} title={head} />
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-6">
+  return <section aria-label={inline ? label : 'Sections'} data-moves={inline ? undefined : true} className={inline ? 'flex min-h-0 flex-1 flex-col bg-canvas' : 'push-under flex min-h-0 flex-1 flex-col'}>
+    {inline
+      ? <header className="flex h-13 shrink-0 items-center px-4"><h1 className="m-0 text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink">{head}</h1></header>
+      : <PhoneHeader label={label} title={head} />}
+    <div ref={setScroller} data-scroll-root={inline || undefined} className="no-scrollbar flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 pb-6">
       {[...groups].map(([title, rows]) => <div key={title} className="flex shrink-0 flex-col gap-2">
         {title && <h3 className="m-0 px-3.5 text-xs font-medium text-mute">{title}</h3>}
-        <div className={GROUPED}>{rows.map(({ slug, name, icon, hue }) => <Button key={slug} data-push-label={name} type="button" variant="bare" onClick={() => onPick(slug)}
+        <div className={GROUPED}>{rows.map(({ slug, name, icon, hue }) => <Press key={slug} data-push-label={name} onClick={() => onPick(slug)}
           className="flex min-h-[52px] w-full items-center gap-3.5 rounded-none! px-4 py-3 text-base! text-ink">
           <span className="grid w-7 shrink-0 place-items-center"><I icon={icon} size={20} className={hue} /></span><span className="flex-1 text-left">{name}</span><I icon={ArrowRight01Icon} size={14} className="text-mute" />
-        </Button>)}</div>
+        </Press>)}</div>
       </div>)}
     </div>
   </section>
@@ -121,7 +126,7 @@ export function PushPage({ back, label, onBack, customHeader, children }: { cust
     const quit = setTimeout(() => watch.disconnect(), 1500)
     return () => { watch.disconnect(); clearTimeout(quit) }
   }, [key])
-  return <section ref={page} role="region" aria-label={label} data-push data-moves className="flex min-h-0 flex-1 animate-[levelin_.2s_ease-out] flex-col phone:absolute phone:inset-0 phone:z-10 phone:[&:has([data-subpage])>header]:hidden phone:animate-[pushin_.42s_var(--ease-spring)] phone:bg-canvas phone:shadow-[-12px_0_32px_oklch(0%_0_0/.1)]" onScrollCapture={(event) => { if (event.target instanceof HTMLElement && event.target !== page.current) scrolled.set(key, event.target.scrollTop) }}>
+  return <section ref={page} role="region" aria-label={label} data-push data-moves className="flex min-h-0 flex-1 animate-level flex-col phone:absolute phone:inset-0 phone:z-10 phone:[&:has([data-subpage])>header]:hidden phone:animate-push phone:bg-canvas phone:shadow-[-8px_0_24px_oklch(0%_0_0/.08)] dark:phone:shadow-[-8px_0_28px_oklch(0%_0_0/.35)]" onScrollCapture={(event) => { if (event.target instanceof HTMLElement && event.target !== page.current) scrolled.set(key, event.target.scrollTop) }}>
     {!customHeader && <PhoneTitle back={back} title={label} onBack={leave} />}
     <PushBack value={leave}>{children}</PushBack>
   </section>

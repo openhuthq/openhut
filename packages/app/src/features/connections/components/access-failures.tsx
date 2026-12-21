@@ -1,5 +1,5 @@
-import { useAccessChanges } from '@/lib/queries/access-changes'
-import { useConnections } from '@/lib/queries/connections'
+import { useAccessChanges } from '@/db/access-changes'
+import { useConnections } from '@/db/connections'
 import { Feedback } from '@/components/feedback'
 
 export function AccessFailures() {

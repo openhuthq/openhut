@@ -4,6 +4,7 @@ import type { ConnectionKind } from '@openhut/common/connections/connection.ts'
 import type { TeamTemplate } from '@openhut/common/templates.ts'
 import { botService } from '../bots/bot-service.ts'
 import { db } from '../platform/db.ts'
+import { emit } from '../platform/events.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { HttpError } from '../platform/http-error.ts'
 import { newId } from '../platform/secrets.ts'
@@ -33,6 +34,7 @@ export const templateService = {
     const values = { name: bot.name, face: bot.face ?? face ?? null, summary: bot.about, instructions: facts.value.instructions, apps, shared_by: actor.email, created_at: new Date() }
     const row = await db.insertInto('template').values({ id: newId('tpl'), agent_id: botId, ...values })
       .onConflict((conflict) => conflict.column('agent_id').doUpdateSet(values)).returningAll().executeTakeFirstOrThrow()
+    emit({ name: 'template.shared', actor, target: { type: 'template', id: row.id } })
     return templateOf({ row, actor })
   },
 
@@ -41,6 +43,7 @@ export const templateService = {
     if (!row) throw new HttpError(404, 'That template doesn’t exist. It may have been removed.')
     if (!mayRemove({ row, actor })) throw new HttpError(403, `Only ${row.shared_by} or an admin can remove this template.`)
     await db.deleteFrom('template').where('id', '=', id).execute()
+    emit({ name: 'template.removed', actor, target: { type: 'template', id } })
     return { id, object: 'template', deleted: true }
   },
 }

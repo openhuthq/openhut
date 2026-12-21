@@ -1,5 +1,5 @@
 import type { Connection, ConnectionKind } from '@openhut/common/connections/connection.ts'
-import type { BrandName } from '@/components/brand-icons'
+import type { BrandName } from '@/config/brand-icons'
 
 export type CatalogName = ConnectionKind
 export type Integration = { name: CatalogName; title: string; blurb: string; gets: string[]; safe: string[]; short: string; safeLine: string; warn?: string; eta: string }

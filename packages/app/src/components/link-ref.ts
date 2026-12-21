@@ -1,4 +1,4 @@
-import { isBrand, type BrandName } from './brand-icons.ts'
+import { isBrand, type BrandName } from '../config/brand-icons.ts'
 
 export type LinkRef = { brand: BrandName | undefined; label: string }
 

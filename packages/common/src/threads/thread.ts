@@ -41,6 +41,7 @@ export const Thread = z.object({
   id: z.string(),
   object: z.literal('thread'),
   activeWork: z.optional(z.boolean()),
+  mine: z.optional(z.boolean()),
   agentId: z.string(),
   lead: z.string(),
   members: z.array(z.string()),
@@ -159,7 +160,7 @@ export function uploadName(path: string): string | undefined {
   return inside?.length === 2 ? inside[1] : undefined
 }
 
-export const BARE_PATH = /(?<=^|[\s(["'])(?:\/opt\/data\/home|~)\/[^\s"'`<>()[\]]*?\.[A-Za-z0-9]{1,10}(?=$|[\s)\]"',;:!?]|\.(?:\s|$))/g
+export const BARE_PATH = /(?<=^|[\s(["']|MEDIA:)(?:\/opt\/data\/home|~)\/[^\s"'`<>()[\]]*?\.[A-Za-z0-9]{1,10}(?=$|[\s)\]"',;:!?]|\.(?:\s|$))/g
 const MAX_PATHS = 50
 
 export function homePathsIn(text: string): string[] {
@@ -193,6 +194,9 @@ export const TURN = 'x-openhut-turn'
 export const TurnParams = z.object({ id: z.string(), turnId: z.string() })
 export const ReadTurn = z.object({ offset: z.optional(z.string().check(z.regex(/^(-1|\d{1,9})$/))), live: z.optional(z.enum(['long-poll'])), cursor: z.optional(z.string()) })
 export type ReadTurn = z.infer<typeof ReadTurn>
+
+export const GetThread = z.object({ messages: z.optional(z.enum(['true', 'false'])) })
+export type GetThread = z.infer<typeof GetThread>
 
 export const ListThreads = z.object({ archived: z.optional(z.enum(['true', 'false'])), mine: z.optional(z.enum(['1', 'true'])), progress: z.optional(z.enum(['1', 'true'])) })
 export type ListThreads = z.infer<typeof ListThreads>

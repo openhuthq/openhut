@@ -30,6 +30,12 @@ screen() {
   up websockify || start websockify 6080 127.0.0.1:5901
   n=0
   while [ ! -S /tmp/.X11-unix/X1 ] && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+  python3 -c 'import socket, time; end = time.monotonic() + 5
+for p in (5901, 6080):
+  while time.monotonic() < end:
+    try:
+      with socket.create_connection(("127.0.0.1", p), 0.2): break
+    except OSError: time.sleep(0.05)' 2>/dev/null || true
   if command -v openbox >/dev/null; then
     sed 's#</applications>#<application class="*" type="normal"><maximized>yes</maximized></application></applications>#' /etc/xdg/openbox/rc.xml >/tmp/openbox.xml
     up openbox || DISPLAY=:1 start openbox --config-file /tmp/openbox.xml

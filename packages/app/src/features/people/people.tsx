@@ -3,21 +3,22 @@ import { Link01Icon, Mail01Icon, MoreHorizontalIcon, PlusSignIcon } from '@hugei
 import type { Invite, MemberRole, Person } from '@openhut/common/team/team.ts'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-button'
-import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger, MenuCard } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Dialog } from '@/components/ui/dialog'
 import { PHONE, useMedia } from '@/lib/media'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
-import { useSetup } from '@/lib/queries/setup'
+import { useSetup } from '@/db/setup'
 import { formValues } from '@/lib/form'
 import { ErrorNote } from '@/components/error-note'
-import { I, MenuCard, SettingsSkeleton, PILL, Section, Row, Rows, TINT } from '@/components/kit'
+import { SettingsSkeleton, Section, Row, Rows } from '@/components/rows'
+import { I } from '@/components/ui/icon'
 import { afterPageChange, PhoneHeader } from '@/components/push-list'
-import { PersonFace } from '@/components/custom/person-face'
+import { PersonFace } from '@/components/person-face'
 import { useCreateInvite, useInvites, useRemovePerson, useResetTwoFactor, useRevokeInvite, useSetRole } from '@/features/people/api'
-import { useIsAdmin, useMe, usePeople } from '@/lib/queries/people'
+import { useIsAdmin, useMe, usePeople } from '@/db/people'
 import { shortDate } from '@/lib/format'
 import { copyText } from '@/lib/clipboard'
 import { open, useOpen } from '@/lib/router'
@@ -57,7 +58,7 @@ function InviteRow({ invite, sent, onRemoved }: { invite: Invite; sent: boolean;
   return <>
     <Row icon={<I icon={invite.email ? Mail01Icon : Link01Icon} size={16} className="text-mute" />} title={<span className="phone:whitespace-normal phone:wrap-anywhere">{invite.email ?? `${ROLE[invite.role]} invite link`}</span>}
       note={<>{invite.email ? `${ROLE[invite.role]} · sent` : 'Made'} {shortDate.format(new Date(invite.createdAt))} · <span className="phone:whitespace-nowrap">expires {shortDate.format(new Date(invite.expiresAt))}</span></>}>
-      <Button type="button" variant="destructive-ghost" size="sm" className="phone:-mr-2 phone:px-0" disabled={revoke.isPending} onClick={() => setAsking(true)}>Revoke</Button>
+      <Button variant="destructive-ghost" size="sm" className="phone:-mr-2" disabled={revoke.isPending} onClick={() => setAsking(true)}>Revoke</Button>
       <ConfirmDialog open={asking} onOpenChange={setAsking} question="Revoke this invite link?" detail="Anyone who has it can’t join with it anymore." action="Revoke"
         onConfirm={() => revoke.mutate({ id: invite.id })} />
     </Row>
@@ -81,7 +82,7 @@ function PersonRow({ person, you, admin, onRemoved }: { person: Person; you: boo
     <Row icon={<PersonFace name={person.name} email={person.email} size={24} />} title={<span className="flex items-center gap-2">{person.name}{you && <span className="text-xs text-mute">You</span>}</span>} note={<>{person.email}{phone && <span className="mt-1 flex flex-wrap gap-2">{badges}</span>}</>}>
       {!phone && badges}
       {admin && person.role !== 'owner' && !you ? <DropdownMenu>
-        <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={`More options for ${person.name}`} title="More" disabled={setRole.isPending || remove.isPending || resetTwoFactor.isPending} />}><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More options for ${person.name}`} title="More" disabled={setRole.isPending || remove.isPending || resetTwoFactor.isPending} />}><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
         <MenuCard label="More" row>
           <DropdownMenuItem onClick={() => setRole.mutate({ id: person.id, role: next })}>{next === 'admin' ? 'Make admin' : 'Make member'}</DropdownMenuItem>
           {person.twoFactor && <DropdownMenuItem onClick={() => resetTwoFactor.mutate({ id: person.id })}>Turn off two-factor</DropdownMenuItem>}
@@ -138,7 +139,7 @@ function InviteButton({ triggerRef, onSent }: { triggerRef: React.RefObject<HTML
   }
   const byEmail = email && <form className="flex flex-col gap-2" onSubmit={send}>
     <Input name="email" type="email" required autoComplete="off" placeholder="sam@company.com" aria-label="Their email" className={phone ? 'h-11 text-base' : undefined} />
-    <Button type="submit" size={phone ? 'lg' : 'default'} className="w-full" disabled={invite.isPending}><I icon={Mail01Icon} size={phone ? 16 : 14} />{invite.isPending ? 'Sending…' : 'Send invite'}</Button>
+    <Button type="submit" size={phone ? 'block' : 'default'} className="w-full" disabled={invite.isPending}><I icon={Mail01Icon} size={phone ? 16 : 14} />{invite.isPending ? 'Sending…' : 'Send invite'}</Button>
   </form>
   const or = email && <div className="flex items-center gap-2 text-xs text-mute"><span className="h-px flex-1 bg-hair" />or<span className="h-px flex-1 bg-hair" /></div>
   const roles = <>
@@ -148,7 +149,7 @@ function InviteButton({ triggerRef, onSent }: { triggerRef: React.RefObject<HTML
     </ToggleGroup>
     <span className="text-xs text-body phone:text-base">{role === 'admin' ? 'Also invites people and changes settings.' : 'Chats with the bots the team shares, and makes their own.'}</span>
   </>
-  const trigger = <Button ref={triggerRef} type="button" className={cn(PILL, 'gap-1', TINT)} onClick={phone ? () => open('invite') : undefined}><I icon={PlusSignIcon} size={14} />Invite</Button>
+  const trigger = <Button tint size="sm" ref={triggerRef} onClick={phone ? () => open('invite') : undefined}><I icon={PlusSignIcon} size={14} />Invite</Button>
   if (phone) return <>
     {trigger}
     {opened && <Dialog size="full" label="Invite someone" onClose={close} className="flex flex-col">
@@ -157,15 +158,15 @@ function InviteButton({ triggerRef, onSent }: { triggerRef: React.RefObject<HTML
         {link
           ? <>
             {field}
-            {typeof navigator.share === 'function' && <Button type="button" size="lg" className="w-full" onClick={() => void share({ url: link })}>Share</Button>}
-            <Button type="button" variant="secondary" size="lg" className="w-full" onClick={() => void copy(link)}>Copy link</Button>
+            {typeof navigator.share === 'function' && <Button size="block" onClick={() => void share({ url: link })}>Share</Button>}
+            <Button variant="secondary" size="block" onClick={() => void copy(link)}>Copy link</Button>
             {feedback}
           </>
           : <>
             {roles}
             {byEmail}
             {or}
-            <Button type="button" size="lg" variant={email ? 'secondary' : 'default'} className="w-full" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={16} />{invite.isPending ? 'Making the link…' : 'Make invite link'}</Button>
+            <Button size="block" variant={email ? 'secondary' : 'default'} disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={16} />{invite.isPending ? 'Making the link…' : 'Make invite link'}</Button>
           </>}
         <ErrorNote message={invite.error?.message} />
         <Feedback error={missing} message="No invite link was returned. Check pending invites before trying again." />
@@ -174,17 +175,17 @@ function InviteButton({ triggerRef, onSent }: { triggerRef: React.RefObject<HTML
     </Dialog>}
   </>
   return <Popover open={opened} onOpenChange={(on) => on ? open('invite') : close()}>
-    <PopoverTrigger render={<Button ref={triggerRef} type="button" className={cn(PILL, 'gap-1', TINT)} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
+    <PopoverTrigger render={<Button tint size="sm" ref={triggerRef} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
     <PopoverContent className="w-[280px] gap-2.5 text-sm">
       {link ? <>
         {field}
-        <Button type="button" onClick={() => void copy(link)}>Copy link</Button>
+        <Button onClick={() => void copy(link)}>Copy link</Button>
         {feedback}
       </> : <>
         {roles}
         {byEmail}
         {or}
-        <Button type="button" variant={email ? 'secondary' : 'default'} className="w-full" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={14} />{invite.isPending ? 'Making the link…' : 'Copy invite link'}</Button>
+        <Button variant={email ? 'secondary' : 'default'} className="w-full" disabled={invite.isPending} onClick={make}><I icon={Link01Icon} size={14} />{invite.isPending ? 'Making the link…' : 'Copy invite link'}</Button>
       </>}
       <ErrorNote message={invite.error?.message} />
       <Feedback error={missing} message="No invite link was returned. Check pending invites before trying again." />

@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type Ref } from 'react'
-import { Button } from '@/components/ui/button'
+import { Button, Press } from '@/components/ui/button'
 import type { useDictate } from '@/features/threads/dictation'
 import { meterLevel } from '@/features/threads/voice'
 import { PhoneComposerIcon } from './phone-composer-icon'
@@ -49,21 +49,21 @@ export function PhoneDictation({ voice, meter, empty, canSend }: { voice: Voice;
   }, [idle, last.phase])
   const label = recording ? 'Recording' : phase === 'opening' ? 'Preparing' : 'Transcribing'
   return <div inert={idle} aria-hidden={idle} className="voice-side absolute inset-x-1 bottom-0.5 flex h-11 items-center text-ink">
-    <Button type="button" variant="bare" className={ACTION} aria-label="Cancel recording" onMouseDown={(event) => event.preventDefault()} onClick={voice.cancel}><PhoneComposerIcon name="cancel" /></Button>
+    <Button variant="ghost" size="icon" round aria-label="Cancel recording" onMouseDown={(event) => event.preventDefault()} onClick={voice.cancel}><PhoneComposerIcon name="cancel" /></Button>
     <div role="status" aria-label={idle ? undefined : label} className="relative flex h-full min-w-0 flex-1 items-center justify-center">
       <div aria-hidden className="voice-fade absolute inset-0 flex items-center gap-2 px-1" data-hidden={!recording}>
         {phase !== 'idle' && <Waveform key={voice.started} ref={meter} started={voice.started} />}
       </div>
       <span aria-hidden className="voice-fade truncate text-sm text-mute" data-hidden={recording}>{label}</span>
     </div>
-    {showSend && <Button type="button" variant="bare" aria-label="Send after transcription" disabled={!recording || !canSend} className={ACTION + ' voice-fade disabled:pointer-events-none'} data-hidden={!recording} onClick={() => voice.finish(true)}>
+    {showSend && <Press aria-label="Send after transcription" disabled={!recording || !canSend} className={ACTION + ' voice-fade disabled:pointer-events-none'} data-hidden={!recording} onClick={() => voice.finish(true)}>
       <span className="grid size-[30px] place-items-center rounded-full bg-primary text-primary-foreground"><PhoneComposerIcon name="arrow" /></span>
-    </Button>}
-    <Button type="button" variant="bare" aria-label={empty ? 'Stop and send' : 'Stop recording'} disabled={!recording} className={ACTION} onClick={() => voice.finish(empty && canSend)}>
+    </Press>}
+    <Press aria-label={empty ? 'Stop and send' : 'Stop recording'} disabled={!recording} className={ACTION} onClick={() => voice.finish(empty && canSend)}>
       <span className="relative grid size-[30px] place-items-center rounded-full text-mute">
         <span className="voice-fade absolute inset-0 grid place-items-center rounded-full bg-[#c10007]/[.04] text-[#c10007] dark:bg-[#ff6467]/[.07] dark:text-[#ff6467]" data-hidden={!recording}><PhoneComposerIcon name="stop" /></span>
         {phase !== 'idle' && <span className="voice-fade" data-hidden={recording}><PhoneComposerIcon name="spinner" /></span>}
       </span>
-    </Button>
+    </Press>
   </div>
 }

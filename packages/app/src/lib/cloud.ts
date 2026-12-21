@@ -2,7 +2,7 @@ import * as z from 'zod/mini'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from '@/lib/api-client'
 import { openhut } from '@/lib/openhut'
-import { useCloudUrl } from '@/lib/queries/setup'
+import { useCloudUrl } from '@/db/setup'
 import { CLOUD_KEY, CREDITS_KEY, USAGE_KEY } from '@/lib/query-keys'
 
 const Org = z.object({ slug: z.string(), name: z.string(), owner: z.optional(z.boolean()) })

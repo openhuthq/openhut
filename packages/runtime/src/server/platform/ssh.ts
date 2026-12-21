@@ -88,10 +88,6 @@ docker image inspect ${config.computerImage} >/dev/null 2>&1 || nohup docker pul
         const { output } = await run(`for f in ${paths}; do [ -f "$f" ] && echo "$(wc -c < "$f") $f"; done; true`)
         return { files: [...output.matchAll(/^\s*(\d+) (.+)$/gm)].map(([, size, name]) => ({ path: name, size: Number(size) })) }
       }
-      case 'top': {
-        const { output } = await ssh.run({ on, script: `docker top ${box} -eo pid,comm 2>/dev/null; true`, timeoutMs: 30_000 })
-        return { processes: output.split('\n').slice(1).map((line) => line.trim().split(/\s+/).slice(1).join(' ')).filter(Boolean) }
-      }
       case 'resume': await up({ on, id }); return { resumed: true }
       case 'pause': await docker('stop -t 5'); return { paused: true }
       case 'stop': await docker('stop -t 5'); return { stopped: id }

@@ -1,20 +1,19 @@
-import { PageHeader, DesktopNav } from '@/components/page-header'
+import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { DEFAULT_EFFORT, type Effort, type ProviderId } from '@openhut/common/models/provider.ts'
 import { Button } from '@/components/ui/button'
-import { useIsAdmin, useMe } from '@/lib/queries/people'
-import { PersonFace } from '@/components/custom/person-face'
+import { useIsAdmin, useMe } from '@/db/people'
+import { PersonFace } from '@/components/person-face'
 import { PhoneHeader } from '@/components/push-list'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { ErrorNote } from '@/components/error-note'
-import { DialogCard, SOFT_TRIGGER } from '@/components/kit'
-import { useCreateBot } from '@/features/bots/api/bots'
-import { useBots } from '@/lib/queries/bots'
+import { DialogCard } from '@/components/window'
+import { useCreateBot, useBots } from '@/db/bots'
 import { checkName, suggestedBotName } from '@/features/bots/form'
 import { ModelSetup, useModelSetup } from '@/lib/model-setup'
 import { firstModel, stepOf } from '@/lib/models'
-import { useProviders } from '@/lib/queries/models'
+import { useProviders } from '@/db/models'
 import { ModelPicker } from '@/components/model-picker'
 import { FacePicker } from '@/features/bots/components/face-picker'
 import { AccessPicker, type Access } from '@/features/bots/components/access'
@@ -23,7 +22,7 @@ import { PHONE, TOUCH, useMedia } from '@/lib/media'
 import { open, useOpen } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
-const PICKER = cn(SOFT_TRIGGER, 'w-[270px] phone:h-11 phone:w-auto phone:min-w-0 phone:max-w-[70%] phone:justify-end phone:border-0 phone:bg-transparent phone:px-0 phone:text-[16px] phone:text-mute phone:shadow-none phone:[&>span]:flex-initial phone:[&>span]:text-right')
+const PICKER = cn('inline-flex h-7 w-[200px] min-w-0 max-w-full items-center justify-between gap-2 rounded-lg bg-soft px-2.5 text-caption font-medium text-ink hover:bg-mid focus-visible:bg-mid disabled:opacity-50 w-[270px] phone:h-11 phone:w-auto phone:min-w-0 phone:max-w-[70%] phone:justify-end phone:border-0 phone:bg-transparent phone:px-0 phone:text-[16px] phone:text-mute phone:shadow-none phone:[&>span]:flex-initial phone:[&>span]:text-right')
 
 export type ModelSteps = ComponentType<{ step: ProviderId | undefined; signing: boolean; prepare: boolean; onSigned: () => void }>
 
@@ -72,7 +71,7 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
     if (model && name) createBot.mutate({ name, face: field('face'), model, effort, ...access })
   }}>
     <div className="hidden shrink-0 phone:block">
-      <PhoneHeader title="New bot" label="New bot" onClose={onClose} action={<Button type="submit" variant="ghost" className="px-2 text-action hover:text-action" disabled={createBot.isPending || !model}>Create</Button>} />
+      <PhoneHeader title="New bot" label="New bot" onClose={onClose} action={<Button type="submit" variant="action" disabled={createBot.isPending || !model}>Create</Button>} />
     </div>
     <div className="contents phone:flex phone:min-h-0 phone:flex-1 phone:flex-col phone:items-center phone:gap-4 phone:overflow-y-auto phone:overscroll-contain phone:pb-4 phone:px-4 phone:[&>*]:shrink-0">
       <ModelSetup value={selection}><Steps step={setup} signing={signing} prepare={none && admin} onSigned={() => setSigning(false)} /></ModelSetup>
@@ -87,7 +86,7 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
         <Row title="Access"><AccessPicker owner={me?.email ?? ''} value={access} onChange={setAccess} className={PICKER} /></Row>
         <Row title="Owner"><span className={cn(PICKER, 'pointer-events-none')}>{me && <PersonFace name={me.name} email={me.email} size={16} />}<span className="min-w-0 flex-1 truncate text-left">{me?.name ?? ''}</span></span></Row>
       </div>
-      <Button type="submit" size="lg" className="w-full phone:hidden" disabled={createBot.isPending || !model}>Create bot</Button>
+      <Button type="submit" size="block" className="phone:hidden" disabled={createBot.isPending || !model}>Create bot</Button>
       <ErrorNote message={createBot.error?.message} />
     </div>
   </form>
@@ -95,7 +94,7 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
 
 function Row({ title, children }: { title: string; children: ReactNode }) {
   return <div className="flex min-h-12 items-center justify-between gap-3 py-2 phone:ml-3.5 phone:min-h-11 phone:py-0 phone:pr-3.5">
-    <span className="w-[72px] shrink-0 text-[13px] font-medium whitespace-nowrap phone:w-auto phone:text-[16px] phone:font-normal">{title}</span>
+    <span className="w-[72px] shrink-0 text-caption font-medium whitespace-nowrap phone:w-auto phone:text-[16px] phone:font-normal">{title}</span>
     {children}
   </div>
 }

@@ -1,6 +1,6 @@
 import type { WebSocket as Socket } from '@fastify/websocket'
 import type { FastifyRequest } from 'fastify'
-import { SCREEN_PORT } from '../../agentd/network/ports.ts'
+import { SCREEN_PORT } from '../../agentd/ports.ts'
 import { sleep } from '../../server/bots/sleep.ts'
 import { botService } from '../../server/bots/bot-service.ts'
 import { agentd, computerEvents, forgetPort, portOf, type Hop } from '../../server/platform/agentd.ts'
@@ -53,6 +53,7 @@ export const computerService = {
         if (held === 'true') void orgScope.run(org, () => take({ botId, viewer, actor, name: row.name, org })).catch(() => socket.close(1011, 'Couldn\'t pause the bot.'))
         if (held === 'false' && holds.get(botId)?.viewer === viewer) void orgScope.run(org, () => letGo(botId))
       })
+      socket.on('error', () => socket.close())
       socket.on('close', () => {
         open = false
         clearTimeout(reopen)
@@ -72,7 +73,7 @@ export const computerService = {
       const org = orgScope.current()
       if (socket.readyState !== socket.OPEN) return
       screens.set(socket, org)
-      socket.once('close', () => screens.delete(socket))
+      keepAlive(socket, () => screens.delete(socket))
       await sleep.awake(botId)
       if (socket.readyState !== socket.OPEN) return
       await agentd.exec({ id: botId, command: 'agent-browser --screen', timeoutMs: SCREEN_START_MS }).catch(() => undefined)
@@ -94,34 +95,47 @@ async function allowed({ req, botId }: { req: FastifyRequest; botId: string }) {
   return { actor, row }
 }
 
-function relay({ socket, hop, touch }: { socket: Socket; hop: Hop; touch: () => void }): void {
-  const url = `${hop.https ? 'wss' : 'ws'}://${hop.host}${hop.port ? `:${hop.port}` : ''}/${hop.query ? `?${hop.query}` : ''}`
-  const box = new WebSocket(url, hop.cookie ? { headers: { cookie: hop.cookie } } as never : undefined)
-  box.binaryType = 'arraybuffer'
-  const early: Buffer[] = []
+function keepAlive(socket: Socket, onClose: () => void): void {
   let alive = true
   const beat = setInterval(() => {
     if (!alive) return socket.terminate()
     alive = false
     socket.ping()
   }, BEAT_MS)
+  socket.on('pong', () => { alive = true })
+  socket.once('close', () => {
+    clearInterval(beat)
+    onClose()
+  })
+  socket.on('error', () => socket.close())
+}
+
+function relay({ socket, hop, touch }: { socket: Socket; hop: Hop; touch: () => void }): void {
+  // ponytail: relay connects once to websockify and lets the client retry; add upstream retry/timeout here if Boat proxy handshakes stall.
+  const url = `${hop.https ? 'wss' : 'ws'}://${hop.host}${hop.port ? `:${hop.port}` : ''}/${hop.query ? `?${hop.query}` : ''}`
+  const box = new WebSocket(url, hop.cookie ? { headers: { cookie: hop.cookie } } as never : undefined)
+  box.binaryType = 'arraybuffer'
+  const early: Buffer[] = []
+  let received = false
+  let ended = false
   const touching = setInterval(touch, TOUCH_MS)
   const end = () => {
-    clearInterval(beat)
+    if (ended) return
+    ended = true
     clearInterval(touching)
     box.close()
     socket.close()
   }
-  socket.on('pong', () => { alive = true })
   socket.on('message', (data: Buffer) => {
     if (box.readyState === WebSocket.OPEN) box.send(data)
-    else early.push(data)
+    else if (box.readyState === WebSocket.CONNECTING) early.push(data)
   })
-  socket.on('close', end)
+  socket.once('close', end)
   box.addEventListener('open', () => {
     for (const data of early.splice(0)) box.send(data)
   })
   box.addEventListener('message', ({ data }) => {
+    received = true
     if (socket.bufferedAmount > MAX_BEHIND) return socket.close(1013, 'The screen fell behind. Reconnecting.')
     socket.send(Buffer.from(data as ArrayBuffer))
   })
@@ -129,7 +143,10 @@ function relay({ socket, hop, touch }: { socket: Socket; hop: Hop; touch: () => 
     forgetPort(hop)
     socket.close(4502, 'The bot\'s screen isn\'t up yet. It starts when the bot opens its browser.')
   })
-  box.addEventListener('close', end)
+  box.addEventListener('close', () => {
+    if (!received) forgetPort(hop)
+    end()
+  })
 }
 
 async function take({ botId, viewer, actor, name, org }: { botId: string; viewer: Viewer; actor: Caller; name: string; org: string }): Promise<void> {

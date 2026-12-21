@@ -43,7 +43,8 @@ export const NEEDS_NODE = 'command -v node >/dev/null || { echo "This needs Node
 export const WATCH = `const {spawn}=require("child_process"),fs=require("fs");const [id,log,line]=process.argv.slice(1);const {OPENHUT_GATEWAY:gw,OPENHUT_AGENT_TOKEN:token}=process.env;
 const ping=(kind,tries=0)=>gw?fetch(gw+"/coder/"+id+"/"+kind,{method:"POST",headers:{authorization:"Agent "+token},signal:AbortSignal.timeout(10000)}).then((r)=>{if(!r.ok)throw 0}).catch(()=>{if(tries<5)return new Promise((ok)=>setTimeout(ok,2000*2**tries)).then(()=>ping(kind,tries+1))}):Promise.resolve();
 const out=fs.openSync(log,"a");const cli=spawn("sh",["-c",line],{stdio:["ignore",out,out]});let soon;const watcher=fs.watch(log,()=>{soon??=setTimeout(()=>{soon=undefined;void ping("changed")},2000)});
-cli.on("exit",(code)=>{watcher.close();clearTimeout(soon);fs.writeFileSync(log+".exit",String(code??1));void ping("ended")})`
+const beat=setInterval(()=>void ping("alive"),60000);setTimeout(()=>clearInterval(beat),216e5).unref();
+cli.on("exit",(code)=>{watcher.close();clearTimeout(soon);clearInterval(beat);fs.writeFileSync(log+".exit",String(code??1));void ping("ended")})`
 
 export const folder = (cwd: string): string => cwd === '~' || cwd.startsWith('~/') ? `"$HOME"${quoted(cwd.slice(1))}` : quoted(cwd)
 

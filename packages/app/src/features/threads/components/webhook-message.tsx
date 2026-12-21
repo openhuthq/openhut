@@ -1,12 +1,13 @@
 import * as z from 'zod/mini'
 import { ArrowDown01Icon, ArrowUpRight01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { summarizeWebhook, type WebhookSeverity } from '@openhut/common/webhooks/summary.ts'
-import { buttonVariants } from '@/components/ui/button'
+import { } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { cn } from '@/lib/utils'
 import { PayloadButton } from '@/components/call-card'
-import { CARD_BUTTON, CARD_SECONDARY, CARD_SHELL, CardBody, CardFoot, CardHead, FieldRow, Fields, type CardTone } from '@/components/chat-card'
+import { ChatCard, CardBody, CardFoot, CardHead, FieldRow, Fields, type CardTone } from '@/components/chat-card'
+import { Button } from '@/components/ui/button'
 
 export const WebhookSource = z.object({ source: z.object({ kind: z.literal('webhook'), id: z.string(), name: z.string() }), payload: z.optional(z.unknown()) })
 export type WebhookSource = z.infer<typeof WebhookSource>
@@ -28,7 +29,7 @@ export function WebhookMessage({ webhook, at }: { webhook: WebhookSource; at?: s
   const summary = summarizeWebhook(webhook.payload)
   const json = typeof webhook.payload === 'string' ? webhook.payload : JSON.stringify(webhook.payload, null, 2)
   const time = at && new Date(at).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false })
-  return <Collapsible className={CARD_SHELL}>
+  return <Collapsible render={<ChatCard />}>
     <CardHead icon={<I icon={WebhookIcon} size={17} />} tone={summary.severity ? TONE[summary.severity] : 'info'} title={summary.title}
       status={[summary.severity && SEVERITY[summary.severity], webhook.source.name, time].filter(Boolean).join(' · ')} />
     {(summary.subtitle || summary.fields.length > 0) && <CardBody>
@@ -36,10 +37,10 @@ export function WebhookMessage({ webhook, at }: { webhook: WebhookSource; at?: s
       {summary.fields.length > 0 && <Fields>{summary.fields.map((field) => <FieldRow key={field.label} label={field.label}><span className="tabular-nums">{valueOf(field.value)}</span></FieldRow>)}</Fields>}
     </CardBody>}
     <CollapsibleContent><pre className="m-0 max-h-[320px] overflow-auto border-t border-hair bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] px-3.5 py-3 font-mono text-xs text-body">{json}</pre></CollapsibleContent>
-    <CardFoot quiet={<CollapsibleTrigger className="group/payload inline-flex cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 text-[13px] text-mute hover:text-ink">
+    <CardFoot quiet={<CollapsibleTrigger className="group/payload inline-flex cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 text-caption text-mute hover:text-ink">
       Payload · {sizeOf(json)}<I icon={ArrowDown01Icon} size={12} className="[transition:transform_.15s] group-data-panel-open/payload:rotate-180" />
     </CollapsibleTrigger>}>
-      {summary.link && <a href={summary.link.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'ghost' }), CARD_BUTTON, CARD_SECONDARY)}>{summary.link.label}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></a>}
+      {summary.link && <Button variant="secondary" size="xs" href={summary.link.url} target="_blank" rel="noreferrer">{summary.link.label}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></Button>}
     </CardFoot>
   </Collapsible>
 }

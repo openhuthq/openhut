@@ -101,6 +101,16 @@ export const asks = {
     return askOf(await owned({ actor, id }))
   },
 
+  async view({ actor, id }: { actor: Caller; id: string }): Promise<Ask> {
+    await sweep()
+    const row = await db.selectFrom('ask').selectAll().where('id', '=', id).executeTakeFirst()
+    if (!row) throw new HttpError(404, MISSING)
+    await botService.requireVisible({ actor, id: row.agent_id })
+    const owner = (await botService.find({ id: row.agent_id })).owner === actor.email
+    if (kinds()[row.kind]?.replies && row.member_id !== actor.id && !(owner && row.member_id === null)) throw new HttpError(404, MISSING)
+    return shown({ row, yours: await isYours({ actor, row }) })
+  },
+
   async list({ actor, botId }: { actor: Caller; botId: string }): Promise<Ask[]> {
     await sweep()
     const owner = (await botService.find({ id: botId })).owner === actor.email
@@ -108,12 +118,12 @@ export const asks = {
     const rows = await db.selectFrom('ask').selectAll().where('agent_id', '=', botId)
       .where((eb) => eb.or([eb('kind', 'not in', ['', ...cards]), eb('member_id', '=', actor.id), ...owner ? [eb('member_id', 'is', null)] : []]))
       .orderBy('created_at', 'desc').orderBy('id', 'desc').limit(50).execute()
-    return asksOf(rows)
+    return Promise.all(rows.map(async (row) => shown({ row, yours: await isYours({ actor, row }) })))
   },
 
   async waiting({ actor }: { actor: Caller }): Promise<Ask[]> {
     await sweep()
-    return asksOf(await answerable({ actor }))
+    return (await answerable({ actor })).map((row) => shown({ row, yours: true }))
   },
 
   async waitingBots({ actor }: { actor: Caller }): Promise<Set<string>> {
@@ -366,8 +376,12 @@ async function requireAnswer({ actor, row }: { actor: Caller; row: Row }): Promi
 
 async function answerable({ actor }: { actor: Caller }): Promise<Row[]> {
   const rows = await db.selectFrom('ask').selectAll().where('status', '=', 'open').orderBy('created_at', 'desc').orderBy('id', 'desc').execute()
-  const may = await Promise.all(rows.map(async (row) => await isFor({ actor, row }) && canAnswer({ actor, row })))
+  const may = await Promise.all(rows.map((row) => isYours({ actor, row })))
   return rows.filter((_, index) => may[index])
+}
+
+async function isYours({ actor, row }: { actor: Caller; row: Row }): Promise<boolean> {
+  return row.status === 'open' && await isFor({ actor, row }) && canAnswer({ actor, row })
 }
 
 async function isFor({ actor, row }: { actor: Caller; row: Row }): Promise<boolean> {
@@ -428,20 +442,16 @@ function originOf(row: Pick<Row, 'origin'>): Origin {
   return JSON.parse(row.origin) as Origin
 }
 
-async function asksOf(rows: Row[]): Promise<Ask[]> {
-  return rows.map((row) => shown(row))
-}
-
 async function askOf(row: Row): Promise<Ask> {
-  return (await asksOf([row]))[0]!
+  return shown({ row })
 }
 
-function shown(row: Row): Ask {
+function shown({ row, yours }: { row: Row; yours?: boolean }): Ask {
   const answer = kinds()[row.kind]?.answer
   const form = answer && row.status === 'open' ? z.toJSONSchema(answer, { io: 'input' }) : undefined
   return {
     id: row.id, object: 'ask', kind: row.kind, agentId: row.agent_id, title: row.title, description: row.why, input: withoutSecrets(row),
-    status: row.status, note: row.note, anyone: anyone(row), threadId: threadOf(row), ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
+    status: row.status, note: row.note, anyone: anyone(row), ...yours !== undefined && { yours }, threadId: threadOf(row), ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
   }
 }
 
@@ -453,6 +463,7 @@ const controller: FastifyPluginAsyncZod = async (app) => {
     await botService.requireVisible({ actor, id: botId })
     return listOf({ req, data: await asks.list({ actor, botId }) })
   })
+  app.get('/:id', { schema: { params: IdParams } }, async (req) => asks.view({ actor: await who(req), id: req.params.id }))
   app.post('/:id/approvals', { schema: { params: IdParams, body: ApproveAsk } }, async (req) => asks.approve({ actor: await who(req), id: req.params.id, answer: req.body?.answer }))
   app.post('/:id/undos', { schema: { params: IdParams } }, async (req) => asks.undo({ actor: await who(req), id: req.params.id }))
   app.post('/:id/declines', { schema: { params: IdParams, body: DeclineAsk } }, async (req) => asks.decline({ actor: await who(req), id: req.params.id, note: req.body?.note }))

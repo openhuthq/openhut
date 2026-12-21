@@ -12,6 +12,14 @@ export const GoogleClient = z.object({ id: z.string(), secret: z.string() })
 const SignIn = z.object({ google: z.boolean(), password: z.boolean(), domains: z.array(z.string()) })
 const Smtp = z.object({ host: z.string(), port: z.number(), user: z.string(), password: z.string(), from: z.string() })
 const CodexTokens = z.object({ accessToken: z.string(), refreshToken: z.string() })
+const AntigravityTokens = z.object({
+  accessToken: z.string(),
+  refreshToken: z.string(),
+  expiry: z.string(),
+  rawToken: z.string(),
+  projectId: z.optional(z.string()),
+  email: z.optional(z.string()),
+})
 export const GithubApp = z.object({
   id: z.number(), slug: z.string(), name: z.string(), owner: z.string(), ownerType: z.enum(['User', 'Organization']), ownerAvatar: z.string(),
   pem: z.string(), botId: z.number(), clientId: z.optional(z.string()), clientSecret: z.optional(z.string()),
@@ -61,6 +69,16 @@ export const settings = {
   },
   codexAt: (): string | null => rows.get('codex_at') ?? null,
   setCodexAt: (at: string) => write('codex_at', at),
+  antigravityTokens: (): AntigravityTokens | undefined => {
+    const sealed = rows.get('antigravity_tokens')
+    return sealed ? z.parse(AntigravityTokens, JSON.parse(unseal(sealed))) : undefined
+  },
+  setAntigravityTokens: async (tokens: AntigravityTokens) => {
+    await write('antigravity_tokens', seal(JSON.stringify(tokens)))
+    await write('antigravity_at', new Date().toISOString())
+  },
+  antigravityAt: (): string | null => rows.get('antigravity_at') ?? null,
+  setAntigravityAt: (at: string) => write('antigravity_at', at),
   providerKey: (provider: string): string => {
     const sealed = rows.get(`provider_key_${provider}`)
     return sealed ? unseal(sealed) : ''
@@ -75,7 +93,7 @@ export const settings = {
   },
   setCatalog: (provider: string, catalog: StoredCatalog) => write(`provider_models_${provider}`, JSON.stringify(catalog)),
   forgetProvider: async (provider: string) => {
-    const secret: Record<string, string[]> = { claude: ['seat_token', 'seat_at'], codex: ['codex_tokens', 'codex_at'] }
+    const secret: Record<string, string[]> = { claude: ['seat_token', 'seat_at'], codex: ['codex_tokens', 'codex_at'], antigravity: ['antigravity_tokens', 'antigravity_at'] }
     for (const name of [...secret[provider] ?? [`provider_key_${provider}`], `provider_models_${provider}`]) await forget(name)
   },
   sshKey: (): string | undefined => {
@@ -175,6 +193,7 @@ async function write(name: string, value: string): Promise<void> {
 export type GoogleClient = z.infer<typeof GoogleClient>
 export type Smtp = z.infer<typeof Smtp>
 export type CodexTokens = z.infer<typeof CodexTokens>
+export type AntigravityTokens = z.infer<typeof AntigravityTokens>
 export type StoredCatalog = z.infer<typeof StoredCatalog>
 
 export type GithubApp = z.infer<typeof GithubApp>

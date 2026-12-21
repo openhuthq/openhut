@@ -1,20 +1,38 @@
-import { Fragment, memo, Suspense, type ReactNode } from 'react'
-import Markdown, { type Components, type ExtraProps, type Options } from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { Children, Fragment, isValidElement, memo, type ReactNode } from 'react'
+import type { ExtraProps } from 'react-markdown'
+import type { MarkdownExtension } from '@tanstack/markdown'
+import { Markdown, type MarkdownComponents } from '@tanstack/markdown/react'
+import { autolinksExtension } from '@tanstack/markdown/extensions/autolinks'
+import { streamingMarkdownExtension } from '@tanstack/markdown/extensions/streaming'
 import { ArrowUpRight01Icon } from '@hugeicons/core-free-icons'
-import { lazyRetry } from '@/components/error-boundary'
+import { CodeBlock, fenceOf } from '@/components/code-block'
+import { CopyButton } from '@/components/copy-button'
 import { linkRef } from '@/components/link-ref'
 import { Glyph } from '@/components/glyph'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { ICONS } from '@/components/icons'
 import { BASE as HUT_BASE, hutPage } from '@/lib/base'
 import { bullets } from '@/lib/markdown'
 import { cn } from '@/lib/utils'
 
-const CodeBlock = lazyRetry(() => import('@/components/code-block').then((module) => module.CodeBlock))
+export function Code({ node, children, 'data-lang': lang }: ExtraProps & { children?: ReactNode; 'data-lang'?: string }) {
+  const inner = isValidElement<{ children?: ReactNode }>(children) ? Children.toArray(children.props.children).join('') : undefined
+  const fence = node || inner === undefined ? fenceOf(node) : { code: inner, lang: lang?.toLowerCase() ?? '' }
+  if (fence.lang === 'message') return <div className="code-block px-4 py-3">
+    <CopyButton text={fence.code} label="Copy" variant="ghost" className="float-right -mt-1.5 -mr-2.5 ml-3 text-mute" />
+    <Md text={fence.code} compact />
+  </div>
+  return <CodeBlock {...fence} />
+}
 
-export function Code({ node, children }: ExtraProps & { children?: ReactNode }) {
-  return <Suspense fallback={<pre>{children}</pre>}><CodeBlock node={node} /></Suspense>
+export const EXTENSIONS: MarkdownExtension[] = [autolinksExtension(), streamingMarkdownExtension()]
+
+export function tree({ name, change }: { name: string; change: (node: { type: string }) => void }): MarkdownExtension {
+  return { name, transformDocument: (document) => { change(document) } }
+}
+
+export function Rendered({ text, components, extensions }: { text: string; components: MarkdownComponents; extensions?: MarkdownExtension[] }) {
+  return <Markdown frontmatter={false} headingIds={false} extensions={extensions ?? EXTENSIONS} components={components}>{text}</Markdown>
 }
 
 export function WideTable({ children }: { children?: ReactNode }) {
@@ -33,11 +51,11 @@ export function OutLink({ href, children }: { href?: string; children?: ReactNod
   return <a href={href} {...away}>{bare && ref ? ref.label : children}{bare && <I icon={ArrowUpRight01Icon} size={12} className="ml-0.5 inline align-[-1px] text-mute" />}</a>
 }
 
-const BASE: Components = { a: OutLink, pre: Code, input: TaskBox, table: WideTable }
-const INLINE: Components = { ...BASE, p: ({ children }) => <Fragment>{children}</Fragment> }
+const BASE: MarkdownComponents = { a: OutLink, pre: Code, input: TaskBox, table: WideTable }
+const INLINE: MarkdownComponents = { ...BASE, p: ({ children }: { children?: ReactNode }) => <Fragment>{children}</Fragment> }
 
-export const Md = memo(function Md({ text, compact, inline, components, plugins, className }: { text: string; compact?: boolean; inline?: boolean; components?: Components; plugins?: Options['remarkPlugins']; className?: string }) {
-  const body = <Markdown remarkPlugins={plugins ?? [remarkGfm]} components={{ ...inline ? INLINE : BASE, ...components }}>{bullets(text)}</Markdown>
+export const Md = memo(function Md({ text, compact, inline, components, extensions, className }: { text: string; compact?: boolean; inline?: boolean; components?: MarkdownComponents; extensions?: MarkdownExtension[]; className?: string }) {
+  const body = <Rendered text={bullets(text)} extensions={extensions} components={{ ...inline ? INLINE : BASE, ...components }} />
   if (inline) return <span className="msg-t inline">{body}</span>
   return <div className={cn('msg-t', compact && 'compact', className)}>{body}</div>
 })

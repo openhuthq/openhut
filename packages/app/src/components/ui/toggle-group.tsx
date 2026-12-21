@@ -19,7 +19,7 @@ const groupVariants = cva('', {
 const itemVariants = cva('focus-visible:underline focus-visible:underline-offset-4 phone:min-h-11 phone:min-w-11', {
   variants: {
     variant: {
-      line: 'relative inline-flex h-8 items-center gap-1.5 border-0 bg-transparent px-0 text-[13px] font-medium text-mute hover:text-ink data-pressed:text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-ink after:opacity-0 data-pressed:after:opacity-100',
+      line: 'relative inline-flex h-8 items-center gap-1.5 border-0 bg-transparent px-0 text-caption font-medium text-mute hover:text-ink data-pressed:text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-ink after:opacity-0 data-pressed:after:opacity-100',
       segmented: 'inline-flex h-6 items-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-sm font-medium text-mute hover:text-ink data-pressed:bg-raised data-pressed:text-ink data-pressed:shadow-[inset_0_0_0_1px_var(--hair)]',
       pill: 'h-7 rounded-full border border-hair bg-card px-3 text-sm font-medium text-body data-pressed:border-ink data-pressed:bg-ink data-pressed:text-card',
       card: 'flex items-center gap-2.5 rounded-lg border border-hair bg-card px-3 py-2.5 text-left text-ink data-pressed:border-ink data-pressed:shadow-[inset_0_0_0_1px_var(--ink)]',

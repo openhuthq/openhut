@@ -17,6 +17,7 @@ export const Admin = z.object({
   object: z.literal('admin'),
   seat: z.object({ set: z.boolean(), mode: z.enum(['claude', 'test']), updatedAt: z.nullable(Timestamp), download: z.optional(z.nullable(z.object({ done: z.number(), total: z.number() }))) }),
   codex: z.object({ set: z.boolean(), updatedAt: z.nullable(Timestamp) }),
+  antigravity: z.optional(z.object({ set: z.boolean(), updatedAt: z.nullable(Timestamp) })),
   server: z.object({
     version: z.string(),
     build: z.string(),
@@ -74,6 +75,17 @@ export type CodexSignIn = z.infer<typeof CodexSignIn>
 
 export const CompleteSeatSignIn = z.object({ code: z.string().check(z.minLength(10), z.maxLength(2000)) })
 export type CompleteSeatSignIn = z.infer<typeof CompleteSeatSignIn>
+
+export const AntigravitySignIn = z.object({
+  id: z.string(),
+  object: z.literal('antigravity_sign_in'),
+  status: z.enum(['open', 'complete']),
+  url: z.nullable(z.string()),
+})
+export type AntigravitySignIn = z.infer<typeof AntigravitySignIn>
+
+export const CompleteAntigravitySignIn = z.object({ code: z.string().check(z.minLength(10), z.maxLength(4096)) })
+export type CompleteAntigravitySignIn = z.infer<typeof CompleteAntigravitySignIn>
 
 export const SeatWindow = z.object({
   kind: z.enum(['five_hour', 'seven_day']),

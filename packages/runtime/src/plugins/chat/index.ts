@@ -1,5 +1,5 @@
 import { definePlugin } from '../../core/plugin.ts'
-import { BOT_API_PORT } from '../../agentd/network/ports.ts'
+import { BOT_API_PORT } from '../../agentd/ports.ts'
 import { chat as hub } from './flush.ts'
 import { threadController } from '../../server/threads/thread-controller.ts'
 import { threadService } from '../../server/threads/thread-service.ts'

@@ -31,15 +31,6 @@ export type LivePreview = Contract.LivePreview
 export const SharedArtifact: z.ZodMiniType<Contract.SharedArtifact> = z.object({ id: z.string(), title: z.string(), kind: ArtifactKind, agentName: z.string(), src: z.string() })
 export type SharedArtifact = Contract.SharedArtifact
 
-export const MIN_CHAT = 420
-export const MIN_PANE = 360
-export const DOCK_FROM = 820
-
-export function paneWidth({ total, fraction }: { total: number; fraction: number }) {
-  return Math.round(Math.min(total - MIN_CHAT, Math.max(MIN_PANE, total * fraction)))
-}
-
-
 const KIND_WORD: Record<ArtifactKind, string> = { page: 'Page', pdf: 'PDF', image: 'Image', md: 'Notes', file: 'File' }
 export const ACCESS_WORD: Record<ArtifactAccess, string> = { private: 'Private', team: 'Team', link: 'Anyone with link' }
 

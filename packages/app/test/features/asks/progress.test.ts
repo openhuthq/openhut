@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { remainingText } from '../../../src/features/asks/progress.ts'
+import { remainingText } from '../../../src/features/inbox/ask-progress.ts'
 
 test('single requests and completed groups have no progress footer', () => {
   assert.equal(remainingText([{ status: 'open' }]), '')

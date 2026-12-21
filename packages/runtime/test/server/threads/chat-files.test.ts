@@ -123,7 +123,6 @@ test('a reply that names files in the bot\'s home keeps a copy for that thread, 
   home.set('ag_filesawk:huge.bin', Buffer.alloc((100 << 20) + 1))
   reply = 'Made ~/out/chart.png, wrote `~/notes.md`, and ~/huge.bin is too big. ~/missing.txt never existed.'
   await replyOf({ threadId: thread.id, res: await app.inject({ method: 'POST', url: `/api/threads/${thread.id}/messages`, headers: as(), payload: { trigger: 'submit-message', message: { id: 'mfiles1', role: 'user', parts: [{ type: 'text', text: 'Make a chart' }] } } }) })
-  await until(async () => (await rows(thread.id)).filter((row) => row.kind === 'file').length === 2)
   const kept = (await rows(thread.id)).filter((row) => row.kind === 'file')
   assert.deepEqual(kept.map((row) => row.path).sort(), ['notes.md', 'out/chart.png'])
   await sleepy(false)
@@ -154,6 +153,40 @@ test('a file rewritten and named again in a later turn gets a new copy, so the t
   await sleepy(false)
   assert.equal((await view(thread.id, '~/out/plan.md')).body, 'v2')
   assert.equal(await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_four', text: 'Asleep ~/out/plan.md' }), 0)
+})
+
+test('an image shown with MEDIA: is kept before its reply is saved, and opens from another thread while the computer sleeps', async () => {
+  await sleepy(true)
+  const thread = await newThread('ag_filesawk')
+  const other = await newThread('ag_filesawk')
+  home.set('ag_filesawk:shots/after.png', Buffer.from('pixels'))
+  reply = 'Here it is.\nMEDIA:/opt/data/home/shots/after.png'
+  let savedFirst: boolean | undefined
+  reads.mock.mockImplementationOnce(async ({ id, path }: { id: string; path: string }) => {
+    savedFirst = !!await db.selectFrom('message').select('id').where('thread_id', '=', thread.id).where('body', 'like', '%after.png%').executeTakeFirst()
+    return home.get(key(id, path)) ?? null
+  })
+  await replyOf({ threadId: thread.id, res: await app.inject({ method: 'POST', url: `/api/threads/${thread.id}/messages`, headers: as(), payload: { trigger: 'submit-message', message: { id: 'mmedia1', role: 'user', parts: [{ type: 'text', text: 'Show me' }] } } }) })
+  reply = 'Done.'
+  assert.equal(savedFirst, false)
+  await sleepy(false)
+  home.delete('ag_filesawk:shots/after.png')
+  assert.equal((await view(thread.id, '/opt/data/home/shots/after.png')).body, 'pixels')
+  assert.equal((await view(other.id, '/opt/data/home/shots/after.png')).body, 'pixels')
+  assert.deepEqual((await lookUp(other.id, ['/opt/data/home/shots/after.png'])).map((file) => file.size), [6])
+  await app.inject({ method: 'DELETE', url: `/api/threads/${thread.id}`, headers: as() })
+  assert.equal((await view(other.id, '/opt/data/home/shots/after.png')).statusCode, 404)
+})
+
+test('a thread opens its own copy of a file before a newer one from another thread', async () => {
+  await sleepy(true)
+  const [mine, theirs] = [await newThread('ag_filesawk'), await newThread('ag_filesawk')]
+  for (const [thread, text] of [[mine, 'mine'], [theirs, 'their newer one']] as const) {
+    home.set('ag_filesawk:both.txt', Buffer.from(text))
+    await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: `msg_${thread.id}`, text: '~/both.txt' })
+  }
+  assert.equal((await view(mine.id, '~/both.txt')).body, 'mine')
+  assert.deepEqual((await lookUp(mine.id, ['~/both.txt'])).map((file) => file.size), [4])
 })
 
 test('an awake computer still serves a file no reply named', async () => {
@@ -210,11 +243,3 @@ test("deleting a bot deletes its files' bytes from the store", async () => {
   for (const leave of removal.all()) await leave('ag_filesgon')
   assert.equal(await theirs(), 0)
 })
-
-async function until(done: () => Promise<boolean>): Promise<void> {
-  for (let tries = 0; tries < 100; tries++) {
-    if (await done()) return
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  }
-  assert.fail('timed out')
-}

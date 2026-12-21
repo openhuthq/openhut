@@ -1,15 +1,15 @@
 import { AccessFailures } from './access-failures'
 import { PHONE, useMedia } from '@/lib/media'
 import { accountNote } from '../presentation.ts'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { useConnections } from '@/lib/queries/connections'
+import { useConnections } from '@/db/connections'
 import { appRows, INTEGRATIONS, integration, type AppRow, type Integration } from '@/config/catalog'
 import { ConnectSheet, useQuickConnect } from '@/features/connections/components/connect-sheets'
 import { ConnectionSheet } from '@/features/connections/components/manage-sheets'
-import { useMe } from '@/lib/queries/people'
-import { PILL, Row, Rows, SettingsSkeleton, TINT } from '@/components/kit'
+import { useMe } from '@/db/people'
+import { Row, Rows, SettingsSkeleton } from '@/components/rows'
 import { StatusBadge } from '@/components/status-badge'
 import { Redirect, usePath, useSearch } from '@/lib/router'
 import { cn } from '@/lib/utils'
@@ -60,6 +60,6 @@ function PhoneApp({ row }: { row: AppRow }) {
 }
 
 function ConnectAction({ item, quick }: { item: Integration; quick: ReturnType<typeof useQuickConnect> }) {
-  if (quick.direct(item)) return <Button type="button" variant="ghost" className={cn(PILL, TINT)} disabled={quick.pending} onClick={(event) => { event.preventDefault(); event.stopPropagation(); quick.connect(item) }}>Connect</Button>
-  return <span className={cn(buttonVariants({ variant: 'ghost' }), PILL, TINT)}>Connect</span>
+  if (quick.direct(item)) return <Button tint size="sm" variant="ghost" disabled={quick.pending} onClick={(event) => { event.preventDefault(); event.stopPropagation(); quick.connect(item) }}>Connect</Button>
+  return <span className="text-caption font-medium phone:text-[16px] phone:font-normal phone:text-action">Connect</span>
 }

@@ -3,13 +3,13 @@ import type { IconSvgElement } from '@hugeicons/react'
 import { Alert02Icon, ArrowUpRight01Icon, BarChartIcon, Calendar03Icon, CheckmarkCircle02Icon, Clock01Icon, File01Icon, Link01Icon, Location01Icon, Mail01Icon, Money03Icon, SourceCodeIcon, StarIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { createRenderer } from '@json-render/react'
 import { cardCatalog, type CARD_ICONS, type CARD_STATUSES } from '@openhut/common/cards/card.ts'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { isBrand } from '@/components/brand-icons'
+import { Button } from '@/components/ui/button'
+import { isBrand } from '@/config/brand-icons'
 import { Glyph } from '@/components/glyph'
 import { integration } from '@/config/catalog'
 import { ZoomImage } from '@/features/threads/components/image-viewer'
-import { CARD_BUTTON, CARD_SECONDARY, CARD_SHELL, CardBody, CardHead, FieldRow, Fields, type CardTone } from '@/components/chat-card'
-import { I } from '@/components/kit'
+import { ChatCard, CardBody, CardHead, FieldRow, Fields, type CardTone } from '@/components/chat-card'
+import { I } from '@/components/ui/icon'
 import { Md } from '@/components/markdown'
 import { cn } from '@/lib/utils'
 
@@ -32,19 +32,19 @@ export const MessageCard = createRenderer(cardCatalog, {
     const icon = brand ? <Glyph name={brand} size={20} /> : props.icon ? <I icon={ICON[props.icon]} size={17} /> : undefined
     const head = <>
       <CardHead icon={props.image ? undefined : icon} tone={tone} title={<Md text={props.title} inline />} status={line && <Md text={line} inline />} />
-      {props.subtitle && props.status && <p className="m-0 -mt-1 px-3.5 pb-3 text-[13px] text-mute">{props.subtitle}</p>}
+      {props.subtitle && props.status && <p className="m-0 -mt-1 px-3.5 pb-3 text-caption text-mute">{props.subtitle}</p>}
       {Children.count(children) > 0 && <CardBody>{children}</CardBody>}
     </>
-    if (!props.image) return <div className={CARD_SHELL}>{head}</div>
-    return <div className={cn(CARD_SHELL, 'grid grid-cols-[minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)]')}>
+    if (!props.image) return <ChatCard>{head}</ChatCard>
+    return <ChatCard className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)]">
       <img src={props.image} alt="" className="h-40 w-full object-cover sm:h-full sm:min-h-full" />
       <div className="flex min-w-0 flex-col">{head}</div>
-    </div>
+    </ChatCard>
   },
   Text: ({ element: { props } }) => <Md text={props.content} compact />,
   Fields: ({ children }) => <Fields>{children}</Fields>,
   Field: ({ element: { props } }) => <FieldRow label={props.label}>{typeof props.value === 'string' ? <Md text={props.value} inline /> : props.value}</FieldRow>,
-  Meta: ({ element: { props } }) => <span className="flex min-w-0 items-center gap-2 text-[13px] text-mute">{props.icon && <I icon={ICON[props.icon]} size={14} className="shrink-0" />}<span className="min-w-0"><Md text={props.text} inline /></span></span>,
+  Meta: ({ element: { props } }) => <span className="flex min-w-0 items-center gap-2 text-caption text-mute">{props.icon && <I icon={ICON[props.icon]} size={14} className="shrink-0" />}<span className="min-w-0"><Md text={props.text} inline /></span></span>,
   Table: ({ element: { props } }) => <div className="msg-t compact card-table"><div className="table-scroll"><table>
     <thead><tr>{props.headers.map((header, i) => <th key={i} className={typeof props.rows[0]?.[i] === 'number' ? 'text-right' : undefined}>{header}</th>)}</tr></thead>
     <tbody>{props.rows.map((row, r) => <tr key={r}>{row.map((cell, c) => <td key={c} className={typeof cell === 'number' ? 'text-right' : undefined}>{typeof cell === 'string' ? <Md text={cell} inline /> : cell}</td>)}</tr>)}</tbody>
@@ -52,8 +52,8 @@ export const MessageCard = createRenderer(cardCatalog, {
   Chart: ({ element: { props } }) => {
     const top = Math.max(...props.values.map(Math.abs), 1)
     return <figure className="m-0 flex flex-col gap-1.5">
-      <figcaption className="text-[13px] font-medium text-ink">{props.title}</figcaption>
-      {props.labels.map((label, i) => <div key={i} className="grid grid-cols-[minmax(0,90px)_1fr_auto] items-center gap-2 text-[13px]">
+      <figcaption className="text-caption font-medium text-ink">{props.title}</figcaption>
+      {props.labels.map((label, i) => <div key={i} className="grid grid-cols-[minmax(0,90px)_1fr_auto] items-center gap-2 text-caption">
         <span className="truncate text-mute">{label}</span>
         <span className="flex h-2.5">
           <span className="rounded-sm bg-primary" style={{ flexGrow: Math.abs(props.values[i] ?? 0) }} />
@@ -68,9 +68,9 @@ export const MessageCard = createRenderer(cardCatalog, {
   Actions: ({ children }) => <div className="flex flex-wrap items-center gap-2 last:-mx-3.5 last:mt-0.5 last:-mb-3.5 last:justify-end last:border-t last:border-hair last:px-3.5 last:py-2.5">{children}</div>,
   Button: ({ element: { props } }) => {
     const reply = useContext(CardReply)
-    return <Button type="button" variant={props.style ? VARIANTS[props.style] : 'ghost'} disabled={!reply} onClick={() => reply?.(props.label)} className={cn(CARD_BUTTON, !props.style && CARD_SECONDARY)}>{props.label}</Button>
+    return <Button size="xs" variant={props.style ? VARIANTS[props.style] : 'secondary'} disabled={!reply} onClick={() => reply?.(props.label)}>{props.label}</Button>
   },
-  LinkButton: ({ element: { props } }) => <a href={props.url} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'ghost' }), CARD_BUTTON, CARD_SECONDARY)}>{props.label}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></a>,
+  LinkButton: ({ element: { props } }) => <Button variant="secondary" size="xs" href={props.url} target="_blank" rel="noreferrer">{props.label}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></Button>,
   Connect: ({ element: { props } }) => {
     const brand = props.brand && isBrand(props.brand) ? props.brand : undefined
     return <div className="flex min-w-0 items-center gap-3">

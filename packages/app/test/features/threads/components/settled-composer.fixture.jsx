@@ -1,18 +1,19 @@
 import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { client } from '@/db/client'
 import { BotView } from '@/app/routes/bot'
-import { emptyThread } from '@/features/threads/api/threads'
-import { BOTS_KEY, botKey, asksKey, delegationsKey, threadKey, THREADS_KEY } from '@/lib/query-keys'
+import { emptyThread } from '@/db/threads'
+import { botKey, delegationsKey, threadKey } from '@/lib/query-keys'
 import { usePath, navigate } from '@/lib/router'
 import '@/index.css'
 
-const client = new QueryClient({ defaultOptions: { queries: { enabled: false, staleTime: Infinity, retry: false } } })
+client.setDefaultOptions({ queries: { enabled: false, staleTime: Infinity, retry: false } })
 const bot = { id: 'ag_test', name: 'Atlas', model: 'test', instructions: '', status: 'running' }
 const bots = [bot, ...['Robin', 'Fern', 'Pip'].map((name, i) => ({ ...bot, id: 'ag_' + i, name }))]
-client.setQueryData(BOTS_KEY, bots)
+client.setQueryData(['bots', 'all'], bots)
 for (const item of bots) {
   client.setQueryData(botKey(item.id), item)
-  client.setQueryData(asksKey(item.id), [])
+  client.setQueryData(['asks', item.id], [])
 }
 const thread = { ...emptyThread({ botId: bot.id, threadId: 'th_parent' }), title: 'Plan the neighborhood picnic' }
 const lines = [
@@ -50,7 +51,7 @@ window.show = (count = 3, mode = 'working', titles = [], reverse = false) => {
     id, title, lead, state: Array.isArray(mode) ? mode[i] : status, updatedAt, to: 'thread',
     steps: { done: 2, total: 5, now: '40% complete' },
   }))
-  client.setQueryData(THREADS_KEY, [thread, ...(reverse ? rows.toReversed() : rows)])
+  client.setQueryData(['threads', 'open'], [thread, ...(reverse ? rows.toReversed() : rows)])
   client.setQueryData(delegationsKey(thread.id), reverse ? delegations.reverse() : delegations)
 }
 window.show()

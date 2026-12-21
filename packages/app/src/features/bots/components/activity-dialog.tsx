@@ -6,7 +6,7 @@ import { StatusMark, type Mark } from '@/components/status-mark'
 import { SceneLoading } from '@/components/empty-art'
 import { EmptyState } from '@/components/empty-state'
 import { connectionBrand } from '@/config/catalog'
-import { useBotEvents, useConnections } from '@/lib/queries/connections'
+import { useBotEvents, useConnections } from '@/db/connections'
 import { ago } from '@/lib/format'
 import { toolLabel } from '@/lib/tool-label'
 

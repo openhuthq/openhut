@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, forget, forward, liveStage, LIVE_WORD, stageOf } from '../../src/lib/stage.ts'
+import { advance, forget, forward, liveStage, LIVE_WORD, stageOf } from '../../src/features/threads/stage.ts'
 
 test('a reply\'s status only moves forward: once it says Thinking it never goes back to Starting', () => {
   assert.equal(forward({ shown: 'thinking', next: stageOf({ step: 'Starting Ops…', spoke: false }) }), 'thinking')

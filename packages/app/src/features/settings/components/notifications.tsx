@@ -3,8 +3,9 @@ import { CheckmarkCircle02Icon, Clock01Icon, Message01Icon, Notification01Icon }
 import type { PushSettings, UpdatePushSettings } from '@openhut/common/team/push.ts'
 import { Switch } from '@/components/ui/switch'
 import { ErrorNote } from '@/components/error-note'
-import { I, Row, Rows, Section, SettingsSkeleton } from '@/components/kit'
-import { usePushSettings, useUpdatePushSettings } from '@/lib/queries/push'
+import { Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
+import { I } from '@/components/ui/icon'
+import { usePushSettings, useUpdatePushSettings } from '@/db/push'
 
 type Key = 'on' | 'mine' | 'routines' | 'work'
 
@@ -30,6 +31,6 @@ export function NotificationSettings() {
         <Switch className={PHONE_SWITCH} disabled={update.isPending || (row.key !== 'on' && !data.on)} checked={data[row.key]} aria-label={row.title} onCheckedChange={(on) => set({ [row.key]: on })} />
       </Row>)}
     </Rows>
-    <p className="m-0 px-2.5 text-[13px] text-mute">Set one bot to only replies to you, or off, in that bot’s settings.</p>
+    <p className="m-0 px-2.5 text-caption text-mute">Set one bot to only replies to you, or off, in that bot’s settings.</p>
   </Section>
 }

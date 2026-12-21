@@ -2,16 +2,17 @@ import { useContext, useState } from 'react'
 import { ArrowUpRight01Icon, CheckmarkCircle02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import * as z from 'zod/mini'
-import { Button, buttonVariants } from '@/components/ui/button'
-import { isBrand, type BrandName } from '@/components/brand-icons'
+import { Button } from '@/components/ui/button'
+import { isBrand, type BrandName } from '@/config/brand-icons'
 import { CopyButton } from '@/components/copy-button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { I, Loading } from '@/components/kit'
+import { Loading } from '@/components/status'
+import { I } from '@/components/ui/icon'
 import { CardReply } from '@/features/threads/components/card'
-import { useBot } from '@/lib/queries/bots'
+import { useBot } from '@/db/bots'
 import { webhookSetupQuery } from '@/features/threads/api/threads'
-import { CARD_BUTTON, CARD_SECONDARY, CARD_SHELL, CardBody, CardFoot, CardHead } from '@/components/chat-card'
+import { ChatCard, CardBody, CardFoot, CardHead } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
 import { cn } from '@/lib/utils'
 
@@ -29,13 +30,13 @@ export function WebhookSetupCard({ botId, card, done }: { botId: string; card: W
   const reply = useContext(CardReply)
   const [sent, setSent] = useState(false)
   const bot = useBot(botId)
-  const enabled = bot.isSuccess && !bot.isPlaceholderData && bot.fetchStatus === 'idle' && bot.data.canEdit
+  const enabled = bot.isSuccess && !bot.isPlaceholderData && bot.fetchStatus === 'idle' && !!bot.data?.canEdit
   const values = useQuery({ ...webhookSetupQuery({ botId, webhookId: card.webhookId }), enabled, staleTime: 0 })
   if (!enabled) return null
   const credentials = values.isSuccess && values.fetchStatus === 'idle' ? values.data : undefined
   const brand = brandOf(card.openUrl)
   const finished = done || sent
-  return <div className={CARD_SHELL}>
+  return <ChatCard>
     <CardHead icon={brand ? <Glyph name={brand} size={20} /> : <I icon={WebhookIcon} size={17} />} tone={finished ? 'done' : 'needs'} title={card.title} status={finished ? 'Done' : 'Needs you'} />
     <CardBody>
       <ErrorNote message={values.error?.message} />
@@ -47,16 +48,16 @@ export function WebhookSetupCard({ botId, card, done }: { botId: string; card: W
       {card.steps.length > 0 && <Md compact text={card.steps.map((step, index) => `${index + 1}. ${step}`).join('\n')} />}
     </CardBody>
     <CardFoot>
-      {card.openUrl && <a href={card.openUrl} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'ghost' }), CARD_BUTTON, CARD_SECONDARY)}>Open {brandWord(card.openUrl)}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></a>}
+      {card.openUrl && <Button variant="secondary" size="xs" href={card.openUrl} target="_blank" rel="noreferrer">Open {brandWord(card.openUrl)}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></Button>}
       {finished
-        ? <span className="inline-flex h-8 items-center gap-1.5 text-[13px] font-medium text-ink"><I icon={CheckmarkCircle02Icon} size={16} className="animate-[pop_.45s_cubic-bezier(.2,.8,.2,1)] text-tone-green" />Done</span>
-        : <Button type="button" disabled={!credentials || !reply} onClick={() => setSent(!!reply?.(doneText(card)))} className={CARD_BUTTON}>Done</Button>}
+        ? <span className="inline-flex h-8 items-center gap-1.5 text-caption font-medium text-ink"><I icon={CheckmarkCircle02Icon} size={16} className="animate-pop text-tone-green" />Done</span>
+        : <Button size="xs" disabled={!credentials || !reply} onClick={() => setSent(!!reply?.(doneText(card)))}>Done</Button>}
     </CardFoot>
-  </div>
+  </ChatCard>
 }
 
 function Value({ label, shown, copy, action }: { label: string; shown: string; copy: string; action: string }) {
-  return <div className="flex min-h-8 min-w-0 items-center gap-2 text-[13px] phone:flex-wrap phone:gap-y-1 phone:py-1">
+  return <div className="flex min-h-8 min-w-0 items-center gap-2 text-caption phone:flex-wrap phone:gap-y-1 phone:py-1">
     <span className="w-16 shrink-0 text-mute">{label}</span>
     <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink phone:basis-full phone:whitespace-normal phone:[overflow-wrap:anywhere]">{shown}</code>
     <CopyButton text={copy} label={action} variant="ghost" className="phone:-ml-2.5" />

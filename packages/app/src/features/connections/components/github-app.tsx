@@ -3,11 +3,12 @@ import { closeInApp, isPhone, openInApp } from '@/lib/native'
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { AlertCircleIcon, CheckmarkCircle02Icon, CircleIcon } from '@hugeicons/core-free-icons'
 import { useMutation, useQueries } from '@tanstack/react-query'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Glyph } from '@/components/glyph'
 import { ConfirmButton } from '@/components/confirm-button'
-import { I, PILL, Row, Rows, SettingsSkeleton } from '@/components/kit'
+import { Row, Rows, SettingsSkeleton } from '@/components/rows'
+import { I } from '@/components/ui/icon'
 import { Field } from '@/components/sheet'
 import { initialsOf } from '@/lib/format'
 import { appName, avatarUrl, ownerSuggestions, rememberOwner, setupStage, slugOf, type Owner } from '@/features/connections/github-setup'
@@ -17,12 +18,13 @@ import { open } from '@/lib/router'
 import { PHONE, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { createGithubApp, publicOrgsQuery, removeGithubApp, useGithubApp, useGithubAppChange } from '@/features/connections/api/github-app'
+import { Skeleton } from '@/components/ui/skeleton'
 
 const OWNERS = 'openhut.github.owners'
 const LOGIN = /^[a-z\d][a-z\d-]{0,38}$/i
 const AVATAR_DELAY_MS = 300
 const CLOSED_EARLY = 'GitHub closed before it finished.'
-export const STEADY = 'mt-[max(24px,calc(50vh-150px))] mb-auto'
+const STEADY = 'mt-[max(24px,calc(50vh-150px))] mb-auto'
 const CLOSED_GRACE_MS = 4000
 const SIZES: Record<number, string> = { 20: 'size-5', 24: 'size-6', 28: 'size-7' }
 
@@ -35,7 +37,7 @@ export function GitHubRow() {
   const app = info.app
   const asked = info.askedBy.length ? ` · ${info.askedBy.join(', ')} asked for it` : ''
   return <Row icon={<Glyph name="github" size={20} />} title="GitHub" note={app ? `${app.slug}[bot] · on ${app.owner}${repos(app.repositories, ' · ')}` : `Lets bots open pull requests as your team’s bot${asked}`}>
-    <Button type="button" variant="ghost" className={PILL} data-admin-step="github" onClick={() => open('github')}>{app ? 'Manage' : 'Set up'}</Button>
+    <Button size="sm" variant="ghost" data-admin-step="github" onClick={() => open('github')}>{app ? 'Manage' : 'Set up'}</Button>
   </Row>
 }
 
@@ -110,8 +112,6 @@ function useSettled(value: string): string {
   return settled
 }
 
-const Skeleton = ({ className }: { className: string }) => <i aria-hidden className={cn('block shrink-0 animate-pulse bg-soft', className)} />
-
 function Status({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return <Rows><Row icon={icon} title={children} /></Rows>
 }
@@ -178,12 +178,12 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
     tab.current?.close()
     onClose()
   }
-  const primary = (label: string) => <Button type="button" onClick={start}>{label}</Button>
-  const openGithub = (url: string) => <a href={url} target="_blank" rel="noreferrer" className={buttonVariants({ variant: 'default' })} onClick={() => setBlocked(undefined)}>Open GitHub</a>
+  const primary = (label: string) => <Button onClick={start}>{label}</Button>
+  const openGithub = (url: string) => <Button href={url} target="_blank" rel="noreferrer" onClick={() => setBlocked(undefined)}>Open GitHub</Button>
   const following = () => {
     if (lost) return primary('Try again')
     if (blocked) return openGithub(blocked)
-    return <Button type="button" variant="secondary" onClick={() => tab.current?.focus()} className={isPhone() ? 'hidden' : undefined}>Show GitHub</Button>
+    return <Button variant="secondary" onClick={() => tab.current?.focus()} className={isPhone() ? 'hidden' : undefined}>Show GitHub</Button>
   }
   const pending = <Skeleton className="size-5 rounded-full" />
   const idle = <I icon={CircleIcon} size={20} className="text-mute-2" />
@@ -199,7 +199,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
         event.preventDefault()
         start()
       },
-      foot: <><Button type="button" data-cancel variant="secondary" onClick={cancel}>Cancel</Button><Button type="submit" disabled={!name.trim() || create.isPending}>Continue on GitHub</Button></>,
+      foot: <><Button data-cancel variant="secondary" onClick={cancel}>Cancel</Button><Button type="submit" disabled={!name.trim() || create.isPending}>Continue on GitHub</Button></>,
       children: <>
         <OwnerField owner={owner} onChange={setOwner} error={fieldError(create.error, 'owner')} />
         <Field label="Name" error={fieldError(create.error, 'name')}>
@@ -239,7 +239,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
       blurb: `on ${app.owner}`,
       safe: live ? (blocked && !lost ? 'Your browser blocked the window.' : undefined) : app.managed ? 'Run by OpenHut' : <ConfirmButton variant="destructive" size="sm" question="Remove GitHub?" detail="Bots lose access to GitHub." action="Remove"
         failure="Couldn’t remove GitHub. Check the app and try again." onConfirm={() => remove.mutateAsync(undefined).then(onClose)}>Remove</ConfirmButton>,
-      foot: <>{!app.managed && <a href={app.settingsUrl} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center text-[13px] text-mute no-underline hover:text-ink hover:underline">Add an avatar on GitHub</a>}{action()}</>,
+      foot: <>{!app.managed && <a href={app.settingsUrl} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center text-caption text-mute no-underline hover:text-ink hover:underline">Add an avatar on GitHub</a>}{action()}</>,
       children: line(),
     },
   }

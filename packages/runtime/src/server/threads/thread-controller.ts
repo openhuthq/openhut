@@ -1,6 +1,6 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { botService } from '../bots/bot-service.ts'
-import { CreateThread, DeleteThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, ReadTurn, TurnParams, UpdateThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
+import { CreateThread, DeleteThread, GetThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, ReadTurn, TurnParams, UpdateThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
 import { requireSignIn, who } from '../team/identity.ts'
 import { chat } from '../../plugins/chat/flush.ts'
@@ -26,10 +26,10 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
     return threadService.view({ actor, id: made.id })
   })
 
-  app.get('/:id', { schema: { params: IdParams } }, async (req) => {
+  app.get('/:id', GetRequest, async (req) => {
     const actor = await who(req)
     await botService.requireVisible({ actor, id: await threadService.botIdOf(req.params.id) })
-    return threadService.get({ id: req.params.id, actor })
+    return req.query.messages === 'false' ? threadService.view({ id: req.params.id, actor }) : threadService.get({ id: req.params.id, actor })
   })
 
   app.patch('/:id', UpdateRequest, async (req) => {
@@ -85,6 +85,7 @@ export const threadController: FastifyPluginAsyncZod = async (app) => {
 }
 
 const ListRequest = { schema: { querystring: ListThreads } }
+const GetRequest = { schema: { params: IdParams, querystring: GetThread } }
 const CreateRequest = { schema: { body: CreateThread } }
 const ReadTurnRequest = { schema: { params: TurnParams, querystring: ReadTurn } }
 const StopRequest = { schema: { params: IdParams, querystring: StopThread } }

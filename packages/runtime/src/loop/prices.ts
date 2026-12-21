@@ -20,9 +20,15 @@ export async function listCost(used: ModelTokens[]): Promise<number | null> {
 }
 
 async function load(): Promise<Map<string, Price>> {
-  const [anthropic, openai, codex, openrouter] = await Promise.all([import('@earendil-works/pi-ai/providers/anthropic'), import('@earendil-works/pi-ai/providers/openai'), import('@earendil-works/pi-ai/providers/openai-codex'), import('@earendil-works/pi-ai/providers/openrouter')])
+  const [anthropic, openai, codex, google, openrouter] = await Promise.all([
+    import('@earendil-works/pi-ai/providers/anthropic'),
+    import('@earendil-works/pi-ai/providers/openai'),
+    import('@earendil-works/pi-ai/providers/openai-codex'),
+    import('@earendil-works/pi-ai/providers/google'),
+    import('@earendil-works/pi-ai/providers/openrouter'),
+  ])
   const prices = new Map<string, Price>()
-  for (const provider of [anthropic.anthropicProvider(), openai.openaiProvider(), codex.openaiCodexProvider(), openrouter.openrouterProvider()]) {
+  for (const provider of [anthropic.anthropicProvider(), openai.openaiProvider(), codex.openaiCodexProvider(), google.googleProvider(), openrouter.openrouterProvider()]) {
     for (const { id, cost } of provider.getModels()) if (!prices.has(id) && (cost.input || cost.output || id.endsWith(':free'))) prices.set(id, cost)
   }
   return prices

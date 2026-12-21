@@ -9,7 +9,10 @@ import { DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { Busy, DialogCard, I, PILL, SetupSheet, Row, Rows, Section, SettingsSkeleton } from '@/components/kit'
+import { Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
+import { Busy } from '@/components/status'
+import { I } from '@/components/ui/icon'
+import { DialogCard, SetupSheet } from '@/components/window'
 import { Field } from '@/components/sheet'
 import { GoogleClientGuide } from '@/components/google-client-guide'
 import { fieldError, formError } from '@/lib/api-client'
@@ -19,7 +22,7 @@ import { PHONE, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { open, useOpen } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
-import { useInstallSettings, useUpdateInstallSettings } from '@/lib/queries/install-settings'
+import { useInstallSettings, useUpdateInstallSettings } from '@/db/install-settings'
 import { useTestEmail } from '@/features/settings/api/admin'
 
 const PHONE_SWITCH = 'phone:data-[size=default]:h-7 phone:data-[size=default]:w-12 phone:after:-inset-y-2.5 phone:[&>[data-slot=switch-thumb]]:size-6'
@@ -36,7 +39,7 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
   const hostname = telemetryHostname(data.address.url)
   const until = data.address.certificateUntil
   const https = until ? `Certificate until ${longDate.format(new Date(until))}` : 'No certificate yet'
-  const edit = (step: string, label: string) => <Button type="button" variant="ghost" className={cn(PILL, 'phone:px-2')} data-admin-step={step} onClick={() => open(step)}>{label}</Button>
+  const edit = (step: string, label: string) => <Button size="sm" variant="ghost" data-admin-step={step} onClick={() => open(step)}>{label}</Button>
   return <>
   <Section title="Apps">
     <Rows>
@@ -62,7 +65,7 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
     {opened === 'google-sign-in' && <GoogleSignInSheet settings={data} />}
     {opened === 'email' && <SmtpSheet settings={data} />}
     {githubDialog(<label className="flex flex-wrap items-center gap-3 border-t border-hair pt-4">
-      <span className="grid min-w-0 flex-1 gap-0.5"><span className="text-[13px] text-ink">Sign bots’ work</span><span className="text-xs text-mute">{data.githubFooter ? 'Adds “Opened by <bot>, an AI bot” under their pull requests, issues and first comments' : 'Off · no footer'}</span></span>
+      <span className="grid min-w-0 flex-1 gap-0.5"><span className="text-caption text-ink">Sign bots’ work</span><span className="text-xs text-mute">{data.githubFooter ? 'Adds “Opened by <bot>, an AI bot” under their pull requests, issues and first comments' : 'Off · no footer'}</span></span>
       <Switch className={PHONE_SWITCH} disabled={footer.isPending} checked={data.githubFooter} aria-label="Sign bots’ work on GitHub" onCheckedChange={(on) => footer.mutate({ githubFooter: on })} />
       <Feedback className="basis-full" error={footer.error} message="Couldn’t change the GitHub signature. Check the switch and try again." />
     </label>)}
@@ -76,7 +79,7 @@ function ShareDialog({ busy, onClose, onShare }: { busy: boolean; onClose: () =>
     <DialogTitle className="text-base font-medium phone:hidden">Share usage data?</DialogTitle>
     <p className="m-0 text-sm text-body">OpenHut would tell us when a bot finishes a run, someone joins your team, or you connect your first model. Each event has a random ID, the time and your version. We record the server’s country. A run adds how long it took, how many tokens it used, whether it worked, and whether a person or a schedule started it.</p>
     <p className="m-0 text-sm text-ink">We never send names, emails, messages or files. Sharing your server hostname is a separate choice.</p>
-    <div className="flex justify-end gap-2"><Button type="button" variant="secondary" disabled={busy} onClick={onClose}>Keep it off</Button><Button type="button" disabled={busy} onClick={onShare}>Share</Button></div>
+    <div className="flex justify-end gap-2"><Button variant="secondary" disabled={busy} onClick={onClose}>Keep it off</Button><Button disabled={busy} onClick={onShare}>Share</Button></div>
   </DialogCard>
 }
 
@@ -95,7 +98,7 @@ function SignInSheet({ settings }: { settings: InstallSettings }) {
       setInvalid(undefined)
       update.mutate({ allowedDomains: parsed.data, passwordSignIn: password }, { onSuccess: close })
     }}
-    foot={<><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit">Save</Button>}</>}>
+    foot={<><Button data-cancel variant="secondary" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit">Save</Button>}</>}>
     <Field label="Allowed email domains" error={invalid ?? fieldError(update.error, 'allowedDomains')}>
       <Textarea name="domains" rows={2} className="max-h-40 resize-none" spellCheck={false} autoCapitalize="none" autoComplete="off" placeholder="example.com" defaultValue={settings.allowedDomains.join('\n')} />
       <span className="text-xs text-mute">Enter one domain per line, including any subdomains. Leave blank to allow all domains.</span>
@@ -103,7 +106,7 @@ function SignInSheet({ settings }: { settings: InstallSettings }) {
     <label className="flex items-center gap-3 border-t border-hair pt-4">
       <span className="grid min-w-0 flex-1 gap-1">
         <span className="text-sm font-medium text-ink">Email and password</span>
-        <span className="text-[13px] text-mute">{alternatives ? `People can ${password ? 'also ' : ''}sign in with ${alternatives}.` : 'Set up Google sign-in or email links before turning this off.'}</span>
+        <span className="text-caption text-mute">{alternatives ? `People can ${password ? 'also ' : ''}sign in with ${alternatives}.` : 'Set up Google sign-in or email links before turning this off.'}</span>
       </span>
       <Switch className={PHONE_SWITCH} checked={password} disabled={!alternatives || update.isPending} aria-label="Email and password" onCheckedChange={setPassword} />
     </label>
@@ -121,7 +124,7 @@ function AddressSheet({ settings }: { settings: InstallSettings }) {
       const origin = address.trim().replace(/\/+$/, '')
       update.mutate({ address: origin }, { onSuccess: () => { if (URL.canParse(origin) && new URL(origin).origin !== location.origin) location.assign(`${new URL(origin).origin}/login`); else close() } })
     }}
-    foot={<><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit">Save</Button>}</>}>
+    foot={<><Button data-cancel variant="secondary" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit">Save</Button>}</>}>
     <Field label="Address" error={fieldError(update.error, 'address')}><Input mono type="url" required value={address} onInput={(event) => setAddress(event.currentTarget.value)} placeholder="https://bots.example.com" autoComplete="off" /></Field>
   </SetupSheet>
 }
@@ -138,10 +141,10 @@ function GoogleSignInSheet({ settings }: { settings: InstallSettings }) {
       update.mutate({ ...client, googleSignIn: true }, { onSuccess: close })
     }}
     foot={update.isPending ? <Busy label="Saving…" /> : on
-      ? <><Button type="button" variant="secondary" onClick={() => update.mutate({ googleSignIn: false }, { onSuccess: close })}>Turn off</Button><Button type="button" data-cancel variant="secondary" onClick={close}>Done</Button></>
-      : <><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button><Button type="submit">Turn on</Button></>}>
+      ? <><Button variant="secondary" onClick={() => update.mutate({ googleSignIn: false }, { onSuccess: close })}>Turn off</Button><Button data-cancel variant="secondary" onClick={close}>Done</Button></>
+      : <><Button data-cancel variant="secondary" onClick={close}>Cancel</Button><Button type="submit">Turn on</Button></>}>
     {settings.google.set
-      ? <p className="m-0 text-[13px]/[18px] text-body">Client {settings.google.clientId}. Redirect URI: <code className="font-mono text-xs break-all text-ink">{settings.google.signInRedirectUri}</code></p>
+      ? <p className="m-0 text-caption text-body">Client {settings.google.clientId}. Redirect URI: <code className="font-mono text-xs break-all text-ink">{settings.google.signInRedirectUri}</code></p>
       : <GoogleClientGuide redirectUris={[settings.google.signInRedirectUri, settings.google.connectionsRedirectUri]} error={update.error} />}
   </SetupSheet>
 }
@@ -153,14 +156,14 @@ function SmtpSheet({ settings }: { settings: InstallSettings }) {
   const smtp = settings.smtp
   const test = useTestEmail()
   const phone = useMedia(PHONE)
-  const testButton = smtp.set && <Button type="button" variant="ghost" className="phone:h-11 phone:shrink-0 phone:text-base" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? 'Sending…' : 'Send test email'}</Button>
+  const testButton = smtp.set && <Button variant="ghost" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? 'Sending…' : 'Send test email'}</Button>
   return <SetupSheet modal brand="smtp" title="Email" blurb="Sends sign-in links, invites and password resets. Any SMTP service works." safe="The password stays on this server." onClose={close}
     error={formError(error, ['smtpHost', 'smtpPort', 'smtpUser', 'smtpPassword', 'smtpFrom'])}
     onSubmit={(event) => {
       const field = formValues(event)
       update.mutate({ smtpHost: field('smtpHost').trim(), smtpPort: Number(field('smtpPort') || 587), smtpUser: field('smtpUser').trim(), smtpPassword: field('smtpPassword'), smtpFrom: field('smtpFrom').trim() }, { onSuccess: close })
     }}
-    foot={<>{!phone && testButton}<Button type="button" data-cancel variant="secondary" className="phone:in-data-keyboard:hidden" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit">Save</Button>}</>}>
+    foot={<>{!phone && testButton}<Button data-cancel variant="secondary" className="phone:in-data-keyboard:hidden" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit">Save</Button>}</>}>
     <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2.5">
       <Field label="Host" error={fieldError(error, 'smtpHost')}><Input mono name="smtpHost" required defaultValue={smtp.host ?? ''} placeholder="e.g. smtp.example.com" autoComplete="off" /></Field>
       <Field label="Port" error={fieldError(error, 'smtpPort')}><Input mono name="smtpPort" defaultValue={String(smtp.port ?? 587)} inputMode="numeric" autoComplete="off" /></Field>

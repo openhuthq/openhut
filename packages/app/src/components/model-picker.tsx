@@ -4,9 +4,10 @@ import { EFFORTS, EFFORT_NAMES, PROVIDERS, modelKey, providerInfo, reasons, type
 import { PHONE, useMedia } from '@/lib/media'
 import { PhoneModelPicker } from '@/components/phone-model-picker'
 import { Slider } from '@/components/ui/slider'
-import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, MenuCheck } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, MenuCheck, Choice, MenuCard } from '@/components/ui/dropdown-menu'
 import { Glyph } from '@/components/glyph'
-import { Choice, I, MenuCard, SOFT_TRIGGER } from '@/components/kit'
+import { Button } from '@/components/ui/button'
+import { I } from '@/components/ui/icon'
 import { find, glyphOf, labOf, prices } from '@/lib/models'
 import { cn } from '@/lib/utils'
 
@@ -29,6 +30,7 @@ export type ModelPickerProps = {
   none?: PickerNone
   row?: boolean
   disabled?: boolean
+  variant?: 'field' | 'soft'
   className?: string
   children?: ReactNode
 }
@@ -38,7 +40,7 @@ export function ModelPicker(props: ModelPickerProps) {
   const content = children ?? <ModelValue providers={providers} value={value} none={none} effort={onEffort && effort} />
   if (useMedia(PHONE)) return <PhoneModelPicker {...props}>{content}</PhoneModelPicker>
   return <DropdownMenu>
-    <DropdownMenuTrigger ref={props.ref} className={className ?? SOFT_TRIGGER} disabled={disabled} aria-label={`${label}: ${find({ providers, key: value }).model?.name ?? value ?? none?.name ?? 'None'}`}>
+    <DropdownMenuTrigger ref={props.ref} render={<Button variant={props.variant === 'field' ? 'field' : 'secondary'} size={props.variant === 'field' ? 'default' : 'sm'} className={className ?? (props.variant === 'field' ? 'w-[260px] min-w-0 max-w-full' : 'w-[200px] min-w-0 max-w-full justify-between')} />} disabled={disabled} aria-label={`${label}: ${find({ providers, key: value }).model?.name ?? value ?? none?.name ?? 'None'}`}>
       {content}
     </DropdownMenuTrigger>
     <MenuCard label={label} row={row} className="flex max-h-[min(var(--available-height),480px)] w-auto max-w-none min-w-0 overflow-hidden p-0">
@@ -90,7 +92,7 @@ function Panes({ providers, only, except, value, onPick, onSetUp, effort, onEffo
 }
 function Reasoning({ effort, onEffort }: { effort: Effort; onEffort: (effort: Effort) => void }) {
   return <div className="mt-1 shrink-0 border-t border-hair px-2 pt-2.5 pb-1.5" onKeyDown={(event) => { if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation() }}>
-    <div className="flex items-center justify-between text-[13px]"><span className="text-mute">Reasoning</span><span className="text-ink">{EFFORT_NAMES[effort]}</span></div>
+    <div className="flex items-center justify-between text-caption"><span className="text-mute">Reasoning</span><span className="text-ink">{EFFORT_NAMES[effort]}</span></div>
     <Slider label="Reasoning" className="mt-1.5" min={0} max={EFFORTS.length - 1} step={1} value={EFFORTS.indexOf(effort)} onValueChange={(index) => onEffort(EFFORTS[index as number])} />
     <div className="mt-0.5 flex justify-between text-[11px] text-mute">{EFFORTS.map((each) => <span key={each}>{EFFORT_NAMES[each]}</span>)}</div>
   </div>

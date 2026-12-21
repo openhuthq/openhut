@@ -11,6 +11,17 @@ export function mediaTypeOf(path: string): string {
 
 export const playable = (mediaType: string) => /^(video|audio)\//.test(mediaType)
 
+const NAMED_FILE = /`([^`\n]+)`|\]\(([^)\s]+)\)/g
+
+// Only explicit links and quoted files can become players before the final home lookup.
+export function hasInlineVideo(text: string): boolean {
+  for (const match of text.matchAll(NAMED_FILE)) {
+    const path = match[1] ?? match[2]!
+    if (mediaTypeOf(path).startsWith('video/') && (homeFile(path) || match[2]?.startsWith('https://'))) return true
+  }
+  return false
+}
+
 export function attachmentBatch<T extends Pick<File, 'name' | 'size'>>({ files, taken }: { files: T[]; taken: number }) {
   const accepted: T[] = []
   const large: string[] = []
@@ -27,7 +38,7 @@ export function attachmentBatch<T extends Pick<File, 'name' | 'size'>>({ files, 
   return { accepted, problem }
 }
 
-export type MdNode = { type: string; value?: string; url?: string; children?: MdNode[] }
+export type MdNode = { type: string; value?: string; url?: string; href?: string; children?: MdNode[]; items?: MdNode[] }
 
 export function linkHomeFiles(found: ReadonlySet<string>) {
   return () => (tree: MdNode) => visit({ node: tree, found })
@@ -49,6 +60,7 @@ export function fileNames() {
 }
 
 function rename(node: MdNode): void {
+  node.items?.forEach(rename)
   if (!node.children) return
   node.children = node.children.map((child) => {
     const path = fileOf(child)
@@ -59,11 +71,12 @@ function rename(node: MdNode): void {
 }
 
 export function filesNamedIn(text: string): string[] {
-  const named = [...text.matchAll(/`([^`\n]+)`|\]\(([^)\s]+)\)/g)].flatMap((match) => homeFile(match[1] ?? match[2] ?? '') ?? [])
+  const named = [...text.matchAll(NAMED_FILE)].flatMap((match) => homeFile(match[1] ?? match[2] ?? '') ?? [])
   return [...new Set(named)]
 }
 
 function lift(node: MdNode): void {
+  node.items?.forEach(lift)
   if (!node.children) return
   node.children = node.children.flatMap((child) => {
     if (child.type !== 'paragraph') {
@@ -81,11 +94,12 @@ function lift(node: MdNode): void {
 
 function fileOf(node: MdNode): string | undefined {
   if (node.type === 'inlineCode') return homeFile(node.value ?? '')
-  if (node.type === 'link') return homeFile(node.url ?? '')
+  if (node.type === 'link') return homeFile(node.href ?? node.url ?? '')
   return undefined
 }
 
 function visit({ node, found }: { node: MdNode; found: ReadonlySet<string> }): void {
+  node.items?.forEach((item) => visit({ node: item, found }))
   if (!node.children || node.type === 'link' || node.type === 'linkReference') return
   node.children = node.children.flatMap((child) => {
     if (child.type === 'text' && child.value) return linked({ text: child.value, found })
@@ -100,7 +114,7 @@ function linked({ text, found }: { text: string; found: ReadonlySet<string> }): 
   for (const match of text.matchAll(BARE_PATH)) {
     if (!found.has(match[0])) continue
     if (match.index > at) nodes.push({ type: 'text', value: text.slice(at, match.index) })
-    nodes.push({ type: 'link', url: match[0], children: [{ type: 'text', value: match[0] }] })
+    nodes.push({ type: 'link', url: match[0], href: match[0], children: [{ type: 'text', value: match[0] }] })
     at = match.index + match[0].length
   }
   if (at < text.length) nodes.push({ type: 'text', value: text.slice(at) })

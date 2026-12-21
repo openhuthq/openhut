@@ -19,10 +19,12 @@ export function TooltipContent({ className, side = 'top', sideOffset = 6, align 
   </TooltipPrimitive.Portal>
 }
 
-export function Tooltip({ label, side = 'bottom', children }: { label: string; side?: 'bottom' | 'right'; children: ReactElement<Record<string, unknown>> }) {
+export function Tooltip({ label, side = 'bottom', hover = true, children }: { label: string; hover?: boolean; side?: 'bottom' | 'right'; children: ReactElement<Record<string, unknown>> }) {
   const touch = useMedia(TOUCH)
   if (touch) return children
-  return <TooltipRoot>
+  return <TooltipRoot onOpenChange={(open, details) => {
+    if (open && !hover && details.reason === 'trigger-hover') details.cancel()
+  }}>
     <TooltipTrigger delay={300} render={children} />
     <TooltipContent side={side}>{label}</TooltipContent>
   </TooltipRoot>

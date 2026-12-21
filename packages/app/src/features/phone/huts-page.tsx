@@ -2,14 +2,14 @@ import { instantMotion } from '@/lib/motion'
 import { useEffect, useRef, useState, type RefObject, type TouchEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowLeft01Icon, PlusSignIcon, Tick02Icon } from '@hugeicons/core-free-icons'
-import { Button } from '@/components/ui/button'
+import { Button, Press } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { Hut, HutMark } from '@/components/hut'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { useEdgeSwipe } from '@/lib/edge'
 import { ordered, placeOf, returnTo, type Hut as SavedHut } from '@/lib/huts'
 import { addHut, forgetHut, hereUrl, inLauncher, LAUNCHER, openHut, savedHuts, savedInstance, shown } from '@/lib/native'
-import { reachable } from '@/lib/reach'
+import { reachable } from '@/features/phone/reach'
 import { navigate } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
@@ -55,7 +55,7 @@ export function HutsPage() {
   return <div ref={page} className="flex h-dvh flex-col overflow-y-auto bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-ink">
     <title>Your huts · OpenHut</title>
     {back && <>
-      <Button type="button" variant="bare" data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+8px)] left-4 z-50 grid size-10 place-items-center rounded-full bg-card p-0 text-ink" onClick={leave}><I icon={ArrowLeft01Icon} size={20} /></Button>
+      <Button variant="float" size="icon" round data-back aria-label="Back" className="fixed top-[calc(env(safe-area-inset-top)+8px)] left-4 z-50" onClick={leave}><I icon={ArrowLeft01Icon} size={20} /></Button>
       <EdgeBack page={page} onBack={leave} />
     </>}
     <div className="m-auto flex w-full max-w-[420px] flex-col px-5 py-16">
@@ -67,7 +67,7 @@ export function HutsPage() {
       <div className="overflow-hidden rounded-[22px] bg-card shadow-[0_1px_2px_oklch(0%_0_0/.05)]">
         {huts?.map((hut) => <Row key={hut.origin} hut={hut} current={hut.origin === here} down={down.includes(hut.origin)} onOpen={() => open(hut)} onRemove={() => setRemoving(hut)} />)}
       </div>
-      <Button type="button" variant="bare" className="mx-auto mt-4 flex h-12 items-center gap-1.5 px-4 text-base text-body" onClick={add}><I icon={PlusSignIcon} size={18} />Add a hut</Button>
+      <Button variant="ghost" className="mx-auto mt-4" onClick={add}><I icon={PlusSignIcon} size={18} />Add a hut</Button>
     </div>
     <ConfirmDialog open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(undefined) }} question={`Remove ${removing?.name ?? 'this hut'}?`} detail="Only from this phone." action="Remove" onConfirm={() => removing && remove(removing)} />
   </div>
@@ -116,9 +116,9 @@ function Row({ hut, current, down, onOpen, onRemove }: { hut: SavedHut; current:
     onOpen()
   }
   return <div className="relative overflow-hidden border-hair not-first:border-t" style={{ viewTransitionName: `hut-${hut.origin.replace(/[^a-z0-9]/gi, '-')}` }}>
-    {!current && <Button type="button" variant="bare" aria-hidden={!shift} tabIndex={shift ? 0 : -1} className="absolute inset-y-0 right-0 flex w-[88px] items-center justify-center rounded-none bg-destructive p-0 text-[15px] font-semibold text-white" onClick={removeAfterSwipe}>Remove</Button>}
+    {!current && <Press aria-hidden={!shift} tabIndex={shift ? 0 : -1} className="absolute inset-y-0 right-0 flex w-[88px] items-center justify-center rounded-none bg-destructive p-0 text-[15px] font-semibold text-white" onClick={removeAfterSwipe}>Remove</Press>}
     <div className={cn('relative flex h-16 items-center gap-3 bg-card pr-4', !dragging && 'transition-[translate] duration-200')} style={{ translate: `${shift}px 0` }} onTouchStart={start} onTouchMove={move} onTouchEnd={end}>
-      <Button ref={row} type="button" variant="bare" className="flex h-auto min-w-0 flex-1 items-center justify-start gap-3 self-stretch rounded-none p-0 pl-4 text-left font-normal focus-visible:inset-ring-2 focus-visible:inset-ring-ink" onClick={tap}>
+      <Press ref={row} className="flex h-auto min-w-0 flex-1 items-center justify-start gap-3 self-stretch rounded-none p-0 pl-4 text-left font-normal focus-visible:inset-ring-2 focus-visible:inset-ring-ink" onClick={tap}>
         <span className={cn('grid size-[34px] shrink-0 place-items-center rounded-[10px] bg-hover', down && 'opacity-60')}>
           {down ? <Hut mood="asleep" className="size-[22px]" /> : <HutMark website={hut.website} className="size-[22px]" />}
         </span>
@@ -126,9 +126,9 @@ function Row({ hut, current, down, onOpen, onRemove }: { hut: SavedHut; current:
           <span className="truncate text-[17px] font-medium">{hut.name}</span>
           <span className="truncate text-[13.5px] text-mute">{down ? `Can’t reach · ${placeOf(hut.origin)}` : placeOf(hut.origin)}</span>
         </span>
-      </Button>
+      </Press>
       {current && <I icon={Tick02Icon} size={20} className="shrink-0 text-ink" />}
-      {down && !current && !shift && <Button type="button" variant="bare" className="h-11 shrink-0 px-1 text-[15px] font-medium text-destructive" onClick={onRemove}>Remove</Button>}
+      {down && !current && !shift && <Button variant="destructive-ghost" onClick={onRemove}>Remove</Button>}
     </div>
   </div>
 }

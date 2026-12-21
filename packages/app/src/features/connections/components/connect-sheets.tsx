@@ -3,21 +3,21 @@ import { useState, type MouseEvent } from 'react'
 import { PHONE } from '@/lib/media'
 import { GOOGLE_KINDS, SIGN_IN_KINDS } from '@openhut/common/connections/connection.ts'
 import type { Me } from '@openhut/common/team/team.ts'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { openSignInTab, useAuthorizeConnection, useCreateConnection } from '@/features/connections/api/connections'
-import { useConnections } from '@/lib/queries/connections'
+import { useConnections } from '@/db/connections'
 import { uniqueName, type Integration } from '@/config/catalog'
 import { Field } from '@/components/sheet'
 import { GoogleClientGuide } from '@/components/google-client-guide'
-import { useInstallSettings, useUpdateInstallSettings } from '@/lib/queries/install-settings'
-import { useIsAdmin } from '@/lib/queries/people'
+import { useInstallSettings, useUpdateInstallSettings } from '@/db/install-settings'
+import { useIsAdmin } from '@/db/people'
 import { useGithubSetup } from '@/features/connections/components/github-app'
 import { useAskForGithub, useGithubApp } from '@/features/connections/api/github-app'
 import { connectStep } from '@/features/connections/github-setup'
 import { CopyButton } from '@/components/copy-button'
-import { Busy, Dot, Loading, PILL } from '@/components/kit'
+import { Busy, Dot, Loading } from '@/components/status'
 import { fieldError, formError } from '@/lib/api-client'
 import { formValues } from '@/lib/form'
 import { leave } from '@/lib/router'
@@ -56,7 +56,7 @@ function sheetOf(item: Integration) {
   return { brand: item.name, title: `Connect ${item.title}`, blurb: item.short }
 }
 
-const FOOT = (close: () => void, busy: boolean, label: string) => <><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>{busy ? <Busy label="Connecting…" /> : <Button type="submit">{label}</Button>}</>
+const FOOT = (close: () => void, busy: boolean, label: string) => <><Button data-cancel variant="secondary" onClick={close}>Cancel</Button>{busy ? <Busy label="Connecting…" /> : <Button type="submit">{label}</Button>}</>
 
 function PostgresSheet({ item, close, returned }: FlowProps) {
   const create = useCreateConnection()
@@ -71,8 +71,8 @@ function PostgresSheet({ item, close, returned }: FlowProps) {
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
     <ToggleGroup onMouseDown={focusMode} variant="segmented" aria-label="How to enter it" className="w-fit phone:grid phone:w-full phone:grid-cols-2" value={mode} onPick={setMode}>
-      <ToggleGroupItem className="text-[13px] phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="fields">Address</ToggleGroupItem>
-      <ToggleGroupItem className="text-[13px] phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="dsn">Connection string</ToggleGroupItem>
+      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="fields">Address</ToggleGroupItem>
+      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="dsn">Connection string</ToggleGroupItem>
     </ToggleGroup>
     {mode === 'dsn'
       ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. postgres://openhut_reader:…@host:5432/db" autoComplete="off" /></Field>
@@ -85,7 +85,7 @@ function PostgresSheet({ item, close, returned }: FlowProps) {
         <span />
         <Field label="Password"><Input mono name="password" type="password" required autoComplete="off" /></Field>
       </div>}
-    <span className="flex items-center gap-2 text-xs text-mute">Use a read-only role.<CopyButton text={ROLE_SQL} label="Copy SQL" className={PILL} /></span>
+    <span className="flex items-center gap-2 text-xs text-mute">Use a read-only role.<CopyButton text={ROLE_SQL} label="Copy SQL" /></span>
   </ConnectionSetup>
 }
 
@@ -101,8 +101,8 @@ function ClickHouseSheet({ item, close, returned }: FlowProps) {
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
     <ToggleGroup onMouseDown={focusMode} variant="segmented" aria-label="How to enter it" className="w-fit phone:grid phone:w-full phone:grid-cols-2" value={mode} onPick={setMode}>
-      <ToggleGroupItem className="text-[13px] phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="fields">Address</ToggleGroupItem>
-      <ToggleGroupItem className="text-[13px] phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="dsn">Connection string</ToggleGroupItem>
+      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="fields">Address</ToggleGroupItem>
+      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="dsn">Connection string</ToggleGroupItem>
     </ToggleGroup>
     {mode === 'dsn'
       ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. https://openhut_reader:…@abc.clickhouse.cloud:8443/default" autoComplete="off" /></Field>
@@ -112,7 +112,7 @@ function ClickHouseSheet({ item, close, returned }: FlowProps) {
         <Field label="Password"><Input mono name="password" type="password" autoComplete="off" /></Field>
         <Field label="Database"><Input mono name="database" placeholder="e.g. default" autoComplete="off" /></Field>
       </div>}
-    <span className="flex items-center gap-2 text-xs text-mute">Use a user that can only read.<CopyButton text={CLICKHOUSE_SQL} label="Copy SQL" className={PILL} /></span>
+    <span className="flex items-center gap-2 text-xs text-mute">Use a user that can only read.<CopyButton text={CLICKHOUSE_SQL} label="Copy SQL" /></span>
   </ConnectionSetup>
 }
 
@@ -135,7 +135,7 @@ function BetterStackSheet({ item, close, returned }: FlowProps) {
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
     <Field label="Telemetry API token" error={fieldError(create.error, 'token')}><Input mono name="token" type="password" required placeholder="Paste the token" autoComplete="off" /></Field>
-    <span className="flex items-center gap-2 text-xs text-mute">From API tokens › Team-based tokens, the one marked Telemetry.<a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://betterstack.com/settings/api-tokens/0" target="_blank" rel="noreferrer">Open Better Stack</a></span>
+    <span className="flex items-center gap-2 text-xs text-mute">From API tokens › Team-based tokens, the one marked Telemetry.<Button variant="secondary" size="sm" href="https://betterstack.com/settings/api-tokens/0" target="_blank" rel="noreferrer">Open Better Stack</Button></span>
   </ConnectionSetup>
 }
 
@@ -150,7 +150,7 @@ function ConvexSheet({ item, close, returned }: FlowProps) {
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
     <Field label="Deploy key" error={fieldError(create.error, 'deployKey')}><Input mono name="deployKey" type="password" required placeholder="e.g. prod:happy-otter-123|eyJ…" autoComplete="off" /></Field>
-    <span className="flex items-center gap-2 text-xs text-mute">From Settings › Deploy keys. Convex’s official MCP server runs on this computer with it.<a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href="https://dashboard.convex.dev" target="_blank" rel="noreferrer">Open Convex</a></span>
+    <span className="flex items-center gap-2 text-xs text-mute">From Settings › Deploy keys. Convex’s official MCP server runs on this computer with it.<Button variant="secondary" size="sm" href="https://dashboard.convex.dev" target="_blank" rel="noreferrer">Open Convex</Button></span>
   </ConnectionSetup>
 }
 
@@ -174,9 +174,9 @@ function McpSheet({ item, close, returned }: FlowProps) {
     {name(fieldError(error, 'name'))}
     <Field label="URL" error={fieldError(error, 'url')}><Input mono name="url" type="url" required placeholder="e.g. https://mcp.example.com/mcp" autoComplete="off" /></Field>
     <ToggleGroup onMouseDown={focusMode} variant="segmented" aria-label="How it signs in" className="w-fit phone:grid phone:w-full phone:grid-cols-3" value={auth} onPick={setAuth}>
-      <ToggleGroupItem className="text-[13px] phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="none">Public</ToggleGroupItem>
-      <ToggleGroupItem className="text-[13px] phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="header">Header</ToggleGroupItem>
-      <ToggleGroupItem className="text-[13px] phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="oauth">Sign in</ToggleGroupItem>
+      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="none">Public</ToggleGroupItem>
+      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="header">Header</ToggleGroupItem>
+      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="oauth">Sign in</ToggleGroupItem>
     </ToggleGroup>
     {auth === 'header' && <div className="grid grid-cols-[170px_minmax(0,1fr)] gap-2.5 phone:grid-cols-1">
       <Field label="Header" error={fieldError(error, 'header')}><Input name="headerName" defaultValue="Authorization" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></Field>
@@ -219,9 +219,9 @@ function GitHubSheet(props: FlowProps) {
   if (step === 'setup') return <ConnectionSetup {...sheetOf(item)} onClose={close} {...setup.sheet} />
   if (step === 'connect') return <QuickSheet {...props} />
   return <ConnectionSetup {...sheetOf(item)} blurb="An admin sets GitHub up once for your team." onClose={close} error={askAdmin.error && !info.asked ? 'Couldn’t ask an admin. Try again.' : undefined}
-    foot={<><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>
-      {info.asked ? <span className="inline-flex h-8 items-center gap-1.5 px-1 phone:h-auto text-[13px] text-mute"><Dot tone="wait" className="animate-none" />Asked. Waiting for an admin to set up GitHub</span>
-        : <Button type="button" disabled={askAdmin.isPending} onClick={() => askAdmin.mutate(undefined)}>Ask an admin</Button>}</>} />
+    foot={<><Button data-cancel variant="secondary" onClick={close}>Cancel</Button>
+      {info.asked ? <span className="inline-flex h-8 items-center gap-1.5 px-1 phone:h-auto text-caption text-mute"><Dot tone="wait" className="animate-none" />Asked. Waiting for an admin to set up GitHub</span>
+        : <Button disabled={askAdmin.isPending} onClick={() => askAdmin.mutate(undefined)}>Ask an admin</Button>}</>} />
 }
 
 function QuickSheet(props: FlowProps) {
@@ -232,8 +232,8 @@ function QuickSheet(props: FlowProps) {
 function QuickForm({ item, close, returned, quick }: FlowProps & { quick: ReturnType<typeof useQuickConnect> }) {
   const again = quick.error || returned ? 'Try again' : 'Connect'
   return <ConnectionSetup {...sheetOf(item)} onClose={close} error={quick.error ?? returned}
-    foot={<><Button type="button" data-cancel variant="secondary" onClick={close}>Cancel</Button>
-      <Button type="button" disabled={quick.pending} onClick={() => quick.connect(item)}>{quick.pending ? 'Connecting…' : again}</Button></>} />
+    foot={<><Button data-cancel variant="secondary" onClick={close}>Cancel</Button>
+      <Button disabled={quick.pending} onClick={() => quick.connect(item)}>{quick.pending ? 'Connecting…' : again}</Button></>} />
 }
 
 export function useQuickConnect() {

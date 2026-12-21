@@ -40,7 +40,7 @@ test('a bot works in its own container: env, commands, exit codes and files', { 
 test('a command that runs too long is stopped inside the container too', { skip }, async () => {
   const ran = await exec('echo started; sleep 47; echo ended', { timeoutMs: 1500 })
   assert.deepEqual(ran, { output: 'started\n', code: ran.code, timedOut: true })
-  assert.deepEqual(((await answer({ cmd: 'top' })) as { processes: string[] }).processes.filter((name) => name === 'sleep').length, 1)
+  assert.equal((await exec('cat /proc/[0-9]*/comm | grep -cx sleep')).output.trim(), '1')
   assert.deepEqual(await exec('exit 124'), { output: '', code: 124, timedOut: false })
 })
 

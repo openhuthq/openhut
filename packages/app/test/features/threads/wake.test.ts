@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { shouldResume } from '../../../src/features/threads/wake.ts'
+import { shouldResume, unsavedReply } from '../../../src/features/threads/wake.ts'
 
 test('a stale active turn cannot restart a completed reply while its snapshot is delayed', () => {
   const gap = { turn: 'm2', completed: 'm2', resuming: null, stored: new Set(['m1']) }
@@ -14,4 +14,13 @@ test('resume once on reload and allow retry after an interrupted resume', () => 
   assert.equal(shouldResume(reload), true)
   assert.equal(shouldResume({ ...reload, resuming: 'm2' }), false)
   assert.equal(shouldResume(reload), true)
+})
+
+test('a partial reply survives Stop only until its own saved row arrives', () => {
+  const partial = { id: 'reply', text: 'First words' }
+  const stored = new Set(['user', 'other bot'])
+  assert.equal(unsavedReply(undefined, stored), undefined)
+  assert.equal(unsavedReply(partial, stored), partial)
+  stored.add(partial.id)
+  assert.equal(unsavedReply(partial, stored), undefined)
 })

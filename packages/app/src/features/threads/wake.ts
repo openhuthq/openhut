@@ -11,3 +11,8 @@ export function pendingStep({ queued, watched, status }: { queued: boolean; watc
 export function shouldResume({ turn, completed, resuming, stored }: { turn: string; completed: string | null; resuming: string | null; stored: ReadonlySet<string> }): boolean {
   return turn !== completed && turn !== resuming && !stored.has(turn)
 }
+
+// Both the active stream and a partial reply retained on Stop yield to storage.
+export function unsavedReply<T extends { id: string }>(reply: T | undefined, stored: ReadonlySet<string>): T | undefined {
+  return reply && !stored.has(reply.id) ? reply : undefined
+}

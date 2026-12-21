@@ -3,39 +3,49 @@ import RFB from '@novnc/novnc'
 import { withBase } from '@/lib/base'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { isPaste } from '@/features/computer/live'
+import { isFatalScreenClose, isPaste, type ScreenFatal } from '@/features/computer/live'
 
 const RETRY_MS = 3000
 const XK_CONTROL_L = 0xffe3
 const XK_V = 0x76
 const KEYS: Record<string, [number, string]> = { Backspace: [0xff08, 'Backspace'], Enter: [0xff0d, 'Enter'], Tab: [0xff09, 'Tab'] }
 
-export function Screen({ botId, control, label, className, keys, onInput, onUp }: { botId: string; control: boolean; label: string; className?: string; keys?: RefObject<HTMLTextAreaElement | null>; onInput?: () => void; onUp?: (up: boolean) => void }) {
+export function Screen({ botId, control, label, className, keys, retryNonce = 0, stopped = false, onInput, onUp, onFatal }: { botId: string; control: boolean; label: string; className?: string; keys?: RefObject<HTMLTextAreaElement | null>; retryNonce?: number; stopped?: boolean; onInput?: () => void; onUp?: (up: boolean) => void; onFatal?: (error: ScreenFatal) => void }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<RFB>(undefined)
-  const said = useRef({ control, onUp })
-  said.current = { control, onUp }
+  const said = useRef({ control, onUp, onFatal })
+  said.current = { control, onUp, onFatal }
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
-    if (!host.current) return
-    let stopped = false
+    if (!host.current || stopped) return
+    let cancelled = false
     let retry: ReturnType<typeof setTimeout> | undefined
-    const rfb = new RFB(host.current, `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${withBase(`/api/bots/${encodeURIComponent(botId)}/computer/screen`)}`, { shared: true })
+    let fatal: ScreenFatal | undefined
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${withBase(`/api/bots/${encodeURIComponent(botId)}/computer/screen`)}`)
+    ws.addEventListener('close', (event) => {
+      if (isFatalScreenClose(event.code)) fatal = { code: event.code, reason: event.reason }
+    })
+    const rfb = new RFB(host.current, ws, { shared: true })
     Object.assign(rfb, { scaleViewport: true, background: 'transparent', viewOnly: !said.current.control })
     rfb.addEventListener('connect', () => said.current.onUp?.(true))
     rfb.addEventListener('disconnect', () => {
-      if (stopped) return
+      if (cancelled) return
       said.current.onUp?.(false)
+      if (fatal) {
+        said.current.onFatal?.(fatal)
+        return
+      }
+      // ponytail: retries run on a fixed 3s timer until FAIL_MS; gate on document.hidden or add backoff if background tabs create noise.
       retry = setTimeout(() => setAttempt((count) => count + 1), RETRY_MS)
     })
     view.current = rfb
     return () => {
-      stopped = true
+      cancelled = true
       clearTimeout(retry)
       view.current = undefined
       rfb.disconnect()
     }
-  }, [botId, attempt])
+  }, [botId, attempt, retryNonce, stopped])
   useEffect(() => {
     if (!view.current) return
     view.current.viewOnly = !control

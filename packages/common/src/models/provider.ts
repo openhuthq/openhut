@@ -1,7 +1,7 @@
 import * as z from 'zod/mini'
 import { Timestamp, atLeastOneField } from '../api.ts'
 
-export const ProviderId = z.enum(['claude', 'codex', 'openrouter', 'openai', 'compatible'])
+export const ProviderId = z.enum(['claude', 'codex', 'antigravity', 'openrouter', 'openai', 'compatible'])
 export type ProviderId = z.infer<typeof ProviderId>
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const
@@ -9,7 +9,7 @@ export const Effort = z.enum(EFFORTS)
 export type Effort = z.infer<typeof Effort>
 export const DEFAULT_EFFORT: Effort = 'medium'
 export const EFFORT_NAMES: Record<Effort, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh' }
-export const reasons = (provider: ProviderId | undefined): boolean => provider === 'claude' || provider === 'codex'
+export const reasons = (provider: ProviderId | undefined): boolean => provider === 'claude' || provider === 'codex' || provider === 'antigravity'
 
 export const ProviderKind = z.enum(['subscription', 'key'])
 export type ProviderKind = z.infer<typeof ProviderKind>
@@ -19,6 +19,7 @@ export const KEY_MESSAGE = 'That does not look like a key. Paste the whole thing
 export const PROVIDERS = [
   { id: 'claude', kind: 'subscription', name: 'Claude subscription', short: 'Claude', blurb: 'Pro or Max', keysAt: null, keyHint: null },
   { id: 'codex', kind: 'subscription', name: 'ChatGPT subscription', short: 'ChatGPT', blurb: 'Plus or Pro', keysAt: null, keyHint: null },
+  { id: 'antigravity', kind: 'subscription', name: 'Google Antigravity', short: 'Antigravity', blurb: 'Google AI plan', keysAt: null, keyHint: null },
   { id: 'openrouter', kind: 'key', name: 'OpenRouter', short: 'OpenRouter', blurb: 'One key for hundreds of models', keysAt: 'openrouter.ai/keys', keyHint: 'sk-or-v1-…' },
   { id: 'openai', kind: 'key', name: 'OpenAI', short: 'OpenAI', blurb: 'GPT models with your OpenAI key', keysAt: 'platform.openai.com/api-keys', keyHint: 'sk-…' },
   { id: 'compatible', kind: 'key', name: 'OpenAI-compatible', short: 'OpenAI-compatible', blurb: 'Any API like xAI, Groq or your own server', keysAt: null, keyHint: null },
@@ -30,7 +31,7 @@ export type ProviderInfo = (typeof PROVIDERS)[number]
 
 export const providerInfo = (id: ProviderId): ProviderInfo => PROVIDERS.find((each) => each.id === id) ?? PROVIDERS[0]
 
-export const ModelKey = z.string().check(z.regex(/^(claude|codex|openrouter|openai|compatible):\S{1,200}$/, 'Use provider:model, like claude:sonnet.'))
+export const ModelKey = z.string().check(z.regex(/^(claude|codex|antigravity|openrouter|openai|compatible):\S{1,200}$/, 'Use provider:model, like claude:sonnet.'))
 export type ModelKey = z.infer<typeof ModelKey>
 
 export function splitModelKey(key: string): { provider: ProviderId; model: string } | undefined {

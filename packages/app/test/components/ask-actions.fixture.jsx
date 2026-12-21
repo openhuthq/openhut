@@ -1,9 +1,9 @@
 import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { client } from '@/db/client'
 import { cards as tools } from '@/features/connections/asks'
 import { cards as settings } from '@/features/bots/asks'
-import { HoldAnswer } from '@/lib/queries/asks'
-import { BOTS_KEY, CONNECTIONS_KEY } from '@/lib/query-keys'
+import { HoldAnswer } from '@/db/asks'
 import { guardForms } from '@/lib/forms'
 import '@fontsource-variable/inter/wght.css'
 import '@fontsource/geist-mono/400.css'
@@ -11,11 +11,11 @@ import '@fontsource/geist-mono/500.css'
 import '@/index.css'
 
 guardForms()
-const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } })
+client.setDefaultOptions({ queries: { enabled: false } })
 const bot = { id: 'ops', name: 'Outreach', summary: 'Weekly reports', instructions: 'Be concise.\nSend weekly updates.', canEdit: true }
 const target = { id: 'release', name: 'Release Engineering Assistant', summary: '', instructions: '' }
-client.setQueryData(BOTS_KEY, [bot, target])
-client.setQueryData(CONNECTIONS_KEY, [])
+client.setQueryData(['bots', 'all'], [bot, target])
+client.setQueryData(['connections', 'all'], [])
 const cases = {
   email: ['call_tool', { name: 'Send email', tool: 'send_email', arguments: { to: 'alex@example.com' } }],
   change: ['update_bot', { agent: target.id, name: 'Release Operations Assistant', summary: '', instructions: 'Review mobile_release_candidate_2026_12_15_validation_results_production_europe.csv before launch.' }],

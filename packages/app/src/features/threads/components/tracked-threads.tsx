@@ -2,24 +2,26 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Message01Icon, Robot02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Delegation } from '@openhut/common/threads/delegation.ts'
-import { Button } from '@/components/ui/button'
+import { Button, Press } from '@/components/ui/button'
+import { ListRow } from '@/components/rows'
 import { Face } from '@/components/bot-face'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { StatusMark } from '@/components/status-mark'
 import { CoderMark } from '@/components/coder-mark'
 import { artifactPath, THREAD_PREFIX } from '@/config/paths'
-import { useBots } from '@/lib/queries/bots'
+import { useBots } from '@/db/bots'
 import { usePresence } from '@/lib/motion'
 import type { SourcedThread } from '@/lib/places'
 import { navigate } from '@/lib/router'
 import { PHONE, useMedia } from '@/lib/media'
-import { busyNow, useLiveVersion } from '@/lib/thread-live'
-import { useDelegations, useThreads } from '@/features/threads/api/threads'
-import { rowStatus, shownTitle } from '@/features/threads/sidebar'
+import { busyNow, useLiveVersion } from '@/db/presence'
+import { useDelegations, useThreads } from '@/db/threads'
+import { rowStatus, shownTitle } from '@/features/threads/thread-row'
 import { SettledInPlace, useInPlace, useSettleActions } from '@/features/threads/components/settle-actions'
-import { running as isRunning } from '../settle'
+import { running as isRunning, settlementTarget } from '@/db/settle'
 import { ThreadViewport } from './thread-viewport'
-import { botCapacity, elapsedLabel } from '../bot-viewport'
+import { elapsedLabel } from '../bot-viewport'
+import { ThreadsList, useBotThreads, type BotThreads } from './threads-card'
 import { cn } from '@/lib/utils'
 
 type Mark = Delegation['state']
@@ -31,11 +33,11 @@ export function useTracked({ parentId, enabled }: { parentId: string; enabled: b
 }
 
 const RECENT = 10 * 60_000
-type Item = Tracked & { thread: Pick<SourcedThread, 'id' | 'agentId' | 'title' | 'archived' | 'snoozedUntil' | 'turns' | 'activeTurn' | 'status' | 'waiting' | 'createdAt'>; started?: number; working: boolean }
-const runOf = (row: Tracked): Item['thread'] => ({ id: row.id, agentId: row.agentId, title: row.title, archived: false, snoozedUntil: null, turns: [], activeTurn: null, status: null, waiting: false, createdAt: row.at })
+type Item = Tracked & { thread: Pick<SourcedThread, 'id' | 'agentId' | 'title' | 'archived' | 'snoozedUntil' | 'turns' | 'activeTurn' | 'status' | 'waiting' | 'createdAt'> & { to?: Delegation['to'] }; started?: number; working: boolean }
+const runOf = (row: Tracked): Item['thread'] => ({ id: row.id, to: row.to, agentId: row.agentId, title: row.title, archived: false, snoozedUntil: null, turns: [], activeTurn: null, status: null, waiting: false, createdAt: row.at })
 
 export function botRows(tracked: Tracked[], threads: SourcedThread[], now: number): Item[] {
-  // Only the parent query establishes ownership. The open list adds member state and live turns.
+  // The parent query establishes the delegation kind. The open list adds member state and live turns.
   if (!tracked.length) return []
   const byId = new Map(threads.map(thread => [thread.id, thread]))
   return tracked.flatMap((row): Item[] => {
@@ -52,6 +54,10 @@ export function botRows(tracked: Tracked[], threads: SourcedThread[], now: numbe
   }).sort((a, b) => Date.parse(a.thread.createdAt) - Date.parse(b.thread.createdAt) || a.id.localeCompare(b.id))
 }
 
+function trackedTarget(row: Item, botId: string) {
+  return row.to === 'thread' && row.id === row.thread.id && row.agentId === botId && settlementTarget(row.thread, botId)
+}
+
 type Parent = { covered?: boolean; agentId: string; parentId: string }
 
 export function TrackedThreads({ covered, agentId: botId, parentId, onShow }: Parent & { onShow: () => void }) {
@@ -60,11 +66,18 @@ export function TrackedThreads({ covered, agentId: botId, parentId, onShow }: Pa
   useLiveVersion()
   const [, refresh] = useState(0)
   const live = botRows(tracked ?? [], threads ?? [], Date.now())
-  const actions = useSettleActions({ phoneList: useMedia(PHONE), parentId, active: live.map(row => row.thread), open: live.filter(row => !row.working).map(row => ({ ...row.thread, mark: row.mark })) })
+  const own = live.filter(row => trackedTarget(row, botId))
+  const actions = useSettleActions({
+    phoneList: useMedia(PHONE), agentId: botId, parentId,
+    active: own.map(row => row.thread),
+    open: own.filter(row => !row.working).map(row => ({ ...row.thread, mark: row.mark })),
+  })
   const kept = useInPlace({ rows: live, idOf: row => row.id, settled: actions.settled, saving: actions.saving })
-  const rows = kept.rows
+  const list = useBotThreads(botId, tracked)
+  const inList = new Set(list.rows.map(row => row.thread.id))
+  const rows = kept.rows.filter(row => !inList.has(row.id))
   // A fast replacement can remove and restore the pill between viewport resize notifications.
-  const visible = rows.length > 0 || actions.hasFeedback
+  const visible = list.rows.length > 0 || rows.length > 0 || actions.hasFeedback
   useLayoutEffect(() => { if (visible) onShow() }, [visible, onShow])
   const expires = Math.min(...live.filter(row => row.mark === 'done').map(row => Date.parse(row.at) + RECENT))
   useEffect(() => {
@@ -72,15 +85,15 @@ export function TrackedThreads({ covered, agentId: botId, parentId, onShow }: Pa
     const timer = setTimeout(() => refresh(n => n + 1), Math.max(0, expires - Date.now()))
     return () => clearTimeout(timer)
   }, [expires])
-  return visible ? <BotsPill covered={covered} agentId={botId} parentId={parentId} rows={rows} actions={actions} kept={kept} /> : null
+  return visible ? <BotsPill covered={covered} agentId={botId} parentId={parentId} rows={rows} list={list} actions={actions} kept={kept} /> : null
 }
 
-function BotsPill({ covered, agentId: botId, parentId, rows, actions, kept }: Parent & { rows: Item[]; actions: ReturnType<typeof useSettleActions>; kept: ReturnType<typeof useInPlace<Item>> }) {
+function BotsPill({ covered, agentId: botId, parentId, rows, list, actions, kept }: Parent & { rows: Item[]; list: BotThreads; actions: ReturnType<typeof useSettleActions>; kept: ReturnType<typeof useInPlace<Item>> }) {
   const bots = useBots().data ?? []
   const [open, setOpen] = useState(false)
-  const [capacity, setCapacity] = useState(1)
   const [focusInside, setFocusInside] = useState(false)
   const { mounted, closing } = usePresence(open)
+  const [left, setLeft] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const pressed = useRef<HTMLButtonElement | null>(null)
@@ -89,7 +102,13 @@ function BotsPill({ covered, agentId: botId, parentId, rows, actions, kept }: Pa
   useLayoutEffect(() => {
     if (open && actions.issue && card.current) card.current.scrollTop = card.current.scrollHeight
   }, [open])
-  const count = rows.filter(row => !kept.settling(row)).length
+  const count = list.rows.length + rows.filter(row => !kept.settling(row)).length
+  const needs = list.needs + rows.filter(row => row.mark === 'needs').length
+  const label = count ? count + (count === 1 ? ' thread' : ' threads') : busy ? 'Updating…' : actions.issue ?? 'Settled'
+  const close = () => {
+    setOpen(false)
+    trigger.current?.focus({ preventScroll: true })
+  }
   useLayoutEffect(() => {
     const scope = trigger.current?.closest('[data-bots]')
     return () => {
@@ -120,6 +139,7 @@ function BotsPill({ covered, agentId: botId, parentId, rows, actions, kept }: Pa
     }
   }, [open, covered])
   const visit = (row: Item) => {
+    setLeft(true)
     setOpen(false)
     navigate(artifactPath({ botId, threadId: parentId, artifactId: THREAD_PREFIX + row.agentId + '/' + row.id }))
   }
@@ -133,39 +153,50 @@ function BotsPill({ covered, agentId: botId, parentId, rows, actions, kept }: Pa
       }
     }}>
     <span role="status" className="sr-only">{!open && actions.issue ? 'Threads. ' + actions.issue : ''}</span>
-    <Button ref={trigger} type="button" variant="bare" data-fallback aria-expanded={open} aria-controls={mounted ? id : undefined} onClick={() => {
-      if (!open) setCapacity(botCapacity(rows.length || 2))
-      setOpen(!open)
-    }} className="pointer-events-auto grid h-11 shrink-0 place-items-center rounded-full focus-visible:underline">
-      <span className={cn('flex h-[34px] min-w-28 items-center justify-center gap-1.5 tabular-nums rounded-full border px-3 text-[12.5px] font-medium shadow-[0_3px_15px_#0000001a,0_1px_3px_#0000000a] transition-colors duration-150 dark:shadow-[0_3px_16px_#0006] motion-reduce:transition-none',
-        open ? 'border-ink bg-ink text-canvas' : 'border-ink/15 bg-raised text-body')}>
-        <I icon={Message01Icon} size={18} />{count ? count + (count === 1 ? ' thread' : ' threads') : busy ? 'Updating…' : rows.length ? 'Settled' : actions.issue ?? 'Retry'}{count > 0 && actions.issue && ' · ' + actions.issue}
+    <Press ref={trigger} data-fallback aria-expanded={open} aria-controls={mounted ? id : undefined} aria-label={label + (needs ? `, ${needs} need${needs === 1 ? 's' : ''} you` : '') + (count > 0 && actions.issue ? ', ' + actions.issue : '')}
+      onClick={() => { setLeft(false); setOpen(!open) }} className="group/pill pointer-events-auto grid h-11 shrink-0 place-items-center rounded-full focus-visible:underline">
+      <span className={cn('flex h-[34px] min-w-28 items-center justify-center gap-1.5 tabular-nums rounded-full border border-ink/15 bg-raised px-3 text-xs font-medium text-body shadow-[0_3px_15px_#0000001a,0_1px_3px_#0000000a] transition-[color,opacity] duration-150 group-hover/pill:text-ink dark:shadow-[0_3px_16px_#0006] motion-reduce:transition-none', open && 'opacity-0')}>
+        <I icon={Message01Icon} size={18} />{label}{count > 0 && actions.issue && ' · ' + actions.issue}
+        {needs > 0 && <span className="h-4 min-w-4 rounded-full bg-wait px-1 text-center text-[10px]/[16px] font-bold text-ink">{needs}</span>}
       </span>
-    </Button>
-    {mounted && <div id={id} ref={card} inert={!open}
-      style={viewportSize(capacity)}
-      onPointerDownCapture={event => { pressed.current = (event.target as Element).closest('button') }}
-      onClickCapture={event => {
-        // A timer can become Settle under a finger. Keyboard clicks have detail 0.
-        if (event.detail > 0 && (event.target as Element).closest('button') !== pressed.current) event.stopPropagation()
-        pressed.current = null
-      }}
-      onPointerCancel={() => { pressed.current = null }}
-      className={cn(
-        'pointer-events-auto max-h-full min-h-0 [overflow-anchor:none] no-scrollbar w-full max-w-[410px] origin-bottom overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-hair bg-card py-1 shadow-pop',
-        'transition-[translate,scale,opacity] duration-200 ease-out motion-reduce:transition-none starting:translate-y-1 starting:scale-[.98] starting:opacity-0',
-        closing && 'pointer-events-none translate-y-1 scale-[.98] opacity-0 duration-150 ease-out',
-      )}>
-        <ThreadViewport card={card} ids={rows.map(row => row.id)} pressed={pressed}>
-          {rows.map(row => {
-            const face = bots.find(each => each.id === row.agentId)
-            if (kept.settling(row)) return <SettledInPlace key={row.id} thread={row.thread} avatar={<BotMark row={row} face={face} />}
-              className="mx-1 h-11 pl-2 text-sm" disabled={busy} onReopen={() => reopen([row.thread])} expires={kept.expires(row)} />
-            return <Row key={row.id} row={row} face={face} onOpen={() => visit(row)} disabled={busy || blocked.has(row.id)}
-              onSettle={() => change({ threads: [{ ...row.thread, mark: row.mark }] })} />
-          })}
-          {feedback}
-        </ThreadViewport>
+    </Press>
+    {mounted && !left && <div id={id} inert={!open} className="pointer-events-auto relative z-[1] -mb-[43px] flex max-h-full min-h-0 w-full max-w-[380px] flex-col"
+      onClick={event => {
+        if (!(event.target as Element).closest('a[href]')) return
+        setLeft(true)
+        setOpen(false)
+      }}>
+      <div aria-hidden className={cn('absolute inset-0 rounded-xl shadow-[0_12px_32px_#0000002e] transition-opacity delay-150 duration-200 motion-reduce:transition-none starting:opacity-0 dark:shadow-[0_16px_40px_#00000080]', closing && 'opacity-0 delay-0 duration-75')} />
+      <div ref={card}
+        onPointerDownCapture={event => { pressed.current = (event.target as Element).closest('button') }}
+        onClickCapture={event => {
+          // A timer can become Settle under a finger. Keyboard clicks have detail 0.
+          if (event.detail > 0 && (event.target as Element).closest('button') !== pressed.current) event.stopPropagation()
+          pressed.current = null
+        }}
+        onPointerCancel={() => { pressed.current = null }}
+        className={cn(
+          'no-scrollbar relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-hair bg-card [overflow-anchor:none]',
+          'transition-[clip-path] duration-300 ease-[cubic-bezier(.32,.72,0,1)] [clip-path:inset(0_round_12px)] motion-reduce:transition-none starting:[clip-path:inset(calc(100%-34px)_calc(50%-60px)_0_round_17px)]',
+          closing && 'pointer-events-none duration-150 ease-in [clip-path:inset(calc(100%-34px)_calc(50%-60px)_0_round_17px)]',
+        )}>
+        <div className={cn('transition-[opacity,translate] delay-50 duration-200 ease-out motion-reduce:transition-none starting:translate-y-2 starting:opacity-0', closing && 'opacity-0 delay-0 duration-100')}>
+          <ThreadsList botId={botId} threadId={parentId} list={list} onClose={close} />
+          {(rows.length > 0 || actions.hasFeedback) && <div className="border-t-[0.5px] border-hair pt-1 pb-1.5">
+            {rows.length > 0 && <h3 className="m-0 mt-2 mb-1 px-4.5 text-caption font-medium">From this chat</h3>}
+            <ThreadViewport ids={rows.map(row => row.id)} pressed={pressed}>
+              {rows.map(row => {
+                const face = bots.find(each => each.id === row.agentId)
+                if (kept.settling(row)) return <SettledInPlace key={row.id} thread={row.thread} avatar={<BotMark row={row} face={face} />}
+                  className="mx-1 h-11 pl-2 text-sm" disabled={busy} onReopen={() => reopen([row.thread])} expires={kept.expires(row)} />
+                return <Row key={row.id} botId={botId} row={row} face={face} onOpen={() => visit(row)} disabled={busy || blocked.has(row.id)}
+                  onSettle={() => change({ threads: [{ ...row.thread, mark: row.mark }] })} />
+              })}
+              {feedback}
+            </ThreadViewport>
+          </div>}
+        </div>
+      </div>
     </div>}
   </section>
 }
@@ -184,19 +215,16 @@ function BotMark({ row, face }: { row: Item; face?: Bot }) {
   return face ? <Face bot={face} size={24} snug label={face.name} still /> : <I icon={Robot02Icon} size={24} />
 }
 
-export function Row({ row, face, onOpen, disabled, onSettle }: { disabled: boolean; row: Item; face?: Bot; onOpen: () => void; onSettle: () => void }) {
+export function Row({ botId, row, face, onOpen, disabled, onSettle }: { botId: string; disabled: boolean; row: Item; face?: Bot; onOpen: () => void; onSettle: () => void }) {
   const status = WORD[row.mark]
-  return <div data-bot-row={row.id} className="mx-1 grid grid-cols-[minmax(0,1fr)_4rem] items-center text-mute">
-    <Button type="button" variant="bare" data-thread-id={row.id} onClick={onOpen} aria-label={row.title + ': ' + status} className="row flex h-11 min-w-0 items-center gap-2 rounded-lg px-2 hover:bg-hover focus-visible:bg-picked">
+  const settle = !row.working && trackedTarget(row, botId)
+  return <div data-bot-row={row.id} className={cn('mx-1 grid items-center rounded-lg text-mute hover:bg-hover active:bg-mid', (settle || row.working) && 'grid-cols-[minmax(0,1fr)_4rem]')}>
+    <ListRow data-thread-id={row.id} onClick={onOpen} aria-label={row.title + ': ' + status} className="row hover:bg-transparent">
       <BotMark row={row} face={face} />
       <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{row.title}</span>
       <StatusMark mark={row.mark} label="" className="motion-reduce:animate-none" />
-    </Button>
+    </ListRow>
     {row.started !== undefined && <Elapsed key={row.started} started={row.started} />}
-    {!row.working && <Button type="button" variant="bare" aria-label={'Settle ' + row.title} disabled={disabled} onClick={onSettle} className="h-11 rounded-lg text-center text-[13px] font-medium text-action hover:bg-hover focus-visible:bg-picked disabled:opacity-50">Settle</Button>}
+    {settle && <Button variant="link" size="default" aria-label={'Settle ' + row.title} disabled={disabled} onClick={onSettle}>Settle</Button>}
   </div>
-}
-
-function viewportSize(capacity: number) {
-  return { height: `calc(${capacity * 2.75 + 0.5}rem + 2px)` }
 }

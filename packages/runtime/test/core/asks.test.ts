@@ -81,6 +81,13 @@ test('a rename waits for approval, the owner edits it, and the decision goes bac
   assert.equal((await asks.approve({ actor: owner, id, answer: { name: 'Other' } })).title, 'Renamed to Ops Bot', 'approving an answered ask returns it as it is')
 })
 
+test('one ask reads alone, with whether the caller may answer it', async () => {
+  const id = idIn(await asks.create({ botId: 'ag_chgagent', kind: 'update_self', input: { name: 'Ops' }, description: 'Clearer name.', origin: app }))
+  const one = await asks.view({ actor: owner, id })
+  assert.deepEqual([one.id, one.yours], [id, true])
+  await assert.rejects(asks.view({ actor: owner, id: 'ask_missing' }), /doesn't exist/)
+})
+
 test('a bot can\'t ask about a channel that isn\'t its own, or add Slack', async () => {
   const other = await client.callTool({ name: 'channel', arguments: { description: 'Needed for the job', id: 'ch_notmine1', remove: true, origin: app } })
   assert.equal(other.isError, true)

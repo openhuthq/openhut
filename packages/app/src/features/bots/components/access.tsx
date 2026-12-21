@@ -1,10 +1,10 @@
 import type React from 'react'
 import { UnfoldMoreIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { I, MenuCard, ROW_VALUE } from '@/components/kit'
-import { usePeople } from '@/lib/queries/people'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuSeparator, DropdownMenuTrigger, MenuCard } from '@/components/ui/dropdown-menu'
+import { I } from '@/components/ui/icon'
+import { usePeople } from '@/db/people'
 import { cn } from '@/lib/utils'
-import { PersonFace } from '@/components/custom/person-face'
+import { PersonFace } from '@/components/person-face'
 
 export type Access = { shared: boolean; people: string[] }
 
@@ -22,7 +22,7 @@ export function AccessPicker({ owner, value, onChange, disabled = false, title, 
   return <DropdownMenu>
     <DropdownMenuTrigger className={className} disabled={disabled} aria-label={`Access: ${label}`}>
       {title && <>{lead ?? <I icon={UserMultipleIcon} size={15} className="shrink-0 text-mute" />}<span className="shrink-0">{title}</span></>}
-      <span className={title ? ROW_VALUE : 'flex min-w-0 flex-1 items-center gap-2'}>
+      <span className={title ? 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-sm text-ink' : 'flex min-w-0 flex-1 items-center gap-2'}>
         {!title && <Stack members={having} />}
         <span className={cn('min-w-0 truncate', title && 'phone:whitespace-normal phone:text-right phone:wrap-anywhere', !title && 'flex-1 text-left')}>{label}</span>
         <I icon={UnfoldMoreIcon} size={12} className="shrink-0 text-mute" />

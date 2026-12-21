@@ -63,7 +63,7 @@ export const providerService = {
     return providerOf(id)
   },
 
-  async signedIn({ id, secret }: { id: 'claude' | 'codex'; secret: Secret }): Promise<void> {
+  async signedIn({ id, secret }: { id: 'claude' | 'codex' | 'antigravity'; secret: Secret }): Promise<void> {
     await connectionRecords.put({ id: connectionRecords.providerId(id), value: { kind: 'provider', name: id, models: settings.catalog(id) }, secret, overwrite: true })
   },
 
@@ -80,7 +80,7 @@ function providerOf(id: ProviderId): Provider {
   const connected = providers[id].connected()
   const stored = settings.catalog(id)
   const key = info.kind === 'key' ? settings.providerKey(id) : ''
-  const signedInAt = id === 'claude' ? settings.seatAt() : settings.codexAt()
+  const signedInAt = signedInAtOf(id)
   return {
     id, object: 'provider', kind: info.kind, name: info.name, connected,
     keyHint: key ? `${key.slice(0, 5)}…${key.slice(-4)}` : null,
@@ -88,6 +88,13 @@ function providerOf(id: ProviderId): Provider {
     updatedAt: connected ? stored?.at ?? signedInAt : null,
     models: connected ? catalogOf(id).models.map((model) => `${id}:${model.id}` === settings.defaultModel() ? { ...model, default: true } : model) : [],
   }
+}
+
+function signedInAtOf(id: ProviderId): string | null {
+  if (id === 'claude') return settings.seatAt()
+  if (id === 'codex') return settings.codexAt()
+  if (id === 'antigravity') return settings.antigravityAt()
+  return null
 }
 
 function catalogOf(id: ProviderId, stored = settings.catalog(id)): StoredCatalog {

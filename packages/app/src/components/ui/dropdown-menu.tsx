@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type HTMLAttributes, type ReactElement, type ReactNode } from 'react'
 import { ContextMenu } from '@base-ui/react/context-menu'
 import { Menu } from '@base-ui/react/menu'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Icon } from '@/components/ui/icon'
 import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
-import { TOUCH, useMedia } from '@/lib/media'
+import { PHONE, TOUCH, useMedia } from '@/lib/media'
+import { haptic } from '@/lib/haptics'
 import { usePath } from '@/lib/router'
 import { withoutBase } from '@/lib/base'
 import { menuPress } from './menu-press'
@@ -16,25 +17,29 @@ export const DropdownMenuTrigger = Menu.Trigger
 export const menuPopupClass = 'max-h-(--available-height) overflow-y-auto overscroll-contain pointer-coarse:p-0 pointer-coarse:overflow-x-hidden pointer-coarse:[&>[role^=menuitem]]:rounded-none pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:flex-row-reverse pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:justify-between pointer-coarse:[&>[role^=menuitem]+[role^=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role=separator]]:m-0 w-max max-w-[min(var(--available-width),280px)] min-w-40 origin-(--transform-origin) rounded-lg border border-hair bg-card dark:bg-[color-mix(in_oklch,var(--raised)_55%,var(--card))] dark:border-mid p-1 text-sm shadow-menu outline-none [transition:opacity_.1s,scale_.1s] data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:pointer-events-none data-starting-style:scale-95 data-starting-style:opacity-0'
 
 export const PHONE_SHEET = {
-  backdrop: 'fixed inset-0 z-50 hidden bg-[oklch(0%_0_0/.25)] transition-opacity duration-200 data-ending-style:opacity-0 data-ending-style:pointer-events-none data-starting-style:opacity-0 phone:block',
-  positioner: 'phone:!inset-auto phone:!right-4 phone:!bottom-[calc(8px+var(--safe-bottom)+var(--kb))] phone:!left-4 phone:!transform-none',
-  popup: 'phone:max-h-[min(70dvh,var(--available-height,70dvh))] phone:w-full phone:max-w-none phone:min-w-0 phone:origin-bottom phone:overflow-auto phone:rounded-xl phone:shadow-[0_-8px_40px_oklch(0%_0_0/.18)] phone:animate-[sheetup_.36s_var(--ease-spring)] phone:data-ending-style:translate-y-full phone:data-ending-style:scale-100',
+  backdrop: 'sheet-backdrop fixed inset-0 z-50 hidden bg-[oklch(0%_0_0/.35)] transition-opacity duration-200 data-ending-style:opacity-0 data-ending-style:pointer-events-none data-starting-style:opacity-0 phone:block',
+  positioner: 'phone:!inset-auto phone:!right-0 phone:!bottom-0 phone:!left-0 phone:!transform-none',
+  popup: 'phone:max-h-[min(78dvh,var(--available-height,78dvh))] phone:w-full phone:max-w-none phone:min-w-0 phone:origin-bottom phone:overflow-auto phone:rounded-t-[20px] phone:rounded-b-none phone:border-x-0 phone:border-b-0 phone:pb-[calc(12px+var(--safe-bottom)+var(--kb))] phone:shadow-[0_-10px_40px_oklch(0%_0_0/.2)] phone:animate-rise phone:data-ending-style:translate-y-full phone:data-ending-style:scale-100',
 }
 
-export function DropdownMenuContent({ className, side = 'bottom', align = 'start', sideOffset = 4, anchored: pinned = false, edge, ...props }: ComponentProps<typeof Menu.Popup> & Pick<ComponentProps<typeof Menu.Positioner>, 'align' | 'side' | 'sideOffset'> & { anchored?: boolean; edge?: number }) {
-  const anchored = useMedia(TOUCH) || pinned
+export function DropdownMenuContent({ className, side = 'bottom', align = 'start', sideOffset = 4, anchored: pinned = false, edge, children, ...props }: ComponentProps<typeof Menu.Popup> & Pick<ComponentProps<typeof Menu.Positioner>, 'align' | 'side' | 'sideOffset'> & { anchored?: boolean; edge?: number }) {
+  const phone = useMedia(PHONE)
+  const anchored = pinned || !phone
   return <Menu.Portal>
     <Menu.Backdrop className={anchored ? 'fixed inset-0 z-50' : PHONE_SHEET.backdrop} />
-    <Menu.Positioner className={cn('z-50 outline-none', !anchored && PHONE_SHEET.positioner)} side={side} align={align} sideOffset={sideOffset} collisionPadding={anchored ? { ...CLEAR_STATUS_BAR, ...edge !== undefined && { left: edge, right: edge } } : 12}>
-      <Menu.Popup className={cn(menuPopupClass, anchored ? 'min-w-[min(220px,var(--available-width))] phone:rounded-xl' : PHONE_SHEET.popup, className)} {...props} />
+    <Menu.Positioner className={cn('z-50 outline-none', !anchored && PHONE_SHEET.positioner)} side={side} align={align} sideOffset={sideOffset} collisionPadding={anchored ? { ...CLEAR_STATUS_BAR, ...edge !== undefined && { left: edge, right: edge } } : 0}>
+      <Menu.Popup data-moves={phone || undefined} className={cn(menuPopupClass, anchored ? 'min-w-[min(220px,var(--available-width))] phone:rounded-xl' : PHONE_SHEET.popup, className)} {...props}>
+        {!anchored && <div aria-hidden className="flex justify-center pt-2 pb-1"><span className="h-1 w-9 rounded-full bg-mid" /></div>}
+        {children}
+      </Menu.Popup>
     </Menu.Positioner>
   </Menu.Portal>
 }
 
 const CLEAR_STATUS_BAR = { top: 64, right: 16, bottom: 16, left: 16 }
 
-export const FIELD_MENU = 'max-h-[min(360px,var(--available-height))] w-(--anchor-width) max-w-(--available-width) min-w-0 overflow-y-auto overscroll-contain pointer-coarse:min-w-[min(270px,var(--available-width))] pointer-coarse:overflow-y-auto'
-export const ROW_MENU = 'w-max max-w-[min(var(--available-width),280px)] min-w-50'
+export const fieldMenuClass = 'max-h-[min(360px,var(--available-height))] w-(--anchor-width) max-w-(--available-width) min-w-0 overflow-y-auto overscroll-contain pointer-coarse:min-w-[min(270px,var(--available-width))] pointer-coarse:overflow-y-auto'
+const ROW_MENU = 'w-max max-w-[min(var(--available-width),280px)] min-w-50'
 
 export const menuItemVariants = cva('flex shrink-0 cursor-default items-center rounded-md px-2 text-sm whitespace-nowrap outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-tint [&_svg]:shrink-0', {
   variants: {
@@ -79,15 +84,60 @@ export function DropdownMenuSubTrigger({ className, size, ...props }: ComponentP
   return <Menu.SubmenuTrigger className={cn(menuItemVariants({ size }), 'data-popup-open:bg-tint', className)} {...props} />
 }
 
-export function LongPressMenu({ menu, children, cancelOnDrag }: { menu: ReactNode; children: ReactElement; cancelOnDrag?: boolean }) {
+type Opened = { x: number; y: number; touch: boolean }
+
+export function LongPressMenu(props: { menu: ReactNode; children: ReactElement; cancelOnDrag?: boolean }) {
+  const [opened, setOpened] = useState<Opened>()
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const start = useRef<{ x: number; y: number }>(undefined)
+  if (opened) return <ArmedLongPressMenu {...props} opened={opened} />
+  const cancel = () => { clearTimeout(timer.current); start.current = undefined }
+  const child = props.children as ReactElement<HTMLAttributes<HTMLElement>>
+  const own = child.props
+  return cloneElement(child, {
+    style: { ...own.style, WebkitTouchCallout: 'none' },
+    onContextMenu: (event) => {
+      own.onContextMenu?.(event)
+      if (event.defaultPrevented) return
+      event.preventDefault()
+      setOpened({ x: event.clientX, y: event.clientY, touch: false })
+    },
+    onTouchStart: (event) => {
+      own.onTouchStart?.(event)
+      cancel()
+      if (event.touches.length !== 1) return
+      const { clientX: x, clientY: y } = event.touches[0]
+      start.current = { x, y }
+      timer.current = setTimeout(() => { haptic.medium(); setOpened({ x, y, touch: true }) }, LONG_PRESS)
+    },
+    onTouchMove: (event) => {
+      own.onTouchMove?.(event)
+      const touch = event.touches[0]
+      if (start.current && (event.touches.length !== 1 || Math.abs(touch.clientX - start.current.x) > 10 || Math.abs(touch.clientY - start.current.y) > 10)) cancel()
+    },
+    onTouchEnd: (event) => { own.onTouchEnd?.(event); cancel() },
+    onTouchCancel: (event) => { own.onTouchCancel?.(event); cancel() },
+  })
+}
+
+const LONG_PRESS = 500
+
+function ArmedLongPressMenu({ menu, children, cancelOnDrag, opened }: { menu: ReactNode; children: ReactElement; cancelOnDrag?: boolean; opened: Opened }) {
   const press = useMemo(() => cancelOnDrag ? menuPress() : null, [cancelOnDrag])
   const trigger = useRef<HTMLDivElement>(null)
   const [hole, setHole] = useState<DOMRect>()
   const touch = useMedia(TOUCH)
   const path = usePath()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
+  const [point] = useState(() => opened.touch ? undefined : { getBoundingClientRect: () => DOMRect.fromRect({ x: opened.x, y: opened.y, width: 0, height: 0 }) })
+  const first = useRef(true)
+  useLayoutEffect(() => {
+    const rect = trigger.current?.getBoundingClientRect()
+    if (rect) setHole(inside(rect))
+  }, [])
   useEffect(() => {
-    setOpen(false)
+    if (first.current) first.current = false
+    else setOpen(false)
     const hidden = () => { if (document.hidden) setOpen(false) }
     document.addEventListener('visibilitychange', hidden)
     return () => document.removeEventListener('visibilitychange', hidden)
@@ -104,8 +154,8 @@ export function LongPressMenu({ menu, children, cancelOnDrag }: { menu: ReactNod
       onTouchEndCapture={press && open ? (event) => event.preventDefault() : undefined} />
     <ContextMenu.Portal>
       <ContextMenu.Backdrop className="fixed inset-0 z-50 data-ending-style:pointer-events-none bg-[oklch(0%_0_0/.12)] backdrop-blur-[10px] pointer-fine:backdrop-blur-none transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0 pointer-fine:bg-transparent" style={hole && { clipPath: cutout(hole) }} />
-      <ContextMenu.Positioner className="z-50 outline-none" {...touch && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 16, collisionAvoidance: { side: 'flip', align: 'shift', fallbackAxisSide: 'none' } }}>
-        <ContextMenu.Popup className={cn(menuPopupClass, 'min-w-[min(220px,var(--available-width))] phone:rounded-xl phone:animate-[fadein_.15s_ease-out] pointer-coarse:p-0 pointer-coarse:[&>[role^=menuitem]]:rounded-none pointer-coarse:[&>[role^=menuitem]+[role^=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:flex-row-reverse pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:justify-between')}>{menu}</ContextMenu.Popup>
+      <ContextMenu.Positioner className="z-50 outline-none" {...!touch && point && { anchor: point }} {...touch && { anchor: trigger, side: 'bottom', align: 'end', sideOffset: 8, collisionPadding: 16, collisionAvoidance: { side: 'flip', align: 'shift', fallbackAxisSide: 'none' } }}>
+        <ContextMenu.Popup className={cn(menuPopupClass, 'min-w-[min(220px,var(--available-width))] phone:rounded-xl phone:animate-fade pointer-coarse:p-0 pointer-coarse:[&>[role^=menuitem]]:rounded-none pointer-coarse:[&>[role^=menuitem]+[role^=menuitem]]:shadow-[inset_0_1px_0_var(--hair)] pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:flex-row-reverse pointer-coarse:[&>[role^=menuitem]:not(:has([data-check]))]:justify-between')}>{menu}</ContextMenu.Popup>
       </ContextMenu.Positioner>
     </ContextMenu.Portal>
   </ContextMenu.Root>
@@ -126,4 +176,17 @@ function cutout(rect: DOMRect): string {
   const { left: x, top: y, width: w, height: h } = rect
   const r = Math.min(12, w / 2, h / 2)
   return `path(evenodd, "M0 0H${innerWidth}V${innerHeight}H0Z M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z")`
+}
+
+export function MenuCard({ label, row = false, className, children }: { label: string; row?: boolean; className?: string; children: ReactNode }) {
+  return <DropdownMenuContent aria-label={label} align={row ? 'end' : 'start'} anchored={row} className={cn(row ? ROW_MENU : fieldMenuClass, className)}>{children}</DropdownMenuContent>
+}
+
+export function Choice({ icon, name, detail, selected = false, disabled, onClick }: { icon?: ReactNode; name: string; detail?: string; selected?: boolean; disabled?: boolean; onClick?: () => void }) {
+  return <DropdownMenuItem disabled={disabled} onClick={onClick} className="gap-2">
+    {icon && <span className="grid size-4 shrink-0 place-items-center pointer-coarse:order-last">{icon}</span>}
+    <span className="min-w-0 flex-1 truncate">{name}</span>
+    {detail && <span className="shrink-0 pl-2 text-xs text-mute">{detail}</span>}
+    <MenuCheck on={selected} />
+  </DropdownMenuItem>
 }

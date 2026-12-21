@@ -1,6 +1,6 @@
 import * as z from 'zod/mini'
 import type { Ask } from '@openhut/common/asks/ask.ts'
-import type { Answer } from '@/lib/queries/asks'
+import type { Answer } from '@/db/asks'
 
 const Card = z.object({
   icon: z.optional(z.string()),

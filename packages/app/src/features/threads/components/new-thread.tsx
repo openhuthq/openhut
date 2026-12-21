@@ -4,17 +4,17 @@ import { ArrowUp02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { PhoneHeader } from '@/components/push-list'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { focusNextComposer, usePhoneBack } from '@/lib/layout'
 import { Face } from '@/components/bot-face'
-import { useCreateThread } from '@/features/threads/api/threads'
+import { useCreateThread } from '@/db/threads'
 import { useMentions } from '@/features/threads/components/mention-picker'
 import { mentionParts, plainText, taggedBots } from '@/features/threads/members'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
 import { draftOf, keepDraft } from '@/features/threads/components/composer'
-import { useBots } from '@/lib/queries/bots'
-import { useAsks } from '@/lib/queries/asks'
-import { useOwner, usePeople } from '@/lib/queries/people'
+import { useBots } from '@/db/bots'
+import { useAsks } from '@/db/asks'
+import { useOwner, usePeople } from '@/db/people'
 import { PHONE, TOUCH, useMedia } from '@/lib/media'
 import { Feedback } from '@/components/feedback'
 
@@ -68,11 +68,11 @@ export function NewThread({ lead }: { lead: Bot }) {
             className="relative min-h-[48px] w-full phone:in-data-keyboard:max-h-[max(48px,calc(100dvh-var(--kb)-290px))] px-1.5 py-0.5 text-base/[1.55] phone:text-[16px]/[1.55] pointer-coarse:text-[16px]/[1.55] text-transparent caret-ink selection:bg-ink/20 selection:text-transparent field-sizing-content [scrollbar-gutter:stable]" />
         </div>
         <div className="flex items-center justify-end">
-          <Button type="submit" size="icon" className="rounded-full" aria-label="Send" title="Send" disabled={!ready}><I icon={ArrowUp02Icon} className="text-primary-foreground" /></Button>
+          <Button type="submit" size="icon" round aria-label="Send" title="Send" disabled={!ready}><I icon={ArrowUp02Icon} className="text-primary-foreground" /></Button>
         </div>
         <Feedback error={create.error} message="Couldn’t confirm the new thread. Check Threads before sending again." />
       </form>
-      {phone && mentions.picker ? mentions.picker : <p className="m-0 text-[13px] font-book text-mute">Tag more bots with @ to bring them in.</p>}
+      {phone && mentions.picker ? mentions.picker : <p className="m-0 text-caption font-book text-mute">Tag more bots with @ to bring them in.</p>}
     </div>
   </section>
 }

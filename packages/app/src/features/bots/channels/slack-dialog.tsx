@@ -3,17 +3,20 @@ import { LinkSquare02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Channel } from '@openhut/common/channels/channel.ts'
 import { slackCreateUrl, slackManifest } from './slack-manifest'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CopyButton } from '@/components/copy-button'
-import { Busy, HINT, I, PILL, SetupSheet, Step } from '@/components/kit'
+import { Busy } from '@/components/status'
+import { I } from '@/components/ui/icon'
+import { SetupSheet, Step } from '@/components/window'
 import { useConversations, useCreateChannel } from '@/features/bots/api/channels'
 import { slackIcon } from '@/components/bot-face'
 import { SlackChannels } from '@/features/bots/channels/slack-channels'
 import { formError } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import { BASE } from '@/lib/base'
-import { useSetup } from '@/lib/queries/setup'
+import { useSetup } from '@/db/setup'
+import { Hint } from '@/components/rows'
 
 const TOKENS = [
   { key: 'signingSecret', match: /^[a-f0-9]{32}$/, shown: (value: string) => `…${value.slice(-4)}`, label: 'Signing secret', where: 'Basic Information › App Credentials' },
@@ -41,18 +44,18 @@ export function SlackDialog({ bot, channel, onClose }: { bot: Bot; channel: Chan
     setTokens((now) => ({ ...now, [kind.key]: token }))
   }
   const foot = live || channel
-    ? <Button type="button" variant={live ? 'default' : 'secondary'} onClick={onClose}>{live ? 'Done' : 'Close'}</Button>
-    : createChannel.isPending ? <Busy label="Checking with Slack…" /> : <Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button>
+    ? <Button variant={live ? 'default' : 'secondary'} onClick={onClose}>{live ? 'Done' : 'Close'}</Button>
+    : createChannel.isPending ? <Busy label="Checking with Slack…" /> : <Button data-cancel variant="secondary" onClick={onClose}>Cancel</Button>
   return <SetupSheet brand="slack" title={channel ? `${bot.name} on Slack` : `Connect ${bot.name} to Slack`} blurb={live ? `${channel.account ?? 'Its app'} is live.` : `${bot.name} gets its own Slack app.`} eta={channel ? undefined : '3 minutes'}
     safe="Only people in its channels can talk to it." error={formError(createChannel.error, [])} foot={foot} onClose={onClose}>
     <Step n={1} title="Create the Slack app" state={channel || opened ? 'done' : 'now'}>
       {!channel && !opened && <>
         <div className="flex flex-wrap gap-1.5">
-          <a className={cn(buttonVariants({ variant: 'secondary' }), PILL)} href={slackCreateUrl({ ...bot, base })} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}><I icon={LinkSquare02Icon} size={12} />Create the Slack app</a>
-          <CopyButton text={JSON.stringify(slackManifest({ ...bot, base }), null, 2)} label="Copy manifest" className={PILL} />
+          <Button variant="secondary" size="sm" href={slackCreateUrl({ ...bot, base })} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}><I icon={LinkSquare02Icon} size={12} />Create the Slack app</Button>
+          <CopyButton text={JSON.stringify(slackManifest({ ...bot, base }), null, 2)} label="Copy manifest" />
         </div>
-        <p className={HINT}>Slack opens with {bot.name}’s name and settings filled in. Pick your workspace, then <b>Create</b>.</p>
-        <Button type="button" variant="link" className="w-fit text-xs font-normal text-mute" onClick={() => setOpened(true)}>I already made it</Button>
+        <Hint>Slack opens with {bot.name}’s name and settings filled in. Pick your workspace, then <b>Create</b>.</Hint>
+        <Button variant="quiet" className="w-fit" onClick={() => setOpened(true)}>I already made it</Button>
       </>}
     </Step>
     <Step n={2} title="Paste the token and secret" state={channel ? 'done' : opened ? 'now' : 'next'} tag={channel?.account ?? undefined}>
@@ -61,7 +64,7 @@ export function SlackDialog({ bot, channel, onClose }: { bot: Bot; channel: Chan
           <Input mono value="" placeholder="Paste a token or secret" autoComplete="off" aria-invalid={wrong || undefined} disabled={createChannel.isPending}
             onChange={(event) => take(event.target.value)} onPaste={(event: ClipboardEvent<HTMLInputElement>) => { event.preventDefault(); take(event.clipboardData.getData('text')) }} /></label>
         {wrong && <p className="m-0 text-xs text-fail">That isn’t a Slack bot token or signing secret. Bot tokens start with xoxb-. The signing secret is 32 letters and numbers.</p>}
-        <div className="flex flex-col gap-1.5">{TOKENS.map((each) => <div key={each.key} className="flex items-center gap-2 text-[13px]">
+        <div className="flex flex-col gap-1.5">{TOKENS.map((each) => <div key={each.key} className="flex items-center gap-2 text-caption">
           {tokens[each.key] ? <I icon={Tick02Icon} size={14} className="text-pass" /> : <span className="size-3.5 rounded-[4px] border-[1.5px] border-mute-2" />}
           <span className="shrink-0 whitespace-nowrap">{each.label}</span>
           <span className="ml-auto truncate pl-3 font-mono text-xs text-mute">{tokens[each.key] ? each.shown(tokens[each.key] ?? '') : each.where}</span>
@@ -87,7 +90,7 @@ function FaceNote({ bot }: { bot: Bot }) {
   return <div className="flex items-center gap-3 rounded-lg bg-soft px-3 py-2.5 text-xs text-body">
     {src && <img src={src} alt={`${bot.name}’s picture`} width={36} height={36} draggable className="shrink-0 cursor-grab rounded-lg" />}
     <span>To use this picture in Slack, drag it onto <b className="font-medium text-ink">Basic Information › App icon</b>.{' '}
-      {src && <a href={src} download={`${bot.name}.png`} className={cn(buttonVariants({ variant: 'link' }), 'text-xs')}>Download picture</a>}
+      {src && <Button variant="link" href={src} download={`${bot.name}.png`}>Download picture</Button>}
     </span>
   </div>
 }

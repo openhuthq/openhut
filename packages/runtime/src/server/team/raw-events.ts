@@ -14,6 +14,7 @@ const HEARD: Record<string, (event: AppEvent) => Promise<void> | void> = {
   'person.joined': ({ target }) => target?.role === 'owner' ? undefined : track.event({ name: 'member_joined' }),
   'provider.connected': firstModel,
   'admin.codex_signed_in': firstModel,
+  'admin.antigravity_signed_in': firstModel,
   'admin.updated': ({ target }) => Array.isArray(target?.fields) && target.fields.includes('seatToken') ? firstModel() : undefined,
   'run.finished': async ({ target, properties }) => {
     if (!target) return

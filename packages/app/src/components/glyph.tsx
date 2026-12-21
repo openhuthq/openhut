@@ -1,4 +1,4 @@
-import { BRAND_ICONS, type BrandIcon, type BrandName } from '@/components/brand-icons'
+import { BRAND_ICONS, type BrandIcon, type BrandName } from '@/config/brand-icons'
 
 export function Glyph({ name, size, onTile = false }: { name: BrandName; size: number; onTile?: boolean }) {
   const icon: BrandIcon = BRAND_ICONS[name]

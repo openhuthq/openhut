@@ -22,6 +22,15 @@ const Config = z.record(z.string(), z.unknown())
 const Key = z.object({ key: z.string() })
 const Seat = z.object({ token: z.string(), at: z.string() })
 const Codex = z.object({ accessToken: z.string(), refreshToken: z.string(), at: z.string() })
+const Antigravity = z.object({
+  accessToken: z.string(),
+  refreshToken: z.string(),
+  expiry: z.string(),
+  rawToken: z.string(),
+  projectId: z.optional(z.string()),
+  email: z.optional(z.string()),
+  at: z.string(),
+})
 
 export type ConnectionValue = z.input<typeof Value>
 export type Secret = Record<string, unknown>
@@ -74,6 +83,10 @@ function providerSecret(id: ProviderId): Secret | null {
     const tokens = settings.codexTokens()
     return tokens ? { ...tokens, at: settings.codexAt() ?? new Date().toISOString() } : null
   }
+  if (id === 'antigravity') {
+    const tokens = settings.antigravityTokens()
+    return tokens ? { ...tokens, at: settings.antigravityAt() ?? new Date().toISOString() } : null
+  }
   return settings.providerKey(id) ? { key: settings.providerKey(id) } : null
 }
 
@@ -94,6 +107,10 @@ async function applyProvider({ id, secret, models }: { id: ProviderId; secret: S
     const { at, ...tokens } = z.parse(Codex, secret)
     await settings.setCodexTokens(tokens)
     await settings.setCodexAt(at)
+  } else if (id === 'antigravity') {
+    const { at, ...tokens } = z.parse(Antigravity, secret)
+    await settings.setAntigravityTokens(tokens)
+    await settings.setAntigravityAt(at)
   } else {
     await settings.setProviderKey(id, z.parse(Key, secret).key)
   }

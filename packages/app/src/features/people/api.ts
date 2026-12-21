@@ -1,54 +1,51 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { List } from '@openhut/common/api.ts'
 import { Invite, Person, type MemberRole } from '@openhut/common/team/team.ts'
+import { people } from '@/db/people'
+import { defineStore } from '@/db/store'
 import { request } from '@/lib/api-client'
-import { INVITES_KEY, PEOPLE_KEY } from '@/lib/query-keys'
 
+const Invites = List(Invite)
 const Deleted = z.object({ id: z.string(), deleted: z.boolean() })
 
+export const invites = defineStore<Invite>({
+  name: 'invites',
+  load: async () => (await request({ schema: Invites, path: '/api/invites' })).data,
+})
+
 export function useSetRole() {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, role }: { id: string; role: MemberRole }) => request({ schema: Person, path: `/api/members/${id}`, method: 'PATCH', body: { role } }),
-    onSuccess: () => client.invalidateQueries({ queryKey: PEOPLE_KEY }),
+  return people.useChange({
+    to: ({ id, role }: { id: string; role: MemberRole }) => ({ id, patch: { role } }),
+    send: ({ id, role }) => request({ schema: Person, path: `/api/members/${id}`, method: 'PATCH', body: { role } }),
   })
 }
 
 export function useRemovePerson(onRemoved: () => void) {
-  const client = useQueryClient()
   return useMutation({
     mutationFn: ({ id }: { id: string }) => request({ schema: Deleted, path: `/api/members/${id}`, method: 'DELETE' }),
-    onSuccess: () => client.invalidateQueries({ queryKey: PEOPLE_KEY }).then(onRemoved),
-  })
-}
-
-const Invites = List(Invite)
-
-export function useInvites({ enabled }: { enabled: boolean }) {
-  return useQuery({ queryKey: INVITES_KEY, enabled, queryFn: async () => (await request({ schema: Invites, path: '/api/invites' })).data })
-}
-
-export function useCreateInvite() {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: (body: { role: MemberRole; email?: string }) => request({ schema: Invite, path: '/api/invites', method: 'POST', body }),
-    onSuccess: () => client.invalidateQueries({ queryKey: INVITES_KEY }),
-  })
-}
-
-export function useRevokeInvite(onRemoved: () => void) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id }: { id: string }) => request({ schema: Deleted, path: `/api/invites/${id}`, method: 'DELETE' }),
-    onSuccess: () => client.invalidateQueries({ queryKey: INVITES_KEY }).then(onRemoved),
+    onSuccess: ({ id }) => people.drop(id).then(onRemoved),
   })
 }
 
 export function useResetTwoFactor() {
-  const client = useQueryClient()
+  return people.useChange({ send: ({ id }: { id: string }) => request({ schema: Person, path: `/api/members/${encodeURIComponent(id)}/two-factor`, method: 'DELETE' }) })
+}
+
+export function useInvites({ enabled }: { enabled: boolean }) {
+  return invites.use('all', { enabled })
+}
+
+export function useCreateInvite() {
   return useMutation({
-    mutationFn: ({ id }: { id: string }) => request({ schema: Person, path: `/api/members/${encodeURIComponent(id)}/two-factor`, method: 'DELETE' }),
-    onSuccess: () => client.invalidateQueries({ queryKey: PEOPLE_KEY }),
+    mutationFn: (body: { role: MemberRole; email?: string }) => request({ schema: Invite, path: '/api/invites', method: 'POST', body }),
+    onSuccess: () => invites.again(),
+  })
+}
+
+export function useRevokeInvite(onRemoved: () => void) {
+  return useMutation({
+    mutationFn: ({ id }: { id: string }) => request({ schema: Deleted, path: `/api/invites/${id}`, method: 'DELETE' }),
+    onSuccess: ({ id }) => invites.drop(id).then(onRemoved),
   })
 }

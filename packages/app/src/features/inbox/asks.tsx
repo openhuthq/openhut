@@ -2,15 +2,15 @@ import { useState } from 'react'
 import { CheckmarkCircle02Icon, Clock01Icon, Message01Icon, Notification03Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import type { Ask } from '@openhut/common/asks/ask.ts'
-import { isBrand } from '@/components/brand-icons'
+import { isBrand } from '@/config/brand-icons'
 import { Glyph } from '@/components/glyph'
-import { CARD_BUTTON, I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { Option, RequestCard, type Decided } from '@/components/request-card'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cardOf, hinted, replyOf, shortReply, type Card } from '@/features/inbox/model'
 import type { AskExtra } from '@/lib/asks'
-import { useAnswer } from '@/lib/queries/asks'
+import { useAnswer } from '@/db/asks'
 
 const ICONS: Record<string, IconSvgElement | undefined> = { clock: Clock01Icon, bell: Notification03Icon, chat: Message01Icon, spark: SparklesIcon, check: CheckmarkCircle02Icon }
 const DECIDED: Partial<Record<Ask['status'], Decided>> = { done: { label: 'Answered', tone: 'success' }, declined: { label: 'Dismissed', tone: 'secondary' } }
@@ -32,7 +32,7 @@ const SendCard: AskExtra = ({ bot, ask }) => {
   const rows = hinted(card) || card.draft === undefined
   return <RequestCard bot={bot} change={ask} words={words} title={ask.title} description={card.text ?? null} error={answer.error?.message}
     decided={DECIDED[ask.status]}
-    actions={!rows && card.actions.map((action, index) => <Button key={index} type="button" size="sm" className={CARD_BUTTON} variant={index ? 'secondary' : 'default'} disabled={answer.isPending} onClick={() => pick(action)}>
+    actions={!rows && card.actions.map((action, index) => <Button size="xs" key={index} variant={index ? 'secondary' : 'default'} disabled={answer.isPending} onClick={() => pick(action)}>
       {action.icon && <Mark name={action.icon} size={17} />}{action.label}
     </Button>)}>
     {card.draft !== undefined && ask.status === 'open' && <Textarea variant="plain" aria-label="Draft" value={draft} maxLength={8000} onChange={(event) => edit(event.target.value)} />}

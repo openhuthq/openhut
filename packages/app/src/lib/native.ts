@@ -1,10 +1,12 @@
 import { commitsFirst, dragFrom, dragMoved, echoOf, isTap, strays, type Drag, type Sent } from '@/lib/taps'
+import { handleBack } from '@/lib/edge'
+import { haptic } from '@/lib/haptics'
+import { scrollTopActive } from '@/lib/scroll-memory'
 import { navigate } from '@/lib/router'
 import { Capacitor } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { Browser } from '@capacitor/browser'
-import { Keyboard } from '@capacitor/keyboard'
-import { CapacitorBarcodeScanner, CapacitorBarcodeScannerTypeHint } from '@capacitor/barcode-scanner'
+import { Keyboard, KeyboardStyle } from '@capacitor/keyboard'
 import { Preferences } from '@capacitor/preferences'
 import { PushNotifications } from '@capacitor/push-notifications'
 import { SplashScreen } from '@capacitor/splash-screen'
@@ -72,9 +74,48 @@ if (isPhone()) {
   })
   // WKWebView hands any new window (target=_blank, window.open) to Safari, outside the app and its sign-in.
   window.open = (url) => { if (url) void Browser.open({ url: new URL(url, location.href).href, presentationStyle: 'popover' }); return null }
+  void App.addListener('backButton', ({ canGoBack }) => {
+    if (handleBack()) return
+    if (canGoBack) history.back()
+    else void App.minimizeApp()
+  })
+  window.addEventListener('openhut:scroll-top', () => scrollTopActive())
+  const pushTheme = () => syncNativeTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+  window.addEventListener('themechange', pushTheme)
+  pushTheme()
 }
 
-const moveKeyboard = keyboardTracker({ root: document.documentElement, later: setTimeout })
+function androidShell(): { setTheme?: (look: string) => void; clearNotifications?: () => void } | undefined {
+  return (window as unknown as { openhutAndroid?: { setTheme?: (look: string) => void; clearNotifications?: () => void } }).openhutAndroid
+}
+
+export function syncNativeTheme(look: 'light' | 'dark'): void {
+  if (!isPhone()) return
+  const dark = look === 'dark'
+  shell()?.postMessage(`theme:${look}`)
+  androidShell()?.setTheme?.(look)
+  void Keyboard.setStyle({ style: dark ? KeyboardStyle.Dark : KeyboardStyle.Light }).catch(() => undefined)
+  void import('@capacitor/status-bar').then(async ({ StatusBar, Style }) => {
+    await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light })
+    if (Capacitor.getPlatform() === 'android') await StatusBar.setBackgroundColor({ color: dark ? '#161616' : '#fcfcfc' })
+  }).catch(() => undefined)
+}
+
+export function syncBadge(count: number): void {
+  const safe = Math.max(0, Math.floor(count))
+  if (isPhone()) {
+    shell()?.postMessage(`badge:${safe}`)
+    if (safe === 0) {
+      androidShell()?.clearNotifications?.()
+      if (Capacitor.isPluginAvailable('PushNotifications')) void PushNotifications.removeAllDeliveredNotifications().catch(() => undefined)
+    }
+  }
+  const badge = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
+  if (safe > 0) void badge.setAppBadge?.(safe)?.catch?.(() => undefined)
+  else void badge.clearAppBadge?.()?.catch?.(() => undefined)
+}
+
+const moveKeyboard = keyboardTracker(document.documentElement)
 
 function keyboard(height: number) {
   if (moveKeyboard(height) !== 'opened') return
@@ -86,6 +127,7 @@ function keyboard(height: number) {
 }
 
 export async function scan(): Promise<string | undefined> {
+  const { CapacitorBarcodeScanner, CapacitorBarcodeScannerTypeHint } = await import('@capacitor/barcode-scanner')
   const { ScanResult } = await CapacitorBarcodeScanner.scanBarcode({ hint: CapacitorBarcodeScannerTypeHint.QR_CODE })
   return ScanResult || undefined
 }
@@ -231,6 +273,7 @@ function clickOnTap() {
     if (down && target && !target.closest(FIELD)) hold = setTimeout(() => {
       held = true
       swallowUntil = Date.now() + 1500
+      haptic.medium()
       const under = target.isConnected ? target : document.elementFromPoint(event.clientX, event.clientY)
       under?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY, view: window }))
     }, LONG_PRESS_MS)

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { backs, echoOf, dragFrom, dragMoved, isTap, pressHolds, strays, swipeEnd } from '../../src/lib/taps.ts'
+import { backs, dismisses, echoOf, dragFrom, dragMoved, forwardSwipe, isTap, pressHolds, shouldDismissKeyboard, strays, swipeEnd } from '../../src/lib/taps.ts'
 
 test('an edge swipe goes back past 30% of the width, or on a quick flick', () => {
   assert.equal(backs({ dx: 130, width: 400, speed: 0.1 }), true)
@@ -54,4 +54,21 @@ test('a row swiped left past half its action stays open on the action, else it s
   assert.equal(swipeEnd({ shift: -60, width: 88 }), -88)
   assert.equal(swipeEnd({ shift: -120, width: 88 }), -88)
   assert.equal(swipeEnd({ shift: -30, width: 88 }), 0)
+})
+
+test('vertical sheet swipe dismisses past threshold or on a quick downward flick', () => {
+  assert.equal(dismisses({ dy: 170, height: 800, speed: 0.1 }), true)
+  assert.equal(dismisses({ dy: 40, height: 800, speed: 0.7 }), true)
+  assert.equal(dismisses({ dy: 40, height: 800, speed: 0.1 }), false)
+})
+
+test('swipe forward from home triggers on a leftward drag or flick', () => {
+  assert.equal(forwardSwipe({ dx: -130, width: 390, speed: -0.1 }), true)
+  assert.equal(forwardSwipe({ dx: -40, width: 390, speed: -0.8 }), true)
+  assert.equal(forwardSwipe({ dx: 60, width: 390, speed: 0.8 }), false)
+})
+
+test('keyboard dismiss requires a deliberate downward drag', () => {
+  assert.equal(shouldDismissKeyboard({ dy: 10 }), false)
+  assert.equal(shouldDismissKeyboard({ dy: 32 }), true)
 })

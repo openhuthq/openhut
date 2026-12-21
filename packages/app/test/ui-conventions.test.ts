@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 
 const SCREENS = ['features', 'app'].map((dir) => new URL(`../src/${dir}/`, import.meta.url))
 const RAW_CONTROL = /<(button|input|select|textarea|dialog)\b/
-const DYNAMIC_STYLES = new Set(['background', 'borderColor', 'color', 'flexGrow', 'rotate', 'translate', 'left', 'top', 'width', "'--i'", "'--sx'", "'--sy'", "'--pw'", "'--ar'", 'viewTransitionName'])
+const DYNAMIC_STYLES = new Set(['background', 'borderColor', 'color', 'flexGrow', 'rotate', 'translate', 'left', 'top', 'width', 'paddingTop', 'paddingBottom', "'--i'", "'--sx'", "'--sy'", "'--pw'", "'--ar'", 'viewTransitionName'])
 
 function screens() {
   return SCREENS.flatMap((dir) => readdirSync(dir, { recursive: true, encoding: 'utf8' })
@@ -50,15 +50,12 @@ test('a full dialog on the phone rides the keyboard like the main chat, so its c
   assert.match(full, /phone:pb-\[calc\(var\(--safe-bottom\)\+var\(--kb\)\)\]/)
 })
 
-test('both entries allow zoom and the phone breakpoint also covers landscape', () => {
-  // cloud.html is left out of the self-hosted export, so check it only where it exists
-  for (const file of ['index.html', 'cloud.html'].filter((name) => existsSync(new URL('../' + name, import.meta.url)))) {
-    const html = readFileSync(new URL('../' + file, import.meta.url), 'utf8')
-    assert.match(html, /viewport-fit=cover/)
-    assert.doesNotMatch(html, /maximum-scale|user-scalable=no/)
-  }
+test('the self-hosted entry allows zoom and the phone breakpoint also covers landscape', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  assert.match(html, /viewport-fit=cover/)
+  assert.doesNotMatch(html, /maximum-scale|user-scalable=no/)
   const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
-  assert.match(css, /@media \(max-width: 640px\), \(pointer: coarse\) and \(max-height: 500px\) \{\s+\.rides-keyboard/)
+  assert.match(css, /@custom-variant phone \{ @media \(max-width: 640px\), \(pointer: coarse\) and \(max-height: 500px\)/)
   assert.doesNotMatch(css, /keep-motion|data-moves-inside/)
 })
 
@@ -66,11 +63,10 @@ test('picker Done keeps the primary focus pair in both themes and plain actions 
   const read = (file: string) => readFileSync(new URL('../src/' + file, import.meta.url), 'utf8')
   const picker = read('components/phone-model-picker.tsx')
   const done = picker.match(/<Button [^>]+onClick=.*?>Done<\/Button>/)?.[0] ?? ''
-  assert.match(done, /focus-visible:underline/)
-  assert.doesNotMatch(done, /focus-visible:bg-|variant=/)
+  assert.doesNotMatch(done, /variant=|className=/)
   const buttons = read('components/ui/button.tsx')
   assert.match(buttons, /default: 'bg-primary text-primary-foreground .*focus-visible:bg-primary-hover'/)
-  for (const variant of ['bare', 'link']) assert.match(buttons, new RegExp(variant + ": '[^']*focus-visible:underline"))
+  for (const variant of ['quiet', 'link']) assert.match(buttons, new RegExp(variant + ": '[^']*focus-visible:underline"))
   const themes = [...read('index.css').matchAll(/--primary-hover: #([\da-f]{6});[^\n]*--on-primary: #fff;/g)]
   assert.equal(themes.length, 2)
   for (const [, rgb] of themes) {

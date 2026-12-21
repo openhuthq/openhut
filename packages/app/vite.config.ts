@@ -23,6 +23,8 @@ export default defineConfig(({ command }) => ({
   envPrefix: ['VITE_', 'OPENHUT_DEV_LABEL'],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
+  worker: { format: 'es' as const },
+  optimizeDeps: { include: ['shiki/core', 'shiki/engine/javascript', 'shiki/langs'] },
   experimental: { renderBuiltUrl: (filename: string, { hostType }: { hostType: string }) => builtUrl({ filename, hostType }) },
   server: { proxy: {
     [`^${BASE}/api`]: { target: RUNTIME, ws: true, headers: { authorization: 'Bearer dev' }, rewrite: unbased },

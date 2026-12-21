@@ -20,7 +20,7 @@ const ICON: Record<Exclude<Mark, 'unread'>, IconSvgElement> = {
 
 export function StatusMark({ mark, size = 16, label, className }: { mark: Mark | null; size?: number; label?: string; className?: string }) {
   if (!mark) return <span aria-hidden data-blank className="shrink-0" style={{ width: size, height: size }} />
-  const box = cn('grid shrink-0 place-items-center', TONE[mark], className)
+  const box = cn('grid shrink-0 place-items-center', TONE[mark], mark === 'working' && 'motion-safe:animate-spin-slow', className)
   if (mark === 'unread') return <span role="img" aria-label={label ?? LABEL[mark]} title={label ?? LABEL[mark]} className={box} style={{ width: size, height: size }}><i className="block size-[7px] rounded-full bg-current" /></span>
   if (label === '') return <span aria-hidden className={box}><Icon icon={ICON[mark]} size={size} /></span>
   return <span role="img" aria-label={label ?? LABEL[mark]} title={label ?? LABEL[mark]} className={box}>

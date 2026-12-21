@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import * as z from 'zod/mini'
-import { CompleteSeatSignIn, UpdateAdmin } from '@openhut/common/admin/admin.ts'
+import { CompleteAntigravitySignIn, CompleteSeatSignIn, UpdateAdmin } from '@openhut/common/admin/admin.ts'
 import { admin, requireLocal, requireSignIn } from '../team/identity.ts'
 import { config } from '../platform/config.ts'
 import { store } from '../platform/db.ts'
@@ -22,6 +22,10 @@ export const adminController: FastifyPluginAsyncZod = async (app) => {
   app.post('/codex-sign-ins', AdminOnly, async () => adminService.startCodexSignIn())
 
   app.get('/codex-sign-ins/:id', { schema: { params: IdParams } }, async (req) => adminService.checkCodexSignIn({ actor: await admin(req), id: req.params.id }))
+
+  app.post('/antigravity-sign-ins', AdminOnly, async () => adminService.startAntigravitySignIn())
+
+  app.patch('/antigravity-sign-ins/:id', CompleteAntigravityRequest, async (req) => adminService.completeAntigravitySignIn({ actor: await admin(req), id: req.params.id, code: req.body.code }))
 
   app.patch('/', UpdateRequest, async (req) => adminService.update({ actor: await admin(req), patch: req.body }))
 }
@@ -48,6 +52,7 @@ const SignedIn = { onRequest: requireSignIn }
 const AdminOnly = { onRequest: async (req: FastifyRequest) => { await admin(req) } }
 const UpdateRequest = { schema: { body: UpdateAdmin } }
 const CompleteSeatRequest = { schema: { params: IdParams, body: CompleteSeatSignIn } }
+const CompleteAntigravityRequest = { schema: { params: IdParams, body: CompleteAntigravitySignIn } }
 // Loose: the rest of the headers (authorization) pass through untouched.
 const UpdateHeaders = z.looseObject({ 'openhut-app-version': z.optional(z.string()) })
 const StartUpdateRequest = { schema: { headers: UpdateHeaders } }

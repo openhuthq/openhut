@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import { cancelSlide, slide, TOUCH } from '../../src/lib/media.ts'
 import { instantMotion } from '../../src/lib/motion.ts'
 
-function page() {
-  const element = Object.assign(new EventTarget(), { style: { transition: '', translate: '' }, isConnected: true })
+function page(translate = '40px 0') {
+  const element = Object.assign(new EventTarget(), { style: { transition: '', translate }, isConnected: true })
   const end = (propertyName: string) => element.dispatchEvent(Object.assign(new Event('transitionend'), { propertyName }))
   return { element: element as unknown as HTMLElement, end, detach: () => { element.isConnected = false } }
 }
@@ -36,6 +36,20 @@ test('reversing or unmounting cancels late navigation, a missing event still fin
   assert.deepEqual(calls, [2])
 })
 
+test('tapping Back slides out smoothly, while resetting an undragged page stays instant', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { element, end } = page('')
+  let done = false
+  slide({ element, to: '100% 0', done: () => { done = true } })
+  assert.equal(done, false)
+  assert.match(element.style.transition, /translate 280ms var\(--ease-nav\)/)
+  end('translate')
+  assert.equal(done, true)
+  const reset = page('')
+  slide({ element: reset.element, to: '0 0' })
+  assert.equal(reset.element.style.transition, 'none')
+})
+
 test('touch allows screen slides while reduced motion completes immediately', () => {
   let reduce = false
   let coarse = false
@@ -46,7 +60,7 @@ test('touch allows screen slides while reduced motion completes immediately', ()
     assert.equal(instantMotion(), true)
     const { element } = page()
     slide({ element, to: '0 0' })
-    assert.match(element.style.transition, /translate 420ms var\(--ease-spring\)/)
+    assert.match(element.style.transition, /translate 280ms var\(--ease-nav\)/)
     reduce = true
     coarse = false
     assert.equal(instantMotion(), true)

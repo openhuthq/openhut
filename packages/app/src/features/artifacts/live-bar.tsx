@@ -4,8 +4,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Clock01Icon, RefreshIcon, StopCircleIcon } from '@hugeicons/core-free-icons'
 import type { KeepAwake } from '@openhut/common/artifacts.ts'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, MenuCheck } from '@/components/ui/dropdown-menu'
-import { Dot, I, MenuCard } from '@/components/kit'
+import { DropdownMenu, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger, MenuCheck, MenuCard } from '@/components/ui/dropdown-menu'
+import { Dot } from '@/components/status'
+import { I } from '@/components/ui/icon'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { request } from '@/lib/api-client'
@@ -26,10 +27,10 @@ export function LiveBar({ view, botName, onReload, children }: { view: ArtifactV
   })
   if (!view.live) return null
   if (view.live.asleep) return <>
-    <div className="flex shrink-0 items-center gap-2 border-b border-hair bg-canvas py-2 pr-2.5 pl-4 text-[13px] text-body">
+    <div className="flex shrink-0 items-center gap-2 border-b border-hair bg-canvas py-2 pr-2.5 pl-4 text-caption text-body">
       <Dot tone="off" />
       <span className="min-w-0 flex-1">Preview asleep. Showing the published version.</span>
-      <Button variant="secondary" size="sm" type="button" onClick={() => setBlocked(!chatSay.say(`Start the live preview of "${view.title}" (${view.id}) again.`))}>Edit live</Button>
+      <Button variant="secondary" size="sm" onClick={() => setBlocked(!chatSay.say(`Start the live preview of "${view.title}" (${view.id}) again.`))}>Edit live</Button>
       {children}
     </div>
     <Feedback className="px-3 py-2" error={blocked} message={<>Couldn’t send the request. <a className="underline" href={botPath({ botId: view.agentId })}>Open chat</a> and ask for a live preview.</>} />
@@ -38,12 +39,12 @@ export function LiveBar({ view, botName, onReload, children }: { view: ArtifactV
   const awake = until ? `Awake until ${until.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Awake while open'
   return <>
     <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-hair bg-canvas px-2.5 phone:h-11">
-      <Button variant="ghost" size="icon-sm" type="button" aria-label="Reload" title="Reload" onClick={onReload}><I icon={RefreshIcon} size={15} /></Button>
+      <Button variant="ghost" size="icon-sm" aria-label="Reload" title="Reload" onClick={onReload}><I icon={RefreshIcon} size={15} /></Button>
       <Badge variant="secondary"><Dot tone="on" />Live</Badge>
-      <Input readOnly aria-label="Live address" value={`${location.host}${withBase(view.live.url)}`} className="h-7 flex-1 text-[13px] phone:hidden" onFocus={(event) => event.currentTarget.select()} />
+      <Input readOnly aria-label="Live address" value={`${location.host}${withBase(view.live.url)}`} className="h-7 flex-1 text-caption phone:hidden" onFocus={(event) => event.currentTarget.select()} />
       <span className="flex-1 sm:hidden phone:block" />
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="sm" disabled={hold.isPending} className="phone:min-w-11" aria-label={awake} title={awake} />}>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="sm" disabled={hold.isPending} aria-label={awake} title={awake} />}>
           <I icon={Clock01Icon} size={14} /><span className="phone:hidden">{awake}</span>
         </DropdownMenuTrigger>
         <MenuCard label="Keep awake" row>

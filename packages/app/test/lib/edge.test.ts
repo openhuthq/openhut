@@ -22,13 +22,13 @@ const body = new Node()
 const doc = { body, visibilityState: 'visible', documentElement: root, addEventListener: on, removeEventListener: off, querySelectorAll: () => [], querySelector: () => null }
 Object.assign(globalThis, { HTMLElement: Node, document: doc, addEventListener: on, matchMedia: () => ({ matches: false }) })
 
-const { coverBelow, edgePage } = await import('../../src/lib/edge.ts')
+const { coverBelow, edgePage, handleBack } = await import('../../src/lib/edge.ts')
 
-const page = { style: { translate: '', transition: '' }, offsetWidth: 390, closest: () => null, contains: () => false }
+const page = { style: { translate: '', transition: '' }, offsetWidth: 390, offsetHeight: 844, closest: () => null, contains: () => false }
 const leave = edgePage({ page: { current: page as unknown as HTMLElement }, back: () => assert.fail('a lost swipe never goes back') })
 let at = 0
-const touch = (x: number, id = 1) => ({ identifier: id, clientX: x, clientY: 420 })
-const event = (x: number, id = 1) => ({ touches: [touch(x, id)], changedTouches: [touch(x, id)], timeStamp: (at += 30), preventDefault: () => undefined })
+const touch = (x: number, id = 1, y = 420) => ({ identifier: id, clientX: x, clientY: y })
+const event = (x: number, id = 1, y = 420) => ({ touches: [touch(x, id, y)], changedTouches: [touch(x, id, y)], timeStamp: (at += 30), preventDefault: () => undefined })
 
 function halfSwipe() {
   fire('touchstart', event(4))
@@ -68,9 +68,67 @@ test('a half swipe whose end never came slides back on the next touch', () => {
   halfSwipe()
   fire('touchstart', event(200, 7))
   settled()
-  fire('touchmove', event(260, 7))
+  fire('touchmove', event(140, 7))
   assert.equal(page.style.translate, '0 0')
   leave()
+})
+
+test('full-width swipe-back works from anywhere in the page body', () => {
+  let popped = 0
+  let draggingDuringBack = false
+  const bodyPage = { style: { translate: '', transition: '', animation: '' }, offsetWidth: 390, offsetHeight: 844, closest: () => null, contains: () => true }
+  const pop = edgePage({ page: { current: bodyPage as unknown as HTMLElement }, back: () => { popped += 1; draggingDuringBack = 'dragging' in root.dataset } })
+  fire('touchstart', event(180, 9))
+  for (const x of [210, 260, 320]) fire('touchmove', event(x, 9))
+  assert.equal(bodyPage.style.translate, '140px 0')
+  fire('touchend', event(320, 9))
+  assert.equal(popped, 1)
+  assert.equal(draggingDuringBack, true)
+  assert.equal('dragging' in root.dataset, false)
+  assert.equal(props.has('--drag'), false)
+  pop()
+})
+
+test('a vertical sheet dismisses on downward swipe and tracks --sheet-drag', () => {
+  let dismissed = 0
+  const sheet = { style: { translate: '', transition: '' }, offsetWidth: 390, offsetHeight: 600, closest: () => null, contains: () => true }
+  const pop = edgePage({ page: { current: sheet as unknown as HTMLElement }, axis: 'y', back: () => { dismissed += 1 } })
+  fire('touchstart', event(195, 11, 100))
+  for (const y of [130, 200, 290]) fire('touchmove', event(195, 11, y))
+  assert.equal(sheet.style.translate, '0 190px')
+  assert.equal(props.get('--sheet-drag'), String(190 / 600))
+  fire('touchend', event(195, 11, 290))
+  assert.equal(dismissed, 1)
+  assert.equal(props.has('--sheet-drag'), false)
+  pop()
+})
+
+test('handleBack pops the topmost page and returns false when stack is empty', () => {
+  const closed: string[] = []
+  const a = edgePage({ page: { current: { ...page } as unknown as HTMLElement }, back: () => closed.push('a') })
+  const b = edgePage({ page: { current: { ...page } as unknown as HTMLElement }, back: () => closed.push('b') })
+  assert.equal(handleBack(), true)
+  b()
+  assert.equal(handleBack(), true)
+  a()
+  assert.equal(handleBack(), false)
+  assert.deepEqual(closed, ['b', 'a'])
+})
+
+test('downward swipe inside a pushed subpage delegates to the parent sheet', () => {
+  let parentClosed = 0
+  let childPopped = 0
+  const childNode = { style: { translate: '', transition: '' }, offsetWidth: 390, offsetHeight: 600, closest: () => null, contains: () => false }
+  const parentNode = { style: { translate: '', transition: '' }, offsetWidth: 390, offsetHeight: 600, closest: () => null, contains: (other: unknown) => other === childNode }
+  const popParent = edgePage({ page: { current: parentNode as unknown as HTMLElement }, axis: 'both', back: () => { parentClosed += 1 } })
+  const popChild = edgePage({ page: { current: childNode as unknown as HTMLElement }, axis: 'x', back: () => { childPopped += 1 } })
+  fire('touchstart', event(195, 15, 80))
+  for (const y of [120, 200, 300]) fire('touchmove', event(195, 15, y))
+  fire('touchend', event(195, 15, 300))
+  assert.equal(parentClosed, 1)
+  assert.equal(childPopped, 0)
+  popChild()
+  popParent()
 })
 
 test('a pushed page covers what is under it until it pops, and leaves what was covered before alone', () => {

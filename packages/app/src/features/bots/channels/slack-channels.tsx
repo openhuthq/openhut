@@ -6,9 +6,9 @@ import { Badge } from '@/components/ui/badge'
 import { ErrorNote } from '@/components/error-note'
 import { ChannelPicker } from '@/features/bots/channels/channel-picker'
 import { useConversations, useUpdateChannel } from '@/features/bots/api/channels'
-import { HINT } from '@/components/kit'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
+import { Hint } from '@/components/rows'
 
 export function SlackChannels({ bot, channel, inset = false }: { bot: Bot; channel: Channel; inset?: boolean }) {
   const conversations = useConversations(channel)
@@ -33,11 +33,11 @@ export function SlackChannels({ bot, channel, inset = false }: { bot: Bot; chann
       onOpenChange={(open) => { isOpen.current = open; if (!open) save() }}
       note={(each) => <>{each.shared && <Badge variant="outline" title="Shared with people outside this workspace">shared</Badge>}<span className="font-mono text-xs text-mute">{each.members}</span></>} />
     <Feedback error={updateChannel.error} message="Couldn’t save Slack channels. Choose the channels again." />
-    <p className={HINT}>For private channels and group DMs, type /invite @{slackName} in Slack if the bot isn’t already there.{' '}
-      <Button type="button" variant="link" className="text-xs" disabled={conversations.isFetching} onClick={() => void conversations.refetch()}>
+    <Hint>For private channels and group DMs, type /invite @{slackName} in Slack if the bot isn’t already there.{' '}
+      <Button variant="link" disabled={conversations.isFetching} onClick={() => void conversations.refetch()}>
         {conversations.isFetching ? 'Loading channels…' : 'Refresh channels'}
       </Button>
-    </p>
+    </Hint>
     <ErrorNote message={conversations.error?.message} />
   </div>
 }

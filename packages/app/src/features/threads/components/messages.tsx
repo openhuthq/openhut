@@ -1,67 +1,54 @@
 import { instantMotion } from '@/lib/motion'
-import { Children, createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type ComponentType, type MouseEvent } from 'react'
+import { Children, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type ComponentType, type MouseEvent } from 'react'
 import * as z from 'zod/mini'
 import { artifactPath, threadRoute } from '@/config/paths'
 import type { UIMessage } from 'ai'
-import Markdown from 'react-markdown'
 import { Streamdown, type StreamdownProps } from 'streamdown'
 import remarkGfm from 'remark-gfm'
 import type { SpecDataPart } from '@json-render/core'
 import { useJsonRenderMessage } from '@json-render/react'
-import { AlertCircleIcon, ArrowExpand01Icon, Clock01Icon, Copy01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
+import { AlertCircleIcon, Copy01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { advance, forget, stageOf, type Stage } from '@/lib/stage'
-import { ChatCall, fileInHome, homePathsIn, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
+import { advance, forget, stageOf, type Stage } from '@/features/threads/stage'
+import { ChatCall, homePathsIn, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
-import { Button } from '@/components/ui/button'
-import { HIT_44, I } from '@/components/kit'
-import { askerOf, senderOf, type Delivery } from '@/features/threads/rows'
+import { Press } from '@/components/ui/button'
+import { I } from '@/components/ui/icon'
+import { type Delivery } from '@/features/threads/rows'
 import { Mention } from '@/features/threads/components/mention-layer'
-import { useMe, usePeople } from '@/lib/queries/people'
-import { personName, sizeOf } from '@/lib/format'
 import { Face } from '@/components/bot-face'
 import { Tooltip } from '@/components/ui/tooltip'
-import { PersonFace } from '@/components/custom/person-face'
-import { useBots } from '@/lib/queries/bots'
+import { useBots } from '@/db/bots'
 import { botPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
-import { saveFile, threadPath, useFileSize, useHomeFiles, useThumb } from '@/features/threads/api/threads'
+import { useHomeFiles } from '@/features/threads/api/threads'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
-import { doneText, WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
-import { fileLines, fileNames, filesNamedIn, homeFile, linkHomeFiles, mediaTypeOf, playable, RASTER } from '@/features/threads/files'
-import { AudioPlayer, VideoThumb } from '@/features/threads/components/player'
-import { botRowHeight, liveActivity, orbOf, splitLive, CUT_OFF, endedWork, errorParts, errorUnder, headingOf, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
+import { WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
+import { fileLines, fileNames, hasInlineVideo, homeFile, linkHomeFiles, mediaTypeOf, playable } from '@/features/threads/files'
+import { liveActivity, orbOf, splitLive, CUT_OFF, endedWork, errorParts, errorUnder, headingOf, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
 import { RetryButton, StepLink, StopButton, Thoughts, WorkLine } from '@/features/threads/components/work'
-import { Orb } from '@/components/orb'
+import { Orb } from '@/features/threads/components/orb'
 import { MessageCard } from '@/features/threads/components/card'
 import { bullets, media, settled } from '@/lib/markdown'
-import { useMutation } from '@tanstack/react-query'
-import { Feedback } from '@/components/feedback'
-import { FILE_PREFIX, opensInPane } from '@/features/threads/components/file-pane'
 import { useCopy } from '@/components/copy-button'
 import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
-import { withBase } from '@/lib/base'
 import { CODER_LOOK, CODERS } from '@openhut/common/bots/bot.ts'
 import { CoderMark } from '@/components/coder-mark'
 import { StartedRun } from '@openhut/common/threads/delegation.ts'
 import { RunCard } from '@/features/threads/components/run-card'
 import { THREAD_PREFIX } from '@/config/paths'
-import { Code, Md, OutLink, TaskBox, WideTable } from '@/components/markdown'
-import { usePresence } from '@/lib/thread-live'
-import { SeenBy, WorkStatus } from '@/features/threads/components/live'
-import { CallText, webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
+import { Code, EXTENSIONS, Md, OutLink, Rendered, TaskBox, tree } from '@/components/markdown'
+import { usePresence } from '@/db/presence'
+import { WorkStatus } from '@/features/threads/components/live'
+import { webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
-import { CallCardMessage } from '@/components/call-card'
-import { FileChip } from '@/features/threads/components/file-drop'
-import { ZoomImage } from '@/features/threads/components/image-viewer'
-import { keepTable, TABLE_PREFIX } from '@/features/threads/components/table-pane'
-import { navigate } from '@/lib/router'
-import { fitColumns } from '@/lib/table-fit'
+import { SentFile, FileCode, OutMedia, ChatImage, nameOf, ChatTable } from '@/features/threads/components/chat-files'
+import { UserMessage } from '@/features/threads/components/user-message'
 
-const SYSTEM = 'flex min-w-0 items-center gap-1.5 text-[13px]/[18px] text-mute'
+const SYSTEM = 'flex min-w-0 items-center gap-1.5 text-caption text-mute'
 
 const Asked = z.object({ agentId: z.string(), threadId: z.string(), question: z.string() })
 type Asked = z.infer<typeof Asked>
@@ -70,8 +57,7 @@ export type BotMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCal
 type BotPart = BotMessage['parts'][number]
 const ThoughtMeta = z.object({ openhut: z.object({ ms: z.number() }) })
 
-export const ChatFiles = createContext({ agentId: '', threadId: '', asleep: false })
-
+export const ChatFiles = createContext({ agentId: '', threadId: '' })
 
 export type AskSlots = { Cards: ComponentType<{ bot: Bot; ids: string[] }>; Pending: ComponentType<{ bot: Bot; threadId: string; shown: Set<string> }> }
 
@@ -94,7 +80,7 @@ export function Day({ iso }: { iso: string }) {
   return <div className="flex items-center gap-3 text-xs text-mute-2"><span className="h-px flex-1 bg-hair" />{label}<span className="h-px flex-1 bg-hair" /></div>
 }
 
-export function Message({ bot, thread, message, said, seen, delivery, entering = false, live, step, failure, onRetry, onStop, onSendNow }: { bot: Bot; thread: SourcedThread; message: BotMessage; said: (text: string) => boolean; seen: boolean; delivery?: Delivery; entering?: boolean; live: boolean; step?: string; failure?: string; onRetry?: () => unknown; onStop?: (botId: string) => void; onSendNow?: () => void }) {
+export const Message = memo(function Message({ bot, thread, message, done = false, seen, delivery, entering = false, live, step, failure, onRetry, onStop, onSendNow }: { bot: Bot; thread: SourcedThread; message: BotMessage; done?: boolean; seen: boolean; delivery?: Delivery; entering?: boolean; live: boolean; step?: string; failure?: string; onRetry?: (message: BotMessage) => unknown; onStop?: (botId: string) => void; onSendNow?: () => void }) {
   const bots = useBots().data
   const webhook = webhookOf(message.metadata)
   if (webhook && !callOf(message.metadata) && message.role === 'user') return <WebhookMessage webhook={webhook} at={thread.createdAt} />
@@ -105,8 +91,8 @@ export function Message({ bot, thread, message, said, seen, delivery, entering =
   const other = author === bot.id ? undefined : bots?.find((each) => each.id === author)
   const startedAt = thread.turns.find((turn) => turn.agentId === author)?.startedAt
   const again = (thread.ends.find((end) => end.agentId === author)?.failedInARow ?? 0) >= 2
-  return <BotReply bot={other ?? bot} named={!!other || thread.members.length > 1} threadId={thread.id} startedAt={startedAt} again={again} message={message} said={said} live={live} step={step} failure={failure} onRetry={onRetry} onStop={onStop && (() => onStop(author))} />
-}
+  return <BotReply bot={other ?? bot} named={!!other || thread.members.length > 1} threadId={thread.id} startedAt={startedAt} again={again} message={message} done={done} live={live} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
+})
 
 const Moved = z.object({ moved: z.string() })
 
@@ -148,7 +134,7 @@ export function StoppedLine({ onRetry }: { onRetry?: () => unknown }) {
 
 const ByCoder = z.object({ coder: z.enum(CODERS), working: z.optional(z.boolean()) })
 
-export function BotReply({ bot, named = false, threadId: liveThread, startedAt, again = false, step: given, message, said, live: turning, failure, onRetry, onStop }: { bot: Bot; named?: boolean; threadId?: string; startedAt?: string; again?: boolean; step?: string; message: BotMessage; said?: (text: string) => boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
+export function BotReply({ bot, named = false, threadId: liveThread, startedAt, again = false, step: given, message, done = false, live: turning, failure, onRetry, onStop }: { bot: Bot; named?: boolean; threadId?: string; startedAt?: string; again?: boolean; step?: string; message: BotMessage; done?: boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
   const coder = z.safeParse(ByCoder, message.metadata).data
   const live = turning || coder?.working === true
   const name = coder ? CODER_LOOK[coder.coder].name : bot.name
@@ -197,7 +183,10 @@ export function BotReply({ bot, named = false, threadId: liveThread, startedAt, 
   const [pausedAt, setPausedAt] = useState(-1)
   const paused = pausedAt === typed
   useEffect(() => {
-    if (!live) return
+    if (!live || !typed) {
+      if (pausedAt !== -1) setPausedAt(-1)
+      return
+    }
     const timer = setTimeout(() => setPausedAt(typed), 3000)
     return () => clearTimeout(timer)
   }, [typed, live])
@@ -211,12 +200,14 @@ export function BotReply({ bot, named = false, threadId: liveThread, startedAt, 
     : <WorkStatus description={description} from={moved.current.at} busy={!!(shownStep || running)} />
   const statusLine = <span className={STATUS_LINE}>{doing}{stopButton}</span>
   const header = named && <div className={cn(SYSTEM, 'justify-center')}>Message from <span className={cn('inline-flex items-center gap-1 font-medium text-body', live && 'talking')}>{face(16)}{name}</span></div>
-  const working = live && blocks.length > 0 && !running && <span role="status" aria-hidden={!paused} className={cn(STATUS_LINE, 'transition-opacity duration-200', !paused && 'opacity-0')}><span className="shimmer">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span></span>
+  // Keep a pause in the gap below the reply. Even an invisible flex child
+  // changes the measured row height and pulls a pinned chat down on finish.
+  const working = live && paused && blocks.length > 0 && !running && <span role="status" className="pointer-events-none absolute top-full right-0 left-[38px] truncate text-xs/4 text-mute"><span className="shimmer">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span></span>
   if (!live && error === 'Stopped.' && !message.parts.some((part) => part.type !== 'step-start')) return <StoppedLine onRetry={onRetry} />
-  return <>{header}<div data-reply={message.id} data-author={bot.id} className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
+  return <>{header}<div data-reply={message.id} data-author={bot.id} className="relative grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
     <Tooltip label={name} side="bottom"><span className={cn('-mt-1 grid size-7 shrink-0 place-items-center', live && !blocks.length && 'talking')}>{face(coder ? 22 : 28)}</span></Tooltip>
-    <CopyMenu text={textOf(message)}><div className={cn(botRowHeight({ named, answered: blocks.length > 0 || !!work }), 'flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu')}>
-      {thoughts.length > 0 && <Thoughts thoughts={thoughts} live={live} />}
+    <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
+      {thoughts.length > 0 && !(waiting && thoughts.at(-1)?.state === 'streaming') && <Thoughts thoughts={thoughts} live={live} />}
       {earlier.map(({ text, at }) => <ReplyText key={`text-${at}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), bots, mentions })} />)}
       {work && <WorkLine bot={bot} work={work} activity={inline ? { from: moved.current.at, stop: stopButton } : undefined} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
       {waiting && !inline && <span role="status" className="flex min-w-0 items-center gap-2"><Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={name} />{statusLine}</span>}
@@ -224,8 +215,7 @@ export function BotReply({ bot, named = false, threadId: liveThread, startedAt, 
         ? <ReplyText key={`text-${block.at}`} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), bots, mentions })} />
         : hasSpec && <MessageCard key="card" spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards bot={bot} ids={ids} />}
-      {working}
-      {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} botId={botId} card={part.data} done={said?.(doneText(part.data)) ?? false} />)}
+      {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} botId={botId} card={part.data} done={done} />)}
       {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} botId={botId} threadId={threadId} data={part.data} />)}
       {!live && linked.map((id) => <parts.Artifact key={id} botId={botId} threadId={threadId} data={{ id }} />)}
       {message.parts.flatMap((part) => part.type === 'data-runs' ? part.data.map((run) => <RunCard key={run.id} botId={botId} threadId={threadId} leadId={bot.id} run={run} />) : [])}
@@ -235,6 +225,7 @@ export function BotReply({ bot, named = false, threadId: liveThread, startedAt, 
       {!live && !!error && error !== 'Stopped.' && <ErrorLines botId={bot.id} error={shownError} onRetry={onRetry} />}
       {!live && <LearnedLines botId={bot.id} learned={z.safeParse(Learned, message.metadata).data?.learned} />}
     </div></CopyMenu>
+    {working}
   </div>{handed.length > 0 && !live && <HandoffLine from={bot} to={handed.flatMap((id) => bots.find((each) => each.id === id) ?? [])} />}</>
 }
 
@@ -243,53 +234,27 @@ const skillName = (path: string) => (path.split('/').at(-2) ?? path).replace(/\.
 
 function LearnedLines({ botId, learned }: { botId: string; learned?: z.infer<typeof Learned>['learned'] }) {
   if (!learned) return null
-  return <div className="flex flex-col gap-1 text-[13px] text-mute">
+  return <div className="flex flex-col gap-1 text-caption text-mute">
     {learned.skills.map((path) => <a key={path} href={botPath({ botId, dialog: 'skills' })} className="flex min-w-0 items-center gap-1.5 text-mute no-underline hover:text-ink"><I icon={SparklesIcon} size={13} className="shrink-0" /><span className="truncate">Learned a skill: <span className="font-medium text-ink">{skillName(path)}</span></span></a>)}
     {learned.remembered.map((entry) => <a key={entry} href={botPath({ botId, dialog: 'memory' })} className="flex min-w-0 items-center gap-1.5 text-mute no-underline hover:text-ink"><I icon={SparklesIcon} size={13} className="shrink-0" /><span className="truncate">Remembered: {entry}</span></a>)}
   </div>
 }
 
-function ChatTable({ children }: { children?: ReactNode }) {
-  const { agentId: botId, threadId } = useContext(ChatFiles)
-  const box = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const scroller = box.current?.firstElementChild
-    const table = scroller?.querySelector('table')
-    if (!(scroller instanceof HTMLElement) || !table) return
-    const fit = () => {
-      const heads = [...table.rows[0]?.cells ?? []]
-      table.style.tableLayout = ''
-      heads.forEach((cell) => { cell.style.width = '' })
-      if (table.offsetWidth <= scroller.clientWidth) return
-      const pads = heads.map((cell) => parseFloat(getComputedStyle(cell).paddingLeft) + parseFloat(getComputedStyle(cell).paddingRight))
-      const widths = fitColumns({ widths: heads.map((cell, index) => cell.offsetWidth - pads[index]!), room: pads.reduce((room, pad) => room - pad, scroller.clientWidth) })
-      heads.forEach((cell, index) => { cell.style.width = `${widths[index]! + pads[index]!}px` })
-      table.style.tableLayout = 'fixed'
-    }
-    const observer = new ResizeObserver(fit)
-    observer.observe(scroller)
-    return () => observer.disconnect()
-  })
-  const open = (event: MouseEvent<HTMLButtonElement>) => {
-    const id = keepTable({ text: event.currentTarget.parentElement?.textContent ?? '', table: children })
-    navigate(artifactPath({ botId, threadId, artifactId: `${TABLE_PREFIX}${id}` }))
-  }
-  return <div ref={box} className="relative [&_th:last-child]:pr-10">
-    <WideTable>{children}</WideTable>
-    <Button variant="ghost" type="button" size="icon" className="absolute top-1 right-1 size-7 bg-card text-ink phone:size-7 phone:after:absolute phone:after:-inset-2" aria-label="Open table" title="Open table" onClick={open}><I icon={ArrowExpand01Icon} size={14} /></Button>
-  </div>
-}
-
 const Strong = ({ children }: { children?: ReactNode }) => <strong>{children}</strong>
 const REPLY_PARTS = { a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: ChatTable, img: ChatImage, strong: Strong }
-const USER_PARTS = { a: ChatLink, code: FileCode, table: ChatTable }
-const USER_PLUGINS = [remarkGfm, fileNames]
+export const USER_PARTS = { a: ChatLink, code: FileCode, table: ChatTable }
+export const USER_EXTENSIONS = [...EXTENSIONS, tree({ name: 'file-names', change: fileNames() })]
 
 const NO_HTML: NonNullable<StreamdownProps['rehypePlugins']> = []
 
 const ReplyText = memo(function ReplyText({ text, found, live }: { text: string; found: Set<string> | undefined; live: boolean }) {
   const plugins = useMemo(() => found?.size ? [remarkGfm, linkHomeFiles(found), fileLines] : [remarkGfm, fileLines], [found])
-  return <div className="msg-t text-base/[22px]"><Streamdown prefix="sd" isAnimating={live} animated={{ animation: 'fadeIn', duration: 220 }} remarkPlugins={plugins} rehypePlugins={NO_HTML} components={REPLY_PARTS}>{text}</Streamdown></div>
+  const extensions = useMemo(() => [...EXTENSIONS, ...found?.size ? [tree({ name: 'home-files', change: linkHomeFiles(found)() })] : [], tree({ name: 'file-lines', change: fileLines() })], [found])
+  // Match Streamdown's inner wrapper so the same first/last block margins
+  // apply to code fences, tables, and quotes after the stream finishes.
+  // Keep the same video element when the final text replaces a streaming reply.
+  if (!live || hasInlineVideo(text)) return <div className="msg-t text-base/[22px]"><div><Rendered text={text} extensions={extensions} components={REPLY_PARTS} /></div></div>
+  return <div className="msg-t text-base/[22px]"><Streamdown prefix="sd" isAnimating animated={{ animation: 'fadeIn', duration: 220 }} remarkPlugins={plugins} rehypePlugins={NO_HTML} components={REPLY_PARTS}>{text}</Streamdown></div>
 })
 
 const Handed = z.object({ handoff: z.literal('done'), to: z.array(z.string()) })
@@ -301,147 +266,18 @@ function HandoffLine({ from, to }: { from: Bot; to: Bot[] }) {
     const next = [...document.querySelectorAll(to.map((bot) => `[data-author="${bot.id}"]`).join(','))].find((each) => here.compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING)
     next?.scrollIntoView({ block: 'center', behavior: instantMotion() ? 'instant' : 'smooth' })
   }
-  return <Button type="button" variant="bare" onClick={open} className={cn(SYSTEM, 'mx-auto h-auto max-w-full px-2 py-0.5 font-normal hover:text-ink')}>
+  return <Press onClick={open} className={cn(SYSTEM, 'mx-auto h-auto max-w-full px-2 py-0.5 font-normal hover:text-ink')}>
     <span className="flex shrink-0 items-center gap-1 font-medium text-body"><Face bot={from} size={16} />{from.name}</span><span className="truncate">handed off to</span>
     {to.map((bot, index) => <span key={bot.id} className="flex shrink-0 items-center gap-1">{index > 0 && <span>and</span>}<span className="flex items-center gap-1 font-medium text-body"><Face bot={bot} size={16} />{bot.name}</span></span>)}
     <span aria-hidden>›</span>
-  </Button>
+  </Press>
 }
 
-
-function UserMessage({ message, seen, delivery, entering, onSendNow }: { message: BotMessage; seen?: string; delivery?: Delivery; entering: boolean; onSendNow?: () => void }) {
-  const [rising] = useState(entering)
-  const text = textOf(message)
-  const mentioned = filesNamedIn(text).map((path) => ({ url: path, filename: nameOf(path), mediaType: mediaTypeOf(path) }))
-  const files = [...message.parts.flatMap((part) => part.type === 'file' ? [part] : []), ...mentioned]
-  const call = callOf(message.metadata)
-  const bots = useBots().data ?? []
-  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, bots, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said [&>:last-child]:mb-0!" plugins={USER_PLUGINS} components={USER_PARTS} />
-  const user = useMe().data?.user
-  const me = user?.email
-  const people = usePeople().data
-  const author = senderOf({ message, people: [...user ? [user] : [], ...people ?? []] })
-  const named = (email: string) => people?.find((person) => person.email === email)?.name || personName(email)
-  const other = author && me && author !== me ? author : undefined
-  const steerer = bots.find((each) => each.id === askerOf(message))
-  if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-[13px] text-mute">{named(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
-  const sent = (list: typeof files) => list.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)
-  const images = files.filter((file) => RASTER.includes(file.mediaType))
-  const docs = files.filter((file) => !RASTER.includes(file.mediaType))
-  const sentFiles = files.length > 0 && <div className={cn('flex max-w-[78%] flex-col gap-1.5', other ? 'items-start' : 'items-end')}>
-    {images.length > 0 && <div className={cn('flex flex-wrap gap-1.5', !other && 'justify-end', images.length > 1 && '[&_.thumb]:h-40')}>{sent(images)}</div>}
-    {sent(docs)}
-  </div>
-  const bubble = (className: string) => text && <CopyMenu text={text}><div className={cn('max-w-[min(520px,78%)] rounded-xl px-3 py-1.5 text-base/[22px] [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', className)}><Folded>{body}</Folded></div></CopyMenu>
-  if (other) return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
-    <Tooltip label={steerer?.name ?? named(other)} side="bottom"><span className="shrink-0">{steerer ? <Face bot={steerer} size={28} label={steerer.name} /> : <PersonFace name={named(other)} email={other} size={28} title="" />}</span></Tooltip>
-    <div className="flex min-w-0 flex-col items-start gap-1">
-      <span className="text-xs text-mute">{steerer?.name ?? named(other)}</span>
-      {sentFiles}
-      {bubble('rounded-tl-[4px] bg-[color-mix(in_oklch,var(--ink)_6%,transparent)] text-ink origin-top-left')}
-      {delivery ? <DeliveryLine state={delivery} onSteer={onSendNow} seen={seen} /> : seen && <SeenBy threadId={seen} />}
-    </div>
-  </div>
-  return <div data-moves={rising || undefined} className={cn('flex min-w-0 flex-col items-end gap-1.5', rising && 'animate-[bubblein_.22s_ease-out]')}>
-    {sentFiles}
-    {bubble('rounded-br-[4px] bg-primary text-primary-foreground dark:bg-[color-mix(in_oklch,var(--ink)_13%,var(--canvas))] dark:text-ink origin-bottom-right')}
-    {delivery ? <DeliveryLine state={delivery} onSteer={onSendNow} seen={seen} /> : seen && <SeenBy threadId={seen} />}
-  </div>
-}
-
-const DELIVERY = { queued: 'Queued · Waiting to be read', steering: 'Steer · Waiting to be read', waiting: 'Waiting to be read', steered: 'Steered · Read', read: 'Read' }
-
-function DeliveryLine({ state, onSteer, seen }: { state: Delivery; onSteer?: () => void; seen?: string }) {
-  const read = state === 'read' || state === 'steered'
-  return <div className="flex h-6 max-w-full items-center gap-2 text-xs text-mute">
-    <span role="status" className="flex min-w-0 items-center gap-1">
-      {!read && <I icon={Clock01Icon} size={12} />}
-      <span className="truncate">{DELIVERY[state]}</span>
-    </span>
-    {state === 'queued' && onSteer && <Button type="button" variant="bare" title="Stop the current reply and answer queued messages now" className={cn('h-6 shrink-0 rounded px-1.5 text-xs font-medium text-action hover:bg-hover', HIT_44)} onClick={onSteer}>Steer now</Button>}
-    {seen && <SeenBy threadId={seen} />}
-  </div>
-}
-
-const FOLD_PX = 264
-const FOLD_OVER_PX = 400
-
-function Folded({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const [long, setLong] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    setLong(el.scrollHeight > FOLD_OVER_PX)
-    const watch = new ResizeObserver(() => setLong(el.scrollHeight > FOLD_OVER_PX))
-    watch.observe(el.firstElementChild ?? el)
-    return () => watch.disconnect()
-  }, [])
-  const folded = long && !open
-  return <>
-    <div ref={box} style={folded ? { maxHeight: FOLD_PX } : undefined} className={cn(folded && 'overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]')}><div>{children}</div></div>
-    {long && <Button type="button" variant="bare" onClick={() => setOpen(!open)} className="mt-1 mb-0.5 h-auto p-0 text-sm font-medium text-inherit opacity-80 hover:opacity-100">{open ? 'Show less' : 'Show more'}</Button>}
-  </>
-}
-
-function CopyMenu({ text, children }: { text: string; children: ReactElement }) {
+export function CopyMenu({ text, children }: { text: string; children: ReactElement }) {
   const touch = useMedia(TOUCH)
   const { copy, feedback } = useCopy()
   if (!touch || !text) return children
   return <><LongPressMenu cancelOnDrag menu={<DropdownMenuItem onClick={() => void copy(text)}><I icon={Copy01Icon} size={16} />Copy</DropdownMenuItem>}>{children}</LongPressMenu>{feedback}</>
-}
-
-function SentFile({ name, path, mediaType }: { name: string; path: string; mediaType: string }) {
-  const { agentId: botId, threadId, asleep } = useContext(ChatFiles)
-  const download = useMutation({ mutationFn: () => saveFile({ botId, threadId, path }) })
-  const [broken, setBroken] = useState(false)
-  const media = mediaTypeOf(path)
-  const plays = playable(media) && !broken && (!asleep || Boolean(fileInHome(path)?.startsWith('uploads/')))
-  const show = () => {
-    if (opensInPane(path)) navigate(artifactPath({ botId, threadId, artifactId: `${FILE_PREFIX}${path}` }))
-    else if (!download.isPending) download.mutate()
-  }
-  const raster = RASTER.includes(mediaType)
-  const thumb = useThumb({ botId, threadId, path, mediaType })
-  const size = useFileSize({ botId, threadId, path: (raster && !thumb.isError) || plays ? '' : path })
-  if (plays) return <MediaPlayer src={withBase(`${threadPath(threadId)}/files?${new URLSearchParams({ path })}`)} mediaType={media} name={name} onOpen={show} onError={() => setBroken(true)} />
-  if (raster && thumb.isPending) return <span role="img" aria-label={`Loading ${name}`} className="thumb block aspect-[4/3] h-60 max-w-[70vw] rounded-2xl border-[0.5px] border-hair bg-soft motion-safe:animate-pulse" />
-  return <>
-    {thumb.data ? <Thumb src={thumb.data} name={name} onOpen={show} /> :
-      <FileChip name={name} image={mediaType.startsWith('image/')} detail={size === undefined ? undefined : sizeOf(size)} onOpen={show} />}
-    <Feedback error={download.error} message="Couldn’t download the file. Open it again to retry." />
-  </>
-}
-
-function Thumb({ src, name, onOpen }: { src: string; name: string; onOpen: () => void }) {
-  return <Button type="button" variant="bare" aria-label={`Open ${name}`} onClick={onOpen} className="thumb block h-60 w-fit max-w-full cursor-pointer overflow-hidden rounded-2xl border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className="!m-0 block h-full w-auto max-w-[min(420px,70vw)] !rounded-none object-cover" /></Button>
-}
-
-function FileCode({ children, className }: { children?: ReactNode; className?: string }) {
-  const path = typeof children === 'string' ? homeFile(children) : undefined
-  if (path) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
-  return <code className={className}>{children}</code>
-}
-
-function MediaPlayer({ mediaType, ...props }: { src: string; mediaType: string; name: string; onOpen: () => void; onError: () => void }) {
-  return mediaType.startsWith('video/') ? <VideoThumb {...props} /> : <AudioPlayer {...props} />
-}
-
-function OutMedia({ href, mediaType, children }: { href: string; mediaType: string; children?: ReactNode }) {
-  const [broken, setBroken] = useState(false)
-  if (broken) return <OutLink href={href}>{children}</OutLink>
-  return <MediaPlayer src={href} mediaType={mediaType} name={nameOf(href.split(/[?#]/)[0]!)} onOpen={() => window.open(href, '_blank', 'noopener')} onError={() => setBroken(true)} />
-}
-
-function ChatImage({ src, alt }: { src?: string | Blob; alt?: string }) {
-  const path = typeof src === 'string' ? homeFile(src) : undefined
-  if (!path) return typeof src === 'string' ? <ZoomImage src={src} name={alt ?? nameOf(src)} className="max-w-[520px]" /> : null
-  return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
-}
-
-function nameOf(path: string) {
-  return path.slice(path.lastIndexOf('/') + 1)
 }
 
 type Block = { type: 'text'; text: string; at: number } | { type: 'card' }
@@ -497,7 +333,15 @@ export function changesOf(message: BotMessage): string[] {
   return message.parts.flatMap((part) => part.type === 'data-asks' ? part.data : [])
 }
 
+const uiMessages = new WeakMap<ChatMessage, BotMessage>()
+
 export function uiMessageOf(message: ChatMessage): BotMessage {
+  const known = uiMessages.get(message) ?? read(message)
+  uiMessages.set(message, known)
+  return known
+}
+
+export function read(message: ChatMessage): BotMessage {
   return { id: message.id, role: message.role, metadata: message.metadata, parts: message.parts.flatMap((part): BotPart[] => {
     if (part.type === 'text' && typeof part.text === 'string') return [{ type: 'text', text: part.text }]
     if (part.type === 'reasoning' && typeof part.text === 'string') return [{ type: 'reasoning', text: part.text, state: part.state === 'streaming' ? 'streaming' : 'done', providerMetadata: z.safeParse(ThoughtMeta, part.providerMetadata).data }]
@@ -517,7 +361,7 @@ export function uiMessageOf(message: ChatMessage): BotMessage {
   }) }
 }
 
-function textOf(message: BotMessage) {
+export function textOf(message: BotMessage) {
   return replyText(message.parts)
 }
 

@@ -2,7 +2,7 @@ import { stream } from '@durable-streams/client'
 import { DefaultChatTransport, type HttpChatTransportInitOptions, type UIMessage, type UIMessageChunk } from 'ai'
 import { TURN } from '@openhut/common/threads/thread.ts'
 import { openhut } from '@/lib/openhut'
-import { threadPath } from '@/features/threads/api/threads'
+import { threadPath } from '@/db/threads'
 
 const POLL_TIMEOUT_MS = 30_000
 

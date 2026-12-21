@@ -34,9 +34,8 @@ export function fakeAgentd({ path = process.env.AGENTD_SOCK }: { path?: string }
       const lines = raw.split('\n')
       if (lines.length < 2) return
       const req = JSON.parse(lines[0] ?? '{}')
-      if (req.cmd === 'write' && lines.length < 3) return
       const key = `${req.id}/${req.path}`
-      if (req.cmd === 'write') files.set(key, Buffer.from(lines[1] ?? '', 'base64').toString('utf8'))
+      if (req.cmd === 'write') files.set(key, Buffer.from(req.body, 'base64').toString('utf8'))
       const restartKey = req.files?.['restart.key']
       const moved = keys.has(req.id) && keys.get(req.id) !== restartKey
       const change = !moved ? 'none' : req.restart === false ? 'pending' : 'restarted'
@@ -51,7 +50,7 @@ export function fakeAgentd({ path = process.env.AGENTD_SOCK }: { path?: string }
       const replies: Record<string, unknown> = {
         ps: { states }, health: { firewall: true, imageReady: image.ready, features }, apply: { applied: req.id, change }, rm: { removed: req.id }, stop: { stopped: req.id }, write: { path: req.path },
         read: { body: files.has(key) ? Buffer.from(files.get(key) ?? '').toString('base64') : null }, skills: { skills: [], bundled: '' }, delete: { removed: req.paths ?? [] },
-        resume: { resumed }, pause: { paused: resumed }, top: { processes: [] },
+        resume: { resumed }, pause: { paused: resumed },
       }
       if (req.cmd === 'apply' && failing.has(req.id)) return sock.end(JSON.stringify({ ok: false, error: 'Pool overlaps with other one on this address space' }))
       sock.end(JSON.stringify({ ok: true, ...(replies[req.cmd] as object) }))

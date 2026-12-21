@@ -3,11 +3,11 @@ import { DiceFaces03Icon } from '@hugeicons/core-free-icons'
 import { PhoneHeader } from '@/components/push-list'
 import { Dialog } from '@/components/ui/dialog'
 import { PHONE, useMedia } from '@/lib/media'
-import { Button } from '@/components/ui/button'
+import { Button, Press } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { Face, lookOf, photoOf } from '@/components/bot-face'
 import { lookFor, PICKABLE_HEADS } from '@/lib/face'
 import { COLORS, HEADS } from '@openhut/common/brand/avatars.js'
@@ -45,37 +45,37 @@ export function FacePicker({ initial, compact = false, children, onFaceChange }:
     <div className="grid grid-cols-6 gap-1.5 phone:gap-1" role="group" aria-label="Creature">
       {PICKABLE_HEADS.map(({ id, name }) => {
         const on = !photo && look.head === id
-        return <Button key={id} type="button" variant="bare" aria-pressed={on} aria-label={name} title={name} className={tileClass(on)} onClick={() => choose(id)}>
+        return <Press key={id} aria-pressed={on} aria-label={name} title={name} className={tileClass(on)} onClick={() => choose(id)}>
           <Creature look={on ? look : lookFor(id, id)} size={32} />
-        </Button>
+        </Press>
       })}
     </div>
     <div className="grid grid-cols-6 place-items-center gap-1.5 phone:gap-1" role="group" aria-label="Color">
-      {COLORS.map(({ name, value }) => <Button variant="bare" key={name} type="button" aria-pressed={!photo && look.color === value} title={name} aria-label={name}
+      {COLORS.map(({ name, value }) => <Press key={name} aria-pressed={!photo && look.color === value} title={name} aria-label={name}
         className="group grid size-[22px] place-items-center rounded-full phone:size-11" onClick={() => choose(look.head, value)}>
         <span className="size-[17px] rounded-full group-aria-pressed:ring-2 group-aria-pressed:ring-ink group-aria-pressed:ring-offset-2 group-aria-pressed:ring-offset-card" style={{ background: value }} />
-      </Button>)}
+      </Press>)}
     </div>
   </div>
-  const picture = pictureUrl && !photo && <Button type="button" variant="secondary" size="sm" onClick={() => setUsePhoto(true)}>Use picture</Button>
+  const picture = pictureUrl && !photo && <Button variant="secondary" size="sm" onClick={() => setUsePhoto(true)}>Use picture</Button>
   const stage = (size: number) => <span key={spin} className={cn('block', spin > 0 && 'animate-hop')}><Face bot={shown(face)} size={size} label="Bot face" /></span>
   if (compact) return <>
     <span className="relative">
       <Input type="hidden" name="face" value={face} />
       {phone ? <>
-        <Button type="button" variant="bare" aria-label="Change face" className="grid size-20 place-items-center rounded-xl bg-sidebar shadow-[inset_0_0_0_1px_var(--hair)]" onClick={() => setOriginal(look)}>{stage(64)}</Button>
+        <Press aria-label="Change face" className="grid size-20 place-items-center rounded-xl bg-sidebar shadow-[inset_0_0_0_1px_var(--hair)]" onClick={() => setOriginal(look)}>{stage(64)}</Press>
         {original && <Dialog size="full" nested label="Change face" onClose={cancel} className="flex-col">
-          <PhoneHeader title="Change face" label="Change face" onClose={cancel} action={<Button type="button" variant="ghost" className="px-2 text-action" onClick={() => setOriginal(undefined)}>Done</Button>} />
+          <PhoneHeader title="Change face" label="Change face" onClose={cancel} action={<Button variant="action" onClick={() => setOriginal(undefined)}>Done</Button>} />
           <div className="flex min-h-0 flex-col items-center gap-6 overflow-y-auto px-4 pb-4">{stage(84)}{tiles}</div>
         </Dialog>}
       </> : <Popover>
-        <PopoverTrigger render={<Button type="button" variant="bare" aria-label="Change face" title="Change face" className="grid size-20 place-items-center rounded-xl shadow-[inset_0_0_0_1px_var(--hair)]" style={{ background: 'var(--sidebar)' }} />}>{stage(64)}</PopoverTrigger>
+        <PopoverTrigger render={<Press aria-label="Change face" title="Change face" className="grid size-20 place-items-center rounded-xl shadow-[inset_0_0_0_1px_var(--hair)]" style={{ background: 'var(--sidebar)' }} />}>{stage(64)}</PopoverTrigger>
         <PopoverContent align="center" className="w-[296px] items-center gap-3 p-3">
           {tiles}
-          {pictureUrl && <span className="flex gap-2">{picture}{photo && <Button type="button" variant="secondary" size="sm" className="rounded-full px-3" onClick={removePhoto}>Remove picture</Button>}</span>}
+          {pictureUrl && <span className="flex gap-2">{picture}{photo && <Button variant="secondary" size="sm" round onClick={removePhoto}>Remove picture</Button>}</span>}
         </PopoverContent>
       </Popover>}
-      <Button type="button" variant="secondary" size="icon-sm" aria-label="Shuffle" title="Shuffle" className="absolute -right-2 -bottom-2 rounded-full bg-card shadow-menu" onClick={shuffle}><I icon={DiceFaces03Icon} size={14} /></Button>
+      <Button variant="float" size="icon-sm" round aria-label="Shuffle" title="Shuffle" className="absolute -right-2 -bottom-2" onClick={shuffle}><I icon={DiceFaces03Icon} size={14} /></Button>
     </span>
     {children?.(look.head)}
   </>
@@ -83,11 +83,11 @@ export function FacePicker({ initial, compact = false, children, onFaceChange }:
     <Input type="hidden" name="face" value={face} />
     <span className="relative">
       <span className="grid size-[104px] place-items-center rounded-xl shadow-[inset_0_0_0_1px_var(--hair)]" style={{ background: 'var(--sidebar)' }}>{stage(84)}</span>
-      <Tooltip label="Shuffle"><Button type="button" variant="secondary" size="icon-sm" aria-label="Shuffle" className="absolute -right-2 -bottom-2 rounded-full bg-card shadow-menu" onClick={shuffle}><I icon={DiceFaces03Icon} size={14} /></Button></Tooltip>
+      <Tooltip label="Shuffle"><Button variant="float" size="icon-sm" round aria-label="Shuffle" className="absolute -right-2 -bottom-2" onClick={shuffle}><I icon={DiceFaces03Icon} size={14} /></Button></Tooltip>
     </span>
     {tiles}
     {pictureUrl && <span className="flex justify-center gap-2">
-      {photo && <Button type="button" variant="secondary" size="sm" className="rounded-full px-3" onClick={removePhoto}>Remove picture</Button>}
+      {photo && <Button variant="secondary" size="sm" round onClick={removePhoto}>Remove picture</Button>}
       {picture}
     </span>}
   </>

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { useBots } from '@/lib/queries/bots'
-import { useOwner, usePeople } from '@/lib/queries/people'
+import { useBots } from '@/db/bots'
+import { useOwner, usePeople } from '@/db/people'
 import { botPath } from '@/config/paths'
 import { Face } from '@/components/bot-face'
-import { PersonFace } from '@/components/custom/person-face'
+import { PersonFace } from '@/components/person-face'
 import { mentionParts, ROOM_AFTER, ROOM_BEFORE } from '@/features/threads/members'
 import { cn } from '@/lib/utils'
 

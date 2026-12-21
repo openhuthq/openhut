@@ -2,7 +2,7 @@ import { type ReactElement, type SyntheticEvent } from 'react'
 import { toast } from 'sonner'
 import { botPath } from '@/config/paths'
 import { navigate, useOpen, usePath } from '@/lib/router'
-import { useSnooze } from '@/features/threads/api/threads'
+import { useSnooze } from '@/db/threads'
 import { AlarmClockOffIcon, Clock01Icon, Link01Icon, MoreHorizontalIcon, PencilEdit02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,12 +10,12 @@ import { Dialog, DialogFoot, DialogTitle } from '@/components/ui/dialog'
 import { PHONE, useMedia } from '@/lib/media'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { Face, FaceStack } from '@/components/bot-face'
-import { I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { Feedback } from '@/components/feedback'
-import { clusterSpots, rowStatus, shownTitle, type Row, type RowStatus } from '@/features/threads/sidebar'
+import { clusterSpots, rowStatus, shownTitle, type Row, type RowStatus } from '@/features/threads/thread-row'
 import type { SourcedThread } from '@/lib/places'
-import { useBots } from '@/lib/queries/bots'
-import { busyNow, useLiveVersion } from '@/lib/thread-live'
+import { useBots } from '@/db/bots'
+import { busyNow, useLiveVersion } from '@/db/presence'
 import { StatusMark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
 
@@ -56,7 +56,6 @@ export function RowFaces({ ids }: { ids: string[] }) {
   return <FaceStack overlap size={16} max={4} label={faced.map((bot) => bot.name).join(', ')} faces={faced.map((bot) => ({ key: bot.id, name: bot.name, face: <Face bot={bot} size={16} /> }))} />
 }
 
-export const LIFTED = 'pointer-coarse:transition-[scale,box-shadow,background-color] pointer-coarse:data-popup-open:scale-[.96] pointer-coarse:data-popup-open:bg-card pointer-coarse:data-popup-open:shadow-menu'
 
 export function membersOf(thread: Pick<SourcedThread, 'lead' | 'members'>): string[] {
   return [thread.lead, ...thread.members.filter((id) => id !== thread.lead)]
@@ -78,7 +77,7 @@ export function RenameField({ title, draft, error, onDone, className }: { title:
         <div className="flex flex-col gap-3 px-5 pt-5 pb-2"><DialogTitle className="text-base font-semibold">Rename thread</DialogTitle>
           <Input autoFocus name="title" defaultValue={draft ?? title} aria-invalid={!!error} aria-label="Thread name" maxLength={80} className="h-11 text-base" onFocus={(event) => event.currentTarget.select()} />
           <Feedback error={error} message={error} /></div>
-        <DialogFoot><Button type="button" variant="secondary" onClick={() => onDone(null)}>Cancel</Button><Button type="submit">Save</Button></DialogFoot>
+        <DialogFoot><Button variant="secondary" onClick={() => onDone(null)}>Cancel</Button><Button type="submit">Save</Button></DialogFoot>
       </form>
     </Dialog></span>
   </>
@@ -95,10 +94,10 @@ export function RenameField({ title, draft, error, onDone, className }: { title:
 }
 
 export const THREAD_ICONS = {
-  'Needs you': <StatusMark mark="needs" size={17} label="" className="text-wait" />,
-  'In review': <StatusMark mark="review" size={17} label="" className="text-pass" />,
-  Working: <StatusMark mark="working" size={17} label="" className="text-unread" />,
-  Finished: <StatusMark mark="done" size={17} label="" className="text-mute" />,
+  'Needs you': <StatusMark mark="needs" size={17} label="" />,
+  'In review': <StatusMark mark="review" size={17} label="" />,
+  Working: <StatusMark mark="working" size={17} label="" />,
+  Finished: <StatusMark mark="done" size={17} label="" />,
 }
 
 export function ThreadTitle({ thread }: { thread: SourcedThread }) {
@@ -132,11 +131,11 @@ export function SnoozeButton({ thread, disabled }: { thread: SourcedThread; disa
     date.setHours(9, 0, 0, 0)
     return date.toISOString()
   }
-  if (thread.snoozedUntil) return <Button type="button" variant="ghost" size="sm" className="text-ink phone:size-11 phone:px-0" disabled={disabled || change.isPending} onClick={() => save(null)}>
+  if (thread.snoozedUntil) return <Button variant="ghost" size="sm" disabled={disabled || change.isPending} onClick={() => save(null)}>
     <span className="phone:sr-only">Unsnooze</span><I icon={AlarmClockOffIcon} size={18} className="hidden phone:block phone:size-[18px]" />
   </Button>
   return <DropdownMenu>
-    <DropdownMenuTrigger render={<Button type="button" variant="bare" disabled={disabled || change.isPending} aria-label={`Snooze ${shownTitle(thread.title)}`} className="grid size-7 shrink-0 place-items-center rounded-md text-mute hover:bg-hover hover:text-ink focus-visible:bg-hover aria-expanded:bg-hover phone:size-11 phone:rounded-lg" />}><I icon={Clock01Icon} size={16} className="phone:size-[18px]" /></DropdownMenuTrigger>
+    <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" disabled={disabled || change.isPending} aria-label={`Snooze ${shownTitle(thread.title)}`} />}><I icon={Clock01Icon} size={16} className="phone:size-[18px]" /></DropdownMenuTrigger>
     <DropdownMenuContent anchored align="end" className="max-h-(--available-height) overflow-y-auto phone:rounded-lg phone:[&>[role=menuitem]]:rounded-md">
       <div className="px-2 py-1.5 text-xs text-mute">Snooze until</div>
       <DropdownMenuItem onClick={() => save(new Date(Date.now() + 3600000).toISOString())}>In 1 hour</DropdownMenuItem>
@@ -147,16 +146,16 @@ export function SnoozeButton({ thread, disabled }: { thread: SourcedThread; disa
   </DropdownMenu>
 }
 
-export function ThreadMenu({ thread, onRename, onSettle, onCopy, disabled, children }: { thread: SourcedThread; onRename: () => void; onSettle: () => void; onCopy: () => void; disabled: boolean; children: ReactElement }) {
+export function ThreadMenu({ thread, onRename, onSettle, onCopy, disabled, children }: { thread: SourcedThread; onRename: () => void; onSettle?: () => void; onCopy: () => void; disabled: boolean; children: ReactElement }) {
   const menu = <>
     <DropdownMenuItem onClick={onRename}><I icon={PencilEdit02Icon} size={16} />Rename</DropdownMenuItem>
-    <DropdownMenuItem disabled={disabled} onClick={onSettle}><I icon={Tick02Icon} size={16} />Settle</DropdownMenuItem>
+    {onSettle && <DropdownMenuItem disabled={disabled} onClick={onSettle}><I icon={Tick02Icon} size={16} />Settle</DropdownMenuItem>}
     <DropdownMenuItem onClick={onCopy}><I icon={Link01Icon} size={16} />Copy link</DropdownMenuItem>
   </>
   return <div className="flex min-w-0 flex-1 items-center pr-1 phone:pr-0">
     <LongPressMenu menu={menu}>{children}</LongPressMenu>
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" data-thread-menu aria-label={`More options for ${shownTitle(thread.title)}`} title="More" className="focus-visible:bg-hover" />}><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" data-thread-menu aria-label={`More options for ${shownTitle(thread.title)}`} title="More" />}><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
       <DropdownMenuContent align="end">{menu}</DropdownMenuContent>
     </DropdownMenu>
   </div>

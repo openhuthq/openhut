@@ -1,6 +1,6 @@
 import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { botWorking, busyOf, liveThreads, namesLine, presenceOf, typingLine } from '../../src/lib/thread-live.ts'
+import { botWorking, busyOf, liveThreads, namesLine, presenceOf, typingLine } from '../../src/db/presence.ts'
 
 const sent: object[] = []
 let refetched: string[] = []

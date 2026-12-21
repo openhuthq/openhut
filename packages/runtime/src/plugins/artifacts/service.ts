@@ -2,14 +2,18 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { extname } from 'node:path'
 import { sql, type ExpressionBuilder, type Selectable } from 'kysely'
 import type { Artifact, ArtifactAccess, ArtifactCard, ArtifactKind, ArtifactVersion, ArtifactView, KeepAwake, LivePreview, SharedArtifact, UpdateArtifact } from '@openhut/common/artifacts.ts'
-import { BOT_API_PORT, SCREEN_PORTS } from '../../agentd/network/ports.ts'
+import { BOT_API_PORT, SCREEN_PORTS } from '../../agentd/ports.ts'
 import { botService } from '../../server/bots/bot-service.ts'
+import { removal } from '../../server/bots/removal.ts'
 import { IDLE_MS, sleep } from '../../server/bots/sleep.ts'
 import { basePath } from '../../server/platform/address.ts'
 import { config } from '../../server/platform/config.ts'
 import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
-import { HttpError } from '../../server/platform/http-error.ts'
+import { log } from '../../server/platform/events.ts'
+import { fileStore } from '../../server/platform/file-store.ts'
+import { HttpError, messageOf } from '../../server/platform/http-error.ts'
+import { orgScope } from '../../server/platform/org-scope.ts'
 import { keyFor } from '../../server/platform/secrets.ts'
 import type { Caller } from '../../server/team/identity.ts'
 
@@ -87,7 +91,7 @@ const uses = ({ actor, botId }: { actor: Caller; botId: string }): Promise<boole
 async function sizes(ids: string[]): Promise<Map<string, number>> {
   if (!ids.length) return new Map()
   const rows = await db.selectFrom('artifact_file').innerJoin('artifact', 'artifact.id', 'artifact_file.artifact_id')
-    .select(['artifact.id', sql<number>`octet_length(artifact_file.body)`.as('size')])
+    .select(['artifact.id', sql<number>`coalesce(artifact_file.size, octet_length(artifact_file.body))`.as('size')])
     .where('artifact.id', 'in', ids).where(filesAt()).whereRef('artifact_file.path', '=', 'artifact.entry').execute()
   return new Map(rows.map((row) => [row.id, Number(row.size)]))
 }
@@ -159,7 +163,11 @@ export const artifactService = {
   async publish({ botId, threadId, createdBy, artifact, title, note = '', files, remove = [], ver }: { botId: string; threadId?: string; createdBy: string; artifact?: string; title?: string; note?: string; files: FileInput[]; remove?: string[]; ver?: number }): Promise<Artifact> {
     const bodies = [...new Map(files.map((file) => [cleanPath(file.path), { path: cleanPath(file.path), body: bodyOf(file) }])).values()]
     const removed = remove.map(cleanPath)
-    const row = await db.transaction().execute(async (trx) => {
+    if (bodies.length > MAX_FILES) throw tooMany()
+    if (bodies.reduce((sum, file) => sum + file.body.length, 0) > MAX_BYTES) throw tooBig()
+    const sentKeys = new Map(bodies.map((file) => [file.path, newKey(botId)]))
+    const dropped: string[] = []
+    const save = () => db.transaction().execute(async (trx) => {
       const existing = artifact ? await trx.selectFrom('artifact').selectAll().where('id', '=', artifact).where('agent_id', '=', botId).forUpdate().executeTakeFirst() : undefined
       if (artifact && !existing) throw notYours(artifact)
       if (existing && ver !== undefined && ver !== existing.ver) throw new HttpError(409, `Changed since you read it (now v${existing.ver}). Read it again.`, { param: 'ver' })
@@ -173,18 +181,24 @@ export const artifactService = {
       if (existing) {
         await trx.insertInto('artifact_version').values({ artifact_id: saved.id, ver: existing.ver, title: existing.title, created_at: existing.updated_at }).onConflict((conflict) => conflict.doNothing()).execute()
         if (replaced.length) await trx.updateTable('artifact_file').set({ to_ver: existing.ver }).where('artifact_id', '=', saved.id).where('to_ver', 'is', null).where('path', 'in', replaced).execute()
-        await trx.deleteFrom('artifact_file').where('artifact_id', '=', saved.id).where('to_ver', '<=', saved.ver - KEPT_VERSIONS).execute()
+        dropped.push(...keysOf(await trx.deleteFrom('artifact_file').where('artifact_id', '=', saved.id).where('to_ver', '<=', saved.ver - KEPT_VERSIONS).returning('key').execute()))
         await trx.deleteFrom('artifact_version').where('artifact_id', '=', saved.id).where('ver', '<=', saved.ver - KEPT_VERSIONS).execute()
       }
-      for (const file of bodies) await trx.insertInto('artifact_file').values({ artifact_id: saved.id, path: file.path, type: typeOf(file.path), body: file.body, from_ver: saved.ver }).execute()
+      for (const file of bodies) await trx.insertInto('artifact_file').values({ artifact_id: saved.id, path: file.path, type: typeOf(file.path), key: sentKeys.get(file.path), size: file.body.length, from_ver: saved.ver }).execute()
       await trx.insertInto('artifact_version').values({ artifact_id: saved.id, ver: saved.ver, title: saved.title, note: note.trim() }).execute()
-      const totals = await trx.selectFrom('artifact_file').select([sql<number>`count(*)`.as('count'), sql<number>`coalesce(sum(octet_length(body)), 0)`.as('bytes'), sql<boolean>`bool_or(path = ${entry})`.as('hasEntry')])
+      const totals = await trx.selectFrom('artifact_file').select([sql<number>`count(*)`.as('count'), sql<number>`coalesce(sum(coalesce(size, octet_length(body))), 0)`.as('bytes'), sql<boolean>`bool_or(path = ${entry})`.as('hasEntry')])
         .where('artifact_id', '=', saved.id).where(filesAt()).executeTakeFirstOrThrow()
-      if (Number(totals.count) > MAX_FILES) throw new HttpError(400, `An artifact holds at most ${MAX_FILES} files. Remove some and publish again.`, { param: 'files' })
-      if (Number(totals.bytes) > MAX_BYTES) throw new HttpError(400, 'An artifact holds at most 10 MB. Shrink or remove files and publish again.', { param: 'files' })
+      if (Number(totals.count) > MAX_FILES) throw tooMany()
+      if (Number(totals.bytes) > MAX_BYTES) throw tooBig()
       if (!totals.hasEntry) throw new HttpError(400, `Keep ${entry}: the artifact opens from it.`, { param: 'remove' })
       return saved
     })
+    // The bytes go first, so a saved artifact never points at a file that isn't there.
+    const row = await Promise.all(bodies.map((file) => fileStore.put(sentKeys.get(file.path)!, file.body))).then(save).catch(async (err: unknown) => {
+      await forget([...sentKeys.values()])
+      throw err
+    })
+    await forget(dropped)
     const [published] = await artifactsOf([row])
     showCard({ botId, threadId, artifact: published! })
     return published!
@@ -227,15 +241,16 @@ export const artifactService = {
     const at = ver === row.ver ? undefined : ver
     if (at && !await db.selectFrom('artifact_version').select('ver').where('artifact_id', '=', artifact).where('ver', '=', at).executeTakeFirst()) throw new HttpError(404, `${artifact} has no version ${at} kept. Read it without ver to see its versions.`, { param: 'ver' })
     if (path === undefined) {
-      const files = await db.selectFrom('artifact_file').select(['path', 'type', sql<number>`octet_length(body)`.as('size')]).where('artifact_id', '=', artifact).where(filesAt(at)).orderBy('path').execute()
+      const files = await db.selectFrom('artifact_file').select(['path', 'type', sql<number>`coalesce(size, octet_length(body))`.as('size')]).where('artifact_id', '=', artifact).where(filesAt(at)).orderBy('path').execute()
       const versions = await db.selectFrom('artifact_version').select(['ver', 'note']).where('artifact_id', '=', artifact).orderBy('ver', 'desc').execute()
       return JSON.stringify({ id: row.id, title: row.title, ver: at ?? row.ver, access: row.access, entry: row.entry, files: files.map((file) => ({ ...file, size: Number(file.size) })), versions })
     }
-    const file = await db.selectFrom('artifact_file').select(['type', 'body']).where('artifact_id', '=', artifact).where(filesAt(at)).where('path', '=', cleanPath(path)).executeTakeFirst()
+    const file = await db.selectFrom('artifact_file').select(['type', 'key', 'body']).where('artifact_id', '=', artifact).where(filesAt(at)).where('path', '=', cleanPath(path)).executeTakeFirst()
     if (!file) throw new HttpError(404, `${artifact} has no file ${path}. Read it without a path to list its files.`, { param: 'path' })
-    if (!isText(file.type)) return `${path} is a ${file.type} file of ${file.body.length} bytes. Only text files can be read back.`
-    if (file.body.length > READ_BYTES) return `${path} is ${file.body.length} bytes, over the 400 KB you can read back.`
-    return Buffer.from(file.body).toString()
+    const body = await bytesOf(file)
+    if (!isText(file.type)) return `${path} is a ${file.type} file of ${body.length} bytes. Only text files can be read back.`
+    if (body.length > READ_BYTES) return `${path} is ${body.length} bytes, over the 400 KB you can read back.`
+    return body.toString()
   },
 
   async listForBot({ botId }: { botId: string }): Promise<Artifact[]> {
@@ -274,7 +289,20 @@ export const artifactService = {
 
   async remove({ actor, id }: { actor: Caller; id: string }): Promise<void> {
     await managed({ actor, id })
+    const gone = await db.selectFrom('artifact_file').select('key').where('artifact_id', '=', id).execute()
     await db.deleteFrom('artifact').where('id', '=', id).execute()
+    await forget(keysOf(gone))
+  },
+
+  // Files saved before artifacts used the file store.
+  async moveBodies(): Promise<number> {
+    for (let moved = 0; ; moved++) {
+      const row = await db.selectFrom('artifact_file').innerJoin('artifact', 'artifact.id', 'artifact_file.artifact_id').select(['artifact.agent_id', 'artifact_file.artifact_id', 'artifact_file.path', 'artifact_file.from_ver', 'artifact_file.body']).where('artifact_file.body', 'is not', null).limit(1).executeTakeFirst()
+      if (!row?.body) return moved
+      const key = newKey(row.agent_id)
+      await fileStore.put(key, Buffer.from(row.body))
+      await db.updateTable('artifact_file').set({ key, size: row.body.length, body: null }).where('artifact_id', '=', row.artifact_id).where('path', '=', row.path).where('from_ver', '=', row.from_ver).execute()
+    }
   },
 
   async shared({ token }: { token: string }): Promise<SharedArtifact> {
@@ -290,12 +318,31 @@ export const artifactService = {
     const row = await found(id)
     const wanted = path ? cleanPath(path) : row.entry
     const tried = extname(wanted) ? [wanted] : [wanted, `${wanted}/index.html`, row.entry]
-    const files = await db.selectFrom('artifact_file').select(['path', 'type', 'body']).where('artifact_id', '=', id).where(filesAt(ver ? Number(ver) : undefined)).where('path', 'in', tried).execute()
+    const files = await db.selectFrom('artifact_file').select(['path', 'type', 'key', 'body']).where('artifact_id', '=', id).where(filesAt(ver ? Number(ver) : undefined)).where('path', 'in', tried).execute()
     const file = tried.map((each) => files.find((one) => one.path === each)).find(Boolean)
     if (!file) throw new HttpError(404, 'That file isn’t in this artifact.')
-    return { type: file.type, body: file.body, kind: kindOf(row.entry), name: file.path.split('/').at(-1)! }
+    return { type: file.type, body: await bytesOf(file), kind: kindOf(row.entry), name: file.path.split('/').at(-1)! }
   },
 }
+
+const tooMany = (): HttpError => new HttpError(400, `An artifact holds at most ${MAX_FILES} files. Remove some and publish again.`, { param: 'files' })
+const tooBig = (): HttpError => new HttpError(400, 'An artifact holds at most 10 MB. Shrink or remove files and publish again.', { param: 'files' })
+const newKey = (botId: string): string => `${orgScope.current()}/${botId}/artifacts/${randomBytes(18).toString('hex')}`
+const keysOf = (rows: { key: string | null }[]): string[] => rows.flatMap((row) => row.key ?? [])
+
+async function bytesOf(file: { key: string | null; body: Uint8Array | null }): Promise<Buffer> {
+  const body = file.body ? Buffer.from(file.body) : file.key ? await fileStore.get(file.key) : null
+  if (!body) throw new HttpError(404, 'That file is missing from the file store.')
+  return body
+}
+
+async function forget(keys: string[]): Promise<void> {
+  for (const key of keys) await fileStore.remove(key).catch((err: unknown) => log.warn({ event: 'artifact.file_kept_in_store', key, error: messageOf(err) }))
+}
+
+removal.on(async (botId) => {
+  await forget(keysOf(await db.selectFrom('artifact_file').innerJoin('artifact', 'artifact.id', 'artifact_file.artifact_id').select('artifact_file.key').where('artifact.agent_id', '=', botId).execute()))
+})
 
 function newEntry(paths: string[]): string {
   if (paths.includes('index.html')) return 'index.html'

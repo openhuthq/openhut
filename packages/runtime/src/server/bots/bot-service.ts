@@ -173,7 +173,8 @@ export const botService = {
 
   async wake({ actor, id }: { actor: Caller; id: string }): Promise<{ object: 'agent_wake'; id: string; woken: boolean }> {
     await botService.requireUse({ actor, id })
-    return { object: 'agent_wake', id, woken: await sleep.wake(id) }
+    await sleep.awake(id)
+    return { object: 'agent_wake', id, woken: true }
   },
 
   restartPending(id: string): boolean {

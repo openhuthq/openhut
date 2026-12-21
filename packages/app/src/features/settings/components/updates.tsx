@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorNote } from '@/components/error-note'
 import { Hut } from '@/components/hut'
-import { I } from '@/components/kit'
-import { adminOf, startUpdate } from '@/lib/queries/admin'
+import { I } from '@/components/ui/icon'
+import { adminOf, startUpdate } from '@/db/admin'
 import { updateProblem, updateServers } from '@/features/settings/update-all'
 import { UPDATES_KEY } from '@/lib/query-keys'
 import { Feedback } from '@/components/feedback'
@@ -33,13 +33,13 @@ export function UpdatesSettings() {
   const ready = running || !!failed || server.updateAvailable
   return <>
     <div className="flex items-center gap-3 px-2.5">
-      <Hut mood={ready ? undefined : 'happy'} className={cn('size-11 phone:self-start', running && '[&>svg]:animate-[hop_1.2s_ease-in-out_infinite]')} />
+      <Hut mood={ready ? undefined : 'happy'} className={cn('size-11 phone:self-start', running && '[&>svg]:animate-hop [animation-duration:1.2s]')} />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="text-sm font-medium">{titleOf({ server, running, failed: !!failed, to })}</span>
-        <span className="text-[13px]/[18px] text-mute">{running ? 'OpenHut restarts once. Bots pick up where they left off.' : <>OpenHut {server.build}{ready && to && ` → ${to}`}<span className="phone:hidden"> · </span><a href={WHATS_NEW} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-action no-underline hover:underline phone:-mb-2 phone:flex phone:min-h-11 phone:w-fit">What’s new<I icon={ArrowUpRight01Icon} size={12} /></a></>}</span>
+        <span className="text-caption text-mute">{running ? 'OpenHut restarts once. Bots pick up where they left off.' : <>OpenHut {server.build}{ready && to && ` → ${to}`}<span className="phone:hidden"> · </span><a href={WHATS_NEW} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-action no-underline hover:underline phone:-mb-2 phone:flex phone:min-h-11 phone:w-fit">What’s new<I icon={ArrowUpRight01Icon} size={12} /></a></>}</span>
       </div>
       {running && <Spinner />}
-      {!running && (failed || server.updateAvailable) && <Button type="button" onClick={() => run.mutate()}>{failed ? 'Try again' : 'Update now'}</Button>}
+      {!running && (failed || server.updateAvailable) && <Button onClick={() => run.mutate()}>{failed ? 'Try again' : 'Update now'}</Button>}
     </div>
     <Feedback error={failed || unconfirmed} message={updateProblem(failed?.reason ?? outcome?.reason)} />
   </>

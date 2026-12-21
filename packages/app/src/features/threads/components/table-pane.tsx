@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { GridTableIcon } from '@hugeicons/core-free-icons'
-import { PaneHead } from '@/components/kit'
+import { PaneHead } from '@/components/window'
 import { LoadingState } from '@/components/loading-state'
 
 export const TABLE_PREFIX = 'table:'

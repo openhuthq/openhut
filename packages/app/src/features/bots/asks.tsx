@@ -1,17 +1,17 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight02Icon, PencilEdit02Icon, PlusSignIcon, Undo02Icon } from '@hugeicons/core-free-icons'
 import type { Ask } from '@openhut/common/asks/ask.ts'
-import { Button } from '@/components/ui/button'
+import { Button, Press } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Face } from '@/components/bot-face'
-import { CARD_LINK, I } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { Approve, RequestCard, type Decided } from '@/components/request-card'
 import { cn } from '@/lib/utils'
 import { botChangeOf, changedLines, type AskExtra, type AskIcon, type DiffLine } from '@/lib/asks'
 import { ago } from '@/lib/format'
-import { useAnswer } from '@/lib/queries/asks'
-import { useBots } from '@/lib/queries/bots'
+import { useAnswer } from '@/db/asks'
+import { useBots } from '@/db/bots'
 import { soulOf } from '@openhut/common/bots/soul.ts'
 
 const DECIDED: Partial<Record<Ask['status'], Decided>> = {
@@ -35,7 +35,7 @@ function Diff({ lines, unchanged }: { lines: DiffLine[]; unchanged: number }) {
     return () => observer.disconnect()
   }, [expanded])
   return <div className="flex flex-col overflow-hidden rounded-[10px] bg-canvas font-mono text-xs" data-diff>
-    {overflow && <Button type="button" variant="bare" className="min-h-8 border-b border-hair px-3 font-sans text-[13px] font-medium text-ink phone:min-h-11 pointer-coarse:min-h-11" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show less' : 'Show full diff'}</Button>}
+    {overflow && <Press className="min-h-8 border-b border-hair px-3 font-sans text-caption font-medium text-ink phone:min-h-11 pointer-coarse:min-h-11" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show less' : 'Show full diff'}</Press>}
     <div ref={preview} className={expanded ? undefined : 'max-h-64 overflow-y-auto'}>
       <div>
         {lines.map((line, index) => line.kind === 'gone'
@@ -69,7 +69,7 @@ const SelfChange: AskExtra = ({ bot, ask }) => {
   const soul = typeof ask.input.soul === 'string' ? ask.input.soul : undefined
   const oldName = open ? bot.name : before.name
   const pick = (verb: 'approvals' | 'declines' | 'undos') => answer.mutate({ id: ask.id, verb, body: {} })
-  if (ask.status === 'undone') return <div data-ask className="flex max-w-[560px] min-w-0 items-center gap-2 text-[13px]">
+  if (ask.status === 'undone') return <div data-ask className="flex max-w-[560px] min-w-0 items-center gap-2 text-caption">
     <I icon={Undo02Icon} size={14} className="shrink-0 text-mute" />
     <span className="min-w-0 text-mute">You undid {bot.name}’s {soul !== undefined ? 'soul' : instructions === undefined ? 'name' : 'instruction'} change. It’s back to how it was.</span>
   </div>
@@ -80,7 +80,7 @@ const SelfChange: AskExtra = ({ bot, ask }) => {
   return <RequestCard bot={bot} change={ask} action={PENCIL} aside={ago(ask.createdAt)}
     title={<><b>{bot.name}</b> {verbOf({ status: ask.status, renamed: name !== undefined, instructions: instructions !== undefined, soul: soul !== undefined })}</>}
     description={<>“{ask.description}”</>} error={answer.error?.message} decided={DECIDED[ask.status]}
-    after={<>{tally}{toggle}{ask.status === 'done' && bot.canEdit && <Button type="button" variant="bare" className={cn(CARD_LINK, '-mr-1.5 ml-auto phone:min-h-11 phone:min-w-11 pointer-coarse:min-h-11 pointer-coarse:min-w-11')} disabled={answer.isPending} onClick={() => pick('undos')}>Undo</Button>}</>}
+    after={<>{tally}{toggle}{ask.status === 'done' && bot.canEdit && <Button size="xs" variant="quiet" className="-mr-1.5 ml-auto" disabled={answer.isPending} onClick={() => pick('undos')}>Undo</Button>}</>}
     actions={<>
       <Approve disabled={answer.isPending} onClick={() => pick('approvals')} />
       {tally && <span className="px-1">{tally}</span>}
@@ -92,7 +92,7 @@ const SelfChange: AskExtra = ({ bot, ask }) => {
 }
 
 function NameChange({ from, to }: { from?: string; to: string }) {
-  return <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-[13px] [overflow-wrap:anywhere]">
+  return <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-caption [overflow-wrap:anywhere]">
     {from && <><span className="text-mute">{from}</span><I icon={ArrowRight02Icon} size={14} className="shrink-0 text-mute-2" /></>}
     <span className="font-medium text-ink">{to}</span>
   </span>
@@ -103,7 +103,7 @@ function Tally({ removed, added }: { removed: number; added: number }) {
 }
 
 function ChangesToggle({ count, shown, onToggle }: { count: number; shown: boolean; onToggle: () => void }) {
-  return <Button type="button" variant="bare" className={cn(CARD_LINK, 'phone:min-h-11 pointer-coarse:min-h-11')} aria-expanded={shown} onClick={onToggle}>{shown ? 'Hide changes' : `Show ${count === 1 ? '1 change' : `${count} changes`}`}</Button>
+  return <Button size="xs" variant="quiet" aria-expanded={shown} onClick={onToggle}>{shown ? 'Hide changes' : `Show ${count === 1 ? '1 change' : `${count} changes`}`}</Button>
 }
 
 const PLUS = { icon: PlusSignIcon, hue: 'text-hue-green' }
@@ -145,10 +145,10 @@ const BotChange: AskExtra = ({ bot, ask }) => {
     description={<>“{ask.description}”</>} error={answer.error?.message}
     actions={<>
       <Approve type="submit" form={formId} disabled={answer.isPending} />
-      <Button ref={editRef} type="button" variant="bare" className={CARD_LINK} onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Edit'}</Button>
+      <Button size="xs" variant="quiet" ref={editRef} onClick={() => setEditing(!editing)}>{editing ? 'Cancel' : 'Edit'}</Button>
       {diff && count > 0 && !editing && <ChangesToggle count={count} shown={shown} onToggle={() => setShown(!shown)} />}
     </>}>
-    <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-start gap-x-4 gap-y-1 text-[13px] phone:grid-cols-1 phone:gap-y-3">
+    <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-start gap-x-4 gap-y-1 text-caption phone:grid-cols-1 phone:gap-y-3">
       <Row label="For"><span className="flex min-h-7 min-w-0 items-center gap-2 text-ink">{target ? <Face bot={target} size={20} /> : <Face bot={face} size={20} />}<span className="truncate phone:whitespace-normal phone:[overflow-wrap:anywhere]">{name}</span>{creating && <span className="rounded-full border border-hair px-1.5 text-xs text-mute">New</span>}</span></Row>
       {!editing && !creating && change.name !== undefined && <Row label="Name"><span className="flex min-h-7 items-center"><NameChange from={target?.name} to={change.name} /></span></Row>}
       {!editing && showJob && <Row label="Job"><span className="block py-1 leading-5 text-ink [overflow-wrap:anywhere]">{change.summary || 'Clear job'}</span></Row>}
@@ -168,9 +168,9 @@ const BotChange: AskExtra = ({ bot, ask }) => {
       editRef.current?.focus()
     }}>
       <fieldset disabled={!editing} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-        {(creating || change.name !== undefined) && <label className="flex flex-col gap-1 text-[13px] text-mute">Name<Input name="name" defaultValue={change.name} maxLength={40} required /></label>}
-        {(creating || change.summary !== undefined) && <label className="flex flex-col gap-1 text-[13px] text-mute">Job<Input name="summary" defaultValue={change.summary} maxLength={200} /></label>}
-        {(creating || change.instructions !== undefined) && <label className="flex flex-col gap-1 text-[13px] text-mute">Instructions<Textarea name="instructions" defaultValue={change.instructions} maxLength={20_000} className="min-h-40" /></label>}
+        {(creating || change.name !== undefined) && <label className="flex flex-col gap-1 text-caption text-mute">Name<Input name="name" defaultValue={change.name} maxLength={40} required /></label>}
+        {(creating || change.summary !== undefined) && <label className="flex flex-col gap-1 text-caption text-mute">Job<Input name="summary" defaultValue={change.summary} maxLength={200} /></label>}
+        {(creating || change.instructions !== undefined) && <label className="flex flex-col gap-1 text-caption text-mute">Instructions<Textarea name="instructions" defaultValue={change.instructions} maxLength={20_000} className="min-h-40" /></label>}
       </fieldset>
     </form>}
   </RequestCard>

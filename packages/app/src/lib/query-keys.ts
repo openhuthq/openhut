@@ -1,24 +1,16 @@
 export const ME_KEY = ['me']
 export const USAGE_KEY = ['usage']
-export const COMPUTERS_KEY = ['computers']
 export const BOTS_KEY = ['bots']
-export const CONNECTIONS_KEY = ['connections']
-export const GRANTS_KEY = ['grants']
+export const BOT_KEY = ['bot']
 export const ACCESS_CHANGES_KEY = ['access-changes']
 export const THREADS_KEY = ['threads']
-export const PEOPLE_KEY = ['people']
-
-export function grantsKey(filter: { agentId: string } | { connectionId: string }) {
-  return [...GRANTS_KEY, filter]
-}
-export const PROVIDERS_KEY = ['providers']
 
 export function startFailedKey(botId: string) {
   return ['start-failed', botId]
 }
 
 export function botKey(botId: string) {
-  return [...BOTS_KEY, botId]
+  return [...BOT_KEY, botId]
 }
 
 export function connectionToolsKey(connectionId: string) {
@@ -35,24 +27,6 @@ export function botConnectionToolsKey({ agentId: botId, connectionId }: { agentI
 
 export function botEventsKey(botId: string) {
   return ['bot-events', botId]
-}
-
-export const ROUTINES_KEY = ['routines']
-
-export function routinesKey(botId: string) {
-  return [...ROUTINES_KEY, botId]
-}
-
-export function webhooksKey(botId: string) {
-  return ['webhooks', botId]
-}
-
-export const ASKS_KEY = ['asks']
-
-export const INBOX_KEY = [...ASKS_KEY, 'inbox']
-
-export function asksKey(botId: string) {
-  return [...ASKS_KEY, botId]
 }
 
 export const INSTALL_SETTINGS_KEY = ['install-settings']
@@ -78,41 +52,25 @@ export function githubPublicOrgsKey(login: string) {
 export const UPDATES_KEY = ['updates']
 
 export function webhookSetupKey({ botId, webhookId }: { botId: string; webhookId: string }) {
-  return [...webhooksKey(botId), webhookId, 'setup']
+  return ['webhook-setup', botId, webhookId]
 }
 
-export const THREAD_KEY = [...THREADS_KEY, 'thread']
-
-export const LISTED_THREADS_KEY = [...THREADS_KEY, 'listed']
+export const DELEGATIONS_KEY = ['delegations']
+export const THREAD_KEY = ['thread']
 
 export function delegationsKey(parentId: string) {
-  return [...LISTED_THREADS_KEY, 'delegations', parentId]
-}
-
-export function listedThreadsKey({ mine, archived }: { mine: boolean; archived: boolean }) {
-  return [...LISTED_THREADS_KEY, mine ? 'mine' : 'everyone', archived ? 'archived' : 'open']
+  return [...DELEGATIONS_KEY, parentId]
 }
 
 export function threadKey(threadId: string) {
   return [...THREAD_KEY, threadId]
 }
 
-export const CHANNELS_KEY = ['channels']
-
-export function channelsKey(botId: string) {
-  return [...CHANNELS_KEY, botId]
-}
-
 export function conversationsKey(channelId: string) {
   return ['conversations', channelId]
 }
 
-export const SKILLS_KEY = ['skills']
 export const SKILL_KEY = ['skill']
-
-export function skillsKey(botId: string) {
-  return [...SKILLS_KEY, botId]
-}
 
 export function skillKey(skillId: string) {
   return [...SKILL_KEY, skillId]
@@ -130,7 +88,6 @@ export function inviteKey(token: string) {
   return ['invite', token]
 }
 
-export const INVITES_KEY = ['invites']
 export const ADMIN_KEY = ['admin']
 export const SEAT_USAGE_KEY = ['seat-usage']
 
@@ -138,13 +95,8 @@ export function codexSignInKey(id: string | undefined) {
   return ['codex-sign-in', id]
 }
 
-export function connectionKey(connectionId: string) {
-  return [...CONNECTIONS_KEY, connectionId]
-}
-
-
 export function homeFilesKey({ threadId, paths }: { threadId: string; paths: string[] }) {
-  return [...THREADS_KEY, 'files', threadId, paths]
+  return ['thread-files', threadId, paths]
 }
 
 export function homeFileKey({ botId, path }: { botId: string; path: string }) {
@@ -152,15 +104,14 @@ export function homeFileKey({ botId, path }: { botId: string; path: string }) {
 }
 
 export function fileSizeKey({ botId, path }: { botId: string; path: string }) {
-  return [...THREADS_KEY, 'size', botId, path]
+  return ['file-size', botId, path]
 }
 
 export function thumbKey({ botId, path }: { botId: string; path: string }) {
-  return [...THREADS_KEY, 'thumb', botId, path]
+  return ['thumb', botId, path]
 }
 
 export const WORK_KEY = ['work']
-export const TEMPLATES_KEY = ['templates']
 export const PHONES_KEY = ['phones']
 export const CLOUD_KEY = ['cloud']
 export const CREDITS_KEY = ['credits']

@@ -8,9 +8,9 @@ import { cn } from '@/lib/utils'
 export function PhoneNav({ back = false, label, onClick, className, ref, disabled }: {
   back?: boolean; label?: string; onClick: () => void; className?: string; ref?: Ref<HTMLButtonElement>; disabled?: boolean
 }) {
-  return <Button ref={ref} type="button" variant="bare" disabled={disabled} data-phone-nav={back ? 'back' : 'close'} data-back={back || undefined}
+  return <Button variant="float" size="icon" round ref={ref} disabled={disabled} data-phone-nav={back ? 'back' : 'close'} data-back={back || undefined}
     aria-label={label ?? (back ? 'Back' : 'Close')} onClick={onClick}
-    className={cn('float grid size-11 shrink-0 place-items-center self-start justify-self-start rounded-full bg-card text-ink hover:bg-hover focus-visible:bg-picked', className)}>
+    className={cn('self-start justify-self-start', className)}>
     <Icon icon={back ? ArrowLeft01Icon : Cancel01Icon} size={20} />
   </Button>
 }

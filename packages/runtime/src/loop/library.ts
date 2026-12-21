@@ -25,9 +25,10 @@ import { config } from '../server/platform/config.ts'
 import { db } from '../server/platform/db.ts'
 import { orgScope } from '../server/platform/org-scope.ts'
 import { withCompleteImages } from './images.ts'
+import { antigravityApi } from './antigravity-api.ts'
 
-type ModelApi = 'anthropic' | 'openai' | 'codex'
-const API: Record<ModelApi, string> = { anthropic: 'anthropic-messages', openai: 'openai-completions', codex: 'openai-codex-responses' }
+type ModelApi = 'anthropic' | 'openai' | 'codex' | 'antigravity'
+const API: Record<ModelApi, string> = { anthropic: 'anthropic-messages', openai: 'openai-completions', codex: 'openai-codex-responses', antigravity: 'google-antigravity' }
 const jwtPart = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const CODEX_STAND_IN = `${jwtPart({ alg: 'none' })}.${jwtPart({ 'https://api.openai.com/auth': { chatgpt_account_id: 'openhut' } })}.gateway`
 const SERVER_HOST = config.host === '0.0.0.0' ? '127.0.0.1' : config.host
@@ -129,6 +130,7 @@ function routeOf({ gateway, slot }: { gateway: string; slot: Slots['primary'] })
   const provider = providers[slot.provider]
   if (provider.id === 'claude') return { api: 'anthropic', baseUrl: `${gateway}/u/anthropic`, model: provider.route({ gateway, model: slot.model }).model }
   if (provider.id === 'codex') return { api: 'codex', baseUrl: `${gateway}/u/codex`, model: slot.model }
+  if (provider.id === 'antigravity') return { api: 'antigravity', baseUrl: `${gateway}/u/antigravity`, model: slot.model }
   const route = provider.route({ gateway, model: slot.model })
   if (!route.baseUrl) throw new Error(`${provider.id} models don't run in the OpenHut loop yet. Pick another model.`)
   return { api: 'openai', baseUrl: route.baseUrl, model: route.model }
@@ -137,6 +139,7 @@ function routeOf({ gateway, slot }: { gateway: string; slot: Slots['primary'] })
 function streamsOf({ api, token }: { api: ModelApi; token: string }): ProviderStreams {
   if (api === 'anthropic') return anthropicMessagesApi()
   if (api === 'openai') return openAICompletionsApi()
+  if (api === 'antigravity') return antigravityApi({ token })
   const codex = openAICodexResponsesApi()
   const fetchAs = (url: string | URL | Request, init?: RequestInit) => {
     const headers = new Headers(init?.headers)

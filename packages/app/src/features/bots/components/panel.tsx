@@ -1,4 +1,4 @@
-import { PageHeader, DesktopNav } from '@/components/page-header'
+import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { PHONE, useMedia } from '@/lib/media'
 import { useId, useRef, useState } from 'react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button'
 import { DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { DialogCard } from '@/components/kit'
-import { useUpdateBot } from '@/lib/queries/bots'
+import { DialogCard } from '@/components/window'
+import { useUpdateBot } from '@/db/bots'
 import { Face } from '@/components/bot-face'
 import { useGitHubFace } from '@/features/bots/github-face'
 import { formValues } from '@/lib/form'
@@ -26,7 +26,7 @@ export function DoesDialog({ bot, tab: first = 'instructions', onClose }: { bot:
   const [tab, setTab] = useState(first)
   const soulRef = useRef<HTMLTextAreaElement>(null)
   return <DialogCard phoneTitle="What it does"
-    phoneAction={<Button form={formId} type="submit" variant="ghost" className="phone:px-2 text-action" disabled={!bot.canEdit || updateBot.isPending}>Save</Button>}
+    phoneAction={<Button form={formId} type="submit" variant="action" disabled={!bot.canEdit || updateBot.isPending}>Save</Button>}
     onClose={onClose} className="w-[560px] phone:gap-3 phone:px-4 phone:pt-0 phone:in-data-keyboard:gap-2 phone:in-data-keyboard:pb-2">
     <form id={formId} className="contents" onSubmit={(event) => {
       const field = formValues(event)
@@ -42,7 +42,7 @@ export function DoesDialog({ bot, tab: first = 'instructions', onClose }: { bot:
           <ToggleGroupItem value="instructions">Instructions</ToggleGroupItem>
           <ToggleGroupItem value="soul">Soul</ToggleGroupItem>
         </ToggleGroup>
-        {tab === 'soul' && bot.canEdit && <Button type="button" variant="ghost" size="sm" className="ml-auto text-mute phone:px-1 phone:text-[13px]" onClick={() => { if (soulRef.current) soulRef.current.value = DEFAULT_SOUL }}>Reset to default</Button>}
+        {tab === 'soul' && bot.canEdit && <Button variant="quiet" size="sm" className="ml-auto" onClick={() => { if (soulRef.current) soulRef.current.value = DEFAULT_SOUL }}>Reset to default</Button>}
       </div>
       <Textarea name="instructions" aria-label="Instructions" hidden={tab !== 'instructions'} maxLength={20000} readOnly={!bot.canEdit} defaultValue={bot.instructions} placeholder={`What does ${bot.name} do? Who does it answer, and what must it never do?`}
         className={BOX} />
@@ -50,7 +50,7 @@ export function DoesDialog({ bot, tab: first = 'instructions', onClose }: { bot:
       {tab === 'soul' && <p className="m-0 -mt-1 text-xs text-mute phone:in-data-keyboard:hidden">Who {bot.name} is and how it sounds, in every chat. It can change this itself when you ask; you'll see each change and can undo it.</p>}
       {updateBot.error && <p role="alert" className="m-0 text-xs text-fail">{updateBot.error.message}</p>}
       {!phone && <div className="flex shrink-0 items-center gap-2">
-        <span className="ml-auto flex gap-2"><Button type="button" data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!bot.canEdit || updateBot.isPending}>Save</Button></span>
+        <span className="ml-auto flex gap-2"><Button data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!bot.canEdit || updateBot.isPending}>Save</Button></span>
       </div>}
     </form>
   </DialogCard>

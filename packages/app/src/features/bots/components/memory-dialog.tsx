@@ -5,12 +5,13 @@ import { Delete02Icon, Note01Icon, PlusSignIcon } from '@hugeicons/core-free-ico
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Memory } from '@openhut/common/bots/memory.ts'
 import { Button } from '@/components/ui/button'
+import { ListRow } from '@/components/rows'
 import { Textarea } from '@/components/ui/textarea'
 import { CopyButton } from '@/components/copy-button'
 import { SceneLoading } from '@/components/empty-art'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorNote } from '@/components/error-note'
-import { I, PILL } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { useMemory, useUpdateMemory } from '@/features/bots/api/memory'
 import type { Crumb } from '@/features/bots/components/skills-dialog'
 import { formValues } from '@/lib/form'
@@ -53,10 +54,10 @@ function Entries({ bot, memory, head }: { bot: Bot; memory: Memory; head: (crumb
   }
   const save = ({ list, done }: { list: string[]; done: () => void }) => update.mutate({ entries: list }, { onSuccess: done })
   if (adding) return <form className="flex min-h-0 flex-1 flex-col pr-8 phone:pr-0" onSubmit={(event) => save({ list: [...entries, formValues(event)('text')], done: back })}>
-    {head({ label: 'New', onBack: back, action: <Button type="submit" variant="ghost" className="phone:px-2 text-action" disabled={update.isPending}>Save</Button> })}
+    {head({ label: 'New', onBack: back, action: <Button type="submit" variant="action" disabled={update.isPending}>Save</Button> })}
     <Textarea name="text" className="min-h-[160px] phone:min-h-12 phone:field-sizing-fixed phone:overflow-y-auto flex-1 resize-none text-sm" aria-label="New memory" required autoFocus={!phone} placeholder={`What should ${bot.name} remember?`} />
     <Feedback error={update.error} message="Couldn’t save this memory. Check the text and try again." />
-    {!phone && <Foot><span className="ml-auto flex gap-2"><Button type="button" data-cancel variant="secondary" onClick={back}>Cancel</Button><Button type="submit" disabled={update.isPending}>Save</Button></span></Foot>}
+    {!phone && <Foot><span className="ml-auto flex gap-2"><Button data-cancel variant="secondary" onClick={back}>Cancel</Button><Button type="submit" disabled={update.isPending}>Save</Button></span></Foot>}
   </form>
   if (selected !== undefined && picked !== null) return <form key={`${picked}:${selected}`} className="flex min-h-0 flex-1 flex-col pr-8 phone:pr-0"
     onSubmit={(event) => save({ list: entries.map((each, j) => j === picked ? formValues(event)('text') : each), done: back })}>
@@ -65,24 +66,24 @@ function Entries({ bot, memory, head }: { bot: Bot; memory: Memory; head: (crumb
     <Feedback error={update.error} message="Couldn’t update memory. Check the entry and try again." />
     {bot.canEdit && <Foot>
       {removing
-        ? <><span className="text-[13px] phone:basis-full">{bot.name} forgets it for good.</span>
-          <Button type="button" variant="destructive" size="sm" disabled={update.isPending} onClick={() => save({ list: entries.filter((_, j) => j !== picked), done: back })}>Remove</Button>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setRemoving(false)}>Cancel</Button></>
-        : <Button type="button" variant="destructive" onClick={() => setRemoving(true)}><I icon={Delete02Icon} size={14} />Remove</Button>}
+        ? <><span className="text-caption phone:basis-full">{bot.name} forgets it for good.</span>
+          <Button variant="destructive" size="sm" disabled={update.isPending} onClick={() => save({ list: entries.filter((_, j) => j !== picked), done: back })}>Remove</Button>
+          <Button variant="secondary" size="sm" onClick={() => setRemoving(false)}>Cancel</Button></>
+        : <Button variant="destructive" onClick={() => setRemoving(true)}><I icon={Delete02Icon} size={14} />Remove</Button>}
       {(!phone || !removing) && <span className="ml-auto flex gap-2"><Button type="reset" onClick={() => update.reset()} variant="secondary">Discard</Button><Button type="submit" disabled={update.isPending}>Save</Button></span>}
     </Foot>}
   </form>
   return <>
     {head(undefined, <>
-      {entries.length > 0 && <CopyButton text={entries.map((entry) => `- ${entry}`).join('\n')} label="Copy" plain={phone} variant="ghost" className={cn(PILL, 'phone:px-1')} />}
-      {bot.canEdit && <Button type="button" className={cn(PILL, 'gap-1 phone:px-2')} ref={add} onClick={() => { top.current = list.current?.scrollTop ?? 0; setAdding(true); setRemoving(false) }}><I icon={PlusSignIcon} size={14} />Add</Button>}
+      {entries.length > 0 && <CopyButton text={entries.map((entry) => `- ${entry}`).join('\n')} label="Copy" plain={phone} variant="ghost" />}
+      {bot.canEdit && <Button size="sm" ref={add} onClick={() => { top.current = list.current?.scrollTop ?? 0; setAdding(true); setRemoving(false) }}><I icon={PlusSignIcon} size={14} />Add</Button>}
     </>, entries.length ? `${memory.used.toLocaleString('en')} of ${memory.limit.toLocaleString('en')} characters` : undefined)}
     {!entries.length && <EmptyState art="memory" title="Nothing saved yet" line={`${bot.name} saves what it learns about you and your work here.`} />}
     {entries.length > 0 && <div ref={list} className="no-scrollbar -ml-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 phone:pr-0">
-      {entries.map((text, index) => <Button key={`${index}:${text}`} type="button" variant="bare" onClick={() => { top.current = list.current?.scrollTop ?? 0; setPicked(index) }}
-        className="flex h-[42px] phone:h-12 w-full shrink-0 items-center gap-3 rounded-md px-2.5 text-left text-sm text-ink hover:bg-hover">
+      {entries.map((text, index) => <ListRow key={`${index}:${text}`} onClick={() => { top.current = list.current?.scrollTop ?? 0; setPicked(index) }}
+       >
         <I icon={Note01Icon} size={15} className="shrink-0 text-mute" /><span className="min-w-0 truncate">{text}</span>
-      </Button>)}
+      </ListRow>)}
     </div>}
   </>
 }

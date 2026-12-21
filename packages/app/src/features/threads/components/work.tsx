@@ -4,21 +4,21 @@ import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { ToolCall, Work } from '@openhut/common/threads/thread.ts'
 import { Button } from '@/components/ui/button'
-import { Orb } from '@/components/orb'
+import { Orb } from '@/features/threads/components/orb'
 import { ActivityTime } from '@/features/threads/components/live'
 import { Spinner } from '@/components/ui/spinner'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Glyph } from '@/components/glyph'
 import { STEP_ICONS } from '@/components/icons'
-import { HIT_44, I, PILL } from '@/components/kit'
+import { I } from '@/components/ui/icon'
 import { botPath } from '@/config/paths'
 import { navigate } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { StatusMark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
-import { CARD_SHELL } from '@/components/chat-card'
+import { ChatCard } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
-import { useBotTools, useConnections, useSetToolPermission } from '@/lib/queries/connections'
+import { useBotTools, useConnections, useSetToolPermission } from '@/db/connections'
 import { connectionBrand } from '@/config/catalog'
 import { durationOf, hintOf, inputShown, kindOf, orbOf, splitLive, stackOf, workSummary, type StepKind } from '@/features/threads/steps'
 
@@ -52,7 +52,7 @@ export function WorkLine({ bot, work, notes = [], live, answered, onRetry, activ
           {!activity && (now ? <Square call={now} className="@min-[420px]/work:hidden" />
             : <Stack live={live} calls={work.calls} max={1} className="@min-[420px]/work:hidden" />)}
           <span className="flex min-w-0 items-center gap-x-2 gap-y-0.5 group-data-panel-open/work:flex-wrap">
-            <span key={now?.id} role={now && !activity ? 'status' : undefined} className={cn('min-w-0 truncate group-data-panel-open/work:whitespace-normal group-data-panel-open/work:wrap-anywhere', now && 'motion-safe:animate-[roll_.35s_cubic-bezier(.2,.8,.2,1)]')}>
+            <span key={now?.id} role={now && !activity ? 'status' : undefined} className={cn('min-w-0 truncate group-data-panel-open/work:whitespace-normal group-data-panel-open/work:wrap-anywhere', now && 'animate-fade')}>
               <span className={now && 'shimmer'}>{title}</span>
             </span>
             {count && <span className={cn('shrink-0 whitespace-nowrap text-mute-2 tabular-nums', trouble ? COMPACT_META : elapsed && !open && compactCount)}>· {count}</span>}
@@ -64,9 +64,9 @@ export function WorkLine({ bot, work, notes = [], live, answered, onRetry, activ
         </CollapsibleTrigger>
         {activity?.stop}
       </div>
-      <CollapsibleContent><ul className="mt-1 mr-0 mb-0.5 ml-[9px] flex list-none flex-col gap-0.5 border-l-[1.5px] border-hair py-0.5 pr-0 pl-3">
+      <CollapsibleContent><ul className="mt-1.5 mb-0.5 flex list-none flex-col gap-0.5 rounded-[10px] border border-hair px-3 py-1.5">
         {notes.map((note, index) => <li key={`note-${index}`} className="py-[3px] text-mute"><Md text={note} compact className="text-sm text-mute" /></li>)}
-        {folded > 0 && <li><Button type="button" variant="bare" className="-ml-1 rounded-md px-1 py-1 text-mute hover:bg-tint phone:min-h-11 pointer-coarse:min-h-11" onClick={() => { onExpand?.(); setUnfolded(true) }}>{folded} earlier steps</Button></li>}
+        {folded > 0 && <li><Button variant="quiet" className="phone:min-h-11 pointer-coarse:min-h-11" onClick={() => { onExpand?.(); setUnfolded(true) }}>{folded} earlier steps</Button></li>}
         {work.calls.slice(folded).map((call) => <Row onExpand={onExpand} key={call.id} call={call} />)}
         {error}
       </ul></CollapsibleContent>
@@ -92,7 +92,7 @@ function Stack({ live, calls, max, className }: { live: boolean; calls: ToolCall
   const { hidden, squares } = stackOf(calls, max)
   return <span aria-hidden className={cn('flex shrink-0 items-center pl-1.5', className)}>
     {hidden > 0 && <span className={cn(SQUARE, '-ml-1.5 w-7 pr-1.5 text-[10px] font-semibold text-mute bg-[color-mix(in_oklab,var(--ink)_8%,var(--canvas))]')}>+{hidden}</span>}
-    {squares.map((square) => <Square key={square.key} call={square.call} count={square.count} className={cn('-ml-1.5', live && 'motion-safe:animate-[pop_.4s_cubic-bezier(.34,1.56,.64,1)]', square.count > 1 && 'mr-1.5')} />)}
+    {squares.map((square) => <Square key={square.key} call={square.call} count={square.count} className={cn('-ml-1.5', live && 'animate-pop', square.count > 1 && 'mr-1.5')} />)}
   </span>
 }
 
@@ -158,7 +158,7 @@ function Row({ call, ms, onExpand }: { call: ToolCall; ms?: number; onExpand?: (
 }
 
 export function StopButton({ name, onStop }: { name: string; onStop: () => void }) {
-  return <Button type="button" variant="bare" aria-label={`Stop ${name}`} title={`Stop ${name}`} className={cn(HIT_44, STEP_FOCUS, 'ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-soft not-disabled:hover:bg-mid')} onClick={(event) => { keepComposerDown(event.currentTarget); onStop() }}><span className="block size-2 rounded-[1.5px] bg-ink" /></Button>
+  return <Button variant="secondary" size="icon-tight" round aria-label={`Stop ${name}`} title={`Stop ${name}`} className="ml-auto" onClick={(event) => { keepComposerDown(event.currentTarget); onStop() }}><span className="block size-2 rounded-[1.5px] bg-ink" /></Button>
 }
 
 export function RetryButton({ onRetry }: { onRetry: () => unknown }) {
@@ -167,7 +167,7 @@ export function RetryButton({ onRetry }: { onRetry: () => unknown }) {
     setPressed(true)
     void Promise.resolve(onRetry()).finally(() => setPressed(false))
   }
-  return <Button type="button" variant="secondary" className={cn(PILL, 'gap-1.5 not-italic')} disabled={pressed} aria-busy={pressed} onClick={press}>{pressed && <Spinner />}Retry</Button>
+  return <Button size="sm" variant="secondary" className="not-italic" disabled={pressed} aria-busy={pressed} onClick={press}>{pressed && <Spinner />}Retry</Button>
 }
 
 function labelOf(call: ToolCall) {
@@ -186,10 +186,10 @@ function Detail({ title, text }: { title: string; text: string }) {
 function Blocked({ bot, call }: { bot: Bot; call: ToolCall }) {
   const connectionId = call.connectionId
   if (!connectionId) return null
-  return <div className={cn(CARD_SHELL, 'flex-row flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5')}>
+  return <ChatCard className="flex-row flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
     <Square call={call} />
     <AppBlocked bot={bot} call={call} connectionId={connectionId} />
-  </div>
+  </ChatCard>
 }
 
 const NOW_SET = { allow: 'Always allow', ask: 'Ask first' }
@@ -200,12 +200,12 @@ function AppBlocked({ bot, call, connectionId }: { bot: Bot; call: ToolCall; con
   const reads = tools.data?.filter((tool) => tool.group === 'read').map((tool) => tool.name) ?? []
   const allow = () => set.mutate({ agentId: bot.id, connectionId, tools: reads, permission: 'allow' })
   const now = tools.data?.find((tool) => tool.name === call.tool)?.permission
-  if (now) return <span className="min-w-0 flex-1 text-[13px] text-mute">{call.label} was set to Never. It’s {NOW_SET[now]} now. {set.isSuccess && <span role="status">Ask again.</span>}</span>
+  if (now) return <span className="min-w-0 flex-1 text-caption text-mute">{call.label} was set to Never. It’s {NOW_SET[now]} now. {set.isSuccess && <span role="status">Ask again.</span>}</span>
   return <>
-    <span className="min-w-0 flex-1 text-[13px] text-ink">{call.label} is set to Never</span>
+    <span className="min-w-0 flex-1 text-caption text-ink">{call.label} is set to Never</span>
     <span className="flex shrink-0 gap-1.5">
-      {call.kind === 'read' && bot.canEdit && <Button type="button" variant="secondary" className={PILL} disabled={!reads.length || set.isPending} onClick={allow}>Allow reads</Button>}
-      <Button type="button" variant="ghost" className={PILL} onClick={() => navigate(`${botPath({ botId: bot.id, dialog: 'apps', detail: connectionId })}#${encodeURIComponent(call.tool)}`)}>Change permission</Button>
+      {call.kind === 'read' && bot.canEdit && <Button size="sm" variant="secondary" disabled={!reads.length || set.isPending} onClick={allow}>Allow reads</Button>}
+      <Button size="sm" variant="ghost" onClick={() => navigate(`${botPath({ botId: bot.id, dialog: 'apps', detail: connectionId })}#${encodeURIComponent(call.tool)}`)}>Change permission</Button>
     </span>
     <Feedback className="basis-full" error={set.error} message="Couldn’t allow reads. Check permissions and try again." />
   </>

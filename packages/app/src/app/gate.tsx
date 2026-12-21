@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
-import { shown } from '@/lib/native'
+import { isPhone, LAUNCHER, shown } from '@/lib/native'
 import { ErrorNote } from '@/components/error-note'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -24,6 +24,7 @@ function Down({ error, retrying, onRetry }: { error: Error; retrying: boolean; o
   useEffect(shown, [])
   return <div className="flex h-dvh flex-col items-center justify-center gap-3 bg-sidebar phone:bg-canvas px-8 text-center">
     <ErrorNote message={error.message} />
-    <Button type="button" variant="secondary" disabled={retrying} onClick={onRetry}>{retrying ? 'Trying…' : 'Try again'}</Button>
+    <Button variant="secondary" disabled={retrying} onClick={onRetry}>{retrying ? 'Trying…' : 'Try again'}</Button>
+    {isPhone() && <Button variant="quiet" onClick={() => location.replace(`${LAUNCHER}/?huts`)}>Your huts</Button>}
   </div>
 }

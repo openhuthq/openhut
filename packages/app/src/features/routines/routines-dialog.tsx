@@ -1,4 +1,4 @@
-import { PageHeader, DesktopNav } from '@/components/page-header'
+import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { PhoneNav } from '@/components/phone-nav'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { afterPageChange, useEdgeBack } from '@/components/push-list'
@@ -6,15 +6,17 @@ import { ArrowRight01Icon, CancelCircleIcon, CircleIcon, Loading02Icon } from '@
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Routine } from '@openhut/common/routines/routine.ts'
 import { Button } from '@/components/ui/button'
+import { ListRow } from '@/components/rows'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { useConfirming } from '@/components/confirm-button'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorNote } from '@/components/error-note'
-import { DialogCard, I, Loading, SPLIT_DIALOG } from '@/components/kit'
+import { Loading } from '@/components/status'
+import { I } from '@/components/ui/icon'
+import { DialogCard } from '@/components/window'
 import { botPath } from '@/config/paths'
 import { Face } from '@/components/bot-face'
-import { useRunRoutine, useStopRoutine, useUpdateRoutine } from '@/features/routines/api'
-import { useRoutines } from '@/lib/queries/routines'
+import { useRunRoutine, useStopRoutine, useUpdateRoutine, useRoutines } from '@/db/routines'
 import { Switch } from '@/components/ui/switch'
 import { dateOf, dayOf, nextOf, onceOf, scheduleOf, timeOf } from '@/lib/when'
 import { navigate, open as showOverlay, usePath } from '@/lib/router'
@@ -31,7 +33,7 @@ export function RoutinesDialog({ bot, open, onClose }: { bot: Bot; open: string 
     {!routines.data && !routines.error && <Loading />}
     {!open && routines.data?.length === 0 && <Empty bot={bot} />}
   </PhoneRoutines>
-  return <DialogCard onClose={onClose} className={cn(SPLIT_DIALOG, 'flex-col')}>
+  return <DialogCard onClose={onClose} className={cn('h-[min(720px,calc(100vh-48px))] w-[min(1080px,calc(100vw-32px))] gap-0 overflow-hidden p-0 phone:flex-col phone:[&>div:has(>nav)]:flex-col phone:[&_nav]:max-h-[30%] phone:[&_nav]:w-full phone:[&_nav]:border-r-0 phone:[&_nav]:border-b phone:[&_section]:min-h-0 phone:[&_section>div:last-child]:flex-wrap', 'flex-col')}>
     <PageHeader as={DialogTitle} trailing={<DesktopNav onClick={onClose} />} title={<><Face bot={bot} size={36} />Routines</>} className="mb-0 min-h-14 border-b border-hair" />
     <ErrorNote className="mx-5 mt-3 w-auto" message={routines.error?.message} />
     {!routines.data && !routines.error && <Loading />}
@@ -91,15 +93,15 @@ function PhoneRoutines({ bot, selected, items, onClose, children }: {
       {children}
       {selected ? item ? <Detail key={item.id} bot={bot} routine={item} now={now} onRemoved={back} /> : items && <p className="p-4">This routine is no longer available.</p> : <>
         {items && items.length > 0 && <nav ref={list} aria-label="Routines" className="min-h-0 flex-1 overflow-y-auto px-4">
-          {items.map((each) => <Button key={each.id} data-item={each.id} type="button" variant="bare"
-            className="flex min-h-14 w-full items-center gap-3 border-b border-hair py-3 hover:bg-hover"
+          {items.map((each) => <ListRow size="lg" key={each.id} data-item={each.id}
+            className="border-b border-hair"
             onClick={() => { origin.current = { id: each.id, top: list.current?.scrollTop }; show(each.id) }}>
             <span className="grid min-w-0 flex-1 gap-1">
               <span className="text-base font-medium">{each.name}</span>
-              <span className="flex items-start gap-1.5 text-[13px] text-mute"><StatusCircle routine={each} />{each.stopped ? 'Stopped' : lineOf({ routine: each, now })}</span>
+              <span className="flex items-start gap-1.5 text-caption text-mute"><StatusCircle routine={each} />{each.stopped ? 'Stopped' : lineOf({ routine: each, now })}</span>
             </span>
             <I icon={ArrowRight01Icon} size={16} className="shrink-0 text-mute" />
-          </Button>)}
+          </ListRow>)}
         </nav>}
       </>}
     </div>
@@ -120,7 +122,7 @@ function Split({ bot, routines, open }: { bot: Bot; routines: Routine[]; open: s
         className="flex gap-2.5 rounded-lg px-2 py-2 text-ink no-underline hover:bg-hover aria-[current]:bg-picked">
         <StatusCircle routine={each} />
         <span className="grid min-w-0 gap-0.5">
-          <span className="truncate text-[13px]/[18px]">{each.name}</span>
+          <span className="truncate text-caption">{each.name}</span>
           <span className="truncate text-xs text-mute">{lineOf({ routine: each, now })}</span>
         </span>
       </a>)}
@@ -141,12 +143,12 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
       <div className="grid gap-1.5">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className="m-0 text-base font-semibold text-balance">{routine.name}</h2>
-          {(routine.stopped || routine.last?.status === 'failed' || running) && <span className={cn('hidden text-[13px] phone:block', routine.last?.status === 'failed' && !routine.stopped && !running ? 'text-fail' : 'text-mute')}>
+          {(routine.stopped || routine.last?.status === 'failed' || running) && <span className={cn('hidden text-caption phone:block', routine.last?.status === 'failed' && !routine.stopped && !running ? 'text-fail' : 'text-mute')}>
             {routine.stopped ? 'Stopped' : running ? 'Running now' : 'Last run failed'}
           </span>}
         </div>
         <div className="flex flex-wrap items-center gap-x-4">
-          <p className="m-0 flex flex-wrap items-center gap-x-1.5 text-[13px] text-body">
+          <p className="m-0 flex flex-wrap items-center gap-x-1.5 text-caption text-body">
             <span>{routine.stopped ?? whenOf(routine)}</span>
             {routine.until && !routine.stopped && <><span className="text-mute-2">·</span><span>until {dateOf(new Date(routine.until))}</span></>}
           </p>
@@ -169,14 +171,14 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
     <Feedback error={run.error} message="Couldn’t confirm the run. Check the last run before trying again." />
     <div ref={box} className="flex items-center gap-2 border-t border-hair px-5 py-3 phone:shrink-0 phone:flex-wrap phone:px-4">
       {confirming
-        ? <><span className="text-[13px]">{routine.stopped ? 'Takes it off the list.' : `${bot.name} won’t run it again.`}</span>
-          <span className="ml-auto flex gap-2"><Button type="button" variant="secondary" autoFocus onClick={() => setConfirming(false)}>Cancel</Button>
-            <Button type="button" variant="destructive" disabled={stop.isPending || !bot.canEdit} onClick={() => stop.mutate(routine.id, { onSuccess: removed })}>{action}</Button></span></>
+        ? <><span className="text-caption">{routine.stopped ? 'Takes it off the list.' : `${bot.name} won’t run it again.`}</span>
+          <span className="ml-auto flex gap-2"><Button variant="secondary" autoFocus onClick={() => setConfirming(false)}>Cancel</Button>
+            <Button variant="destructive" disabled={stop.isPending || !bot.canEdit} onClick={() => stop.mutate(routine.id, { onSuccess: removed })}>{action}</Button></span></>
         : <>
-          <span className="text-[13px] text-body">{routine.stopped ? 'Want it running again?' : 'Want it different?'} <Button type="button" variant="link" onClick={() => navigate(botPath({ botId: bot.id }))}>Tell {bot.name}</Button>.</span>
+          <span className="text-caption text-body">{routine.stopped ? 'Want it running again?' : 'Want it different?'} <Button variant="link" onClick={() => navigate(botPath({ botId: bot.id }))}>Tell {bot.name}</Button>.</span>
           {bot.canEdit && <span className="ml-auto flex gap-2">
-            {!routine.stopped && <Button type="button" variant="secondary" disabled={running} aria-live="polite" onClick={() => run.mutate(routine.id)}>{running ? 'Running…' : 'Run now'}</Button>}
-            <Button type="button" variant="destructive" onClick={() => setConfirming(true)}>{action}</Button>
+            {!routine.stopped && <Button variant="secondary" disabled={running} aria-live="polite" onClick={() => run.mutate(routine.id)}>{running ? 'Running…' : 'Run now'}</Button>}
+            <Button variant="destructive" onClick={() => setConfirming(true)}>{action}</Button>
           </span>}
         </>}
     </div>
@@ -213,7 +215,7 @@ function Empty({ bot }: { bot: Bot }) {
 
 function Settings({ bot, routine }: { bot: Bot; routine: Routine }) {
   const update = useUpdateRoutine(bot.id)
-  return <label className="flex min-h-8 items-center gap-3 text-[13px] phone:min-h-11"><span className="shrink-0 text-mute">No end date</span>
+  return <label className="flex min-h-8 items-center gap-3 text-caption phone:min-h-11"><span className="shrink-0 text-mute">No end date</span>
     <Switch checked={routine.until === null} aria-label="No end date" disabled={update.isPending}
       onCheckedChange={(on) => update.mutate({ id: routine.id, until: on ? null : new Date(Date.now() + 90 * DAY_MS).toISOString() })} />
     <Feedback error={update.error} message="Couldn’t change the end date. Check the schedule and try again." />
