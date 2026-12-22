@@ -7,7 +7,7 @@ import { Press } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
 import { coverBelow, useEdgeSwipe } from '@/lib/edge'
 import { PHONE, slide } from '@/lib/media'
-import { clearNavUnder, enterNav } from '@/lib/nav-spring'
+import { clearNavUnder, enterNav, setNavRest } from '@/lib/nav-spring'
 import { useScrollMemory } from '@/lib/scroll-memory'
 
 const useSyncEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
@@ -38,7 +38,7 @@ export function PushList<T extends PushItem>({ head, items, onPick, group, label
   }
   return <section aria-label={inline ? label : 'Sections'} data-moves={inline ? undefined : true} className={inline ? 'flex min-h-0 flex-1 flex-col bg-canvas' : 'push-under flex min-h-0 flex-1 flex-col'}>
     {inline
-      ? <header className="flex h-13 shrink-0 items-center px-4"><h1 className="m-0 text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink">{head}</h1></header>
+      ? <header className="mb-2 flex h-11 shrink-0 items-center px-4"><h1 className="m-0 text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink">{head}</h1></header>
       : <PhoneHeader label={label} title={head} />}
     <div ref={setScroller} data-scroll-root={inline || undefined} className="no-scrollbar flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 pb-6">
       {[...groups].map(([title, rows]) => <div key={title} className="flex shrink-0 flex-col gap-2">
@@ -97,7 +97,11 @@ export function PushPage({ back, label, onBack, customHeader, children }: { cust
   useSyncEffect(() => {
     const element = page.current
     if (!element || !matchMedia(PHONE).matches) return
-    enterNav(element)
+    // Inside a sheet that is still rising, the page arrives with it.
+    if (element.closest('[role=dialog]')?.getAnimations().length) {
+      element.style.animation = 'none'
+      setNavRest(element)
+    } else enterNav(element)
     return () => clearNavUnder(element)
   }, [])
   useEffect(() => {

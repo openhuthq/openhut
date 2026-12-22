@@ -31,7 +31,7 @@ type Swipe = {
   crossed: boolean
 }
 
-type Page = { page: RefObject<HTMLElement | null>; back: (velocity?: number) => void; axis?: SwipeAxis }
+type Page = { page: RefObject<HTMLElement | null>; back: (velocity?: number, axis?: 'x' | 'y') => void; axis?: SwipeAxis }
 
 let swipe: Swipe | null = null
 const stack: Page[] = []
@@ -136,7 +136,7 @@ function end(event: TouchEvent) {
       ? dismisses({ dy: dist, height: extent, speed })
       : backs({ dx: dist, width: extent, speed })
   )
-  if (committed) current.back(speed * 1000)
+  if (committed) current.back(speed * 1000, axis)
   else slide({ element, to: '0 0', velocity: speed * 1000, axis })
 }
 
@@ -213,10 +213,10 @@ export function edgePage(entry: Page): () => void {
   }
 }
 
-export function useEdgeSwipe({ page, onBack, axis = 'x' }: { page: RefObject<HTMLElement | null>; onBack: (velocity?: number) => void; axis?: SwipeAxis }) {
+export function useEdgeSwipe({ page, onBack, axis = 'x' }: { page: RefObject<HTMLElement | null>; onBack: (velocity?: number, axis?: 'x' | 'y') => void; axis?: SwipeAxis }) {
   const latest = useRef(onBack)
   latest.current = onBack
-  useEffect(() => edgePage({ page, axis, back: (velocity) => latest.current(velocity) }), [page, axis])
+  useEffect(() => edgePage({ page, axis, back: (velocity, direction) => latest.current(velocity, direction) }), [page, axis])
 }
 
 export function useSwipeForward({ element, enabled, onForward }: { element: RefObject<HTMLElement | null>; enabled: boolean; onForward: () => void }) {

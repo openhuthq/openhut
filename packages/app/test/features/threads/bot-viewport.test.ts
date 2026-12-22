@@ -1,10 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { botAnchor, elapsedLabel } from '../../../src/features/threads/bot-viewport.ts'
+import { botAnchor } from '../../../src/features/threads/bot-viewport.ts'
 
-test('timers stay nonnegative through minute rollover', () => {
-  assert.deepEqual([-1, 59999, 60000, 61000].map(time => elapsedLabel(0, time)), ['0s', '59s', '1m', '1m'])
-})
 
 test('anchor prefers the pressed or focused visible survivor and retains partial offsets', () => {
   const rows = Array.from({ length: 30 }, (_, i) => ({ id: String(i), top: (i - 9) * 44 - 17, height: 44 }))

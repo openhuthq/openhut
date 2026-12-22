@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Tooltip } from '@/components/ui/tooltip'
 import { CopyButton } from '@/components/copy-button'
 import { useConfirming } from '@/components/confirm-button'
-import { ErrorNote } from '@/components/error-note'
+import { ErrorNote, LoadError } from '@/components/error-note'
 import { Loading } from '@/components/status'
 import { I } from '@/components/ui/icon'
 import { DialogCard } from '@/components/window'
@@ -48,14 +48,14 @@ export function WebhooksDialog({ bot, selected, onClose }: { selected?: string; 
     {create.error && <ErrorNote className="mx-6 mb-4 w-auto" message={create.error.message} />}
   </>
   if (useMedia(PHONE)) return <PhoneWebhooks id={selected} bot={bot} items={webhooks.data} onClose={onClose} footer={footer}>
-    <ErrorNote className="mx-5 mt-3 w-auto" message={webhooks.error?.message} />
+    <LoadError of={webhooks} />
     {!webhooks.data && !webhooks.error && <Loading />}
   </PhoneWebhooks>
   const items = selected ? webhooks.data?.filter((item) => item.id === selected) : webhooks.data
   return <DialogCard onClose={onClose} className="max-h-[min(680px,calc(100vh-48px))] w-[560px] gap-0 overflow-hidden p-0">
     <PageHeader as={DialogTitle} trailing={<DesktopNav onClick={onClose} />} title="Webhooks" className="mb-0 min-h-14 border-b border-hair" />
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-6 pb-4 phone:px-3">
-      <ErrorNote message={webhooks.error?.message} />
+      <LoadError of={webhooks} />
       {!webhooks.data && !webhooks.error && <Loading />}
       {items && (items.length
         ? items.map((webhook) => <WebhookItem key={webhook.id} bot={bot} webhook={webhook} onRemoved={selected ? onClose : undefined} />)

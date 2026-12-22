@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Usage, type BotUsage, type CreditSummary } from '@openhut/common/usage.ts'
 import { Face } from '@/components/bot-face'
 import { CreditActions } from '@/components/credit-alert'
-import { ErrorNote } from '@/components/error-note'
+import { ErrorNote, LoadError } from '@/components/error-note'
 import { Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
 import { I } from '@/components/ui/icon'
 import { Button } from '@/components/ui/button'
@@ -25,11 +25,7 @@ export function UsageReport({ phone = false }: { phone?: boolean }) {
   const cloud = !!useCloudUrl()
   const usage = useQuery({ queryKey: USAGE_KEY, queryFn: () => request({ schema: Usage, path: '/api/usage' }) })
   if (usage.isPending) return <SettingsSkeleton count={3} />
-  if (!usage.data) return <Rows>
-    <Row wide icon={<I icon={Coins01Icon} size={20} className="text-hue-amber" />} title="Usage unavailable" note="Check your connection and try again.">
-      <Button variant="secondary" disabled={usage.isFetching} onClick={() => void usage.refetch()}>Try again</Button>
-    </Row>
-  </Rows>
+  if (!usage.data) return <LoadError of={usage} line="Couldn’t load usage." />
   const { agents: bots, credits } = usage.data
   const historical = cloud && bots.some((bot) => Math.abs(bot.lifetime - bot.used) >= 0.000001)
   return <>
@@ -174,7 +170,7 @@ function PhoneBot({ row, bot, cloud, paused }: { row: BotUsage; bot?: Bot; cloud
     ...(tokens ? [['AI tokens', count.format(tokens.total)], ['Input', count.format(tokens.input)], ['Output', count.format(tokens.output)], ['Cache', count.format(tokens.cached)]] : [['AI tokens', 'Unavailable']]),
   ]
   return <details className="group text-ink tabular-nums">
-    <summary className="flex min-h-16 cursor-pointer list-none items-center gap-2.5 px-3.5 py-2.5 active:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+    <summary className="flex min-h-16 cursor-pointer list-none items-center gap-2.5 px-3.5 py-2.5 active:bg-hover focus-visible:bg-hover [&::-webkit-details-marker]:hidden">
       <Face bot={bot ?? { id: row.id, instructions: '' }} size={34} still />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[16px]/5 font-medium" title={name}>{name}</span>

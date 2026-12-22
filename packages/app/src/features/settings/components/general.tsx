@@ -17,7 +17,7 @@ import { personName } from '@/lib/format'
 import { useInstallSettings, useUpdateInstallSettings } from '@/db/install-settings'
 import { setTheme, useLook, useTheme, type Theme } from '@/lib/theme'
 import { Feedback } from '@/components/feedback'
-import { ErrorNote } from '@/components/error-note'
+import { ErrorNote, LoadError } from '@/components/error-note'
 import { TOUCH, useMedia } from '@/lib/media'
 import { isPhone } from '@/lib/native'
 import { useSetVoice, useVoice } from '@/lib/dictation'
@@ -168,7 +168,7 @@ function DictationRow() {
   const query = useVoice()
   const voice = query.data
   const setVoice = useSetVoice()
-  if (!voice) return query.error ? <ErrorNote message={query.error.message} /> : <SettingsSkeleton />
+  if (!voice) return query.error ? <LoadError of={query} /> : <SettingsSkeleton />
   const current = voice.choices.find((choice) => choice.id === voice.provider)
   const none = voice.choices.length === 0
   const note = none ? <>Needs ChatGPT, OpenRouter or OpenAI. <a href="/settings/models" className="text-mute underline">Connect one in Models</a></> : current ? (touch ? 'Tap the mic to dictate a message' : 'Use the mic or press ⌥Space') : 'Off for everyone'

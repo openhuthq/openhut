@@ -15,7 +15,7 @@ import { ConfirmIcon } from '@/components/confirm-button'
 import { CopyButton } from '@/components/copy-button'
 import { SceneLoading } from '@/components/empty-art'
 import { EmptyState } from '@/components/empty-state'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { skillIcon } from '@/components/icons'
 import { Loading } from '@/components/status'
@@ -59,13 +59,13 @@ export function SkillsBrowser({ bot, head, selection }: { selection?: SkillSelec
   if (id) return <>
     <div ref={detail}>{head({ label: picked?.name ?? 'Skills', onBack: back })}</div>
     {picked ? <SkillDetail key={id} bot={bot} skillId={id} draft={drafts[id]} setDraft={(body) => setDraft(id, body)} onDeleted={back} />
-      : skills.error ? <ErrorNote message={skills.error.message} />
+      : skills.error ? <LoadError of={skills} />
       : skills.data ? <p>This skill is no longer available.</p> : <SceneLoading />}
   </>
   const groups: [string, Skill[]][] = [['Learned', all.filter((skill) => !skill.builtIn)], ['Built in', all.filter((skill) => skill.builtIn)]]
   return <>
     {head(undefined, all.length ? (all.length === 1 ? '1 skill' : `${all.length} skills`) : undefined)}
-    <ErrorNote message={skills.error?.message} />
+    <LoadError of={skills} />
     {!skills.data && !skills.error && <SceneLoading />}
     {skills.data && !all.length && <EmptyState art="skills" title="No skills yet" line={`Show ${bot.name} how to do something once, and it remembers how.`} />}
     {all.length > 0 && <nav ref={list} aria-label="Skills" className="no-scrollbar -ml-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 phone:pr-0 pb-2">
@@ -110,7 +110,7 @@ function SkillDetail({ bot, skillId, draft, setDraft, onDeleted }: { bot: Bot; s
           onConfirm={(done) => deleteSkill.mutate(undefined, { onSuccess: () => { done(); setDraft(undefined); onDeleted() } })} />}
       </span>
     </div>
-    <ErrorNote message={skill.error?.message} />
+    <LoadError of={skill} />
     <Feedback error={deleteSkill.error} message="Couldn’t delete this skill. Check the skill list and try again." />
     <Feedback error={changed && updateSkill.error} message="Couldn’t save this skill. Check your changes and try again." />
     {!skill.data && !skill.error && <Loading />}

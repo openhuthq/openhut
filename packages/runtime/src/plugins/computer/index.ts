@@ -1,7 +1,7 @@
 import { definePlugin } from '../../core/plugin.ts'
 import { computerRoutes } from './routes.ts'
 
-const CLEANUP = 'Check free disk space before large installs or builds. When you finish a task, clean up temporary files, caches and reinstallable dependencies you created in disposable worktrees. Keep user files, uncommitted changes and anything another task may need.'
+const WORK_NOTE = 'Work in ~/tmp, repo clones included. It is not saved when your computer sleeps, so push or move out anything worth keeping before you end a turn.'
 
 const BROWSER_NOTE = `## Web browser
 
@@ -19,5 +19,5 @@ Never reach the browser another way while a person is using it: no second agent-
 export const computer = definePlugin({
   name: 'computer',
   routes: () => ({ '/api/bots': computerRoutes }),
-  bot: ({ agent: bot }) => ({ instructions: [bot.code_execution && CLEANUP, bot.web_browser && BROWSER_NOTE].filter(Boolean).join('\n\n') }),
+  bot: ({ agent: bot }) => ({ instructions: [bot.code_execution && WORK_NOTE, bot.web_browser && BROWSER_NOTE].filter(Boolean).join('\n\n') }),
 })

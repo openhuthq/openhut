@@ -11,7 +11,7 @@ import { I } from '@/components/ui/icon'
 import { SplitPanel, SplitTabs, type PaneProps, type SplitTab } from '@/components/split-panel'
 import { PaneHead } from '@/components/window'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { BOT_DIALOGS, botPath, artifactPath, goneBotPath, THREAD_PREFIX, threadRoute, type BotDialog } from '@/config/paths'
@@ -133,7 +133,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   if (away) return <Redirect to={away} />
   if (!bot.data) return <div className="flex min-w-0 flex-1 phone:flex-col">
     {phone && <PhoneHeader back label="Bot" title="Bot" onClose={back} />}
-    <section className="grid flex-1 place-items-center bg-canvas">{bot.isPending && <SceneLoading />}{!gone && <ErrorNote message={bot.error?.message} />}</section>
+    <section className="grid flex-1 place-items-center bg-canvas">{bot.isPending && <SceneLoading />}{!gone && <LoadError of={fetched} />}</section>
   </div>
   // Keep interactive bot dialogs and the live computer session mounted across background refetches while still rejecting placeholders and errors.
   const canEdit = settled(fetched) && fetched.data?.id === botId && !!fetched.data.canEdit

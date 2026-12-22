@@ -59,7 +59,7 @@ export function Composer({ covered = false, bot, threadId, draftKey = threadId, 
       grow(box.current)
       box.current.dispatchEvent(new Event('input'))
     }
-    if (!covered && !box.current?.closest('[inert]') && takeComposerFocus()) box.current?.focus()
+    if (!covered && !box.current?.closest('[inert]') && takeComposerFocus()) box.current?.focus({ preventScroll: true })
     const save = () => { if (box.current) keepDraft({ threadId: draftKey, text: box.current.value }) }
     addEventListener('pagehide', save)
     return () => { removeEventListener('pagehide', save); save() }

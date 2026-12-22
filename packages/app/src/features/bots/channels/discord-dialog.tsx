@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { Busy, Status } from '@/components/status'
 import { I } from '@/components/ui/icon'
 import { SetupSheet, Step } from '@/components/window'
@@ -57,7 +57,7 @@ export function DiscordDialog({ bot, channel, onClose }: { bot: Bot; channel: Ch
           {channel.link && <div><Button variant="secondary" size="sm" href={channel.link} target="_blank" rel="noreferrer"><I icon={LinkSquare02Icon} size={12} />Add {bot.name} to a server</Button></div>}
           <Hint>Discord opens with the right permissions already ticked. Pick the server, then <b>Authorize</b>.</Hint>
           <span className="inline-flex items-center gap-2 text-xs text-mute"><Spinner className="size-3" />Waiting for {bot.name} to join…</span>
-          <ErrorNote message={conversations.error?.message} />
+          <LoadError of={conversations} />
         </>}
         {live && channel.link && <a className="w-fit text-xs text-mute" href={channel.link} target="_blank" rel="noreferrer">Add it to another server</a>}
       </Step>

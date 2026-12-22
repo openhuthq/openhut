@@ -1,4 +1,5 @@
 import { type ReactElement, type SyntheticEvent } from 'react'
+import { Checkbox } from '@base-ui/react/checkbox'
 import { toast } from 'sonner'
 import { botPath } from '@/config/paths'
 import { navigate, useOpen, usePath } from '@/lib/router'
@@ -146,7 +147,7 @@ export function SnoozeButton({ thread, disabled }: { thread: SourcedThread; disa
   </DropdownMenu>
 }
 
-export function ThreadMenu({ thread, onRename, onSettle, onCopy, disabled, children }: { thread: SourcedThread; onRename: () => void; onSettle?: () => void; onCopy: () => void; disabled: boolean; children: ReactElement }) {
+export function ThreadMenu({ thread, onRename, onSettle, onCopy, disabled, moreClass, children }: { moreClass?: string; thread: SourcedThread; onRename: () => void; onSettle?: () => void; onCopy: () => void; disabled: boolean; children: ReactElement }) {
   const menu = <>
     <DropdownMenuItem onClick={onRename}><I icon={PencilEdit02Icon} size={16} />Rename</DropdownMenuItem>
     {onSettle && <DropdownMenuItem disabled={disabled} onClick={onSettle}><I icon={Tick02Icon} size={16} />Settle</DropdownMenuItem>}
@@ -154,9 +155,15 @@ export function ThreadMenu({ thread, onRename, onSettle, onCopy, disabled, child
   </>
   return <div className="flex min-w-0 flex-1 items-center pr-1 phone:pr-0">
     <LongPressMenu menu={menu}>{children}</LongPressMenu>
-    <DropdownMenu>
+    <span className={cn('flex', moreClass)}><DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" data-thread-menu aria-label={`More options for ${shownTitle(thread.title)}`} title="More" />}><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
       <DropdownMenuContent align="end">{menu}</DropdownMenuContent>
-    </DropdownMenu>
+    </DropdownMenu></span>
   </div>
+}
+
+export function PickBox({ id, checked, disabled, onPick }: { id: string; checked: boolean; disabled: boolean; onPick: () => void }) {
+  return <Checkbox.Root disabled={disabled} data-pick={id} checked={checked} onCheckedChange={onPick} className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-mid bg-card p-0 data-checked:border-ink data-checked:bg-ink phone:size-[22px] phone:rounded-md phone:border-[1.5px] phone:data-checked:border-primary phone:data-checked:bg-primary">
+    <Checkbox.Indicator className="flex text-card phone:text-primary-foreground"><I icon={Tick02Icon} size={11} className="phone:size-3.5" /></Checkbox.Indicator>
+  </Checkbox.Root>
 }

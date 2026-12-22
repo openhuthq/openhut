@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 
 const SCREENS = ['features', 'app'].map((dir) => new URL(`../src/${dir}/`, import.meta.url))
 const RAW_CONTROL = /<(button|input|select|textarea|dialog)\b/
@@ -74,4 +74,14 @@ test('picker Done keeps the primary focus pair in both themes and plain actions 
       .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
     assert.ok(1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) >= 4.5)
   }
+})
+
+test('nothing draws a focus ring, and focus cues wait for a key', () => {
+  const src = new URL('../src/', import.meta.url)
+  for (const file of readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.tsx'))) {
+    assert.doesNotMatch(readFileSync(new URL(file, src), 'utf8'), /focus[a-z-]*:(-?outline-(?!none)|(inset-)?ring-(?!0))/, file)
+  }
+  assert.match(readFileSync(new URL('index.css', src), 'utf8'), /@custom-variant focus-visible \(&:focus-visible:where\(html\[data-keys\]/)
+  // The self-hosted export leaves src/cloud out.
+  for (const entry of ['main.tsx', 'cloud/main.tsx'].filter((name) => existsSync(new URL(name, src)))) assert.match(readFileSync(new URL(entry, src), 'utf8'), /^followKeyboard\(\)$/m)
 })

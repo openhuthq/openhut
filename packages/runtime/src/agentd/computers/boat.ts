@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { createInterface } from 'node:readline'
 import { PassThrough, Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
+import { BOT_HOME } from '@openhut/common/threads/thread.ts'
 import { config } from '../config.ts'
 import { computerFiles } from '../files/files.ts'
 import { BOT_API_PORT } from '../ports.ts'
@@ -26,6 +27,8 @@ const SCREEN_INSTALL = 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt
 // Boxes made before the bot image had Google Chrome keep Chrome for Testing, which Google refuses for sign-in; amd64 only, as
 // in install/agent.Dockerfile.
 const CHROME_INSTALL = 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null && curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/chrome.deb >/dev/null && rm /tmp/chrome.deb && echo /opt/google/chrome/chrome > /etc/hermes/chromium-executable-path && ln -sf /opt/google/chrome/product_logo_48.png /usr/share/pixmaps/browser.png && rm -rf /var/lib/apt/lists/*'
+// Boat leaves ~/tmp out of the saved disk, so bots' worktrees and installs never slow a wake.
+const UNSAVED = `cd ${BOT_HOME} && mkdir -p tmp && { grep -qxF /tmp/ .boatignore 2>/dev/null || printf '\\n/tmp/\\n' >> .boatignore; }`
 const SETTLE_SECONDS = 900
 const RUN_SECONDS = 60
 const LAUNCH_MS = (SETTLE_SECONDS + 300) * 1000
@@ -51,8 +54,15 @@ const BAKE = [
   'sync',
 ].join('\n')
 
-type Box = { id: string; state: string; subdomain?: string; labels: Record<string, string> }
-type Saved = { spec: ComputerSpec; startedAt?: string; url?: string; applied?: Record<string, string>; box?: string }
+type Box = { id: string; state: string; type?: string; subdomain?: string; labels: Record<string, string> }
+type Saved = { spec: ComputerSpec; startedAt?: string; sleptAt?: string; url?: string; applied?: Record<string, string>; box?: string }
+class Refused extends Error {
+  code?: string
+  constructor(message: string, code?: string) {
+    super(message)
+    this.code = code
+  }
+}
 type Ran = { exitCode: number | null; stdout: string; stderr?: string }
 
 let snapshot: Promise<string> | undefined
@@ -79,7 +89,7 @@ export const boat: Computers = {
     if (box) {
       const now = saved(spec.id)
       const changed = JSON.stringify(appliedOf(now) ?? box.labels) !== JSON.stringify(spec.labels)
-      save(spec.id, { ...now, spec, url: now?.url ?? urlOf(box), box: box.id, ...changed && { startedAt: undefined } })
+      save(spec.id, { ...now, spec, url: now?.url ?? urlOf(box), box: box.id, ...changed && { startedAt: undefined, sleptAt: undefined } })
       return
     }
     const made = await call<{ sandbox: Box; hostedPorts?: { url: string }[] }>('POST', '/sandboxes', {
@@ -97,13 +107,15 @@ export const boat: Computers = {
     const now = saved(id) ?? missing(id)
     if (state !== 'running') {
       if (up) await call('POST', `/sandboxes/${box.id}/stop`, {})
-      save(id, { ...now, startedAt: undefined })
+      save(id, { ...now, startedAt: undefined, sleptAt: now.startedAt ? new Date().toISOString() : now.sleptAt })
       return
     }
-    if (up && now.startedAt && (await call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: described('check the agent runs', 'ps -o comm= -u 10000 || true'), user: 'root' })).stdout.trim()) return
+    if (up && now.startedAt && await alive(box.id)) return
     if (!up) await resume(box.id)
-    await launch(box.id, now.spec)
-    save(id, { ...now, startedAt: new Date().toISOString(), applied: now.spec.labels })
+    // Within 10 minutes of a stop Boat usually gives the same machine back with the bot still running, so there is nothing to set up.
+    if (!up && now.sleptAt && pushed.has(id) && await alive(box.id)) await push({ id, box: box.id, spec: now.spec })
+    else await launch(box.id, now.spec)
+    save(id, { ...now, startedAt: new Date().toISOString(), sleptAt: undefined, applied: now.spec.labels })
   },
 
   async remove(id) {
@@ -271,7 +283,7 @@ async function finished(box: string, { processId }: { processId: string }, until
     const status = await call<Ran & { running: boolean }>('GET', `/sandboxes/${box}/commands/${processId}?tailBytes=4000`)
     if (!status.running) return status
     if (Date.now() > until) throw new Error('the bot\'s box didn\'t finish starting')
-    await pause(2000)
+    await pause()
   }
 }
 
@@ -296,6 +308,10 @@ async function write(box: string, writes: string[], signal?: AbortSignal) {
   if (ran.exitCode !== 0) throw new Error(`couldn't update the bot's files: ${ran.stderr?.trim() || `exit ${ran.exitCode}`}`)
 }
 
+async function alive(box: string): Promise<boolean> {
+  return !!(await retried(() => call<Ran>('POST', `/sandboxes/${box}/commands`, { command: described('check the agent runs', 'ps -o comm= -u 10000 || true'), user: 'root' }), Date.now() + WAKE_MS)).stdout.trim()
+}
+
 async function launch(box: string, spec: ComputerSpec) {
   const writes = writesOf(spec)
   const dirs = spec.mounts.filter((mount) => mount.readOnly && statSync(mount.host, { throwIfNoEntry: false })?.isDirectory())
@@ -310,8 +326,9 @@ async function launch(box: string, spec: ComputerSpec) {
     `pkill -u ${spec.user.split(':')[0]} || true`,
     ...dirs.map((mount) => `mkdir -p ${quote(ROOT + mount.guest)} && echo ${tarOf(mount.host)} | base64 -d | tar -xz -C ${quote(ROOT + mount.guest)}`),
     ...writes,
+    `${inside(spec, ['sh', '-c', UNSAVED])} || true`,
   ].join('\n')
-  const setup = await finished(box, await call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files', 'sh -se'), stdin: script, user: 'root', detached: true }), Date.now() + LAUNCH_MS)
+  const setup = await finished(box, await retried(() => call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files', 'sh -se'), stdin: script, user: 'root', detached: true }), Date.now() + WAKE_MS), Date.now() + LAUNCH_MS)
   if (setup.exitCode !== 0) throw new Error(`couldn't write the bot's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
   pushed.set(spec.id, writes.join('\n'))
   await call('POST', `/sandboxes/${box}/commands`, { command: described('run the agent', inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command])), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
@@ -345,7 +362,10 @@ function restart(id: string): Promise<void> {
     console.error(`boat: ${id}'s box stopped answering; restarting it`)
     const box = await boxOf(id)
     await call('POST', `/sandboxes/${box.id}/stop`, {}).catch((err: unknown) => console.error(`boat stop ${box.id}: ${String(err)}`))
-    save(id, { ...saved(id) ?? missing(id), startedAt: undefined })
+    // Resuming mid-stop would hand the stuck machine straight back.
+    const until = Date.now() + WAKE_MS
+    while (['stopping', 'archiving'].includes(await stateOf(box.id, until))) await pause()
+    save(id, { ...saved(id) ?? missing(id), startedAt: undefined, sleptAt: undefined })
     pushed.delete(id)
     await boat.set(id, 'running')
   })().finally(() => restarting.delete(id))
@@ -359,9 +379,23 @@ function described(what: string, command: string) {
 
 async function resume(box: string) {
   const until = Date.now() + WAKE_MS
-  while (['stopping', 'archiving'].includes(await stateOf(box, until))) await pause()
-  await call('POST', `/sandboxes/${box}/resume`, { ttlSeconds: null, type: config.boatSize })
+  const { type } = (await call<{ sandbox: Box }>('GET', `/sandboxes/${box}`)).sandbox
+  // A resume during a stop takes the same machine back with nothing to download, but only when it keeps its size.
+  const body = { ttlSeconds: null, ...type !== config.boatSize && { type: config.boatSize } }
+  await retried(() => call('POST', `/sandboxes/${box}/resume`, body), until)
   await waitUp(box, until)
+}
+
+// Boat answers these when it did not run the call, so sending it again is safe.
+async function retried<T>(work: () => Promise<T>, until: number): Promise<T> {
+  for (;;) {
+    try {
+      return await work()
+    } catch (err) {
+      if (!(err instanceof Refused) || !['sandbox_stopping', 'sandbox_restoring', 'sandbox_starting'].includes(err.code ?? '') || Date.now() > until) throw err
+      await pause()
+    }
+  }
 }
 
 async function waitUp(box: string, until = Date.now() + WAKE_MS) {
@@ -443,7 +477,7 @@ async function call<T>(method: string, path: string, body?: unknown, { extra = {
     if (path.endsWith('/resume') && (code === 'type_too_small' || (code === 'resume_failed' && /uses .* of disk, which does not fit/.test(message)))) {
       throw new DiskTooSmall(message)
     }
-    throw new Error(message)
+    throw new Refused(message, code)
   }
   return json as T
 }

@@ -5,7 +5,7 @@ import * as z from 'zod/mini'
 import { Button } from '@/components/ui/button'
 import { isBrand, type BrandName } from '@/config/brand-icons'
 import { CopyButton } from '@/components/copy-button'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { Loading } from '@/components/status'
 import { I } from '@/components/ui/icon'
@@ -39,7 +39,7 @@ export function WebhookSetupCard({ botId, card, done }: { botId: string; card: W
   return <ChatCard>
     <CardHead icon={brand ? <Glyph name={brand} size={20} /> : <I icon={WebhookIcon} size={17} />} tone={finished ? 'done' : 'needs'} title={card.title} status={finished ? 'Done' : 'Needs you'} />
     <CardBody>
-      <ErrorNote message={values.error?.message} />
+      <LoadError of={values} />
       {!credentials && !values.error && <Loading />}
       {credentials && <div className="flex flex-col">
         <Value label="Address" shown={credentials.address} copy={credentials.address} action="Copy" />

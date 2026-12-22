@@ -11,7 +11,7 @@ import { useAnswer } from '@/db/asks'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 const typed = new Map<string, string>()
-const FILL = 'rounded-lg bg-[color-mix(in_oklch,var(--ink)_5%,transparent)] transition-colors hover:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)] focus-within:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)]'
+const FILL = 'rounded-lg bg-[color-mix(in_oklch,var(--ink)_5%,transparent)] transition-colors hover:bg-[color-mix(in_oklch,var(--ink)_9%,transparent)]'
 
 export type Words = { placeholder: string; maxLength: number; onSend: (text: string) => void }
 
@@ -51,5 +51,5 @@ export function AskActions({ bot, ask, words, children }: { bot: Bot; ask: Ask; 
     <PopoverContent align="start" className="w-[min(360px,calc(100vw-24px))] p-2">{field}</PopoverContent>
   </Popover>
   const dismiss = ask.status === 'open' && ask.kind !== 'call_tool' && <Button size="xs" variant="quiet" data-tool onClick={() => answer.mutate({ id: ask.id, verb: 'declines', body: {}, said: 'Dismissed' })}>Dismiss</Button>
-  return <div data-answers className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 [&_[data-slot=button]:not([data-tool])]:h-auto [&_[data-slot=button]:not([data-tool])]:min-h-[30px] [&_[data-slot=button]:not([data-tool])]:max-w-full [&_[data-slot=button]:not([data-tool])]:rounded-[15px] [&_[data-slot=button]:not([data-tool])]:px-3.5 [&_[data-slot=button]:not([data-tool])]:py-1 [&_[data-slot=button]:not([data-tool])]:whitespace-normal phone:[&_[data-slot=button]:not([data-tool])]:min-h-11 phone:[&_[data-slot=button]:not([data-tool])]:rounded-xl phone:[&_button]:min-h-11! phone:[&_button]:min-w-11 pointer-coarse:[&_button]:min-h-11! pointer-coarse:[&_button]:min-w-11">{children}{reply}{dismiss}</div>
+  return <div data-answers className="flex min-w-0 flex-wrap [&>[data-tool]:first-child]:-ml-1.5 items-center gap-x-1.5 gap-y-1 [&_[data-slot=button]:not([data-tool])]:h-auto [&_[data-slot=button]:not([data-tool])]:min-h-[30px] [&_[data-slot=button]:not([data-tool])]:max-w-full [&_[data-slot=button]:not([data-tool])]:rounded-[15px] [&_[data-slot=button]:not([data-tool])]:px-3.5 [&_[data-slot=button]:not([data-tool])]:py-1 [&_[data-slot=button]:not([data-tool])]:whitespace-normal phone:[&_[data-slot=button]:not([data-tool])]:min-h-11 phone:[&_[data-slot=button]:not([data-tool])]:rounded-xl phone:[&_button]:min-h-11! phone:[&_button]:min-w-11 pointer-coarse:[&_button]:min-h-11! pointer-coarse:[&_button]:min-w-11">{children}{reply}{dismiss}</div>
 }

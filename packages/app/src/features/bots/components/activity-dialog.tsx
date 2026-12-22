@@ -1,6 +1,6 @@
 import type { ConnectionEvent } from '@openhut/common/connections/connection.ts'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { StatusMark, type Mark } from '@/components/status-mark'
 import { SceneLoading } from '@/components/empty-art'
@@ -32,7 +32,7 @@ export function ActivityList({ bot }: { bot: Bot }) {
   const events = useBotEvents(bot.id)
   const connections = useConnections().data ?? []
   return <>
-      <ErrorNote message={events.error?.message} />
+      <LoadError of={events} />
       {!events.data && !events.error && <SceneLoading />}
       {events.data && (events.data.length
         ? <div className="flex flex-col gap-0.5">{events.data.map((event) => {

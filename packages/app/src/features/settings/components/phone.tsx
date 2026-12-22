@@ -4,7 +4,7 @@ import type { Phone } from '@openhut/common/team/phone.ts'
 import { Button } from '@/components/ui/button'
 import { ConfirmButton } from '@/components/confirm-button'
 import { Feedback } from '@/components/feedback'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
 import { I } from '@/components/ui/icon'
 import { Step } from '@/components/window'
@@ -23,7 +23,7 @@ export function PhoneSettings() {
   const url = code.data?.url
   const loading = code.isIdle || code.isPending
   return <>
-    <ErrorNote message={code.error?.message ?? phones.error?.message} />
+    <LoadError of={[{ error: code.error, isFetching: code.isPending, refetch: () => code.mutate() }, phones]} />
     <div className="flex shrink-0 items-center gap-7 px-2.5 max-[840px]:flex-col max-[840px]:gap-5">
       <div className="grid size-[216px] shrink-0 place-items-center overflow-hidden rounded-xl bg-soft [&_canvas]:block [&_canvas]:size-[200px]!">
         {url && left > 0 ? <div className="bg-white p-2"><QrCode text={url} label="Sign-in code" /></div>

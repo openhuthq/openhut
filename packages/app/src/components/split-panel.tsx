@@ -34,7 +34,7 @@ export function SplitPanel({ onSheet, row, label = 'Split panel', enlarged, clos
   }, [sheet, onSheet])
   useEffect(() => { if (sheet) onEnlarge(false) }, [sheet, onEnlarge])
   if (!split.total || (sheet && closing)) return null
-  if (sheet) return <Dialog size="full" className={narrow && !phone ? 'm-0 h-dvh max-h-dvh w-screen rounded-none' : undefined} label={label} onClose={onClose}>
+  if (sheet) return <Dialog size="full" className={narrow && !phone ? 'm-0 h-dvh max-h-dvh w-screen rounded-none' : 'phone:flex-col'} label={label} onClose={onClose}>
     {shown({ sheet: true, onClose })}
   </Dialog>
   return <SplitPane split={split} label={label} full={enlarged} closing={closing}>{(still) => shown({ still, enlarged, onEnlarge, onClose })}</SplitPane>

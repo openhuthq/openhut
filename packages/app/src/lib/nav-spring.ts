@@ -89,12 +89,16 @@ function applyFrame({ element, offset, size, axis, under, backdrop, resting }: {
   const progress = size > 0 ? Math.max(0, Math.min(1, offset / size)) : 0
   if (axis === 'y') {
     element.style.transform = resting && offset === 0 ? '' : `translate3d(0, ${offset.toFixed(2)}px, 0)`
-    if (backdrop) backdrop.style.opacity = resting && progress === 0 ? '' : (1 - progress).toFixed(4)
+    if (backdrop) {
+      backdrop.style.transition = resting ? '' : 'none'
+      backdrop.style.opacity = resting && progress === 0 ? '' : (1 - progress).toFixed(4)
+    }
     return
   }
   element.style.transform = resting && offset === 0 ? '' : `translate3d(${offset.toFixed(2)}px, 0, 0)`
   if (under) {
     const shift = -PARALLAX_RATIO * (1 - progress) * size
+    under.toggleAttribute?.('data-covered', resting && progress === 0)
     under.style.transform = resting && progress >= 1 ? '' : `translate3d(${shift.toFixed(2)}px, 0, 0)`
   }
 }
@@ -162,6 +166,7 @@ export function clearNavUnder(element: HTMLElement) {
   if (!under) return
   if (!isNested(element) && typeof document !== 'undefined' && document.querySelector('[data-slide]:not([data-push])')) return
   under.style.transform = ''
+  under.removeAttribute?.('data-covered')
 }
 
 export function animateNav({ element, from, to, velocity = 0, size, axis = 'x', done, onCancel }: {
@@ -192,7 +197,8 @@ export function animateNav({ element, from, to, velocity = 0, size, axis = 'x', 
     pos = next.pos
     vel = next.vel
     state.offset = pos
-    if (next.settled) {
+    // An exit is over once it is all but off screen; the spring's tail only blocks taps.
+    if (next.settled || (target > 0 && target - pos <= state.size * 0.01)) {
       state.frame = null
       state.cancel = undefined
       applyFrame({ element, offset: target, size: state.size, axis, under: state.under, backdrop: state.backdrop, resting: true })

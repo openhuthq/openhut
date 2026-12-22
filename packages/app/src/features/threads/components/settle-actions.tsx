@@ -193,14 +193,14 @@ export function SettledInPlace({ anchored, thread, className, disabled, onReopen
   }, [expires])
   return <div ref={box} data-bot-row={compact ? thread.id : undefined} className={cn('grid grid-rows-[1fr]', !anchored && !compact && expires && expires - Date.now() <= EXIT_MS && 'animate-settled-away motion-reduce:animate-none')}>
     <div className="min-h-0 overflow-hidden">
-      <div className={cn(className, 'flex items-center gap-2')}>
+      <div className={cn(className, 'flex items-center', compact ? 'gap-2.5' : 'gap-2')}>
         {avatar}
         <span className="min-w-0 flex-1 truncate text-mute">{shownTitle(thread.title)}</span>
-        <span aria-hidden className={cn('grid shrink-0 place-items-center text-pass', compact ? 'size-4' : 'size-3.5', expires && expires - mounted < SETTLED_MS - 100 && '[&_svg]:animate-none [&_path]:animate-none')}>
+        {!compact && <span aria-hidden className={cn('grid size-3.5 shrink-0 place-items-center text-pass', expires && expires - mounted < SETTLED_MS - 100 && '[&_svg]:animate-none [&_path]:animate-none')}>
           {expires ? <svg viewBox="0 0 14 14" className="size-3.5 animate-settled-pop motion-reduce:animate-none"><circle cx="7" cy="7" r="7" fill="currentColor" /><path d="M4 7.3 6.2 9.4 10.1 4.9" pathLength="1" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1" className="animate-settled-tick motion-reduce:animate-none" /></svg> : <span className="size-2 rounded-full bg-mute" />}
-        </span>
+        </span>}
         <span className={compact ? 'sr-only' : 'shrink-0 text-xs text-mute'}>{expires ? 'Settled' : 'Settling…'}</span>
-        <Button variant="link" data-thread-id={thread.id} aria-label={`${expires ? 'Reopen' : 'Settling'} ${shownTitle(thread.title)}`} disabled={disabled} className={cn(BUTTON, 'w-16 text-center', compact && 'h-11 text-action phone:text-caption')} onClick={onReopen}>{expires ? 'Reopen' : 'Saving…'}</Button>
+        <Button variant={compact ? 'secondary' : 'link'} size={compact ? 'xs' : undefined} data-thread-id={thread.id} aria-label={`${expires ? 'Reopen' : 'Settling'} ${shownTitle(thread.title)}`} disabled={disabled} className={compact ? undefined : cn(BUTTON, 'w-16 text-center')} onClick={onReopen}>{expires ? 'Reopen' : 'Saving…'}</Button>
       </div>
     </div>
   </div>

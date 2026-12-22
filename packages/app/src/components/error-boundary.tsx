@@ -1,11 +1,14 @@
 import { PhoneNav } from '@/components/phone-nav'
 import { Component, lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
+import { Failed } from '@/components/error-note'
 import { InWindow } from '@/components/window'
 import { cn } from '@/lib/utils'
 import { navigate } from '@/lib/router'
 
-type Props = { children: ReactNode; page?: boolean; onRetry?: () => void; onBack?: () => void }
+type Props = { children: ReactNode; page?: boolean; fallback?: ReactNode; onRetry?: () => void; onBack?: () => void }
+
+// How long after Try again a second failure still counts as the same one.
+const SAME_MS = 10_000
 
 const leave = () => history.length > 1 ? history.back() : navigate('/')
 
@@ -18,32 +21,38 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
     return { failed: true }
   }
 
+  pressedAt = -Infinity
+
+  // Trying again in place didn't help, so the page itself is stale: an update replaced this part, or its state is broken.
+  componentDidCatch() {
+    if (performance.now() - this.pressedAt < SAME_MS && navigator.onLine) location.reload()
+  }
+
   retry = () => {
+    this.pressedAt = performance.now()
     this.props.onRetry?.()
     this.setState({ failed: false })
   }
 
   render() {
     if (!this.state.failed) return this.props.children
-    return <div role="alert" data-error className={cn('flex min-h-0 flex-1 flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-ink in-[[role=dialog]]:pt-0 in-[[data-slide]]:pt-0', this.props.page && 'phone:fixed phone:inset-0 phone:z-10 phone:bg-canvas phone:pl-[env(safe-area-inset-left)] phone:pr-[env(safe-area-inset-right)]')}>
+    if (this.props.fallback !== undefined) return this.props.fallback
+    return <div className={cn('flex min-h-0 flex-1 flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-ink in-[[role=dialog]]:pt-0 in-[[data-slide]]:pt-0', this.props.page && 'phone:fixed phone:inset-0 phone:z-10 phone:bg-canvas phone:pl-[env(safe-area-inset-left)] phone:pr-[env(safe-area-inset-right)]')}>
       {(this.props.page || this.props.onBack) && <div className="hidden px-4 phone:block"><PhoneNav back label={this.context && this.context !== 'Back' ? `Back to ${this.context}` : 'Back'} onClick={this.props.onBack ?? leave} /></div>}
-      <div className="m-auto flex max-w-[320px] flex-col items-center gap-3 p-6 text-center">
-        <p className="m-0 text-base/[21px] text-body">This part didn’t load.</p>
-        <Button variant="secondary" onClick={this.retry}>Try again</Button>
-      </div>
+      <Failed className="m-auto" line="This part didn’t load." onRetry={this.retry} />
     </div>
   }
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-export function lazyRetry<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+export function lazyRetry<P extends object>(load: () => Promise<ComponentType<P>>, fallback?: ReactNode): ComponentType<P> {
   const attempt = () => load().catch(() => wait(400).then(load)).then((component) => ({ default: component }))
   let Lazy = lazy(attempt)
   return function Loaded(props: P) {
     const [, setTries] = useState(0)
     const onBack = (props as { onClose?: () => void }).onClose
-    return <ErrorBoundary onBack={onBack} onRetry={() => { Lazy = lazy(attempt); setTries((tries) => tries + 1) }}><Lazy {...props} /></ErrorBoundary>
+    return <ErrorBoundary fallback={fallback} onBack={onBack} onRetry={() => { Lazy = lazy(attempt); setTries((tries) => tries + 1) }}><Lazy {...props} /></ErrorBoundary>
   }
 }
 
@@ -53,7 +62,7 @@ if (typeof window !== 'undefined') setTimeout(() => { for (const load of preload
 
 export function TabFallback({ title }: { title: string }) {
   return <section aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
-    <header className="hidden h-13 shrink-0 items-center px-4 phone:flex">
+    <header className="mb-2 hidden h-11 shrink-0 items-center px-4 phone:flex">
       <h1 className="m-0 text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink">{title}</h1>
     </header>
   </section>

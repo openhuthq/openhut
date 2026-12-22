@@ -4,7 +4,7 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { agentd } from '../../../src/server/platform/agentd.ts'
 import { listen } from '../../../src/server/platform/events.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
-import { sleep } from '../../../src/server/bots/sleep.ts'
+import { sleep, WAIT_MS } from '../../../src/server/bots/sleep.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { addPeople } from '../people.ts'
 import { fakeLoop } from '../../helpers/fake-loop.ts'
@@ -37,4 +37,25 @@ test('the computer wakes when work needs it and sleeps three minutes after the l
   assert.equal(await sleep.check(BOT, { now: Date.now() + 3 * 60_000 + 1000 }), true)
   assert.deepEqual(box, [`resume ${BOT}`, `pause ${BOT}`])
   assert.ok(events.includes('agent.paused'))
+})
+
+test('commands share one slow wake, hear that the computer is still starting, and run once it is up', async (t) => {
+  await sleep.pause(BOT)
+  box.length = 0
+  let up = () => {}
+  agentd.resume = async ({ id }) => { box.push(`resume ${id}`); await new Promise<void>((done) => { up = done }); return { resumed: true } }
+  const settled = async (work: () => boolean) => { while (!work()) await new Promise((done) => setImmediate(done)) }
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const first = sleep.awake(BOT)
+  await settled(() => box.length === 1)
+  const second = sleep.awake(BOT)
+  const told = Promise.all([first, second].map((each) => assert.rejects(each, /still starting/)))
+  for (let i = 0; i < 50; i++) await new Promise((done) => setImmediate(done))
+  t.mock.timers.tick(WAIT_MS)
+  await told
+  t.mock.timers.reset()
+  const third = sleep.awake(BOT)
+  up()
+  await third
+  assert.deepEqual(box, [`resume ${BOT}`], 'one wake for all three')
 })

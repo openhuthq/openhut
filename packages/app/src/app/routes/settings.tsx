@@ -12,7 +12,7 @@ import { Section, SettingsSkeleton } from '@/components/rows'
 import { I } from '@/components/ui/icon'
 import { AppWindow, InWindow } from '@/components/window'
 import { navigate, open, Redirect, useOpen, usePath } from '@/lib/router'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { cn } from '@/lib/utils'
 import { AppsSettings, AppsSheet, GitHubDialogs, GitHubRow } from '@/features/connections'
 import { ModelsSettings, ModelsStep, UsageSettings } from '@/features/models'
@@ -48,12 +48,12 @@ export function SettingsView({ tab: asked, inline = false, onClose }: { tab: str
   }, [phone, path, opened])
   if (!setup.data) {
     if (inline) return <section aria-label="Settings" className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
-      <header className="flex h-13 shrink-0 items-center px-4"><h1 className="m-0 text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink">Settings</h1></header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">{setup.error ? <ErrorNote message={setup.error.message} /> : <SettingsSkeleton count={5} />}</div>
+      <header className="mb-2 flex h-11 shrink-0 items-center px-4"><h1 className="m-0 text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink">Settings</h1></header>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">{setup.error ? <LoadError of={setup} /> : <SettingsSkeleton count={5} />}</div>
     </section>
     return <AppWindow label="Settings" onClose={onClose}>
       {phone && <PhoneHeader label="Settings" title="Settings" />}
-      {setup.error ? <ErrorNote message={setup.error.message} /> : <SettingsSkeleton count={5} />}
+      {setup.error ? <LoadError of={setup} /> : <SettingsSkeleton count={5} />}
     </AppWindow>
   }
   const checking = legacy && admin.isPending

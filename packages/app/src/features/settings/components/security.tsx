@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ConfirmButton } from '@/components/confirm-button'
 import { CopyButton } from '@/components/copy-button'
-import { ErrorNote } from '@/components/error-note'
+import { ErrorNote, LoadError } from '@/components/error-note'
 import { Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
 import { I } from '@/components/ui/icon'
 import { Step } from '@/components/window'
@@ -37,7 +37,7 @@ export function SecuritySettings() {
   }, [setup, codes])
   const user = session.data?.session?.user
   if (session.data && !user) return <Section title="Two-factor authentication"><p className="m-0 px-2.5 text-sm text-mute">Sign in with your email to set up two-factor authentication.</p></Section>
-  if (!user) return session.error ? <ErrorNote message={session.error.message} /> : <SettingsSkeleton />
+  if (!user) return session.error ? <LoadError of={session} /> : <SettingsSkeleton />
   const hasPassword = !!session.data?.accounts.some((account) => account.providerId === 'credential')
   const refresh = () => client.invalidateQueries({ queryKey: AUTH_SESSION_KEY })
   const failed = (err: Error) => setError(err.message)

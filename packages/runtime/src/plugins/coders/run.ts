@@ -55,7 +55,7 @@ function launch({ row, prompt, resume, append = false, env = '' }: { row: Run; p
   const install = `command -v ${row.coder} >/dev/null 2>&1 || { npm i -g --prefix ~/.local ${adapter.npm} && s=~/.local/lib/node_modules/${adapter.npm}/install.cjs && { [ ! -f $s ] || node $s; }; }`
   const line = `export PATH="$HOME/.local/bin:$PATH"; ${install}; ${env}${adapter.line({ args: [...JSON.parse(row.flags) as string[], prompt], session: row.session, resume, threadId: row.thread_id })}`
   const file = `${DIR}/${row.thread_id}.jsonl`
-  const start = `${append ? '' : `: > ${file}; `}rm -f ${file}.exit; command -v setsid >/dev/null && S=setsid; nohup $S node -e ${quoted(WATCH)} ${row.thread_id} ${file} ${quoted(line)} > /dev/null 2>&1 < /dev/null & echo $! > ${DIR}/${row.thread_id}.pid`
+  const start = `${append ? '' : `: > ${file}; `}rm -f ${file}.exit; command -v setsid >/dev/null && S=setsid || set -m; nohup $S node -e ${quoted(WATCH)} ${row.thread_id} ${file} ${quoted(line)} > /dev/null 2>&1 < /dev/null & echo $! > ${DIR}/${row.thread_id}.pid`
   return agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `${NEEDS_NODE}mkdir -p ${DIR} && cd ${folder(row.cwd ?? '~')} && (${start})` })
 }
 

@@ -11,6 +11,8 @@ import { orgScope } from './org-scope.ts'
 // On Boat, even reading a file can resume a sleeping computer.
 const COMPUTE_COMMANDS = new Set(['resume', 'exec', 'skills', 'read', 'write', 'delete', 'stat'])
 const TIMEOUT_MS = 180_000
+// Longer than agentd's own limit for a launch, so a slow wake ends with agentd's answer.
+const WAKE_MS = 21 * 60_000
 const STATES_MS = 3_000
 const MAX_LIVE_LINE = 64 << 10
 const Features = z.object({ browser: z.boolean() })
@@ -30,7 +32,7 @@ export const agentd = {
     ask({ request: { cmd: 'apply', id, net, files, browser, running, force, restart }, doing: 'set up the bot', schema: z.object({ applied: z.string(), change: Change }) }),
   stop: ({ id }: { id: string }) => ask({ request: { cmd: 'stop', id }, doing: 'stop the bot', schema: z.object({ stopped: z.string() }) }),
   pause: ({ id }: { id: string }) => ask({ request: { cmd: 'pause', id }, doing: 'put the bot to sleep', schema: z.object({ paused: z.boolean() }) }),
-  resume: ({ id }: { id: string }) => ask({ request: { cmd: 'resume', id }, doing: 'wake the bot', schema: z.object({ resumed: z.boolean() }) }),
+  resume: ({ id }: { id: string }) => ask({ request: { cmd: 'resume', id }, timeoutMs: WAKE_MS, doing: 'wake the bot', schema: z.object({ resumed: z.boolean() }) }),
   remove: ({ id, trash = false }: { id: string; trash?: boolean }) => ask({ request: { cmd: 'rm', id, trash }, doing: 'delete the bot', schema: z.object({ removed: z.string() }) }),
   skills: ({ id }: { id: string }) => ask({ request: { cmd: 'skills', id }, doing: 'list the skills', schema: z.object({ skills: z.array(z.object({ path: z.string(), head: z.string() })), bundled: z.string() }) }),
   read: async ({ id, path }: { id: string; path: string }): Promise<Buffer | null> => {
@@ -132,14 +134,14 @@ export function forgetStates(): void {
   states = undefined
 }
 
-async function ask<S extends z.ZodMiniType>({ request, body, doing, schema }: { request: Record<string, unknown>; body?: string; doing: string; schema: S }): Promise<z.output<S>> {
+async function ask<S extends z.ZodMiniType>({ request, body, doing, schema, timeoutMs }: { request: Record<string, unknown>; body?: string; doing: string; schema: S; timeoutMs?: number }): Promise<z.output<S>> {
   const own = config.cloud && request.id && request.cmd !== 'cost' ? await ownComputer(String(request.id)) : undefined
   if (config.cloud && !own && COMPUTE_COMMANDS.has(String(request.cmd))) {
     const { requireComputer } = await import('../team/compute-access.ts')
     await requireComputer()
   }
   if (own && request.cmd === 'rm') await answerOver({ computer: own, request }).catch((err: unknown) => log.warn({ event: 'computer.box_left', agent: String(request.id), error: messageOf(err) }))
-  const reply = own && request.cmd !== 'rm' ? await answerOver({ computer: own, request, body }) : await send({ request, body, doing })
+  const reply = own && request.cmd !== 'rm' ? await answerOver({ computer: own, request, body }) : await send({ request, body, doing, timeoutMs })
   const failure = z.safeParse(Failure, reply)
   if (failure.success && failure.data.diskTooSmall) throw new HttpError(409, 'The saved files no longer fit on this Cloud computer. Contact support to free up space.')
   if (failure.success) throw new HttpError(502, `OpenHut couldn't ${doing}: ${failure.data.error}. Restart OpenHut and try again.`)
@@ -162,14 +164,14 @@ function overSsh(): Promise<{ id: string }[]> {
   return config.cloud ? orgScope.everywhere(() => db.selectFrom('agent').select('id').where('computer_id', 'is not', null).execute()) : Promise.resolve([])
 }
 
-function send({ request, body, doing }: { request: Record<string, unknown>; body?: string; doing: string }): Promise<unknown> {
+function send({ request, body, doing, timeoutMs = TIMEOUT_MS }: { request: Record<string, unknown>; body?: string; doing: string; timeoutMs?: number }): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const socket = connectAgentd()
     let buffer = ''
     const timer = setTimeout(() => {
       socket.destroy()
       reject(new HttpError(504, `OpenHut didn't ${doing} in time. Try again.`))
-    }, TIMEOUT_MS)
+    }, timeoutMs)
     socket.setEncoding('utf8')
     socket.on('data', (chunk: string) => { buffer += chunk })
     socket.on('end', () => {

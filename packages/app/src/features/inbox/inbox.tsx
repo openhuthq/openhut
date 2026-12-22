@@ -6,7 +6,7 @@ import { Face } from '@/components/bot-face'
 import { I } from '@/components/ui/icon'
 import { threadRoute } from '@/config/paths'
 import { CalmEmpty } from '@/components/calm-empty'
-import { ErrorNote } from '@/components/error-note'
+import { ErrorNote, LoadError } from '@/components/error-note'
 import { PullIndicator, usePullToRefresh } from '@/components/pull-to-refresh'
 import { Button, Press } from '@/components/ui/button'
 import { keepOrder, openAfter, saidOf, tooLate } from '@/features/inbox/model'
@@ -86,7 +86,7 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
   }
 
   return <section ref={page} tabIndex={-1} aria-label="Inbox" className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-canvas outline-none">
-    {phone && <header className="flex h-13 shrink-0 items-center px-4">
+    {phone && <header className="mb-2 flex h-11 shrink-0 items-center px-4">
       <h1 className="m-0 flex items-baseline gap-2 text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink">Inbox{live.size > 0 && <span className="text-sm font-normal text-mute tabular-nums">{live.size}</span>}</h1>
     </header>}
     <div role="status" className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--safe-bottom,0px)+22px)] z-10 flex justify-center phone:bottom-4">
@@ -94,10 +94,9 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
     </div>
     <div ref={setScroller} data-scroll-root className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" onClickCapture={(event) => { if (!hold.settling()) return; event.preventDefault(); event.stopPropagation() }}>
       <PullIndicator {...pull} />
-      <ErrorNote message={inbox.error?.message ?? roster.error?.message} />
-      {(inbox.error || roster.error) && <Button variant="link" className="self-center" disabled={inbox.isFetching || roster.isFetching} onClick={() => { void inbox.refetch(); void roster.refetch() }}>Try again</Button>}
+      <LoadError of={[inbox, roster]} />
       {!phone && <h1 className="mx-auto mt-[76px] mb-[22px] w-full max-w-[592px] px-8 text-[24px]/[32px] font-semibold tracking-[-.03em]">Inbox {live.size > 0 && <span className="font-normal text-mute tabular-nums">{live.size}</span>}</h1>}
-      <div className={cn('mx-auto w-full max-w-[592px] px-4 phone:px-1.5', live.size > 0 && 'pb-[120px]')}>
+      <div className={cn('mx-auto w-full max-w-[592px] px-4', live.size > 0 && 'pb-[120px]')}>
         {(inbox.isPending || (live.size > 0 && roster.isPending)) && <div role="status" aria-label="Loading inbox">
           {[0, 1, 2].map((row) => <div key={row} className="flex min-h-14 items-center gap-3.5 px-4 phone:px-3.5">
             <span className="size-6 rounded-full bg-soft" /><span className="h-3 w-2/3 rounded-md bg-soft" />

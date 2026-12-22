@@ -24,7 +24,7 @@ const popupVariants = cva('group/dialog fixed inset-0 z-50 overflow-auto phone:o
   defaultVariants: { size: 'default' },
 })
 
-const DETENT_SHEET = 'rides-keyboard fixed inset-x-0 bottom-0 top-auto z-50 m-0 flex h-auto max-h-[85dvh] w-screen flex-col overflow-hidden rounded-t-[20px] rounded-b-none border-0 border-t border-hair bg-card p-0 text-ink shadow-[0_-12px_40px_oklch(0%_0_0/.18)] outline-none pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[calc(var(--safe-bottom)+var(--kb))] transition-[translate] duration-200 ease-(--ease-spring) data-ending-style:pointer-events-none data-ending-style:translate-y-full animate-rise'
+const DETENT_SHEET = 'group/dialog rides-keyboard fixed inset-x-0 bottom-0 top-auto z-50 m-0 flex h-auto max-h-[85dvh] w-screen flex-col overflow-hidden rounded-t-[20px] rounded-b-none border-0 border-t border-hair bg-card p-0 text-ink shadow-[0_-12px_40px_oklch(0%_0_0/.18)] outline-none pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pb-[calc(var(--safe-bottom)+var(--kb))] transition-[translate] duration-200 ease-(--ease-spring) data-ending-style:pointer-events-none data-ending-style:translate-y-full animate-rise'
 
 export type DialogSize = NonNullable<VariantProps<typeof popupVariants>['size']>
 
@@ -133,9 +133,13 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, p
   let axis: 'x' | 'y' | 'both' = 'both'
   if (push) axis = 'x'
   else if (layout.detent) axis = 'y'
-  useEdgeSwipe({ page: layout.phone && dismissable ? popup : none, axis, onBack: () => {
-    if (popup.current && !push && !layout.detent) slide({ element: popup.current, to: '0 0' })
-    exit()
+  useEdgeSwipe({ page: layout.phone && dismissable ? popup : none, axis, onBack: (velocity, direction) => {
+    const element = popup.current
+    // Pulling the sheet down closes all of it; only a sideways swipe steps back a page.
+    if (direction === 'y' && !onEscape) onClose()
+    else exit()
+    if (push) return
+    requestAnimationFrame(() => { if (element?.isConnected && dragged(element)) slide({ element, to: '0 0', velocity, axis: direction }) })
   } })
   useEffect(() => {
     if (!push || !sheet || !matchMedia(PHONE).matches) return
@@ -194,12 +198,15 @@ export function prepareExit(ghost: HTMLElement) {
   return copies
 }
 
+const SENSITIVE = 'input[type=password], [data-secret], [autocomplete=one-time-code]'
+
 function leaveAfter({ sheet, backdrop, push }: { sheet: HTMLElement | null; backdrop: HTMLElement | null; push: boolean }) {
   if (!sheet?.isConnected) return
   const phone = matchMedia(PHONE).matches
   const fade = !phone || reducedMotion()
   clearExits()
-  if (phone && !dragged(sheet)) return
+  // Pages leave at once on a tap; a sheet goes back down the way it came up.
+  if (phone && !dragged(sheet) && (push || sheet.querySelector(SENSITIVE))) return
   const rest = sheet.getBoundingClientRect()
   // A swipe carries the sheet out in the direction of the drag.
   const horizontal = push || (rest.left > 0 && rest.top <= 0)
@@ -207,7 +214,7 @@ function leaveAfter({ sheet, backdrop, push }: { sheet: HTMLElement | null; back
   const away = fade ? { opacity: '0' } : { translate: horizontal ? '100% 0' : `0 ${innerHeight - rest.top}px` }
   for (const [element, to] of [[backdrop, { opacity: '0' }], [gone ? null : sheet, away]] as const) {
     // Never clone a form containing a secret into a second live DOM tree.
-    const sensitive = element?.querySelector('input[type=password], [data-secret], [autocomplete=one-time-code]')
+    const sensitive = element?.querySelector(SENSITIVE)
     if (sensitive && !phone) continue
     const ghost = element?.cloneNode(!sensitive)
     if (!(ghost instanceof HTMLElement)) continue
@@ -216,7 +223,7 @@ function leaveAfter({ sheet, backdrop, push }: { sheet: HTMLElement | null; back
     document.body.append(ghost)
     // cloneNode resets scroll positions. Keep the outgoing page at the row the user closed.
     if (element === sheet && !sensitive) {
-      if (phone) Object.assign(ghost.style, { top: '0px', translate: `${rest.left}px ${rest.top}px` })
+      if (phone) Object.assign(ghost.style, { top: '0px', transform: 'none', translate: `${rest.left}px ${rest.top}px` })
       sheet.querySelectorAll('*').forEach((node, i) => {
         if (node.scrollTop) copies[i].scrollTop = node.scrollTop
         if (node.scrollLeft) copies[i].scrollLeft = node.scrollLeft
@@ -244,7 +251,7 @@ export function DialogHead({ title, subtitle, onClose }: { title: string; subtit
   return <DialogHeader className="flex-col gap-0">
     <PageHeader as={DialogTitle} title={title} className="mb-0 min-h-0 w-full px-0"
       trailing={!phone && onClose && <DesktopNav onClick={onClose} />} />
-    {subtitle && <DialogDescription>{subtitle}</DialogDescription>}
+    {subtitle && <DialogDescription className="phone:w-full phone:text-center">{subtitle}</DialogDescription>}
   </DialogHeader>
 }
 

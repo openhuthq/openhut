@@ -15,6 +15,8 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 @custom-variant native (&:where(html[data-native] *));
 @custom-variant desktop (&:where(html[data-desktop] *));
+/* Browsers call focus moved by a script keyboard focus, so a tapped row stayed grey. Fields always show theirs; see lib/focus.ts. */
+@custom-variant focus-visible (&:focus-visible:where(html[data-keys] *, input, textarea, select));
 
 @theme {
   --font-weight-book: 450;
@@ -182,6 +184,7 @@
   input, select, textarea { font: inherit }
   button:disabled { cursor: not-allowed; opacity: .5 }
   :focus-visible { outline: none }
+  @variant phone { [data-covered] { visibility: hidden } }
   ::placeholder { color: var(--mute) }
   @media (prefers-reduced-motion: reduce) {
     :root {

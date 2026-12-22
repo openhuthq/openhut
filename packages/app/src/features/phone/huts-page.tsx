@@ -118,7 +118,7 @@ function Row({ hut, current, down, onOpen, onRemove }: { hut: SavedHut; current:
   return <div className="relative overflow-hidden border-hair not-first:border-t" style={{ viewTransitionName: `hut-${hut.origin.replace(/[^a-z0-9]/gi, '-')}` }}>
     {!current && <Press aria-hidden={!shift} tabIndex={shift ? 0 : -1} className="absolute inset-y-0 right-0 flex w-[88px] items-center justify-center rounded-none bg-destructive p-0 text-[15px] font-semibold text-white" onClick={removeAfterSwipe}>Remove</Press>}
     <div className={cn('relative flex h-16 items-center gap-3 bg-card pr-4', !dragging && 'transition-[translate] duration-200')} style={{ translate: `${shift}px 0` }} onTouchStart={start} onTouchMove={move} onTouchEnd={end}>
-      <Press ref={row} className="flex h-auto min-w-0 flex-1 items-center justify-start gap-3 self-stretch rounded-none p-0 pl-4 text-left font-normal focus-visible:inset-ring-2 focus-visible:inset-ring-ink" onClick={tap}>
+      <Press ref={row} className="flex h-auto min-w-0 flex-1 items-center justify-start gap-3 self-stretch rounded-none p-0 pl-4 text-left font-normal focus-visible:bg-hover" onClick={tap}>
         <span className={cn('grid size-[34px] shrink-0 place-items-center rounded-[10px] bg-hover', down && 'opacity-60')}>
           {down ? <Hut mood="asleep" className="size-[22px]" /> : <HutMark website={hut.website} className="size-[22px]" />}
         </span>

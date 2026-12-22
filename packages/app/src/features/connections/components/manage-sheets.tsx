@@ -8,7 +8,7 @@ import type { Bot } from '@openhut/common/bots/bot.ts'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { SettingsPicker } from '@/components/settings-picker'
-import { ErrorNote } from '@/components/error-note'
+import { ErrorNote, LoadError } from '@/components/error-note'
 import { Face } from '@/components/bot-face'
 import { ConfirmButton } from '@/components/confirm-button'
 import { RefreshIcon } from '@hugeicons/core-free-icons'
@@ -49,7 +49,7 @@ export function BotGrants({ connection, bots, fresh }: { connection: Connection;
   const failed = local.filter((change) => !change.pending).map(({ agent: bot }) => bot.name)
   if (!bots.length) return <EmptyState inline line="No bots yet." />
   const writable = fresh && authoritative(grants)
-  if (grants.error) return <ErrorNote message={grants.error.message} />
+  if (grants.error) return <LoadError of={grants} />
   const granted = bots.filter((bot) => grants.data?.some((each) => each.agentId === bot.id))
   const summary = !grants.data ? 'Loading bots…' : !granted.length ? 'No bots selected' : granted.length <= 2 ? granted.map((bot) => bot.name).join(', ') : `${granted.length} bots`
   return <SettingsPicker multiple label="Who can use it" value={summary} disabled={!writable}
@@ -100,7 +100,7 @@ function AccessSheet({ connection, bots, fresh }: { connection: Connection; bots
   return <ConnectionSetup brand={connectionBrand(connection)} title={`Who can use ${connection.name}`} blurb={item?.short ?? ''} onClose={close}
     foot={<Button disabled={!writable} variant="secondary" onClick={done}>Done</Button>}>
     <Success>{successLine(connection)}</Success>
-    <ErrorNote message={grants.error?.message} />
+    <LoadError of={grants} />
     <div className="flex animate-grow flex-col gap-3">
       <div className="flex flex-col gap-0.5 rounded-lg border border-hair bg-card p-1 phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:border-0 phone:p-0 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[54px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair">
         {editable.length ? editable.map((bot) => <BotCheck key={bot.id} bot={bot} checked={picked.includes(bot.id)} onChange={() => setPicked(picked.includes(bot.id) ? picked.filter((id) => id !== bot.id) : [...picked, bot.id])} />)

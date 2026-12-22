@@ -4,33 +4,33 @@ import { config } from '../platform/config.ts'
 import { db } from '../platform/db.ts'
 import { agentd, forgetStates } from '../platform/agentd.ts'
 import { emit } from '../platform/events.ts'
+import { HttpError } from '../platform/http-error.ts'
 import { turns } from '../threads/turns.ts'
 import { botService } from './bot-service.ts'
 import { durable } from '../../core/durable.ts'
 
 export const IDLE_MS = 3 * 60_000
 const ENSURE_MS = 60_000
+export const WAIT_MS = 2 * 60_000
 const LATER = sql<Date>`greatest(last_active_at, now())`
 const STALE = sql<boolean>`coalesce(last_active_at, 'epoch') < now() - interval '30 seconds'`
 const ensured = new Map<string, number>()
+const waking = new Map<string, Promise<void>>()
 const nap = durable<{ agentId: string }>('agent-sleep', 'latest', async ({ agentId }) => { await sleep.check(agentId) })
 
 export const sleep = {
   async awake(botId: string): Promise<void> {
     if (config.cloud) await requireComputer(botId)
+    const under = waking.get(botId)
+    if (under) return started(under)
     const woke = await db.updateTable('agent').set({ awake: true, last_active_at: LATER }).where('id', '=', botId).where('awake', '=', false).returning('id').executeTakeFirst()
     if (!woke) {
       await db.updateTable('agent').set({ last_active_at: LATER }).where('id', '=', botId).execute()
       return ensure(botId)
     }
-    try {
-      await up(botId)
-    } catch (err) {
-      await db.updateTable('agent').set({ awake: false }).where('id', '=', botId).execute()
-      throw err
-    }
-    emit({ name: 'agent.woke', target: { type: 'agent', id: botId } })
-    await nap.send(botId, { agentId: botId }, { afterMs: IDLE_MS })
+    const wake = wakeUp(botId).finally(() => waking.delete(botId))
+    waking.set(botId, wake)
+    return started(wake)
   },
 
   async touch(botId: string): Promise<void> {
@@ -58,6 +58,27 @@ export const sleep = {
     await pause(botId)
     return true
   },
+}
+
+async function wakeUp(botId: string): Promise<void> {
+  try {
+    await up(botId)
+  } catch (err) {
+    await db.updateTable('agent').set({ awake: false }).where('id', '=', botId).execute()
+    throw err
+  }
+  emit({ name: 'agent.woke', target: { type: 'agent', id: botId } })
+  await nap.send(botId, { agentId: botId }, { afterMs: IDLE_MS })
+}
+
+// Everyone who needs the computer waits on one wake. It goes on after a caller stops waiting.
+function started(wake: Promise<void>): Promise<void> {
+  wake.catch(() => undefined)
+  let timer: NodeJS.Timeout | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new HttpError(503, 'Your computer is still starting, so this did not run. Nothing is broken: wait a minute, then try it again.')), WAIT_MS)
+  })
+  return Promise.race([wake, late]).finally(() => clearTimeout(timer))
 }
 
 async function ensure(botId: string): Promise<void> {

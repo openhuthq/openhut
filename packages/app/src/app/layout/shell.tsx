@@ -19,7 +19,7 @@ import { WORK_KEY } from '@/lib/query-keys'
 import { botPath, threadRoute } from '@/config/paths'
 import { useBots, useShareLocalFaces } from '@/db/bots'
 import { BotView } from '@/app/routes/bot'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { Sidebar, type Contact } from '@/app/layout/sidebar'
@@ -121,11 +121,8 @@ export function Shell({ route, settings }: { route: ShellRoute; settings?: React
   const asked = new URLSearchParams(search).get('agent')
   const lead = contacts.find(({ agent: bot }) => bot.id === asked)?.agent ?? contacts[0]?.agent
   if (route.page === 'new-thread' && bots.data && !lead) return <Redirect to="/" />
-  if (bots.error && !bots.data && route.page === 'home') return <div className="mx-auto flex h-dvh max-w-md flex-col items-center justify-center-safe gap-3 overflow-y-auto p-6">
-    <ErrorNote message={bots.error.message} />
-    <Button variant="secondary" disabled={bots.isFetching} onClick={() => void bots.refetch()}>Try again</Button>
-  </div>
-  const waiting = route.page === 'new-thread' && !lead && <WaitingForLead phone={phone} error={bots.error?.message} retry={() => void bots.refetch()} />
+  if (bots.error && !bots.data && route.page === 'home') return <div className="grid h-dvh place-items-center overflow-y-auto"><LoadError of={bots} /></div>
+  const waiting = route.page === 'new-thread' && !lead && <WaitingForLead phone={phone} bots={bots} />
   const retryRoster = bots.error ? () => void bots.refetch() : threads.error ? () => void threads.refetch() : undefined
   const activeTab = lastTab.current
   const dialogs = <>
@@ -207,10 +204,10 @@ function saveCollapsed(collapsed: boolean) {
   try { localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0') } catch { return }
 }
 
-function WaitingForLead({ phone, error, retry }: { phone: boolean; error?: string; retry: () => void }) {
+function WaitingForLead({ phone, bots }: { phone: boolean; bots: ReturnType<typeof useBots> }) {
   const back = usePhoneBack()
   return <section className="flex min-w-0 flex-1 flex-col bg-canvas">
     {phone && <PhoneHeader back label="New thread" title="New thread" onClose={back} />}
-    {error ? <div className="m-auto"><ErrorNote message={error} /><Button variant="secondary" onClick={retry}>Try again</Button></div> : <SceneLoading />}
+    {bots.error ? <LoadError of={bots} className="m-auto" /> : <SceneLoading />}
   </section>
 }

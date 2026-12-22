@@ -1,6 +1,5 @@
 import { ThreadViewport } from './thread-viewport'
 import { useState } from 'react'
-import { Checkbox } from '@base-ui/react/checkbox'
 import { Archive02Icon, ArrowRight01Icon, Clock01Icon, Message01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { Face } from '@/components/bot-face'
 import { useBots } from '@/db/bots'
@@ -9,12 +8,12 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { ListDialog, ListGroup, ListNote } from '@/features/threads/components/list-dialog'
 import { PlaceMark } from '@/components/place-icon'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { threadRoute } from '@/config/paths'
 import { settlementTarget } from '@/db/settle'
 import { useListedThreads, useRenameThread } from '@/db/threads'
 import { groupsOf, markOf, shownTitle, sideThreads, type Row } from '@/features/threads/thread-row'
-import { THREAD_ICONS, ThreadTitle, SnoozeButton, membersOf, RenameField, RowFaces, StatusIcon, ThreadMenu, useRows } from '@/features/threads/components/thread-list'
+import { THREAD_ICONS, ThreadTitle, SnoozeButton, membersOf, RenameField, PickBox, RowFaces, StatusIcon, ThreadMenu, useRows } from '@/features/threads/components/thread-list'
 import { memberOf, type SourcedThread } from '@/lib/places'
 import { useOwner, usePeople } from '@/db/people'
 import { ago, personName } from '@/lib/format'
@@ -69,7 +68,7 @@ export function ThreadsDialog({ botId, title = 'Threads', onClose }: { botId?: s
   }
   const renderRows = (items: Row[]) => <div className={CARD}>{items.map(rowOf)}</div>
   const tools = <Button variant="ghost" size="sm" disabled={busy || (!picked && !rows.length)} aria-busy={busy} aria-label={busy ? 'Updating threads' : undefined} onClick={() => setPicked(picked ? null : [])}
-    className={cn('w-16', picked && 'font-semibold', !busy && !picked && !rows.length && 'invisible')}>
+    className={cn('w-16 phone:w-20 whitespace-nowrap!', picked && 'font-semibold', !busy && !picked && !rows.length && 'invisible')}>
     <span className={busy ? 'invisible' : undefined}>{picked ? 'Done' : 'Select'}</span>
     {busy && <Spinner className="absolute" />}
   </Button>
@@ -81,7 +80,7 @@ export function ThreadsDialog({ botId, title = 'Threads', onClose }: { botId?: s
         <div className="flex h-9 items-center phone:h-11"><span className="h-3 w-24 rounded bg-soft" /></div>
         {[0, 1, 2].map(key => <div key={key} className={LIST_ROW}><span className="h-3 w-2/3 rounded bg-soft" /></div>)}
       </div>}
-      {open.isError && <LoadError onRetry={() => void open.refetch()} />}
+      <LoadError of={open} line="Couldn’t load threads." />
       {groups.map((group) => <ListGroup key={group.label} label={group.label} icon={THREAD_ICONS[group.label]} count={live(group.rows).length} {...fold(group.label)} action={!picked && group.label === 'Finished' && finished.length > 0 && <Button variant="quiet" size="sm" disabled={busy} onClick={() => change({ threads: finished.map((row) => row.thread), bulk: true })}>{finished.length === 1 ? 'Settle 1' : `Settle all ${finished.length}`}{!phone && ' finished'}</Button>}>
         {renderRows(group.rows)}
       </ListGroup>)}
@@ -90,7 +89,7 @@ export function ThreadsDialog({ botId, title = 'Threads', onClose }: { botId?: s
       </ListGroup>}
       {archived.isPending && (open.isPending ? <span role="status" className="sr-only">Loading settled threads…</span>
         : <div role="status" aria-label="Loading settled threads" className="flex h-9 shrink-0 items-center phone:h-11"><span className="h-3 w-24 rounded bg-soft" /></div>)}
-      {archived.isError && <LoadError settled onRetry={() => void archived.refetch()} />}
+      <LoadError of={archived} line="Couldn’t load settled threads." />
       {gone.length > 0 && <ListGroup label="Settled" count={gone.length} icon={<I icon={Archive02Icon} size={17} className="text-mute" />} {...fold('Settled')}><div className={CARD}>{gone.map(settledRow)}</div></ListGroup>}
       {loaded && !kept.rows.length && !gone.length && !batch.length && <ListNote>No threads yet.</ListNote>}
       {picked && !retrying && <div className="sticky bottom-0 mt-auto flex items-center gap-2 bg-card pt-3 pl-2.5 phone:-mx-4 phone:bg-sidebar phone:px-4 phone:pb-3 phone:shadow-[inset_0_0.5px_0_var(--hair)]">
@@ -120,13 +119,6 @@ function useStarter(thread: SourcedThread, shown: boolean): string | null {
   const people = usePeople().data
   if (!shown || !thread.startedBy || thread.startedBy === me) return null
   return people?.find((person) => person.email === thread.startedBy)?.name ?? personName(thread.startedBy)
-}
-
-function LoadError({ settled, onRetry }: { settled?: boolean; onRetry: () => void }) {
-  return <div className="flex items-center gap-2">
-    <ErrorNote message={settled ? 'Couldn’t load settled threads.' : 'Couldn’t load threads.'} />
-    <Button variant="link" onClick={onRetry}>Try again</Button>
-  </div>
 }
 
 function DialogRow({ row, busy, disabled, onSettle }: { row: Row; busy: boolean; disabled: boolean; onSettle?: () => void }) {
@@ -168,9 +160,7 @@ function DialogRow({ row, busy, disabled, onSettle }: { row: Row; busy: boolean;
 
 function PickRow({ row, checked, disabled, onPick }: { row: Row; disabled: boolean; checked: boolean; onPick: () => void }) {
   return <label className={cn(ROW, 'cursor-pointer phone:[&>:first-child]:order-none')}>
-    <Checkbox.Root disabled={disabled} data-pick={row.thread.id} checked={checked} onCheckedChange={onPick} className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-mid bg-card p-0 data-checked:border-ink data-checked:bg-ink phone:size-[22px] phone:rounded-md phone:border-[1.5px] phone:data-checked:border-primary phone:data-checked:bg-primary">
-      <Checkbox.Indicator className="flex text-card phone:text-primary-foreground"><I icon={Tick02Icon} size={11} className="phone:size-3.5" /></Checkbox.Indicator>
-    </Checkbox.Root>
+    <PickBox id={row.thread.id} checked={checked} disabled={disabled} onPick={onPick} />
     <StatusIcon status={markOf(row)} />
     <ThreadTitle thread={row.thread} />
     <PlaceMark place={row.thread.place} />

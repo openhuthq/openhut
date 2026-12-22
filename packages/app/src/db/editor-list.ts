@@ -9,5 +9,7 @@ export function useEditorList<Row extends { id: string }>({ store, botId, canEdi
   return {
     data: enabled && found.isSuccess && found.fetchStatus === 'idle' ? found.data : undefined,
     error: checking ? null : canEdit ? found.error : new Error(`Only the bot owner or an admin can view ${name}.`),
+    isFetching: found.isFetching,
+    refetch: canEdit ? found.refetch : undefined,
   }
 }

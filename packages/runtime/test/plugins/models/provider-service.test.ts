@@ -14,7 +14,7 @@ const fake = createServer((req, res) => {
   if (req.url === '/openrouter/api/v1/key') return reply(ok ? 200 : 401, ok ? { data: {} } : { error: { message: 'no' } })
   if (req.url === '/openrouter/api/v1/models') {
     return reply(200, { data: [
-      { id: 'anthropic/claude-opus-5.5', name: 'Anthropic: Claude Opus 5.5', created: 30, context_length: 500000, pricing: { prompt: '0.000015', completion: '0.000075' }, architecture: { output_modalities: ['text'] } },
+      { id: 'anthropic/claude-opus-5.6', name: 'Anthropic: Claude Opus 5.6', created: 30, context_length: 500000, pricing: { prompt: '0.000015', completion: '0.000075' }, architecture: { output_modalities: ['text'] } },
       { id: 'anthropic/claude-sonnet-5.5', name: 'Anthropic: Claude Sonnet 5.5', created: 10, context_length: 1000000, pricing: { prompt: '0.0000001', completion: '0.0000005' } },
       { id: 'black-forest/flux', name: 'Flux', created: 31, architecture: { output_modalities: ['image'] } },
       { id: 'openrouter/auto', name: 'Auto', created: 20, context_length: 2000000, pricing: { prompt: '-1', completion: '-1' } },
@@ -64,11 +64,11 @@ test('OpenRouter: the key is checked first, image models are left out, names los
   hits.length = 0
   const provider = await providerService.update({ actor, id: 'openrouter', patch: { apiKey: GOOD } })
   assert.deepEqual(hits, ['GET /openrouter/api/v1/key', 'GET /openrouter/api/v1/models'])
-  const opus = provider.models.find((model) => model.id === 'anthropic/claude-opus-5.5')
-  assert.deepEqual([opus?.name, opus?.contextLength, opus?.inputPrice, opus?.outputPrice, opus?.tier], ['Claude Opus 5.5', 500000, 15, 75, 'big'])
+  const opus = provider.models.find((model) => model.id === 'anthropic/claude-opus-5.6')
+  assert.deepEqual([opus?.name, opus?.contextLength, opus?.inputPrice, opus?.outputPrice, opus?.tier], ['Claude Opus 5.6', 500000, 15, 75, 'big'])
   assert.equal(provider.models.some((model) => model.id === 'black-forest/flux'), false)
   assert.equal(provider.models.find((model) => model.id === 'openrouter/auto')?.inputPrice, null)
-  assert.deepEqual(provider.models.filter((model) => model.on).map((model) => model.id), ['anthropic/claude-opus-5.5', 'anthropic/claude-sonnet-5.5'])
+  assert.deepEqual(provider.models.filter((model) => model.on).map((model) => model.id), ['anthropic/claude-opus-5.6', 'anthropic/claude-sonnet-5.5'])
 })
 
 test('switching models keeps to the list, and only a connected provider can be switched', async () => {

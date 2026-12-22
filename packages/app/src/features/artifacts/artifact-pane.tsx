@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CopyButton, useCopy } from '@/components/copy-button'
 import { ConfirmPills, useConfirming } from '@/components/confirm-button'
-import { ErrorNote } from '@/components/error-note'
+import { ErrorNote, LoadError } from '@/components/error-note'
 import { PersonFace } from '@/components/person-face'
 import { I } from '@/components/ui/icon'
 import { type PaneProps } from '@/components/split-panel'
@@ -117,7 +117,7 @@ function Notes({ src }: { src: string }) {
     return response.text()
   } })
   return <div className="size-full overflow-auto px-7 py-6 phone:px-4 phone:pt-1">
-    {text.data !== undefined ? <div className="mx-auto max-w-[720px]"><ChatMarkdown text={text.data} /></div> : <ErrorNote message={text.error?.message} />}
+    {text.data !== undefined ? <div className="mx-auto max-w-[720px]"><ChatMarkdown text={text.data} /></div> : <LoadError of={text} />}
   </div>
 }
 

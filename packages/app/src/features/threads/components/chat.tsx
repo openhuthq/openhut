@@ -13,7 +13,7 @@ import { openhut } from '@/lib/openhut'
 import { CODER_LOOK, type Bot } from '@openhut/common/bots/bot.ts'
 import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Button, Press } from '@/components/ui/button'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
 import { PaneHead } from '@/components/window'
 import { useMe } from '@/db/people'
@@ -66,7 +66,7 @@ export function Chat({ covered = false, bot, threadId, asks, actions, tools: aft
   const shown = useLast(thread.data)
   // Hold the first paint until the thread's open asks are in too, so their cards don't push the chat up after it lands.
   const asksIn = !useAsks(bot.id).isPending
-  if (!shown || shown.id !== threadId || !asksIn) return <ChatFrame covered={covered} child={threadId !== bot.id} bot={bot} tools={tools} onTitle={onTitle} panel={panel} composer={<ComposerSkeleton />}>{thread.error ? <div className="m-auto"><ErrorNote message={thread.error.message} /></div> : <ThreadSkeleton />}</ChatFrame>
+  if (!shown || shown.id !== threadId || !asksIn) return <ChatFrame covered={covered} child={threadId !== bot.id} bot={bot} tools={tools} onTitle={onTitle} panel={panel} composer={<ComposerSkeleton />}>{thread.error ? <LoadError of={thread} className="m-auto" /> : <ThreadSkeleton />}</ChatFrame>
   return <ThreadView covered={covered} key={shown.id} thread={shown} fetchedAt={thread.dataUpdatedAt} bot={bot} asks={asks} actions={actions} tools={after} onTitle={onTitle} panel={panel} />
 }
 

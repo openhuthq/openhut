@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { CopyButton } from '@/components/copy-button'
 import { SceneLoading } from '@/components/empty-art'
 import { EmptyState } from '@/components/empty-state'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
 import { useMemory, useUpdateMemory } from '@/features/bots/api/memory'
 import type { Crumb } from '@/features/bots/components/skills-dialog'
@@ -22,7 +22,7 @@ export function MemoryEditor({ bot, head }: { bot: Bot; head: (crumb?: Crumb, ac
   const memory = useMemory(bot.id)
   return <>
     {!memory.data && head()}
-    <ErrorNote message={memory.error?.message} />
+    <LoadError of={memory} />
     {!memory.data && !memory.error && <SceneLoading />}
     {memory.data && <Entries bot={bot} memory={memory.data} head={head} />}
   </>

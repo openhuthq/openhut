@@ -16,7 +16,7 @@ import { Button, Press } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog } from '@/components/confirm-button'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { Row, Rows, Section, ListRow, RowValue } from '@/components/rows'
 import { Dot, type Tone, Status } from '@/components/status'
@@ -353,10 +353,7 @@ function ConnectionsPane({ bot }: { bot: Bot }) {
   return <>
     <Head title="Access" subtitle={`The apps ${bot.name} uses, and what it may do in each`} />
     <Body>
-      {access.state === 'error' && <>
-        <ErrorNote message={(connections.error ?? grants.error)?.message} />
-        <Button variant="secondary" disabled={connections.isFetching || grants.isFetching} onClick={() => { void connections.refetch(); void grants.refetch() }}>Try again</Button>
-      </>}
+      {access.state === 'error' && <LoadError of={[connections, grants]} />}
       {access.state === 'loading' && <SceneLoading />}
       {access.state === 'ready' && !all.length && <EmptyState art="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${bot.name} can use it.`} action={writable && <Button onClick={() => open('add-app')}>Add an app</Button>} />}
       {access.state === 'ready' && all.length > 0 && <div className="flex flex-col gap-7">
@@ -382,7 +379,7 @@ function ChannelsPane({ bot }: { bot: Bot }) {
   return <>
     <Head title="Channels" subtitle={`Where people talk to ${bot.name}`} count={channels.data ? countOf(channels.data.filter((each) => each.status === 'connected').length, 'connected', 'connected') : undefined} />
     <Body>
-      <ErrorNote message={channels.error?.message} />
+      <LoadError of={channels} />
       <div className={PHONE_GROUP}>{ORDER.map((kind) => {
         const channel = channels.data?.find((each) => each.kind === kind)
         return <div key={kind} className={LINE}>
@@ -435,7 +432,7 @@ function RoutinesPane({ bot }: { bot: Bot }) {
   return <>
     <Head title="Routines" subtitle={`What ${bot.name} does on a schedule`} count={routines.data ? countOf(routines.data.length, 'routine', 'routines') : undefined} />
     <Body>
-      <ErrorNote message={routines.error?.message} />
+      <LoadError of={routines} />
       {!routines.data && !routines.error && <SceneLoading />}
       {routines.data && !routines.data.length && <EmptyState art="routines" title="No routines yet" line={`Ask ${bot.name} to do something on a schedule, like every Monday morning.`} />}
       {routines.data?.map((routine) => {
@@ -458,7 +455,7 @@ function WebhooksPane({ bot }: { bot: Bot }) {
   return <>
     <Head title="Webhooks" subtitle={`Apps that start a thread with ${bot.name}`} count={webhooks.data ? countOf(webhooks.data.length, 'webhook', 'webhooks') : undefined} action={add} />
     <Body>
-      <ErrorNote message={webhooks.error?.message} />
+      <LoadError of={webhooks} />
       {!webhooks.data && !webhooks.error && <SceneLoading />}
       {webhooks.data && !webhooks.data.length && <EmptyState art="webhooks" title="No webhooks yet" line={`Another app can start a thread with ${bot.name}, like Stripe when a payment fails.`} />}
       {webhooks.data?.map((webhook) => <Go key={webhook.id} icon={WebhookIcon} label={webhook.name} to={phone ? `webhooks:${webhook.id}` : 'webhooks'}

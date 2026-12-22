@@ -11,7 +11,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CopyButton } from '@/components/copy-button'
-import { ErrorNote } from '@/components/error-note'
+import { ErrorNote, LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { useBots } from '@/db/bots'
 import { EmptyState } from '@/components/empty-state'
@@ -71,8 +71,8 @@ export function ModelsSettings() {
     return provider && <ProviderRow editable={!!editable} key={id} provider={provider} lead={none && id === 'claude'} used={used === id} note={provider.connected ? (id === 'claude' && usageLine(usage.data)) || notesOf({ provider, testModel }) : providerInfo(id).blurb} />
   }
   return <>
-    <ErrorNote message={admin.error?.message} />
-    {!providers && (providerQuery.error ? <ErrorNote message={providerQuery.error.message} /> : <SettingsSkeleton count={5} />)}
+    <LoadError of={admin} />
+    {!providers && (providerQuery.error ? <LoadError of={providerQuery} /> : <SettingsSkeleton count={5} />)}
     {providers && <>
       <Section title="Your plans">
         <ListNote>{!none ? 'Your plan only runs the turns you start.' : editable ? 'Connect a plan so your bots can think.' : 'An admin can connect a plan for your team.'}</ListNote>
@@ -161,7 +161,7 @@ function ProviderStep({ id }: { id: ProviderId }) {
     const title = provider?.name ?? providerInfo(id).short
     const body = provider
       ? <Manage provider={provider} notice={connected === id ? foundNotice({ provider }) : ''} clearNotice={clearNotice} />
-      : providers.isPending ? <SettingsSkeleton count={2} /> : <ErrorNote message={providers.error?.message ?? 'This model provider is unavailable.'} />
+      : providers.isPending ? <SettingsSkeleton count={2} /> : providers.error ? <LoadError of={providers} /> : <ErrorNote message="This model provider is unavailable." />
     // A provider opened from a bot picker can already be connected by the time it loads.
     if (!phone && !inWindow) return <DialogCard onClose={() => leave(id)} className="max-h-[calc(100vh-48px)] w-[640px] gap-0 overflow-hidden p-0">
       <PageHeader as={DialogTitle} title={title} className="mt-3" trailing={<DesktopNav onClick={() => leave(id)} />} />

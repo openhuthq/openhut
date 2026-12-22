@@ -14,7 +14,7 @@ const OpenRouterList = z.object({
 })
 
 const STARTERS = [
-  'anthropic/claude-opus-5.5', 'anthropic/claude-sonnet-5.5',
+  'anthropic/claude-opus-5.6', 'anthropic/claude-sonnet-5.5',
   'openai/gpt-6.3-astra', 'openai/gpt-6.2-sol', 'openai/gpt-6.1-terra',
   'google/gemini-4-argon', 'google/gemini-3.8-flash',
   'x-ai/grok-4.7',

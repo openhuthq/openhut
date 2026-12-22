@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Mark } from '@/components/hut'
 import { SceneLoading } from '@/components/empty-art'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { KindTile, retryUnlessGone } from '@/features/artifacts/artifact-card'
 import { SharedArtifact } from '@/features/artifacts/artifact'
 import { NotesMarkdown, Viewer } from '@/features/artifacts/artifact-pane'
@@ -25,7 +25,7 @@ export function SharePage({ token, Markdown }: { token: string; Markdown: Compon
     <div className="relative min-h-0 flex-1 overflow-hidden">
       {data
         ? <NotesMarkdown value={Markdown}><Viewer view={data} /></NotesMarkdown>
-        : <div className="grid size-full place-items-center overflow-y-auto p-6 text-center">{shared.isPending && <SceneLoading />}{gone ? <p className="m-0 text-mute">This link doesn’t work anymore. Ask whoever sent it for a new one.</p> : <ErrorNote message={shared.error?.message} />}</div>}
+        : <div className="grid size-full place-items-center overflow-y-auto p-6 text-center">{shared.isPending && <SceneLoading />}{gone ? <p className="m-0 text-mute">This link doesn’t work anymore. Ask whoever sent it for a new one.</p> : <LoadError of={shared} />}</div>}
     </div>
   </main>
 }

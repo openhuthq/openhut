@@ -18,100 +18,17 @@ function server() {
   return createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
 }
 
-test('a bot row settles from its own Settle button, with no menu, and settling never opens the row', async () => {
+test('the pill counts a thread as working from the thread itself, and a coder run is never its own row', async () => {
   const vite = await server()
   try {
-    const { Row } = await vite.ssrLoadModule('/src/features/threads/components/tracked-threads.tsx')
-    const calls: string[] = []
-    const botId = 'ag_1'
-    const row = { thread: { id: 'th_1', agentId: botId }, id: 'th_1', title: 'Verify the tracker', agentId: 'ag_1', mark: 'done', at: new Date().toISOString(), to: 'thread', working: false }
-    const nodes = all(Row({ botId, row, face: { id: 'ag_1', name: 'Hut' }, onOpen: () => calls.push('open'), onSettle: () => calls.push('settle') }))
-    assert.match(nodes[0].props.className!, /hover:bg-hover/)
-    assert.match(nodes[0].props.className!, /active:bg-mid/)
-    const labels = nodes.map((node) => node.props['aria-label']).filter(Boolean)
-    assert.ok(labels.includes('Settle Verify the tracker'), labels.join(', '))
-    assert.ok(!labels.some((label) => label?.startsWith('More')), labels.join(', '))
-    const settle = nodes.find((node) => node.props['aria-label'] === 'Settle Verify the tracker')!
-    settle.props.onClick?.()
-    assert.deepEqual(calls, ['settle'])
-    for (const started of [Date.now(), undefined]) {
-      const working = all(Row({ botId, row: { ...row, working: true, mark: 'working', started } }))
-      const main = working.find(node => node.props['aria-label'] === 'Verify the tracker: Working')
-      assert.ok(main)
-      assert.equal(main.props.className, nodes.find(node => node.props['aria-label'] === 'Verify the tracker: Done')?.props.className)
-      assert.ok(!main.props.className?.includes('col-span'))
-      assert.match(working[0].props.className!, /grid-cols-\[minmax\(0,1fr\)_4rem\]/)
-      assert.ok(!working.some(node => node.props['aria-label']?.startsWith('Settle ')))
-    }
-  } finally {
-    await vite.close()
-  }
-})
-
-test('only direct, visible bot tasks contribute, with elapsed time from a matching running turn', async () => {
-  const vite = await server()
-  try {
-    const { botRows } = await vite.ssrLoadModule('/src/features/threads/components/tracked-threads.tsx')
-    const now = Date.now()
-    const at = new Date(now - 1000).toISOString()
-    const task = { agentId: 'ag_1', mark: 'working', at, to: 'thread' }
-    const turn = { agentId: 'ag_1', state: 'running', startedAt: at }
-    const ids = ['active', 'coder', 'snoozed', 'settled', 'old', 'fresh', 'other', 'missing']
-    const tracked = ids.map(id => ({ ...task, id, title: id, to: id === 'coder' ? 'claude' : 'thread',
-      mark: ['old', 'fresh'].includes(id) ? 'done' : 'working', at: id === 'old' ? new Date(0).toISOString() : at }))
-    const threads = [...ids.slice(0, -1), 'unrelated'].map((id, i) => ({
-      createdAt: new Date(now - 10000 + i).toISOString(),
-      id, agentId: 'ag_1', archived: id === 'settled', snoozedUntil: id === 'snoozed' ? at : null,
-      turns: id === 'active' ? [turn] : id === 'other' ? [{ ...turn, agentId: 'ag_2' }] : [],
-    }))
-    const rows = botRows(tracked, threads, now)
-    assert.deepEqual(rows.map((row: { id: string }) => row.id), ['active', 'coder', 'fresh', 'other'])
-    assert.equal(rows[0].started, now - 1000)
-    assert.equal(rows[3].started, undefined)
-    const reversed = botRows(tracked.toReversed(), threads.toReversed(), now)
-    assert.deepEqual(reversed, rows)
-    assert.equal(botRows(tracked, threads, now + 600_000).length, 3)
-
-    // Waiting can take priority over a running status. Neither response alone may enable Settle.
-    const waiting = { ...threads[0], turns: [], waiting: true, status: 'needs' }
-    assert.equal(botRows([tracked[0]], [waiting], now)[0].working, true)
-    const needs = { ...tracked[0], mark: 'needs' }
-    assert.equal(botRows([needs], [{ ...waiting, activeTurn: 'msg_1' }], now)[0].working, true)
-    assert.equal(botRows([needs], [waiting], now)[0].working, false)
-  } finally {
-    await vite.close()
-  }
-})
-
-test('coder runs and other bots’ tasks stay openable with status and never offer Settle', async () => {
-  const vite = await server()
-  try {
-    const { botRows, Row } = await vite.ssrLoadModule('/src/features/threads/components/tracked-threads.tsx')
-    const now = Date.now()
-    const at = new Date(now - 1000).toISOString()
-    const run = { id: 'th_run', title: 'Fix the link', agentId: 'ag_1', at, to: 'codex' }
-    for (const to of ['codex', 'claude', 'gemini', 'thread']) {
-      for (const mark of ['needs', 'done']) {
-        const task = { ...run, to, mark, agentId: to === 'thread' ? 'ag_2' : run.agentId }
-        const cached = { ...task, createdAt: at, turns: [] }
-        for (const threads of to === 'thread' ? [[cached]] : [[], [cached]]) {
-          const [row] = botRows([task], threads, now)
-          let opened = false
-          const nodes = all(Row({ botId: 'ag_1', row, onOpen: () => { opened = true } }))
-          const labels = nodes.filter(node => node.props['aria-label'])
-          assert.deepEqual(labels.map(node => node.props['aria-label']), ['Fix the link: ' + (mark === 'needs' ? 'Needs you' : 'Done')])
-          labels[0].props.onClick?.()
-          assert.ok(opened)
-        }
-      }
-    }
-    const working = botRows([{ ...run, mark: 'working' }], [], now)
-    assert.deepEqual(working.map((row: { id: string; mark: string; working: boolean }) => [row.id, row.mark, row.working]), [['th_run', 'working', true]])
-    const busy = JSON.parse(JSON.stringify({ ...run, mark: 'needs', activeWork: true }))
-    assert.equal(botRows([busy], [], now)[0].working, true)
-    const paused = botRows([{ ...run, mark: 'needs' }], [], now)
-    assert.deepEqual(paused.map((row: { mark: string; working: boolean }) => [row.mark, row.working]), [['needs', false]])
-    assert.deepEqual(botRows([{ ...run, to: 'thread', mark: 'working' }], [], now), [])
+    const { botThreads } = await vite.ssrLoadModule('/src/features/threads/components/threads-card.tsx')
+    const { rowStatus } = await vite.ssrLoadModule('/src/features/threads/thread-row.ts')
+    const now = new Date().toISOString()
+    const thread = (id: string, extra = {}) => ({ id, agentId: 'a', lead: 'a', members: ['a'], title: id, turns: [], activeTurn: null, status: 'done', waiting: false, archived: false, snoozedUntil: null, createdAt: now, updatedAt: now, ...extra })
+    const tracked = [{ id: 'th_run', title: 'th_run', agentId: 'a', mark: 'working', at: now, to: 'claude' }]
+    const rows = botThreads({ threads: [thread('th_parent', { activeWork: true, status: 'working' }), thread('th_run')], botId: 'a', tracked })
+    assert.deepEqual(rows.map((row: { id: string }) => row.id), ['th_parent'])
+    assert.equal(rowStatus({ thread: rows[0], working: false }), 'working')
   } finally {
     await vite.close()
   }
@@ -126,11 +43,12 @@ test('the popover keeps shared threads openable but only offers Settle on owned 
       thread: { id, title: id, agentId: id === 'own' ? 'a' : 'b', members: ['a'], updatedAt: new Date().toISOString(), turns: [] },
     }))
     function Probe() {
-      const tree = ThreadsList({ botId: 'a', threadId: 'a', list: { rows } })
+      const tree = ThreadsList({ botId: 'a', threadId: 'a', list: { rows, snoozed: [], tracked: [] }, enlarged: false })
       // Inspect the links and actions without mounting the router-dependent snooze menu.
       return all(tree).flatMap(({ type, props }) => {
         if (!('row' in props) || typeof type !== 'function') return []
-        return all((type as (props: Props) => ReactNode)(props)).filter(node => node.props['aria-label'] || 'data-thread-id' in node.props)
+        const line = (type as (props: Props) => ReactElement<Props>)(props)
+        return all((line.type as (props: Props) => ReactNode)(line.props)).filter(node => node.props['aria-label'] || 'data-thread-id' in node.props)
       })
     }
     const client = new QueryClient({ defaultOptions: { queries: { queryFn: () => [] } } })

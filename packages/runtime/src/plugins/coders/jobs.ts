@@ -27,7 +27,7 @@ export const jobs = {
     const id = newId('job')
     const file = `${DIR}/${id}`
     const meta = JSON.stringify({ threadId, description } satisfies Meta)
-    const start = `printf %s ${quoted(meta)} > ${file}.json; command -v setsid >/dev/null && S=setsid; nohup $S node -e ${quoted(WATCH)} ${id} ${file}.log ${quoted(command)} > /dev/null 2>&1 < /dev/null & echo $! > ${file}.pid`
+    const start = `printf %s ${quoted(meta)} > ${file}.json; command -v setsid >/dev/null && S=setsid || set -m; nohup $S node -e ${quoted(WATCH)} ${id} ${file}.log ${quoted(command)} > /dev/null 2>&1 < /dev/null & echo $! > ${file}.pid`
     const ran = await agentd.exec({ id: botId, timeoutMs: 30_000, command: `${NEEDS_NODE}mkdir -p ${DIR} && cd ~ && (${start})` })
     if (ran.code !== 0) throw new HttpError(502, `The command didn't start: ${ran.output}`)
     await checked.send(id, { agentId: botId, id }, { afterMs: CHECK_MS })

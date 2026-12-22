@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 
-type Box = { id: string; state: string; subdomain: string; labels: Record<string, string> }
+type Box = { id: string; state: string; type?: string; subdomain: string; labels: Record<string, string> }
 const boxes = new Map<string, Box>()
 const calls: string[] = []
 const commands: { box: string; command: string; detached: boolean; stdin?: string }[] = []
@@ -15,6 +15,8 @@ let running = 'node\n'
 let snapshot: 'missing' | 'saving' | 'ready' = 'missing'
 let made = 0
 let frozen = ''
+let stopping = 0
+let resumed: Record<string, unknown> = {}
 let refusal: { code: string; message: string } | undefined
 
 const read = async (req: IncomingMessage) => {
@@ -50,7 +52,8 @@ const fake = createServer((req, res) => void (async () => {
   if (req.method === 'GET') return send(200, { sandbox: box })
   if (req.method === 'POST' && path.endsWith('/stop')) return frozen = frozen === box.id ? '' : frozen, box.state = 'archived', send(200, {})
   if (req.method === 'POST' && path.endsWith('/resume') && refusal) return send(409, { error: refusal })
-  if (req.method === 'POST' && path.endsWith('/resume')) return box.state = 'ready', send(200, {})
+  if (req.method === 'POST' && path.endsWith('/resume') && stopping-- > 0) return send(409, { error: { code: 'sandbox_stopping', message: 'still stopping' } })
+  if (req.method === 'POST' && path.endsWith('/resume')) return resumed = body, box.state = 'ready', send(200, {})
   if (req.method === 'POST' && path.endsWith('/commands') && box.id === frozen) return
   if (req.method === 'POST' && path.endsWith('/commands')) {
     commands.push({ box: box.id, command: String(body.command), detached: body.detached === true, stdin: body.stdin as string | undefined })
@@ -107,6 +110,7 @@ test('running writes the bot files and starts its health server in /opt/agent; p
   assert.equal(setup!.detached, true, 'the setup may wait out a lazy restore, so it runs detached')
   assert.match(setup!.stdin!.split('\n')[0]!, /^n=0; while stat -f -c %T \/opt\/agent \| grep -q fuse/, 'it waits until \/opt\/agent is the real disk before mounting \/proc and \/dev')
   assert.match(setup!.stdin!, /tar -xz -C '\/opt\/agent\/opt\/data\/plugins'/)
+  assert.match(setup!.stdin!, /'--userspec=10000:10000' '\/opt\/agent' 'sh' '-c' 'cd \/opt\/data\/home && mkdir -p tmp && .*\/tmp\/.* >> \.boatignore; }' \|\| true$/, 'the bot gets ~/tmp, which Boat leaves out of the saved disk')
   assert.equal(start!.detached, true)
   assert.match(start!.command, /^: 'OpenHut: run the agent'; 'chroot' '--userspec=10000:10000' '\/opt\/agent' '\/bin\/sh' '-c' 'while :; do "\$@"; sleep 1; done' 'agent' 'node' '\/opt\/openhut\/box-health\.mjs' '\/opt\/openhut\/box\.json'$/)
   assert.deepEqual((await boat.list()).map(({ id, running }) => [id, running]), [['ag_boattest', true]])
@@ -125,6 +129,42 @@ test('starting again relaunches a bot whose process died, and leaves a live one 
   await boat.set('ag_boattest', 'running')
   running = 'node\n'
   assert.ok(commands.some((each) => each.command.includes('box-health')), 'a dead bot is launched again')
+})
+
+test('a wake that gets the same machine back sets nothing up again; a new machine, a changed spec or a frozen box does', async () => {
+  const wake = async () => {
+    commands.length = 0
+    await boat.set('ag_boattest', 'running')
+    return commands.some((each) => each.command.includes('box-health'))
+  }
+  await boat.set('ag_boattest', 'running')
+  await boat.set('ag_boattest', 'paused')
+  assert.equal(await wake(), false, 'its processes survived the stop')
+  assert.equal((await boat.list())[0]!.running, true)
+  await boat.set('ag_boattest', 'paused')
+  running = ''
+  assert.equal(await wake(), true, 'a new machine has none of them')
+  running = 'node\n'
+  await boat.set('ag_boattest', 'paused')
+  await boat.create({ ...spec, labels: { ...spec.labels, 'openhut.spec': 'changed' } })
+  assert.equal(await wake(), true, 'the old process runs the old spec')
+  await boat.create(spec)
+  await boat.set('ag_boattest', 'running')
+})
+
+test('a wake during a stop resumes at once, tries again when Boat says it is stopping, and names a size only to change it', async () => {
+  const box = boxes.get('bx_2')!
+  await boat.set('ag_boattest', 'paused')
+  Object.assign(box, { state: 'archiving', type: 'default' })
+  stopping = 1
+  await boat.set('ag_boattest', 'running')
+  assert.equal(box.state, 'ready')
+  assert.ok(!('type' in resumed), 'the same size keeps the same machine')
+  await boat.set('ag_boattest', 'paused')
+  box.type = 'small'
+  await boat.set('ag_boattest', 'running')
+  assert.equal(resumed.type, 'default')
+  box.type = undefined
 })
 
 test('a changed spec on a running box reads as the old one until it is relaunched with it', async () => {

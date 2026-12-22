@@ -4,12 +4,12 @@ import { seatLimits } from '../../../server/admin/seat-limits.ts'
 import { listed, refuse, type Provider } from './shared.ts'
 
 const MODELS = [
-  listed('opus', { name: 'Opus 5.5', note: 'Most capable' }),
+  listed('opus', { name: 'Opus 5.6', note: 'Most capable' }),
   listed('sonnet', { name: 'Sonnet 5.5', note: 'Fast and capable' }),
   listed('haiku', { name: 'Haiku 5.5', note: 'Fastest' }),
 ]
 
-const IDS: Record<string, string> = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' }
+const IDS: Record<string, string> = { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' }
 
 export const claude: Provider = {
   id: 'claude',

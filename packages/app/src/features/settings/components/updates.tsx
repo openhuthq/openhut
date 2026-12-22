@@ -3,7 +3,7 @@ import { ArrowUpRight01Icon } from '@hugeicons/core-free-icons'
 import type { Admin } from '@openhut/common/admin/admin.ts'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { Hut } from '@/components/hut'
 import { I } from '@/components/ui/icon'
 import { adminOf, startUpdate } from '@/db/admin'
@@ -24,7 +24,7 @@ export function UpdatesSettings() {
     onSettled: () => void client.invalidateQueries({ queryKey: UPDATES_KEY }),
   })
   const server = admin.data?.server
-  if (!server) return admin.isPending ? <div className="flex h-11 items-center gap-3 px-2.5" role="status" aria-label="Checking for updates"><span className="size-11 rounded-full bg-soft" /><span className="h-4 w-44 rounded bg-soft" /></div> : <ErrorNote message="Couldn’t reach OpenHut. Try again in a minute." />
+  if (!server) return admin.isPending ? <div className="flex h-11 items-center gap-3 px-2.5" role="status" aria-label="Checking for updates"><span className="size-11 rounded-full bg-soft" /><span className="h-4 w-44 rounded bg-soft" /></div> : <LoadError of={admin} line="Couldn’t reach OpenHut." />
   const running = run.isPending || server.update?.status === 'running'
   const failed = !running && server.update?.status === 'failed' ? server.update : null
   const outcome = run.data?.[0]

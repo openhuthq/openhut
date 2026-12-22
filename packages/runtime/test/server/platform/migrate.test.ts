@@ -64,3 +64,17 @@ test('retired providers disappear at boot and the team keeps its own OpenRouter 
   assert.equal(orgScope.run('org_credits', () => settings.defaultModel()), undefined)
   assert.equal((await query<{ value: string }>(`select value from setting where org_id = 'org_credits' and name = 'credits_key'`)).rows[0]?.value, 'h1')
 })
+
+test('bots and settings on OpenRouter\'s Opus 5.5 move to Opus 5.6 at boot', async () => {
+  await migrate()
+  await exec(`insert into org (id, slug) values ('org_opus', 'opus') on conflict do nothing;
+    insert into setting (org_id, name, value) values ('org_opus', 'default_model', 'openrouter:anthropic/claude-opus-5.5'),
+      ('org_opus', 'provider_models_openrouter', '{"models":[{"id":"anthropic/claude-opus-5.5","on":true}]}');
+    insert into agent (org_id, id, name, owner_id, instructions, model, net, channel_key) values
+      ('org_opus', 'ag_opus', 'O', 'usr_x', '#', 'openrouter:anthropic/claude-opus-5.5', 206, 'k')`)
+  await migrate()
+  await migrate()
+  assert.equal((await query<{ model: string }>(`select model from agent where id = 'ag_opus'`)).rows[0]?.model, 'openrouter:anthropic/claude-opus-5.6')
+  const values = (await query<{ value: string }>(`select value from setting where org_id = 'org_opus' order by name`)).rows.map((row) => row.value)
+  assert.deepEqual(values, ['openrouter:anthropic/claude-opus-5.6', '{"models":[{"id":"anthropic/claude-opus-5.6","on":true}]}'])
+})

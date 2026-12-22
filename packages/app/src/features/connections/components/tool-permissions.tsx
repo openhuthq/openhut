@@ -1,5 +1,5 @@
 import { authoritative } from '@/lib/grant-list'
-import { ErrorNote } from '@/components/error-note'
+import { ErrorNote, LoadError } from '@/components/error-note'
 import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { PHONE, useMedia } from '@/lib/media'
 import { ConnectionPage, ConnectionBody, ConnectionFoot } from './connection-page'
@@ -25,7 +25,7 @@ export function ToolPermissionsDialog({ bot, connectionId, onClose }: { bot: Bot
   const phone = useMedia(PHONE)
   const error = connections.error ?? grants.error
   const writable = bot.canEdit && authoritative(connections) && authoritative(grants)
-  const content = error ? <ErrorNote message={error.message} />
+  const content = error ? <LoadError of={[connections, grants]} />
     : !connections.data || !grants.data ? <Loading />
     : !connection || !grant ? <ErrorNote message="This app is no longer available to this bot." /> : <>
         {connection.kind === 'github' && <Repositories disabled={!writable} connection={connection} />}

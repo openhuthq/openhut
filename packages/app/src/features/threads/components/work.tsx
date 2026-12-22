@@ -77,7 +77,7 @@ export function WorkLine({ bot, work, notes = [], live, answered, onRetry, activ
 
 const NARROW_META = '@max-[300px]/work:group-not-data-panel-open/work:hidden'
 const COMPACT_META = '@max-[540px]/work:group-not-data-panel-open/work:hidden'
-const STEP_FOCUS = 'focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1'
+const STEP_FOCUS = 'focus-visible:bg-hover'
 const STEP_LINE = '-ml-1 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent py-[3px] pr-2 pl-1 text-left text-inherit hover:bg-tint phone:min-h-11 pointer-coarse:min-h-11'
 
 export function StepLink({ href, icon, children }: { href: string; icon: ReactNode; children: ReactNode }) {

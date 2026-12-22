@@ -110,7 +110,7 @@ export const threadService = {
     cache.clear()
   },
 
-  async list({ actor, archived = false, mine = false, progress = false, runs = progress || archived }: { actor: Caller; archived?: boolean; mine?: boolean; progress?: boolean; runs?: boolean }): Promise<Thread[]> {
+  async list({ actor, archived = false, mine = false, progress = false, runs = progress }: { actor: Caller; archived?: boolean; mine?: boolean; progress?: boolean; runs?: boolean }): Promise<Thread[]> {
     const view = await viewOf(actor)
     const bots = (await db.selectFrom('agent').selectAll().execute()).filter((bot) => view.usable.has(bot.id))
     const byId = new Map(bots.map((bot) => [bot.id, bot]))

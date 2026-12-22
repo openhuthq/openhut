@@ -140,7 +140,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
   </aside>
   return <aside ref={aside} className={cn('relative shrink-0 overflow-hidden phone:min-h-0 phone:flex-1', SIDEBAR_WIDTH, contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', 'bg-sidebar phone:bg-canvas')}>
     <div className={cn('flex h-full flex-col phone:w-full', SIDEBAR_WIDTH)}>
-    <div className="flex h-[60px] shrink-0 items-start gap-2 pt-4 pr-4 pl-14 phone:h-13 phone:items-center phone:px-4 phone:pt-0">
+    <div className="flex h-[60px] shrink-0 items-start gap-2 pt-4 pr-4 pl-14 phone:mb-2 phone:h-11 phone:items-center phone:px-4 phone:pt-0">
       <h1 className="m-0 hidden text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink phone:block">Bots</h1>
       <span className="ml-auto flex gap-2">
         <span className="contents phone:hidden"><InboxButton /><HeadLink href="/work" label="Work" icon={KanbanIcon} /></span>
@@ -201,7 +201,7 @@ function RailBot({ contact, board, active }: { contact: Contact; board: LiveBotB
   const { line, pose, unread } = stateOf({ contact, board })
   return <HoverCard offset={8} card={<RailCard face={<Face bot={bot} state={pose} size={24} snug still />} name={bot.name} access={accessOf(bot)} line={line} />}>
     <a data-bot-row data-avatar-hover href={contact.href} aria-label={pose === 'idle' ? bot.name : bot.name + ' · ' + statusLabel(bot, pose)} aria-current={active ? 'page' : undefined}
-      className={cn('relative grid size-12 shrink-0 place-items-center rounded-xl hover:bg-hover focus-visible:ring-2 focus-visible:ring-unread', active && 'bg-picked hover:bg-picked')}><SidebarFace bot={bot} pose={pose} size={32} />
+      className={cn('relative grid size-12 shrink-0 place-items-center rounded-xl hover:bg-hover focus-visible:bg-hover', active && 'bg-picked hover:bg-picked')}><SidebarFace bot={bot} pose={pose} size={32} />
       {unread && !active && <UnreadDot className="absolute right-1 bottom-1 ring-2 ring-sidebar" />}
     </a>
   </HoverCard>

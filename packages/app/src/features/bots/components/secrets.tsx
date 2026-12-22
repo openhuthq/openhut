@@ -6,7 +6,7 @@ import { BotSecret } from '@openhut/common/bots/secret.ts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ConfirmButton } from '@/components/confirm-button'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
 import { SceneLoading } from '@/components/empty-art'
 import { EmptyState } from '@/components/empty-state'
@@ -18,7 +18,7 @@ import { useDeleteSecret, useReplaceSecret, useSecrets } from '@/features/bots/a
 export function KeysList({ bot }: { bot: Bot }) {
   const secrets = useSecrets(bot.id)
   return <>
-      <ErrorNote message={secrets.error?.message} />
+      <LoadError of={secrets} />
       {!secrets.data && !secrets.error && <SceneLoading />}
       {secrets.data && (secrets.data.length
         ? secrets.data.map((secret) => <KeyRow key={secret.id} bot={bot} secret={secret} />)

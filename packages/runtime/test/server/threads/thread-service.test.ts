@@ -1097,5 +1097,5 @@ test('serialized Needs you parent and coder protect queued and running work with
       assert.equal(response.statusCode, phase === 'idle' ? 200 : 409, response.body)
     }
   }
-  assert.ok((await threadService.list({ actor, archived: true })).some(row => row.id === child))
+  assert.deepEqual((await threadService.list({ actor, archived: true })).map(row => row.id).filter(id => id === child || id === parentId), [parentId], 'a settled coder run stays out of the settled threads')
 })
