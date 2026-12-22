@@ -14,7 +14,7 @@
 
 - **Hosting.** Self-host the control plane (chats, settings and approvals) or use OpenHut Cloud. The [MIT License](LICENSE) covers the self-hosted code.
 - **Compute.** OpenHut Cloud is free when you run bots on your own Linux server. Managed compute uses credits.
-- **Cloud credits.** New Cloud teams start with [$5 in compute credits](https://openhut.dev/docs/cloud/#how-credits-work). Awake time counts, even when idle. When credits run out, bots on managed computers finish their current run and pause. Top-ups are preview only.
+- **Cloud credits.** New Cloud teams start with no [compute credits](https://openhut.dev/docs/cloud/#how-credits-work), so connect your own Linux server to run bots. On managed computers, awake time counts, even when idle. When credits run out, bots on managed computers finish their current run and pause. Top-ups are preview only.
 - **Models.** For either setup, bring your own Claude Pro or Max plan, ChatGPT Plus or Pro plan, or supported API key. Your provider's limits apply. OpenHut doesn't bill for model usage.
 - **Coding.** OpenHut is built on Pi, which can delegate work to Claude Code, Codex or Gemini CLI.
 - **Apps.** Use the [desktop app](https://openhut.dev/download) with Cloud, or connect to either setup on [iPhone](https://apps.apple.com/us/app/openhut/id6836418708) or [Android beta](https://play.google.com/apps/testing/dev.openhut.app).
