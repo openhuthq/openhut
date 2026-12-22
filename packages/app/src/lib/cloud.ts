@@ -12,6 +12,7 @@ export const CloudMe = z.object({
   email: z.string(),
   name: z.string(),
   orgs: z.array(Org),
+  waiting: z.optional(z.boolean()),
   suggestion: z.object({ name: z.string(), slug: z.string() }),
 })
 export type CloudMe = z.infer<typeof CloudMe>

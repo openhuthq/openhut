@@ -69,6 +69,7 @@ export const config = {
   smtp: smtpOf(env.get('OPENHUT_SMTP').asString()), // Cloud: smtps://user:password@host:465?from=no-reply@openhut.dev, for sign-in links and invites
   filesS3: s3Of(env.get('OPENHUT_FILES_S3').asString()), // https://<key id>:<secret>@<account>.r2.cloudflarestorage.com/<bucket>: chat files' bytes go to this bucket (R2 or any S3) instead of the database
   apns: apnsOf(env.get('OPENHUT_APNS').asString()), // Cloud: https://<team id>:<key id>@api.push.apple.com?key=<the .p8 file, base64url>, to push bot replies to the iPhone app (api.sandbox.push.apple.com for Xcode builds)
+  newTeams: env.get('OPENHUT_NEW_TEAMS').default('false').asBool(), // hosted sign-up: false shows new people the waiting screen, true lets them make a team
   port: env.get('PORT').default('8787').asPortNumber(), // the server's HTTP port
   host: env.get('OPENHUT_HOST').default('127.0.0.1').asString(), // the address it listens on
   gatewayPort: GATEWAY_PORT,

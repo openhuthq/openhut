@@ -13,6 +13,7 @@ process.env.OPENHUT_API_URL ??= 'http://127.0.0.1:9'
 process.env.OPENHUT_AGENT_API = 'http://127.0.0.1:18649'
 process.env.OPENHUT_DEV_KEY_SHA256 = createHash('sha256').update('test-key').digest('hex')
 process.env.OPENHUT_DURABLE_INLINE = '1'
+process.env.OPENHUT_NEW_TEAMS = 'true'
 
 const server = process.env.OPENHUT_TEST_POSTGRES
 if (server) {
