@@ -36,7 +36,7 @@ export function AccessDetails({ bot }: { bot: Bot }) {
   const members = (people.data ?? []).filter((person) => person.role !== 'member' || canUse(permissions, person.email))
     .sort((a, b) => Number(b.email === owner) - Number(a.email === owner))
   return <div className="max-h-[min(168px,35dvh)] overflow-y-auto overscroll-contain">
-    {people.isPending && 'Loading…'}
+    {people.isPending && <div role="status" aria-label="Loading people" className="flex h-6 items-center gap-1.5"><span className="size-[18px] rounded-full bg-soft" /><span className="h-2.5 w-20 rounded bg-soft" /></div>}
     {people.isError && 'Couldn’t load team members.'}
     {members.map((person) => {
       const name = person.name || person.email

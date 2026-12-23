@@ -36,7 +36,9 @@ export function ChannelPicker({ label, conversations, loading, value, onChange, 
       <ComboboxChipsInput placeholder={value.length ? 'Add a channel' : 'Pick channels'} aria-label={label} />
     </ComboboxChips>
     <ComboboxContent side={phone ? 'top' : 'bottom'} className="phone:max-h-[min(var(--available-height),8rem)]">
-      <ComboboxEmpty><div className="px-2 py-1.5 text-mute">{loading ? 'Loading channels…' : 'No channel by that name'}</div></ComboboxEmpty>
+      <ComboboxEmpty>{loading
+        ? <div role="status" aria-label="Loading channels">{[40, 55, 35, 60, 45].map((width) => <div key={width} className="flex h-8 items-center gap-2 px-2 phone:h-11"><span className="size-4 rounded bg-soft" /><span className="h-3 rounded bg-soft" style={{ width: `${width}%` }} /></div>)}</div>
+        : <div className="px-2 py-1.5 text-mute">No channel by that name</div>}</ComboboxEmpty>
       <ComboboxList>{(each: Conversation) => {
         const hint = blocked?.(each)
         return <ComboboxItem key={each.id} value={each.id} disabled={!!hint}>

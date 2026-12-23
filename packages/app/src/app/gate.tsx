@@ -7,9 +7,9 @@ import { useLast } from '@/lib/motion'
 
 type Me = { data: unknown; error: Error | null; isFetching: boolean; refetch: () => unknown }
 
-export function Gate({ me, children }: { me: Me; children: ReactNode }) {
+export function Gate({ me, ready, children }: { me: Me; ready: boolean; children: ReactNode }) {
   const waking = useWaking()
-  const open = useLast(me.data || waking?.state === 'waking' ? true : null)
+  const open = useLast((me.data && ready) || waking?.state === 'waking' ? true : null)
   if (open) return children
   if (me.error) return <Down error={me.error} retrying={me.isFetching} onRetry={() => void me.refetch()} />
   return <Waiting />

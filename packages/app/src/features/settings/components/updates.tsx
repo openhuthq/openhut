@@ -9,11 +9,13 @@ import { I } from '@/components/ui/icon'
 import { adminOf, startUpdate } from '@/db/admin'
 import { updateProblem, updateServers } from '@/features/settings/update-all'
 import { UPDATES_KEY } from '@/lib/query-keys'
+import { Bone } from '@/components/rows'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
 import { POLL_MS, updatesQuery } from '@/features/settings/api/updates'
 
 const WHATS_NEW = 'https://openhut.dev/changelog'
+const NEWS = 'phone:-mb-2 phone:flex phone:min-h-11 phone:w-fit'
 const INSTALL = { id: 'install', name: 'OpenHut' }
 
 export function UpdatesSettings() {
@@ -24,7 +26,7 @@ export function UpdatesSettings() {
     onSettled: () => void client.invalidateQueries({ queryKey: UPDATES_KEY }),
   })
   const server = admin.data?.server
-  if (!server) return admin.isPending ? <div className="flex h-11 items-center gap-3 px-2.5" role="status" aria-label="Checking for updates"><span className="size-11 rounded-full bg-soft" /><span className="h-4 w-44 rounded bg-soft" /></div> : <LoadError of={admin} line="Couldn’t reach OpenHut." />
+  if (!server) return admin.isPending ? <div className="flex items-center gap-3 px-2.5" role="status" aria-label="Checking for updates"><span className="size-11 shrink-0 rounded-full bg-soft phone:self-start" /><div className="flex min-w-0 flex-1 flex-col"><span className="text-sm font-medium"><Bone>Everything is up to date</Bone></span><span className="text-caption"><Bone>OpenHut 0.6.1700</Bone><span className={cn('inline-flex items-center', NEWS)}><Bone>What’s new</Bone></span></span></div></div> : <LoadError of={admin} line="Couldn’t reach OpenHut." />
   const running = run.isPending || server.update?.status === 'running'
   const failed = !running && server.update?.status === 'failed' ? server.update : null
   const outcome = run.data?.[0]
@@ -36,7 +38,7 @@ export function UpdatesSettings() {
       <Hut mood={ready ? undefined : 'happy'} className={cn('size-11 phone:self-start', running && '[&>svg]:animate-hop [animation-duration:1.2s]')} />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="text-sm font-medium">{titleOf({ server, running, failed: !!failed, to })}</span>
-        <span className="text-caption text-mute">{running ? 'OpenHut restarts once. Bots pick up where they left off.' : <>OpenHut {server.build}{ready && to && ` → ${to}`}<span className="phone:hidden"> · </span><a href={WHATS_NEW} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-action no-underline hover:underline phone:-mb-2 phone:flex phone:min-h-11 phone:w-fit">What’s new<I icon={ArrowUpRight01Icon} size={12} /></a></>}</span>
+        <span className="text-caption text-mute">{running ? 'OpenHut restarts once. Bots pick up where they left off.' : <>OpenHut {server.build}{ready && to && ` → ${to}`}<span className="phone:hidden"> · </span><a href={WHATS_NEW} target="_blank" rel="noreferrer" className={cn('inline-flex items-center gap-0.5 text-action no-underline hover:underline', NEWS)}>What’s new<I icon={ArrowUpRight01Icon} size={12} /></a></>}</span>
       </div>
       {running && <Spinner />}
       {!running && (failed || server.updateAvailable) && <Button onClick={() => run.mutate()}>{failed ? 'Try again' : 'Update now'}</Button>}

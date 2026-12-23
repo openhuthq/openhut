@@ -18,7 +18,7 @@ import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { Row, Rows, Section, ListRow, RowValue } from '@/components/rows'
+import { Row, Rows, Section, ListRow, RowValue, SettingsSkeleton } from '@/components/rows'
 import { Dot, type Tone, Status } from '@/components/status'
 import { I } from '@/components/ui/icon'
 import { WindowClose, InWindow } from '@/components/window'
@@ -28,7 +28,6 @@ import { AccessPicker } from '@/features/bots/components/access'
 import { Face } from '@/components/bot-face'
 import { afterPageChange, PhoneHeader, PushBack, PushList, PushPage, SheetClose } from '@/components/push-list'
 import { MemoryEditor } from '@/features/bots/components/memory-dialog'
-import { SceneLoading } from '@/components/empty-art'
 import { EmptyState } from '@/components/empty-state'
 import { KeysList } from '@/features/bots/components/secrets'
 import { ActivityList } from '@/features/bots/components/activity-dialog'
@@ -124,14 +123,14 @@ function Head({ title, subtitle, count, action, crumb }: { title: string; subtit
     <div data-subpage={crumb ? '' : undefined} className="-mx-4 shrink-0">
       <PhoneHeader back label={title} title={crumb?.label ?? title} action={crumb?.action ?? action} onClose={crumb?.onBack ?? leave} />
     </div>
-    {!crumb && subtitle && <p className="mt-0 mb-2 shrink-0 text-caption text-mute wrap-anywhere">{subtitle}{count && <span className="inline-block whitespace-nowrap pl-1">· {count}</span>}</p>}
+    {!crumb && subtitle && <p className="mt-0 mb-2 shrink-0 text-caption text-mute wrap-anywhere">{subtitle}{count?.trim() && <span className="inline-block whitespace-nowrap pl-1">· {count}</span>}</p>}
   </>
   return <div className="flex shrink-0 flex-col">
     {crumb
       ? <PageHeader title={crumb.label} className="min-h-8 pr-14 pl-0" leading={<DesktopNav back label={`Back to ${title}`} onClick={crumb.onBack} />} />
       : <h2 className="m-0 pr-14 text-[24px]/[32px] font-semibold">{title}</h2>}
     {subtitle && <p className="m-0 mt-1 pr-14 text-sm wrap-anywhere text-body">{subtitle}</p>}
-    {count || action ? <div className="mt-[18px] mb-1.5 flex min-h-[26px] items-center pr-8 text-xs text-mute">{count}<span className="ml-auto flex gap-2">{action}</span></div> : <div className="h-[18px]" />}
+    {count || action ? <div className="mt-[18px] mb-1.5 flex min-h-7 items-center pr-8 text-xs text-mute">{count}<span className="ml-auto flex gap-2">{action}</span></div> : <div className="h-[18px]" />}
   </div>
 }
 
@@ -301,13 +300,13 @@ function PushRow({ bot }: { bot: Bot }) {
   const ready = usePushReady()
   const settings = usePushSettings()
   const update = useUpdatePushSettings()
-  if (!ready || !settings.data) return null
-  const value = settings.data.agents[bot.id] ?? 'default'
+  if (!ready || settings.isError) return null
+  const value = settings.data?.agents[bot.id] ?? 'default'
   return <>
     <DropdownMenu>
-      <DropdownMenuTrigger className={cn(GROW, 'hover:bg-hover')} disabled={update.isPending}>
+      <DropdownMenuTrigger className={cn(GROW, 'hover:bg-hover')} disabled={!settings.data || update.isPending}>
         <Tile hue="text-hue-blue" icon={Notification01Icon} /><Two title="Notifications" note="Pushes to your phone, just for you" />
-        <RowValue><span className="truncate">{PUSH_WORD[value]}</span><I icon={UnfoldMoreIcon} size={12} className="text-mute" /></RowValue>
+        <RowValue>{settings.data && <span className="truncate">{PUSH_WORD[value]}</span>}<I icon={UnfoldMoreIcon} size={12} className="text-mute" /></RowValue>
       </DropdownMenuTrigger>
       <MenuCard label="Notifications" row>
         {(['default', 'mine', 'off'] as const).map((mode) => <Choice key={mode} icon={<I icon={mode === 'off' ? NotificationOff01Icon : Notification01Icon} />} name={PUSH_WORD[mode]}
@@ -352,7 +351,7 @@ function ConnectionsPane({ bot }: { bot: Bot }) {
     <Head title="Access" subtitle={`The apps ${bot.name} uses, and what it may do in each`} />
     <Body>
       {access.state === 'error' && <LoadError of={[connections, grants]} />}
-      {access.state === 'loading' && <SceneLoading />}
+      {access.state === 'loading' && <SettingsSkeleton count={4} />}
       {access.state === 'ready' && !all.length && <EmptyState art="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${bot.name} can use it.`} action={writable && <Button onClick={() => open('add-app')}>Add an app</Button>} />}
       {access.state === 'ready' && all.length > 0 && <div className="flex flex-col gap-7">
         <Section title={`${bot.name} uses`} action={<span className="font-normal text-mute">{used.length}</span>}>
@@ -375,7 +374,7 @@ function ChannelsPane({ bot }: { bot: Bot }) {
   const [leaving, setLeaving] = useState<ChannelKind>()
   const gone = channels.data?.find((each) => each.kind === leaving)
   return <>
-    <Head title="Channels" subtitle={`Where people talk to ${bot.name}`} count={channels.data ? countOf(channels.data.filter((each) => each.status === 'connected').length, 'connected', 'connected') : undefined} />
+    <Head title="Channels" subtitle={`Where people talk to ${bot.name}`} count={(channels.data && countOf(channels.data.filter((each) => each.status === 'connected').length, 'connected', 'connected')) || ' '} />
     <Body>
       <LoadError of={channels} />
       <div className={PHONE_GROUP}>{ORDER.map((kind) => {
@@ -428,10 +427,10 @@ function RoutinesPane({ bot }: { bot: Bot }) {
   const routines = useRoutines(bot.id, bot.canEdit)
   const now = new Date()
   return <>
-    <Head title="Routines" subtitle={`What ${bot.name} does on a schedule`} count={routines.data ? countOf(routines.data.length, 'routine', 'routines') : undefined} />
+    <Head title="Routines" subtitle={`What ${bot.name} does on a schedule`} count={(routines.data && countOf(routines.data.length, 'routine', 'routines')) || ' '} />
     <Body>
       <LoadError of={routines} />
-      {!routines.data && !routines.error && <SceneLoading />}
+      {!routines.data && !routines.error && <SettingsSkeleton count={4} />}
       {routines.data && !routines.data.length && <EmptyState art="routines" title="No routines yet" line={`Ask ${bot.name} to do something on a schedule, like every Monday morning.`} />}
       {routines.data?.map((routine) => {
         const failed = !routine.stopped && routine.last?.status === 'failed'
@@ -451,10 +450,10 @@ function WebhooksPane({ bot }: { bot: Bot }) {
   const webhooks = useWebhooks(bot.id, bot.canEdit)
   const add = webhooks.data && <Add item="webhooks" label="Add webhook" onClick={() => open('webhooks')} />
   return <>
-    <Head title="Webhooks" subtitle={`Apps that start a thread with ${bot.name}`} count={webhooks.data ? countOf(webhooks.data.length, 'webhook', 'webhooks') : undefined} action={add} />
+    <Head title="Webhooks" subtitle={`Apps that start a thread with ${bot.name}`} count={(webhooks.data && countOf(webhooks.data.length, 'webhook', 'webhooks')) || ' '} action={add} />
     <Body>
       <LoadError of={webhooks} />
-      {!webhooks.data && !webhooks.error && <SceneLoading />}
+      {!webhooks.data && !webhooks.error && <SettingsSkeleton count={4} />}
       {webhooks.data && !webhooks.data.length && <EmptyState art="webhooks" title="No webhooks yet" line={`Another app can start a thread with ${bot.name}, like Stripe when a payment fails.`} />}
       {webhooks.data?.map((webhook) => <Go key={webhook.id} icon={WebhookIcon} label={webhook.name} to={phone ? `webhooks:${webhook.id}` : 'webhooks'}
         value={<span className="text-caption text-mute">{webhook.lastAt ? `Called ${ago(webhook.lastAt)} ago` : 'Not called yet'}</span>} />)}

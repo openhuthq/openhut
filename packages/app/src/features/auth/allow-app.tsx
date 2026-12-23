@@ -52,7 +52,7 @@ export function AllowAppPage() {
   return <EntryScreen centered title={`Allow ${name} to use OpenHut?`}
     icon={<span aria-hidden className="mb-3 flex items-center gap-2.5"><McpAppIcon app={{ name, host }} size={48} /><span className="w-7 border-t-2 border-dotted border-mid" /><Mark className="size-12" /></span>}
     line={<>Signed in as <span className="text-ink">{me.data.user.email}</span>{me.data.teamName && ` at ${me.data.teamName}`} · <Button variant="quiet" size="text" className="inline" disabled={signOut.isPending} onClick={change}>Switch</Button></>}
-    foot={<>You’ll go back to {host ? <span className="font-medium text-ink">{host}</span> : `${name} on this computer`}. Change this any time in Settings › Security.</>}>
+    foot={<>You’ll go back to {host ? <span className="font-medium text-ink">{host}</span> : `${name} on this computer`}. Change this any time in Settings › MCP.</>}>
     <ErrorNote message={(answer.error ?? signOut.error)?.message} />
     <div role="group" aria-label={`${name} will be able to`} className="flex flex-col gap-2 rounded-xl border border-hair p-4">
       <span className="text-sm font-medium">{name} will be able to</span>

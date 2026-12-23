@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input'
 import { useSetup } from '@/db/setup'
 import { formValues } from '@/lib/form'
 import { ErrorNote, LoadError } from '@/components/error-note'
-import { SettingsSkeleton, Section, Row, Rows } from '@/components/rows'
+import { Bone, SettingsSkeleton, Section, Row, Rows } from '@/components/rows'
 import { I } from '@/components/ui/icon'
 import { afterPageChange, PhoneHeader } from '@/components/push-list'
 import { PersonFace } from '@/components/person-face'
@@ -27,7 +27,10 @@ import { share } from '@/lib/share'
 
 const ROLE = { owner: 'Owner', admin: 'Admin', member: 'Member' }
 
+const PHONE_BONE = <><Bone>person@example.com</Bone><span className="mt-1 flex"><Badge variant="secondary"><Bone>Admin</Bone></Badge></span></>
+
 export function PeopleSettings() {
+  const phone = useMedia(PHONE)
   const people = usePeople()
   const admin = useIsAdmin()
   const me = useMe().data?.user.id
@@ -37,7 +40,7 @@ export function PeopleSettings() {
     requestAnimationFrame(() => { if (document.activeElement === document.body) inviteButton.current?.focus() })
   }
   const invites = useInvites({ enabled: admin })
-  if (!people.data) return people.error ? <LoadError of={people} /> : <SettingsSkeleton count={3} />
+  if (!people.data) return people.error ? <LoadError of={people} /> : <Section title={<Bone>3 members</Bone>} action={admin && <InviteButton triggerRef={inviteButton} onSent={setSent} />}><SettingsSkeleton rows={Array(3).fill({ title: 'Person name', note: phone ? PHONE_BONE : 'person@example.com' })} /></Section>
   return <div className="flex flex-col gap-6">
     <Section title={people.data.length === 1 ? '1 member' : `${people.data.length} members`} action={admin ? <InviteButton triggerRef={inviteButton} onSent={setSent} /> : undefined}>
       <Rows>

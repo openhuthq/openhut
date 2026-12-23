@@ -13,11 +13,6 @@ export function ago(iso: string, now = Date.now()) {
 
 export const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 
-export function tokenLabel(total: number | null) {
-  if (total === null) return 'Tokens unavailable'
-  return total === 1 ? '1 token' : `${compact.format(total)} tokens`
-}
-
 export const longDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export function personName(email: string): string {
@@ -34,4 +29,13 @@ export function sizeOf(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`
+}
+
+const resetTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+const resetDay = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+
+export function resetLabel(iso: string, now = new Date()) {
+  const at = new Date(iso)
+  const day = at.toDateString() === now.toDateString() ? 'today' : resetDay.format(at).replace(',', '')
+  return `Resets ${day}, ${resetTime.format(at)}`
 }

@@ -14,7 +14,6 @@ import { botPath } from '@/config/paths'
 import { navigate } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { StatusMark } from '@/components/status-mark'
-import { tokenLabel } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ChatCard } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
@@ -24,7 +23,7 @@ import { durationOf, hintOf, inputShown, kindOf, orbOf, splitLive, stackOf, work
 
 export const PauseFollow = createContext<(() => void) | undefined>(undefined)
 
-export function WorkLine({ bot, work, notes = [], live, answered, tokens, onRetry, activity }: { bot: Bot; work: Work; tokens?: number; activity?: { from: number; stop: ReactNode }; notes?: string[]; live: boolean; answered: boolean; onRetry?: () => unknown }) {
+export function WorkLine({ bot, work, notes = [], live, answered, onRetry, activity }: { bot: Bot; work: Work; activity?: { from: number; stop: ReactNode }; notes?: string[]; live: boolean; answered: boolean; onRetry?: () => unknown }) {
   const pause = useContext(PauseFollow)
   const onExpand = live ? undefined : pause
   const [expanded, setExpanded] = useState<boolean>()
@@ -34,12 +33,10 @@ export function WorkLine({ bot, work, notes = [], live, answered, tokens, onRetr
   const error = work.error !== undefined && answered && <li className="flex flex-wrap items-center gap-2 py-1 wrap-anywhere text-body"><StatusMark mark="failed" size={12} />{work.error}{onRetry && <RetryButton onRetry={onRetry} />}</li>
   const only = work.calls.length === 1 && !notes.length && !now ? work.calls[0] : undefined
   if (only) return <>
-    <ul className="m-0 -ml-1 list-none p-0 pl-1 text-sm text-body"><Row onExpand={onExpand} call={only} ms={work.ms} tokens={tokens} />{error}</ul>
+    <ul className="m-0 -ml-1 list-none p-0 pl-1 text-sm text-body"><Row onExpand={onExpand} call={only} ms={work.ms} />{error}</ul>
     {only.status === 'blocked' && <Blocked bot={bot} call={only} />}
   </>
   const { title, count, duration, trouble, label } = workSummary(work, now)
-  const used = now || !tokens ? undefined : tokenLabel(tokens)
-  const full = used ? `${label} · ${used}` : label
   const open = expanded ?? (work.error !== undefined)
   const elapsed = activity && (!open || !duration)
   const compactCount = activity?.stop ? '@max-[360px]/work:sr-only' : '@max-[300px]/work:sr-only'
@@ -48,7 +45,7 @@ export function WorkLine({ bot, work, notes = [], live, answered, tokens, onRetr
     <Collapsible open={open} onOpenChange={(next) => { setExpanded(next); if (next) onExpand?.() }} className="@container/work text-sm text-body">
       <div className="flex min-w-0 items-center gap-2">
         {activity && <span className="sr-only" role="status">{bot.name} is working · {title}</span>}
-        <CollapsibleTrigger aria-label={elapsed ? undefined : full} title={full} className={cn(STEP_LINE, 'group/work', STEP_FOCUS)}>
+        <CollapsibleTrigger aria-label={elapsed ? undefined : label} title={label} className={cn(STEP_LINE, 'group/work', STEP_FOCUS)}>
           {activity && now && <Orb state={orbOf(now.tool)} size={20} />}
           <Stack live={live} calls={work.calls} max={5} className="hidden @min-[420px]/work:flex" />
           {!activity && (now ? <Square call={now} className="@min-[420px]/work:hidden" />
@@ -60,7 +57,6 @@ export function WorkLine({ bot, work, notes = [], live, answered, tokens, onRetr
             {count && <span className={cn('shrink-0 whitespace-nowrap text-mute-2 tabular-nums', trouble ? COMPACT_META : elapsed && !open && compactCount)}>· {count}</span>}
             {elapsed ? <ActivityTime from={activity.from} className={trouble ? COMPACT_META : undefined} />
               : duration && <span className={cn('shrink-0 whitespace-nowrap text-mute-2', trouble ? COMPACT_META : count && NARROW_META)}>· {duration}</span>}
-            {used && <span className={cn('shrink-0 whitespace-nowrap text-mute-2', trouble ? COMPACT_META : NARROW_META)}>· {used}</span>}
             {trouble && <span className="max-w-[65%] shrink-0 truncate text-fail group-data-panel-open/work:max-w-full group-data-panel-open/work:whitespace-normal">· {trouble}</span>}
           </span>
           <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute-2 [transition:transform_.15s] group-data-panel-open/work:rotate-90" />
@@ -133,7 +129,7 @@ function Square({ call, count = 1, className }: { call: ToolCall; count?: number
 
 const STATUS = { failed: ['Failed', 'failed'], blocked: ['Blocked', 'stopped'] } as const
 
-function Row({ call, ms, tokens, onExpand }: { call: ToolCall; ms?: number; tokens?: number; onExpand?: () => void }) {
+function Row({ call, ms, onExpand }: { call: ToolCall; ms?: number; onExpand?: () => void }) {
   const status = call.status === 'failed' || call.status === 'blocked' ? STATUS[call.status] : undefined
   const hint = call.input && hintOf(call.input)
   const input = call.input && inputShown(call.input)
@@ -145,7 +141,6 @@ function Row({ call, ms, tokens, onExpand }: { call: ToolCall; ms?: number; toke
       <span className={cn('min-w-0', compact && 'truncate group-data-panel-open/row:whitespace-normal', status || call.status === 'running' ? 'text-ink' : 'text-body', call.status === 'running' && 'shimmer')}>{label}</span>
       {hint && !label.includes(hint) && <span className={cn('min-w-0 font-mono text-xs text-mute-2', compact && 'truncate group-data-panel-open/row:whitespace-normal')}>{hint}</span>}
       {ms !== undefined && ms > 10_000 && <span className="shrink-0 text-mute-2">· {durationOf(ms)}</span>}
-      {!!tokens && <span className="shrink-0 text-mute-2">· {tokenLabel(tokens)}</span>}
       {status && <span className="inline-flex shrink-0 items-center gap-1 text-fail"><StatusMark mark={status[1]} label="" size={12} />{status[0]}</span>}
     </span>
   </span>

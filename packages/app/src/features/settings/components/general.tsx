@@ -36,8 +36,8 @@ export function GeneralSettings() {
   const cloudUrl = useCloudUrl()
   const settings = useInstallSettings(admin)
   return <>
-    {admin && !settings.data
-      ? settings.error ? <ErrorNote message={settings.error.message} /> : <SettingsSkeleton count={owner && cloudUrl ? 3 : 2} />
+    {admin && settings.error && !settings.data
+      ? <ErrorNote message={settings.error.message} />
       : <Rows><TeamNameRow />{owner && cloudUrl && <UrlRow host={new URL(cloudUrl).host} />}<WebsiteRow /></Rows>}
     {admin && <div className="border-t border-hair pt-4 phone:border-0 phone:pt-0"><Rows><ExportRow /></Rows></div>}
     {owner && cloudUrl && <DeleteOrgRow />}
@@ -115,7 +115,7 @@ function TeamNameRow() {
   const icon = <I icon={Building03Icon} size={20} className="text-hue-slate" />
   if (!admin) return <Row icon={icon} title="Name" note={name || 'Not set'} />
   return <Row icon={icon} title="Name" note="Shown to everyone on the team" wide>
-    <SaveField failed={update.isError} pending={update.isPending} reset={update.reset} key={name} name="name" label="Team name" value={name} placeholder="Acme" onSave={(value) => update.mutate({ name: value })} />
+    <SaveField failed={update.isError} pending={update.isPending || !settings.data} reset={update.reset} key={name} name="name" label="Team name" value={name} placeholder={settings.data ? 'Acme' : ''} onSave={(value) => update.mutate({ name: value })} />
   </Row>
 }
 
@@ -169,11 +169,12 @@ function DictationRow() {
   const query = useVoice()
   const voice = query.data
   const setVoice = useSetVoice()
-  if (!voice) return query.error ? <LoadError of={query} /> : <SettingsSkeleton />
+  const icon = <I icon={Mic01Icon} size={20} className="text-hue-red" />
+  if (!voice) return query.error ? <LoadError of={query} /> : <SettingsSkeleton rows={[{ icon, title: 'Dictation', note: touch ? 'Tap the mic to dictate a message' : 'Use the mic or press ⌥Space', action: admin ? 'field' : undefined }]} />
   const current = voice.choices.find((choice) => choice.id === voice.provider)
   const none = voice.choices.length === 0
   const note = none ? <>Needs ChatGPT, OpenRouter or OpenAI. <a href="/settings/models" className="text-mute underline">Connect one in Models</a></> : current ? (touch ? 'Tap the mic to dictate a message' : 'Use the mic or press ⌥Space') : 'Off for everyone'
-  return <Row icon={<I icon={Mic01Icon} size={20} className="text-hue-red" />} title="Dictation" note={<>{note}<Feedback error={setVoice.error} message={setVoice.variables === null ? 'Couldn’t turn off dictation. Try again.' : 'Couldn’t change dictation. Choose a provider again.'} /></>} wide={admin && !none}>
+  return <Row icon={icon} title="Dictation" note={<>{note}<Feedback error={setVoice.error} message={setVoice.variables === null ? 'Couldn’t turn off dictation. Try again.' : 'Couldn’t change dictation. Choose a provider again.'} /></>} wide={admin && !none}>
     {!none && (admin ? <SettingsPicker label="Dictation provider" value={current?.name ?? 'Off'} disabled={setVoice.isPending}
       icon={current ? <Glyph name={current.id} size={16} /> : <I icon={MicOff01Icon} className="text-mute" />}
       options={[...VOICE_PROVIDERS.map((id) => {
@@ -192,6 +193,6 @@ function WebsiteRow() {
   const website = (admin ? settings.data?.website : me?.website) ?? ''
   if (!admin) return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={website.replace(/^https?:\/\//, '') || 'Not set'} />
   return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={'Its logo shows at the top of the sidebar'} wide>
-    <SaveField failed={update.isError} pending={update.isPending} reset={update.reset} key={website} name="website" label="Website" value={website.replace(/^https?:\/\//, '')} placeholder="example.com" onSave={(value) => update.mutate({ website: value })} />
+    <SaveField failed={update.isError} pending={update.isPending || !settings.data} reset={update.reset} key={website} name="website" label="Website" value={website.replace(/^https?:\/\//, '')} placeholder={settings.data ? 'example.com' : ''} onSave={(value) => update.mutate({ website: value })} />
   </Row>
 }

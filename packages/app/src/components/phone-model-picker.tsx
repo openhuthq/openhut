@@ -81,14 +81,14 @@ function PickerDialog({ providers, only, except, value, onSetUp, onPick, onEffor
                 {group.map(({ id, short }) => {
                   const ready = connected(id)
                   const current = split?.provider === id && model?.on
-                  return <button type="button" key={id} data-provider={id} aria-current={current || undefined} disabled={!ready && !onSetUp} className={cn(ROW, 'disabled:text-mute')} onClick={() => {
+                  return <button type="button" key={id} data-provider={id} aria-current={current || undefined} disabled={!ready && (!providers || !onSetUp)} className={cn(ROW, 'disabled:text-mute')} onClick={() => {
                     if (ready) { previous.current = { id, top: choices.current?.scrollTop ?? 0 }; show(id) }
                     else { close(); onSetUp?.(id) }
                   }}>
                     <Glyph name={id} size={20} />
                     <span className="min-w-0 flex-1">{short}{current && <span className="block text-[14px] text-mute">{model.name}</span>}</span>
                     {current && <Check />}
-                    {ready ? <I icon={ArrowRight01Icon} /> : <span className="text-[14px]">{onSetUp ? 'Connect' : 'Not set up'}</span>}
+                    {ready ? <I icon={ArrowRight01Icon} /> : <span className="text-[14px]">{providers && (onSetUp ? 'Connect' : 'Not set up')}</span>}
                   </button>
                 })}
               </div>

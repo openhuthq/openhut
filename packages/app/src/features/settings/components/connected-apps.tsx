@@ -25,10 +25,10 @@ export function ConnectedApps() {
   const apps = useMcpApps()
   const opened = useOpen()
   const changing = apps.data?.data.find((each) => opened === `access:${each.id}`)
-  return <Section title="Connected apps" action={apps.data && <Button size="sm" variant="secondary" onClick={() => open('add-app')}>Add an app</Button>}>
+  return <Section title="Connected apps" action={<Button size="sm" variant="secondary" disabled={!apps.data} onClick={() => open('add-app')}>Add an app</Button>}>
     <LoadError of={apps} />
-    {apps.isPending && <SettingsSkeleton />}
-    {apps.data?.data.length === 0 && <p className="m-0 px-2.5 text-sm text-mute">Run your bots from apps like T3 Code, Claude Code and Codex. The ones you connect show up here.</p>}
+    {apps.isPending && <SettingsSkeleton rows={[{ title: 'Claude Code', note: 'Mac · Used 2h ago' }]} />}
+    {apps.data?.data.length === 0 && <p className="m-0 px-2.5 text-sm text-mute">No apps yet. The ones you connect show up here.</p>}
     {!!apps.data?.data.length && <Rows>{apps.data.data.map((app) => <AppRow key={app.id} app={app} />)}</Rows>}
     {opened === 'add-app' && apps.data && <AddApp address={apps.data.address} />}
     {changing && <ChangeAccess key={changing.id} app={changing} />}

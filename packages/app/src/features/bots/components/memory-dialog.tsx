@@ -5,10 +5,9 @@ import { Delete02Icon, Note01Icon, PlusSignIcon } from '@hugeicons/core-free-ico
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Memory } from '@openhut/common/bots/memory.ts'
 import { Button } from '@/components/ui/button'
-import { ListRow } from '@/components/rows'
+import { ListRow, SettingsSkeleton } from '@/components/rows'
 import { Textarea } from '@/components/ui/textarea'
 import { CopyButton } from '@/components/copy-button'
-import { SceneLoading } from '@/components/empty-art'
 import { EmptyState } from '@/components/empty-state'
 import { LoadError } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
@@ -20,9 +19,9 @@ import { Feedback } from '@/components/feedback'
 export function MemoryEditor({ bot, head }: { bot: Bot; head: (crumb?: Crumb, action?: ReactNode, count?: string) => ReactNode }) {
   const memory = useMemory(bot.id)
   return <>
-    {!memory.data && head()}
+    {!memory.data && head(undefined, undefined, ' ')}
     <LoadError of={memory} />
-    {!memory.data && !memory.error && <SceneLoading />}
+    {!memory.data && !memory.error && <SettingsSkeleton count={4} />}
     {memory.data && <Entries bot={bot} memory={memory.data} head={head} />}
   </>
 }

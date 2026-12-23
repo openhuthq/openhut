@@ -38,7 +38,7 @@ export function AppsSettings() {
   const connections = useConnections()
   const quick = useQuickConnect()
   const returned = new URLSearchParams(useSearch()).get('error') ?? undefined
-  if (!connections.data) return connections.error ? <ErrorNote message={connections.error.message} /> : <SettingsSkeleton count={7} />
+  if (!connections.data) return connections.error ? <ErrorNote message={connections.error.message} /> : <div className="flex flex-col gap-4">{phone && <AppSearch value="" onChange={() => undefined} />}<SettingsSkeleton rows={Array(phone ? 12 : 8).fill({ title: 'App name', ...!phone && { note: 'What this app is for', action: 'button' } })} /></div>
   const rows = appRows({ items: INTEGRATIONS, connections: connections.data })
   return <div className="flex flex-col gap-4">
     <ErrorNote message={quick.error ?? returned} />

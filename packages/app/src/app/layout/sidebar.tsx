@@ -21,7 +21,9 @@ import { Face } from '@/components/bot-face'
 import { troubleOf } from '@/components/bot-status'
 import { useScrollMemory } from '@/lib/scroll-memory'
 import { PHONE, useMedia } from '@/lib/media'
-import { useMe, useOwner } from '@/db/people'
+import { useMe, useOwner, usePeople } from '@/db/people'
+import { useProviders } from '@/db/models'
+import { useCloud } from '@/lib/cloud'
 import { personName } from '@/lib/format'
 import { moreBelow } from '@/lib/more-below'
 import { navigate, open, usePath } from '@/lib/router'
@@ -151,7 +153,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
         <div className="flex shrink-0 flex-col gap-1 pointer-coarse:min-h-[calc(100%+1px)]">
           {retry && <div role="alert" className="px-3 py-2 text-sm">Couldn’t load the list. <Button variant="link" onClick={retry}>Try again</Button></div>}
           {!contacts && !retry && <div role="status" aria-label="Loading bots" className="flex flex-col gap-1">
-            <div className="flex justify-center pt-[13px] pb-4"><span className="size-14 rounded-full bg-soft" /></div>
+            <div className="flex justify-center pt-[13px] pb-4"><span className="flex h-24 items-start pt-3"><span className="size-14 rounded-full bg-soft" /></span></div>
             {[0, 1, 2].map((row) => <div key={row} className="flex min-h-[50px] items-center gap-3 px-3 py-2 phone:min-h-[68px] phone:gap-3.5 phone:py-3">
               <span className="size-8 rounded-full bg-soft phone:size-10" /><span className="h-3 w-1/2 rounded-md bg-soft" />
             </div>)}
@@ -359,6 +361,9 @@ export function companyName(website: string | null | undefined): string {
 
 
 function You() {
+  usePeople()
+  useProviders()
+  useCloud()
   const email = useOwner()
   const me = useMe().data
   const name = me?.user.name || personName(email)

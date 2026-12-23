@@ -18,7 +18,7 @@ const MEMBER = { config: { security: securityAccess.member() } }
 
 export const mcpController = defineController(async (app) => {
   app.post('/', PUBLIC, async (req, reply) => {
-    if (!orgScope.maybe()) throw new HttpError(404, 'Use your team’s own address. It’s in Settings › Security.')
+    if (!orgScope.maybe()) throw new HttpError(404, 'Use your team’s own address. It’s in Settings › MCP.')
     const answer = await withAccess({ req, run: (access) => serveMcp({ instructions: INSTRUCTIONS, tools: remoteTools({ access, api: apiFor({ app, access }) }), headers: headersOf(req), body: req.body }) })
     return reply.code(answer.status).headers(Object.fromEntries(answer.headers)).send(await answer.text())
   })

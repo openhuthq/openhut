@@ -23,3 +23,15 @@ test('the seat\'s limits come from the unified rate-limit headers, only the wind
   assert.deepEqual(limitsFrom(new Headers({ 'anthropic-ratelimit-unified-5h-utilization': '0.051' })), [{ kind: 'five_hour', percent: 5, resetsAt: null }])
   assert.deepEqual(limitsFrom(new Headers()), [])
 })
+
+test('a window that has already reset is left out until Claude reports the new one', () => {
+  const at = (offset: number) => String(Math.round(Date.now() / 1000) + offset)
+  const latest = orgScope.run('org_c', () => {
+    seatLimits.observe(new Headers({
+      'anthropic-ratelimit-unified-5h-utilization': '0.9', 'anthropic-ratelimit-unified-5h-reset': at(-60),
+      'anthropic-ratelimit-unified-7d-utilization': '0.2', 'anthropic-ratelimit-unified-7d-reset': at(3600),
+    }))
+    return seatLimits.latest()
+  })
+  assert.deepEqual(latest.map(({ kind }) => kind), ['seven_day'])
+})

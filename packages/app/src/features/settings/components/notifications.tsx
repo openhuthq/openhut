@@ -1,10 +1,11 @@
 import type { IconSvgElement } from '@hugeicons/react'
 import { CheckmarkCircle02Icon, Clock01Icon, Message01Icon, Notification01Icon } from '@hugeicons/core-free-icons'
-import type { PushSettings, UpdatePushSettings } from '@openhut/common/team/push.ts'
+import type { UpdatePushSettings } from '@openhut/common/team/push.ts'
 import { Switch } from '@/components/ui/switch'
 import { ErrorNote } from '@/components/error-note'
-import { Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
+import { Row, Rows, Section } from '@/components/rows'
 import { I } from '@/components/ui/icon'
+import { cn } from '@/lib/utils'
 import { usePushSettings, useUpdatePushSettings } from '@/db/push'
 
 type Key = 'on' | 'mine' | 'routines' | 'work'
@@ -21,14 +22,14 @@ const PHONE_SWITCH = 'phone:data-[size=default]:h-7 phone:data-[size=default]:w-
 export function NotificationSettings() {
   const settings = usePushSettings()
   const update = useUpdatePushSettings()
-  if (!settings.data) return settings.error ? <ErrorNote message={settings.error.message} /> : <SettingsSkeleton />
-  const data: PushSettings = settings.data
+  const data = settings.data
+  if (!data && settings.error) return <ErrorNote message={settings.error.message} />
   const set = (patch: UpdatePushSettings) => update.mutate(patch)
   return <Section title="On your phone">
     <ErrorNote message={update.error?.message} />
     <Rows>
       {ROWS.map((row) => <Row key={row.key} icon={<I icon={row.icon} size={20} className={row.hue} />} title={row.title} note={row.note}>
-        <Switch className={PHONE_SWITCH} disabled={update.isPending || (row.key !== 'on' && !data.on)} checked={data[row.key]} aria-label={row.title} onCheckedChange={(on) => set({ [row.key]: on })} />
+        <Switch className={cn(PHONE_SWITCH, !data && 'invisible')} disabled={!data || update.isPending || (row.key !== 'on' && !data.on)} checked={!!data?.[row.key]} aria-label={row.title} onCheckedChange={(on) => set({ [row.key]: on })} />
       </Row>)}
     </Rows>
     <p className="m-0 px-2.5 text-caption text-mute">Set one bot to only replies to you, or off, in that bot’s settings.</p>

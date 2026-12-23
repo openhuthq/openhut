@@ -9,7 +9,8 @@ export const seatLimits = {
     const windows = limitsFrom(headers)
     if (windows.length) seen.set(orgScope.current(), windows)
   },
-  latest: (): SeatWindow[] => seen.get(orgScope.current()) ?? [],
+  // A window that has reset says nothing about the new one, which Claude reports with its next reply.
+  latest: (): SeatWindow[] => (seen.get(orgScope.current()) ?? []).filter(({ resetsAt }) => !resetsAt || Date.parse(resetsAt) > Date.now()),
 }
 
 export function limitsFrom(headers: Headers): SeatWindow[] {

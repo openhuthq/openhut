@@ -3,7 +3,7 @@ import type { Bot } from '@openhut/common/bots/bot.ts'
 import { LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { StatusMark, type Mark } from '@/components/status-mark'
-import { SceneLoading } from '@/components/empty-art'
+import { SettingsSkeleton } from '@/components/rows'
 import { EmptyState } from '@/components/empty-state'
 import { connectionBrand } from '@/config/catalog'
 import { useBotEvents, useConnections } from '@/db/connections'
@@ -33,7 +33,7 @@ export function ActivityList({ bot }: { bot: Bot }) {
   const connections = useConnections().data ?? []
   return <>
       <LoadError of={events} />
-      {!events.data && !events.error && <SceneLoading />}
+      {!events.data && !events.error && <SettingsSkeleton count={4} />}
       {events.data && (events.data.length
         ? <div className="flex flex-col gap-0.5">{events.data.map((event) => {
           const connection = connections.find((each) => each.id === event.connectionId)

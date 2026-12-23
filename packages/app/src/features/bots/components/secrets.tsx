@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { ConfirmButton } from '@/components/confirm-button'
 import { LoadError } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
-import { SceneLoading } from '@/components/empty-art'
+import { SettingsSkeleton } from '@/components/rows'
 import { EmptyState } from '@/components/empty-state'
 import { formValues } from '@/lib/form'
 import { ago } from '@/lib/format'
@@ -19,7 +19,7 @@ export function KeysList({ bot }: { bot: Bot }) {
   const secrets = useSecrets(bot.id)
   return <>
       <LoadError of={secrets} />
-      {!secrets.data && !secrets.error && <SceneLoading />}
+      {!secrets.data && !secrets.error && <SettingsSkeleton count={4} />}
       {secrets.data && (secrets.data.length
         ? secrets.data.map((secret) => <KeyRow key={secret.id} bot={bot} secret={secret} />)
         : <EmptyState art="vault" title="Nothing here yet" line={`When ${bot.name} needs a password or API key, it asks you in the chat.`} />)}

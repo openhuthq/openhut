@@ -16,16 +16,18 @@ import { Glyph } from '@/components/glyph'
 import { useBots } from '@/db/bots'
 import { afterPageChange, PhoneTitle, SheetClose } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
-import { SettingsSkeleton, Section, ListNote, Row, Rows, Hint } from '@/components/rows'
+import { Bone, SettingsSkeleton, Section, ListNote, Row, Rows, Hint } from '@/components/rows'
 import { Busy, Status } from '@/components/status'
 import { I } from '@/components/ui/icon'
 import { DialogCard, InWindow, SetupSheet } from '@/components/window'
 import { ModelPicker } from '@/components/model-picker'
-import { useMe } from '@/db/people'
+import { useIsAdmin, useMe } from '@/db/people'
 import { useConfirming } from '@/components/confirm-button'
 import { ModelSetup } from '@/lib/model-setup'
 import { useCodexSignIn, useCompleteAntigravitySignIn, useConnectProvider, useDisconnectProvider, useRefreshProvider, useSetModel, useAdmin, useCompleteSeatSignIn, useSeatUsage, useStartAntigravitySignIn, useStartSeatSignIn } from '@/features/models/api'
-import { PLAN_LIMITS } from '@/features/models/plan-limits'
+import { UsageMeter } from '@/components/usage-bar'
+import { PLAN_LIMITS } from '@/lib/plan-limits'
+import { resetLabel } from '@/lib/format'
 import { useProviders, useSetDefaultModel } from '@/db/models'
 import { consequence, count, describe, firstModel, foundNotice, glyphOf, matches, plural, updatedAgo, inUse } from '@/lib/models'
 import { open, Redirect, useOpen } from '@/lib/router'
@@ -56,6 +58,7 @@ export function ModelsSettings() {
   const dialog = useOpen()
   const providerQuery = useProviders()
   const providers = providerQuery.data
+  const ready = providers && editable !== undefined
   const testModel = admin.data?.seat.mode === 'test'
   const usage = useSeatUsage(!!admin.data && !testModel && admin.data.seat.set)
   useEffect(() => {
@@ -71,8 +74,11 @@ export function ModelsSettings() {
   }
   return <>
     <LoadError of={admin} />
-    {!providers && (providerQuery.error ? <LoadError of={providerQuery} /> : <SettingsSkeleton count={5} />)}
-    {providers && <>
+    {!ready && (providerQuery.error ? <LoadError of={providerQuery} /> : <>
+      <Section title="Your plans"><ListNote><Bone>Your plan only runs the turns you start.</Bone></ListNote><SettingsSkeleton rows={bones(SUBSCRIPTIONS)} /></Section>
+      <Section title="Team keys"><ListNote>Everyone shares these keys, and bots never see them.</ListNote><SettingsSkeleton rows={bones(KEYS)} /></Section>
+    </>)}
+    {ready && <>
       <Section title="Your plans">
         <ListNote>{!none ? 'Your plan only runs the turns you start.' : editable ? 'Connect a plan so your bots can think.' : 'An admin can connect a plan for your team.'}</ListNote>
         <Rows>{SUBSCRIPTIONS.map((info) => row(info.id))}</Rows>
@@ -86,6 +92,8 @@ export function ModelsSettings() {
     {dialog === 'seat' && <ClaudeStep />}
   </>
 }
+
+const bones = (list: readonly (typeof PROVIDERS)[number][]) => list.map((info) => ({ icon: <Glyph name={info.id} size={20} />, title: info.short, note: info.blurb, action: 'button' as const }))
 
 function ClaudeStep() {
   const admin = useModelAdmin()
@@ -107,11 +115,22 @@ function DefaultModel({ providers, editable }: { providers: Provider[]; editable
   </Section>
 }
 
-export function UsageSettings() {
+const LIMITS = { five_hour: '5-hour limit', seven_day: 'Weekly limit' }
+
+export function ClaudeLimits() {
+  const allowed = useIsAdmin()
   const admin = useAdmin()
   const testModel = admin.data?.seat.mode === 'test'
   const usage = useSeatUsage(!!admin.data && !testModel && admin.data.seat.set)
-  return usage.data?.windows.length ? <Limits usage={usage.data} /> : null
+  if (!allowed || admin.isError) return <>Only an admin can see this plan’s limits.</>
+  const loading = admin.isPending || usage.isLoading
+  const empty = loading ? <Bone>Resets at 14:00</Bone> : 'Shows after a bot’s next Claude reply'
+  return <div className="grid gap-3.5 text-sm text-ink phone:text-[15px]" aria-busy={loading}>
+    {(['five_hour', 'seven_day'] as const).map((kind) => {
+      const limit = usage.data?.windows.find((each) => each.kind === kind)
+      return <UsageMeter key={kind} label={LIMITS[kind]} percent={limit?.percent} note={limit?.resetsAt ? resetLabel(limit.resetsAt) : empty} />
+    })}
+  </div>
 }
 
 function notesOf({ provider, testModel }: { provider: Provider; testModel: boolean }) {
@@ -122,7 +141,7 @@ function notesOf({ provider, testModel }: { provider: Provider; testModel: boole
 
 function ProviderRow({ editable, provider, note, lead, used }: { editable: boolean; provider: Provider; note: string; lead: boolean; used: boolean }) {
   const subscription = provider.kind === 'subscription'
-  return <Row icon={<Glyph name={provider.id} size={20} />} title={<span className="phone:whitespace-normal phone:wrap-anywhere">{providerInfo(provider.id).short}</span>} note={<>{used ? `${note}, in use` : note}{provider.connected && <span className="hidden phone:inline phone:whitespace-nowrap">{` · ${subscription ? 'Signed in' : 'Connected'}`}</span>}</>}>
+  return <Row icon={<Glyph name={provider.id} size={20} />} title={<span className="phone:whitespace-normal phone:wrap-anywhere">{providerInfo(provider.id).short}</span>} note={<>{used && 'In use · '}{subscription && provider.connected ? <><span className="phone:hidden">{note}</span><span className="hidden phone:inline">Signed in</span></> : note}</>}>
     {provider.connected && <span className="phone:hidden"><Status tone="on">{subscription ? 'Signed in' : 'Connected'}</Status></span>}
     {editable && (provider.connected
       ? <Button tint size="sm" variant="ghost" data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id) }}>Manage</Button>
@@ -413,16 +432,6 @@ const ModelRow = memo(function ModelRow({ provider, model, onSwitch }: { provide
     <Switch disabled={setModel.isPending} checked={model.on} aria-label={model.name} onCheckedChange={toggle} />
   </Row>
 }, (a, b) => a.model === b.model && a.provider.id === b.provider.id && a.onSwitch === b.onSwitch)
-
-const LIMITS = { five_hour: '5-hour limit', seven_day: 'Weekly limit' }
-
-function Limits({ usage }: { usage: SeatUsage }) {
-  return <Section title="Claude plan">
-    <Rows>{usage.windows.map((window) => <Row key={window.kind} icon={<Glyph name="claude" size={20} />} title={LIMITS[window.kind]} note={window.resetsAt ? `Resets ${resetTime.format(new Date(window.resetsAt))}` : undefined}>
-      <span className="text-mute tabular-nums">{Math.round(window.percent)}% used</span>
-    </Row>)}</Rows>
-  </Section>
-}
 
 function usageLine(usage: SeatUsage | undefined) {
   const fiveHour = usage?.windows.find((each) => each.kind === 'five_hour')

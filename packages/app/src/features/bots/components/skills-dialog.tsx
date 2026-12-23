@@ -8,7 +8,7 @@ import { SKILL_MAX_LENGTH, type Skill } from '@openhut/common/bots/skill.ts'
 import { isBrand } from '@/config/brand-icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ListRow } from '@/components/rows'
+import { ListRow, SettingsSkeleton } from '@/components/rows'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ConfirmIcon } from '@/components/confirm-button'
@@ -64,9 +64,9 @@ export function SkillsBrowser({ bot, head, selection }: { selection?: SkillSelec
   </>
   const groups: [string, Skill[]][] = [['Learned', all.filter((skill) => !skill.builtIn)], ['Built in', all.filter((skill) => skill.builtIn)]]
   return <>
-    {head(undefined, all.length ? (all.length === 1 ? '1 skill' : `${all.length} skills`) : undefined)}
+    {head(undefined, all.length ? (all.length === 1 ? '1 skill' : `${all.length} skills`) : ' ')}
     <LoadError of={skills} />
-    {!skills.data && !skills.error && <SceneLoading />}
+    {!skills.data && !skills.error && <SettingsSkeleton count={4} />}
     {skills.data && !all.length && <EmptyState art="skills" title="No skills yet" line={`Show ${bot.name} how to do something once, and it remembers how.`} />}
     {all.length > 0 && <nav ref={list} aria-label="Skills" className="no-scrollbar -ml-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 phone:pr-0 pb-2">
       {groups.filter(([, list]) => list.length).map(([label, list]) => <section key={label} className="flex flex-col not-first:mt-4">

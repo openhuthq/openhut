@@ -79,7 +79,7 @@ test('a stream keeps its pings to itself, so the browser on Boat never sees them
   const bridge = socketExec(new URL(`ws://127.0.0.1:${(server.address() as { port: number }).port}/`))
   await once(server, 'connection')
   bridge.stdin?.write('{"type":"ping"}\n{"type":"input"}\n')
-  await new Promise((resolve) => setTimeout(resolve, 50))
+  while (!heard.length) await new Promise((resolve) => setTimeout(resolve, 5))
   assert.deepEqual(heard, ['{"type":"input"}'])
   bridge.kill()
   await bridge.exit

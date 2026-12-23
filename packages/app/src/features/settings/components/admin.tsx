@@ -9,7 +9,7 @@ import { DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
+import { BoneRows, Line, Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
 import { Busy } from '@/components/status'
 import { I } from '@/components/ui/icon'
 import { DialogCard, SetupSheet } from '@/components/window'
@@ -26,6 +26,14 @@ import { useTestEmail } from '@/features/settings/api/admin'
 
 const PHONE_SWITCH = 'phone:data-[size=default]:h-7 phone:data-[size=default]:w-12 phone:after:-inset-y-2.5 phone:[&>[data-slot=switch-thumb]]:size-6'
 
+const APP_BONES = [{ icon: <Glyph name="google_sign_in" size={20} />, title: 'Google', note: 'Gmail, Drive and Calendar', action: 'button' }] as const
+const SETUP_BONES = [
+  { icon: <I icon={SquareLock02Icon} size={20} className="text-hue-violet" />, title: 'Sign-in', note: 'Any email domain', action: 'button' },
+  { icon: <I icon={Globe02Icon} size={20} className="text-hue-slate" />, title: 'Address', note: 'https://bots.example.com', action: 'button' },
+  { icon: <I icon={Mail01Icon} size={20} className="text-hue-blue" />, title: 'Email', note: 'smtp.example.com:587', action: 'button' },
+  { icon: <I icon={Analytics01Icon} size={20} className="text-hue-green" />, title: 'Share usage data', note: 'Tells us when a bot finishes, someone joins or a model is connected', action: 'button' },
+] as const
+
 export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNode; githubDialog: (extra: ReactNode) => ReactNode }) {
   const settings = useInstallSettings()
   const update = useUpdateInstallSettings()
@@ -34,7 +42,7 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
   const [asking, setAsking] = useState(false)
   const data = settings.data
   if (!data && settings.error) return <ErrorNote message={settings.error.message} />
-  if (!data) return <><Section title="Apps"><SettingsSkeleton count={2} /></Section><Section title="Setup"><SettingsSkeleton count={4} /></Section></>
+  if (!data) return <><Section title="Apps"><Rows>{githubRow}<BoneRows rows={APP_BONES} /></Rows></Section><Section title="Setup"><SettingsSkeleton rows={SETUP_BONES} /></Section></>
   const hostname = telemetryHostname(data.address.url)
   const until = data.address.certificateUntil
   const https = until ? `Certificate until ${longDate.format(new Date(until))}` : 'No certificate yet'
@@ -43,14 +51,14 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
   <Section title="Apps">
     <Rows>
       {githubRow}
-      <Row icon={<Glyph name="google_sign_in" size={20} />} title="Google" note={data.google.set ? `Lets people connect Gmail, Drive and Calendar${data.google.signIn ? ', and sign in' : ''}` : 'Not set up'}>{edit('google-sign-in', data.google.set ? 'Edit' : 'Set up')}</Row>
+      <Row icon={<Glyph name="google_sign_in" size={20} />} title="Google" note={data.google.set ? <Line>Gmail, Drive and Calendar{data.google.signIn && ', and sign-in'}</Line> : 'Not set up'}>{edit('google-sign-in', data.google.set ? 'Edit' : 'Set up')}</Row>
     </Rows>
   </Section>
   <Section title="Setup">
   <Rows>
-    <Row icon={<I icon={SquareLock02Icon} size={20} className="text-hue-violet" />} title="Sign-in" note={`${data.allowedDomains.length === 0 ? 'Any email domain' : data.allowedDomains.length === 1 ? data.allowedDomains[0] : `${data.allowedDomains.length} email domains`} · Passwords ${data.passwordSignIn ? 'on' : 'off'}`}>{edit('sign-in', 'Edit')}</Row>
-    <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-slate" />} title="Address" note={data.address.url ? `${data.address.url} · ${data.address.proxy ? 'HTTPS by your proxy' : https}` : 'Not set'}>{edit('address', 'Edit')}</Row>
-    <Row icon={<I icon={Mail01Icon} size={20} className="text-hue-blue" />} title="Email" note={data.smtp.set ? `${data.smtp.host}:${data.smtp.port} · from ${data.smtp.from}` : 'Not set up'}>{edit('email', data.smtp.set ? 'Edit' : 'Set up')}</Row>
+    <Row icon={<I icon={SquareLock02Icon} size={20} className="text-hue-violet" />} title="Sign-in" note={<Line>{`${data.allowedDomains.length === 0 ? 'Any email domain' : data.allowedDomains.length === 1 ? data.allowedDomains[0] : `${data.allowedDomains.length} email domains`} · Passwords ${data.passwordSignIn ? 'on' : 'off'}`}</Line>}>{edit('sign-in', 'Edit')}</Row>
+    <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-slate" />} title="Address" note={data.address.url ? <Line>{`${data.address.url} · ${data.address.proxy ? 'HTTPS by your proxy' : https}`}</Line> : 'Not set'}>{edit('address', 'Edit')}</Row>
+    <Row icon={<I icon={Mail01Icon} size={20} className="text-hue-blue" />} title="Email" note={data.smtp.set ? <Line>{`${data.smtp.host}:${data.smtp.port} · from ${data.smtp.from}`}</Line> : 'Not set up'}>{edit('email', data.smtp.set ? 'Edit' : 'Set up')}</Row>
     <Row icon={<I icon={Analytics01Icon} size={20} className="text-hue-green" />} title="Share usage data" note={data.usageData ? 'Tells us when a bot finishes, someone joins or a model is connected' : 'Off'}>
       <Switch className={PHONE_SWITCH} disabled={update.isPending} checked={data.usageData} aria-label="Share usage data" onCheckedChange={(on) => on ? setAsking(true) : update.mutate({ usageData: false })} />
     </Row>

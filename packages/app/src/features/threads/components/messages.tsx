@@ -35,7 +35,6 @@ import { bullets, media, settled } from '@/lib/markdown'
 import { useCopy } from '@/components/copy-button'
 import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
-import { tokenLabel } from '@/lib/format'
 import { CODER_LOOK, CODERS } from '@openhut/common/bots/bot.ts'
 import { CoderMark } from '@/components/coder-mark'
 import { StartedRun } from '@openhut/common/threads/delegation.ts'
@@ -133,7 +132,6 @@ export function StoppedLine({ onRetry }: { onRetry?: () => unknown }) {
   return <span role="status" className={cn(LIVE_ROW, 'text-sm text-mute phone:text-base/[20px]')}><span /><span className="flex min-w-0 items-center gap-2">Stopped before replying{onRetry && <RetryButton onRetry={onRetry} />}</span></span>
 }
 
-const Used = z.object({ tokens: z.number() })
 const ByCoder = z.object({ coder: z.enum(CODERS), working: z.optional(z.boolean()) })
 
 export function BotReply({ bot, named = false, threadId: liveThread, startedAt, again = false, step: given, message, done = false, live: turning, failure, onRetry, onStop }: { bot: Bot; named?: boolean; threadId?: string; startedAt?: string; again?: boolean; step?: string; message: BotMessage; done?: boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
@@ -176,7 +174,6 @@ export function BotReply({ bot, named = false, threadId: liveThread, startedAt, 
   const finished = !live && (blocks.length > 0 || error !== undefined)
   useEffect(() => { if (finished) forget(key) }, [finished, key])
   const shownStep = stage.current === 'thinking' && stageOf({ step, spoke: false }) !== 'thinking' ? undefined : step
-  const tokens = live ? undefined : z.safeParse(Used, message.metadata).data?.tokens
   const handed = z.safeParse(Handed, message.metadata).data?.to.filter((id) => id !== bot.id) ?? []
   const waiting = live && !blocks.length
   const running = stored && splitLive({ work: stored, live }).running
@@ -212,7 +209,7 @@ export function BotReply({ bot, named = false, threadId: liveThread, startedAt, 
     <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {thoughts.length > 0 && !(waiting && thoughts.at(-1)?.state === 'streaming') && <Thoughts thoughts={thoughts} live={live} />}
       {earlier.map(({ text, at }) => <ReplyText key={`text-${at}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), bots, mentions })} />)}
-      {work && <WorkLine bot={bot} work={work} activity={inline ? { from: moved.current.at, stop: stopButton } : undefined} live={live} answered={blocks.length > 0} tokens={tokens} onRetry={onRetry} />}
+      {work && <WorkLine bot={bot} work={work} activity={inline ? { from: moved.current.at, stop: stopButton } : undefined} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
       {waiting && !inline && <span role="status" className="flex min-w-0 items-center gap-2"><Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={name} />{statusLine}</span>}
       {blocks.map((block, index) => block.type === 'text'
         ? <ReplyText key={`text-${block.at}`} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), bots, mentions })} />
@@ -229,7 +226,6 @@ export function BotReply({ bot, named = false, threadId: liveThread, startedAt, 
       {!live && <LearnedLines botId={bot.id} learned={z.safeParse(Learned, message.metadata).data?.learned} />}
     </div></CopyMenu>
     {working}
-    {!!tokens && !work?.calls.length && !handed.length && <span className="pointer-events-none absolute top-full right-0 left-[38px] truncate text-xs/4 text-mute-2">{tokenLabel(tokens)}</span>}
   </div>{handed.length > 0 && !live && <HandoffLine from={bot} to={handed.flatMap((id) => bots.find((each) => each.id === id) ?? [])} />}</>
 }
 

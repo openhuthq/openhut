@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmButton } from '@/components/confirm-button'
 import { Feedback } from '@/components/feedback'
 import { LoadError } from '@/components/error-note'
-import { Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
+import { Row, Rows, Section } from '@/components/rows'
 import { I } from '@/components/ui/icon'
 import { Step } from '@/components/window'
 import { DEVICE_HUE, DEVICE_ICONS } from '@/components/custom/device'
@@ -42,7 +42,6 @@ export function PhoneSettings() {
         </div>
       </div>
     </div>
-    {phones.isPending && <SettingsSkeleton />}
     {!!phones.data?.length && <Section title="Signed in">
       <Rows>{phones.data.map((phone) => <PhoneRow key={phone.id} phone={phone} />)}</Rows>
     </Section>}

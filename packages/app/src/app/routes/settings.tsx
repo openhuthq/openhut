@@ -11,9 +11,9 @@ import { navigate, open, Redirect, useOpen, usePath } from '@/lib/router'
 import { LoadError } from '@/components/error-note'
 import { cn } from '@/lib/utils'
 import { AppsSettings, AppsSheet, GitHubDialogs, GitHubRow } from '@/features/connections'
-import { ModelsSettings, ModelsStep, UsageSettings } from '@/features/models'
+import { ClaudeLimits, ModelsSettings, ModelsStep } from '@/features/models'
 import { PeopleSettings } from '@/features/people'
-import { AdminSettings, ComputersSettings, ConnectButton, GeneralSettings, NotificationSettings, PhoneSettings, ProfileSettings, SecuritySettings, UpdatesSettings, UsageReport, VoiceSettings, tabsFor, useUpdatesHere } from '@/features/settings'
+import { AdminSettings, ComputersSettings, ConnectButton, ConnectedApps, GeneralSettings, NotificationSettings, PhoneSettings, ProfileSettings, SecuritySettings, UpdatesSettings, UsageReport, VoiceSettings, tabsFor, useUpdatesHere } from '@/features/settings'
 
 export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: () => void }) {
   const phone = useMedia(PHONE)
@@ -116,11 +116,12 @@ function Tab({ tab, opened, phone }: { phone?: boolean; tab: string; opened: str
     case 'admin': return cloud ? <Section title="Updates"><UpdatesSettings /></Section> : <AdminPage><AdminSettings githubRow={<GitHubRow />} githubDialog={(extra) => <GitHubDialogs opened={opened} extra={extra} />} /></AdminPage>
     case 'phone': return <PhoneSettings />
     case 'security': return <SecuritySettings />
+    case 'mcp': return <ConnectedApps />
     case 'notifications': return <NotificationSettings />
     case 'profile': return <ProfileSettings />
     case 'voice': return <VoiceSettings />
     case 'computers': return <ComputersSettings />
-    case 'usage': return <><UsageReport phone={phone} /><UsageSettings /></>
+    case 'usage': return <UsageReport phone={phone} claudeLimits={<ClaudeLimits />} />
     case 'models': return <ModelsSettings />
     case 'apps': return <AppsSettings />
     case 'people': return <PeopleSettings />

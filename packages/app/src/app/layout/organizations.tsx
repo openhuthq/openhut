@@ -7,11 +7,12 @@ import { BASE, sameHut } from '@/lib/base'
 
 export function OrganizationsMenu() {
   const cloudUrl = useCloudUrl()
-  const cloud = useCloud().data
-  if (!cloudUrl || !cloud) return null
+  const { data: cloud, isPending } = useCloud()
+  if (!cloudUrl || (!cloud && !isPending)) return null
   return <>
     <DropdownMenuLabel>Organizations</DropdownMenuLabel>
-    {cloud.orgs.map((org) => {
+    {!cloud && <div role="status" aria-label="Loading organizations" className="flex min-h-8 items-center gap-2 px-2 phone:min-h-11"><span className="size-4 rounded-[4px] bg-soft" /><span className="h-3 w-24 rounded bg-soft" /></div>}
+    {cloud?.orgs.map((org) => {
       const url = orgUrl({ cloudUrl, slug: org.slug })
       const here = sameHut({ url, here: location.href, base: BASE })
       return <DropdownMenuItem key={org.slug} onClick={() => { if (!here) location.assign(url) }}>

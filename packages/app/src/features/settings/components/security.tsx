@@ -14,7 +14,6 @@ import { QrCode } from '@/components/qr-code'
 import { authCall } from '@/lib/auth-call'
 import { formValues } from '@/lib/form'
 import { AUTH_SESSION_KEY } from '@/lib/query-keys'
-import { ConnectedApps } from '@/features/settings/components/connected-apps'
 
 type AuthSession = { user: { twoFactorEnabled: boolean } } | null
 type Enabled = { totpURI: string; backupCodes: string[] }
@@ -22,11 +21,9 @@ type Action = 'enable' | 'disable' | 'codes'
 
 const ACTION_LABEL: Record<Action, string> = { enable: 'Continue', disable: 'Turn off', codes: 'Make new codes' }
 
-export function SecuritySettings() {
-  return <><TwoFactor /><ConnectedApps /></>
-}
+const OFF_NOTE = 'Ask for a code from your phone each time you sign in on a new browser.'
 
-function TwoFactor() {
+export function SecuritySettings() {
   const session = useQuery({ queryKey: AUTH_SESSION_KEY, queryFn: async () => ({ session: await authCall<AuthSession>('/get-session'), accounts: await authCall<{ providerId: string }[]>('/list-accounts').catch(() => []) }) })
   const client = useQueryClient()
   const [setup, setSetup] = useState<Enabled>()
@@ -41,7 +38,7 @@ function TwoFactor() {
   }, [setup, codes])
   const user = session.data?.session?.user
   if (session.data && !user) return <Section title="Two-factor authentication"><p className="m-0 px-2.5 text-sm text-mute">Sign in with your email to set up two-factor authentication.</p></Section>
-  if (!user) return session.error ? <LoadError of={session} /> : <SettingsSkeleton />
+  if (!user) return session.error ? <LoadError of={session} /> : <Section title="Two-factor authentication"><SettingsSkeleton rows={[{ icon: <I icon={SquareLock02Icon} size={20} className="text-hue-slate" />, title: 'Authenticator app', note: OFF_NOTE, action: 'button' }]} /></Section>
   const hasPassword = !!session.data?.accounts.some((account) => account.providerId === 'credential')
   const refresh = () => client.invalidateQueries({ queryKey: AUTH_SESSION_KEY })
   const failed = (err: Error) => setError(err.message)
@@ -63,7 +60,7 @@ function TwoFactor() {
     {!codes && !asking && !setup && <Rows>
       <Row wide={user.twoFactorEnabled} icon={<I icon={user.twoFactorEnabled ? SecurityCheckIcon : SquareLock02Icon} size={20} className={user.twoFactorEnabled ? 'text-hue-green' : 'text-hue-slate'} />}
         title={user.twoFactorEnabled ? 'Authenticator app · On' : 'Authenticator app'}
-        note={user.twoFactorEnabled ? 'Signing in asks for a code from your phone, or a backup code.' : 'Ask for a code from your phone each time you sign in on a new browser.'}>
+        note={user.twoFactorEnabled ? 'Signing in asks for a code from your phone, or a backup code.' : OFF_NOTE}>
         {user.twoFactorEnabled
           ? <>
             <Button size="sm" variant="ghost" className="phone:min-w-[9.5rem]!" ref={codesButton} onClick={() => start('codes')}>New backup codes</Button>

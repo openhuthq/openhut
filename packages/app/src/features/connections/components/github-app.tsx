@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Glyph } from '@/components/glyph'
 import { ConfirmButton } from '@/components/confirm-button'
-import { Row, Rows, SettingsSkeleton } from '@/components/rows'
+import { Row, Rows, BoneRows, Line } from '@/components/rows'
 import { I } from '@/components/ui/icon'
 import { Field } from '@/components/sheet'
 import { initialsOf } from '@/lib/format'
@@ -32,10 +32,10 @@ type Sheet = Pick<ComponentProps<typeof ConnectionSetup>, 'className' | 'icon' |
 export function GitHubRow() {
   const query = useGithubApp()
   const info = query.data
-  if (!info) return query.error ? <Row icon={<Glyph name="github" size={20} />} title="GitHub" note="Couldn’t load GitHub settings" onClick={() => void query.refetch()}>Try again</Row> : <SettingsSkeleton />
+  if (!info) return query.error ? <Row icon={<Glyph name="github" size={20} />} title="GitHub" note="Couldn’t load GitHub settings" onClick={() => void query.refetch()}>Try again</Row> : <BoneRows rows={[{ icon: <Glyph name="github" size={20} />, title: 'GitHub', note: 'Pull requests as your bot', action: 'button' }]} />
   const app = info.app
-  const asked = info.askedBy.length ? ` · ${info.askedBy.join(', ')} asked for it` : ''
-  return <Row icon={<Glyph name="github" size={20} />} title="GitHub" note={app ? `${app.slug}[bot] · on ${app.owner}${repos(app.repositories, ' · ')}` : `Lets bots open pull requests as your team’s bot${asked}`}>
+  const asked = info.askedBy.length ? `${info.askedBy.join(', ')} asked for it` : 'Pull requests as your bot'
+  return <Row icon={<Glyph name="github" size={20} />} title="GitHub" note={<Line>{app ? `${app.slug}[bot] · on ${app.owner}${repos(app.repositories, ' · ')}` : asked}</Line>}>
     <Button size="sm" variant="ghost" data-admin-step="github" onClick={() => open('github')}>{app ? 'Manage' : 'Set up'}</Button>
   </Row>
 }

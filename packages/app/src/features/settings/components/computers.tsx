@@ -6,7 +6,7 @@ import { Face, FaceStack } from '@/components/bot-face'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { CopyButton } from '@/components/copy-button'
 import { LoadError } from '@/components/error-note'
-import { Check, SettingsSkeleton } from '@/components/rows'
+import { Bone, Check } from '@/components/rows'
 import { Dot, type Tone } from '@/components/status'
 import { I } from '@/components/ui/icon'
 import { DialogCard } from '@/components/window'
@@ -41,14 +41,14 @@ export function ComputersSettings() {
   const cloud = !!useCloudUrl()
   const home = useHomeComputer()
   const [step, id] = (useOpen() ?? '').split(':')
-  if (computers.isPending) return <SettingsSkeleton count={2} />
-  if (!computers.data) return <LoadError of={computers} />
-  const chosen = computers.data.find((each) => each.id === id)
+  if (!computers.data && !computers.isPending) return <LoadError of={computers} />
+  const chosen = computers.data?.find((each) => each.id === id)
   return <>
     <ConnectButton className="hidden phone:flex" />
     <div className="flex flex-col">
-      {computers.data.map((computer) => <ComputerLine key={computer.id} computer={computer} admin={admin} bots={bots.filter((bot) => bot.computer?.id === computer.id)} />)}
-      <Line icon={<I icon={cloud ? CloudIcon : DEVICE_ICONS.server} size={20} className="text-hue-sky" />} title={home} note={cloud ? 'Managed by OpenHut. Uses credits.' : 'Where OpenHut is installed.'} bots={bots.filter((bot) => !bot.computer)} />
+      {computers.data?.map((computer) => <ComputerLine key={computer.id} computer={computer} admin={admin} bots={bots.filter((bot) => bot.computer?.id === computer.id)} />)}
+      {!computers.data && <div role="status" aria-label="Loading computers"><Line icon={<span className="size-5 rounded-md bg-soft" />} title={<Bone>Loading name</Bone>} note={<Bone>{cloud ? 'Managed by OpenHut. Uses credits.' : 'Where OpenHut is installed.'}</Bone>} /></div>}
+      {computers.data && <Line icon={<I icon={cloud ? CloudIcon : DEVICE_ICONS.server} size={20} className="text-hue-sky" />} title={home} note={cloud ? 'Managed by OpenHut. Uses credits.' : 'Where OpenHut is installed.'} bots={bots.filter((bot) => !bot.computer)} />}
     </div>
     {admin && step === 'connect' && <ConnectDialog />}
     {admin && step === 'agents' && chosen && <BotsDialog computer={chosen} bots={bots} />}
@@ -56,13 +56,14 @@ export function ComputersSettings() {
   </>
 }
 
-function Line({ icon, title, note, bots, children }: { icon: React.ReactNode; title: React.ReactNode; note: string; bots: Bot[]; children?: React.ReactNode }) {
+function Line({ icon, title, note, bots, children }: { icon: React.ReactNode; title: React.ReactNode; note: React.ReactNode; bots?: Bot[]; children?: React.ReactNode }) {
   return <div className="grid grid-cols-[24px_minmax(0,1fr)_auto_148px] items-center gap-x-3 gap-y-2 border-b border-hair px-2.5 py-3.5 text-sm phone:grid-cols-[24px_minmax(0,1fr)_auto] phone:px-1">
     <span className="grid place-items-center">{icon}</span>
     <div className="min-w-0 phone:col-span-2"><span className="flex items-center gap-2 font-medium text-ink">{title}</span><p className="m-0 text-caption wrap-anywhere text-mute">{note}</p></div>
     <span className="flex items-center gap-2 text-caption text-mute phone:col-start-2 phone:row-start-2">
-      {bots.length > 0 && <FaceStack overlap size={24} max={4} faces={bots.map((bot) => ({ key: bot.id, name: bot.name, face: <Face bot={bot} size={24} label={bot.name} still /> }))} />}
-      {bots.length ? `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'}` : 'No bots yet'}
+      {!bots && <Bone>1 bot</Bone>}
+      {!!bots?.length && <FaceStack overlap size={24} max={4} faces={bots.map((bot) => ({ key: bot.id, name: bot.name, face: <Face bot={bot} size={24} label={bot.name} still /> }))} />}
+      {bots && (bots.length ? `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'}` : 'No bots yet')}
     </span>
     <span className="flex justify-end phone:col-start-3 phone:row-start-2">{children}</span>
   </div>

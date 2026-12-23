@@ -5,6 +5,7 @@ import { linkToken, routeOf } from '@/app/routes'
 import { Gate } from '@/app/gate'
 import { Shell, type ShellRoute } from '@/app/layout/shell'
 import { useMe } from '@/db/people'
+import { useSetup } from '@/db/setup'
 import { navigate, Redirect, usePath } from '@/lib/router'
 import { pendingApp } from '@/lib/pending-app'
 import { RequestError } from '@/lib/api-client'
@@ -40,6 +41,7 @@ function SignedIn({ path }: { path: string }) {
   const inShell = route.page === 'home' || route.page === 'bot' || route.page === 'inbox' || route.page === 'work' || route.page === 'new-thread'
   if (inShell) background.current = { path, route }
   const me = useMe()
+  const setup = useSetup()
   useLinkedNote()
   const resuming = useMemo(() => me.data && path === '/' ? pendingApp.take() : undefined, [me.data, path])
   useEffect(() => { if (resuming) location.replace(resuming) }, [resuming])
@@ -53,7 +55,7 @@ function SignedIn({ path }: { path: string }) {
   if (resuming) return null
   if (me.data?.needsModel && path !== '/welcome') return <Redirect to="/welcome" />
   const shellRoute: ShellRoute = inShell ? route : background.current.route
-  return <Gate me={me}>
+  return <Gate me={me} ready={!setup.isPending || setup.failureCount > 0}>
     {path === '/welcome' ? <Welcome /> : <Shell route={shellRoute} />}
     {settingsView}
   </Gate>

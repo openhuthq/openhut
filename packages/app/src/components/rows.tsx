@@ -7,7 +7,7 @@ import { I } from '@/components/ui/icon'
 import { InWindow } from '@/components/window'
 import { cn } from '@/lib/utils'
 
-export function Section({ title, action, flush, children }: { title: string; action?: ReactNode; flush?: boolean; children: ReactNode }) {
+export function Section({ title, action, flush, children }: { title: ReactNode; action?: ReactNode; flush?: boolean; children: ReactNode }) {
   const inWindow = useContext(InWindow) && !flush
   return <div className={cn('flex flex-col', inWindow ? 'gap-2' : 'gap-2.5')}><div className={cn('flex items-center text-base/[22px] font-semibold text-ink', inWindow && 'mb-1 border-b border-hair px-2.5 pb-2.5 phone:border-0 phone:px-3.5 phone:pb-0')}>{title}<span className="ml-auto text-caption font-normal">{action}</span></div>{children}</div>
 }
@@ -35,14 +35,26 @@ export function ListNote({ children }: { children: ReactNode }) {
   return <p className="m-0 -mt-1 px-2.5 text-caption text-mute phone:px-3.5">{children}</p>
 }
 
-export function SettingsSkeleton({ count = 1 }: { count?: number }) {
-  return <div role="status" aria-label="Loading settings" className="flex shrink-0 flex-col phone:rounded-2xl phone:bg-card">
-    {Array.from({ length: count }, (_, index) => <div key={index} aria-hidden className="flex h-16 items-center gap-3 px-3 phone:h-[68px] phone:px-4">
-      <span className="size-5 rounded-md bg-soft" />
-      <span className="flex flex-1 flex-col gap-2"><span className="h-3 w-1/3 rounded bg-soft" /><span className="h-2.5 w-2/3 rounded bg-soft" /></span>
-      <span className="h-7 w-16 rounded-lg bg-soft" />
-    </div>)}
-  </div>
+export function Line({ children }: { children: ReactNode }) {
+  return <span className="block truncate">{children}</span>
+}
+
+export function Bone({ children }: { children: string }) {
+  return <span aria-hidden className="rounded bg-soft box-decoration-clone text-transparent select-none">{children}</span>
+}
+
+type BoneRow = { icon?: ReactNode; title: string; note?: ReactNode; action?: 'button' | 'field' }
+
+const BONE_ACTIONS = { button: 'h-7 w-16', field: 'h-8 w-[260px] phone:h-11' }
+
+export function SettingsSkeleton({ count = 1, rows = Array<BoneRow>(count).fill({ title: 'Loading name', note: 'Loading this setting’s note', action: 'button' }) }: { count?: number; rows?: readonly BoneRow[] }) {
+  return <div role="status" aria-label="Loading settings" className="flex shrink-0 flex-col"><Rows><BoneRows rows={rows} /></Rows></div>
+}
+
+export function BoneRows({ rows }: { rows: readonly BoneRow[] }) {
+  return <>{rows.map(({ icon, title, note, action }, index) => <Row key={index} wide={action === 'field'} icon={icon ?? <span className="size-5 rounded-md bg-soft" />} title={icon ? title : <Bone>{title}</Bone>} note={typeof note === 'string' ? <Bone>{note}</Bone> : note}>
+      {action && <span className={cn('rounded-lg bg-soft', BONE_ACTIONS[action])} />}
+    </Row>)}</>
 }
 
 export function Check({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: () => void; children: ReactNode }) {

@@ -43,7 +43,7 @@ export function ModelPicker(props: ModelPickerProps) {
     <DropdownMenuTrigger ref={props.ref} render={<Button variant={props.variant === 'field' ? 'field' : 'secondary'} size={props.variant === 'field' ? 'default' : 'sm'} className={className ?? (props.variant === 'field' ? 'w-[260px] min-w-0 max-w-full' : 'w-[200px] min-w-0 max-w-full justify-between')} />} disabled={disabled} aria-label={`${label}: ${find({ providers, key: value }).model?.name ?? value ?? none?.name ?? 'None'}`}>
       {content}
     </DropdownMenuTrigger>
-    <MenuCard label={label} row={row} className="flex max-h-[min(var(--available-height),480px)] w-auto max-w-none min-w-0 overflow-hidden p-0">
+    <MenuCard label={label} row={row} className={cn('flex max-h-[min(var(--available-height),480px)] w-auto max-w-none min-w-0 overflow-hidden p-0', !only && 'min-h-[min(var(--available-height),360px)]')}>
       <Panes providers={providers} only={only} except={except} value={value} onPick={onPick} onSetUp={onSetUp} effort={effort} onEffort={onEffort} none={none} />
     </MenuCard>
   </DropdownMenu>
@@ -78,16 +78,16 @@ function Panes({ providers, only, except, value, onPick, onSetUp, effort, onEffo
         {group.members.map((info) => {
           const provider = connected.find((each) => each.id === info.id)
           if (provider) return row(provider)
-          return <Choice key={info.id} icon={<Glyph name={info.id} size={16} />} name={info.id === 'compatible' ? 'Other' : info.short} detail={onSetUp ? 'Connect' : 'Not set up'} disabled={!onSetUp} onClick={() => onSetUp?.(info.id)} />
+          return <Choice key={info.id} icon={<Glyph name={info.id} size={16} />} name={info.id === 'compatible' ? 'Other' : info.short} detail={providers && (onSetUp ? 'Connect' : 'Not set up')} disabled={!providers || !onSetUp} onClick={() => onSetUp?.(info.id)} />
         })}
       </div>)}
-      {!showing && reasoning}
+      {providers && !showing && reasoning}
     </div>}
-    {!only && showing && <div aria-hidden className="w-px shrink-0 bg-hair" />}
-    {showing && <div className="flex w-[280px] min-w-0 flex-col p-1">
-      <Models key={showing.id} provider={showing} value={value} onPick={onPick} />
-      {reasoning}
-    </div>}
+    {!only && (showing || !providers) && <div aria-hidden className="w-px shrink-0 bg-hair" />}
+    {(showing || !providers) && <div className={cn('relative w-[280px] min-w-0', only ? 'flex' : 'shrink-0')}><div className={cn('flex min-w-0 flex-1 flex-col p-1', !only && 'absolute inset-0')}>
+      {showing && <Models key={showing.id} provider={showing} value={value} onPick={onPick} />}
+      {showing && reasoning}
+    </div></div>}
   </>
 }
 function Reasoning({ effort, onEffort }: { effort: Effort; onEffort: (effort: Effort) => void }) {

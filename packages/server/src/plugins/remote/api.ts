@@ -10,7 +10,7 @@ export type Api = <T>(call: Call) => Promise<T>
 
 export function apiFor({ app, access: { caller, scopes } }: { app: Pick<FastifyInstance, 'inject'>; access: McpAccess }): Api {
   return async <T>({ method = 'GET', path, query = {}, body, scope = method === 'GET' ? 'read' : 'manage' }: Call): Promise<T> => {
-    if (!scopes.has(scope)) throw new HttpError(403, `This app wasn’t given “${scope}” access. The person can change that in Settings › Security.`)
+    if (!scopes.has(scope)) throw new HttpError(403, `This app wasn’t given “${scope}” access. The person can change that in Settings › MCP.`)
     const org = orgScope.single ? '' : `/${orgScope.slugOf(orgScope.current())}`
     const search = new URLSearchParams(Object.entries(query).flatMap(([key, value]) => value === undefined ? [] : [[key, value]])).toString()
     return actingAs(caller, async (headers) => {
