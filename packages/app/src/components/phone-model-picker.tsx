@@ -69,7 +69,7 @@ function PickerDialog({ providers, only, except, value, onSetUp, onPick, onEffor
         <PhoneModels key={provider.id} provider={provider} value={value} effort={onEffort && reasons(provider.id) ? effort : undefined}
           onPick={(key, draft) => { close(); onPick(key, draft) }} />
       </> : <>
-        <section data-moves className="push-under flex min-h-0 flex-1 flex-col">
+        <section className="flex min-h-0 flex-1 flex-col">
           <PageHeader as={DialogTitle} title={phoneTitle ?? label}
             leading={<PhoneNav ref={navigation} onClick={close} />} />
           <div ref={choices} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3">

@@ -6,7 +6,7 @@ import { durationOf, summaryOf, troubleOf } from '@openhut/common/threads/summar
 
 export { durationOf, summaryOf, troubleOf }
 
-export type Step = { key: string; tool: string; title: string; detail?: string; count: number; done: boolean; call?: ChatCall }
+type Step = { key: string; tool: string; title: string; detail?: string; count: number; done: boolean; call?: ChatCall }
 export type StepKind = 'code' | 'web' | 'file' | 'memory' | 'app' | 'find' | 'task' | 'other'
 
 export function stepsOf(events: ToolProgress[]): Step[] {
@@ -99,7 +99,7 @@ export function workSummary(work: Work, now?: ToolCall) {
   return { title, count, duration, trouble, label }
 }
 
-export type Square = { key: string; call: ToolCall; count: number }
+type Square = { key: string; call: ToolCall; count: number }
 
 export function runsOf(calls: ToolCall[]): ToolCall[][] {
   return calls.reduce<ToolCall[][]>((runs, call) => {

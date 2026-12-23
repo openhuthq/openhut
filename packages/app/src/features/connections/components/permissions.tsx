@@ -5,14 +5,14 @@ import { Button } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
 import { cn } from '@/lib/utils'
 
-export const PERMISSIONS: { value: Permission; label: string; state: string; dot: string }[] = [
+const PERMISSIONS: { value: Permission; label: string; state: string; dot: string }[] = [
   { value: 'allow', label: 'Allow', state: 'Allow', dot: 'bg-hue-green' },
   { value: 'ask', label: 'Ask first', state: 'Ask first', dot: 'bg-hue-amber' },
 ]
 
 const choiceOf = (permission: Permission) => PERMISSIONS.find((each) => each.value === permission) ?? PERMISSIONS[1]
 
-export const stateOf = (permission: Permission) => choiceOf(permission).state
+const stateOf = (permission: Permission) => choiceOf(permission).state
 
 export const GROUPS: Record<ToolGroup, { label: string; line: string; icon: typeof ViewIcon; hue: string }> = {
   read: { label: 'Look things up', line: 'Reads without changing anything', icon: ViewIcon, hue: 'text-hue-blue' },
@@ -30,7 +30,7 @@ function Dot({ permission }: { permission: Permission }) {
   return <i className={cn('size-1.5 shrink-0 rounded-full', choiceOf(permission).dot)} />
 }
 
-export function PermissionState({ permission }: { permission: Permission }) {
+function PermissionState({ permission }: { permission: Permission }) {
   return <span className="inline-flex shrink-0 items-center gap-1.5 text-caption text-ink"><Dot permission={permission} />{stateOf(permission)}</span>
 }
 

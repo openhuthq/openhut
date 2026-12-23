@@ -1,94 +1,116 @@
-import { useState } from 'react'
-import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
-import { EGGHEAD } from '@openhut/common/bots/profiles.ts'
-import { KEY_PROVIDERS, PROVIDERS, type ProviderId } from '@openhut/common/models/provider.ts'
-import { Antigravity, Claude, ChatGPT } from '@/app/routes/team-sign-in'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Key01Icon } from '@hugeicons/core-free-icons'
+import { FIRST_BOT } from '@openhut/common/bots/first-bot.ts'
+import { ProviderId } from '@openhut/common/models/provider.ts'
+import { ChatGPTForm, ClaudeForm, GoogleForm, KeyForm, type Stage } from '@/app/routes/brain-forms'
+import { lookOf } from '@/components/bot-face'
+import { Creature } from '@/components/creature'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { I } from '@/components/ui/icon'
 import { Button } from '@/components/ui/button'
-import { ListRow } from '@/components/rows'
-import { Input } from '@/components/ui/input'
+import { Icon } from '@/components/ui/icon'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { botPath } from '@/config/paths'
-import { formValues } from '@/lib/form'
-import { firstModel } from '@/lib/models'
 import { useBots, useUpdateBot } from '@/db/bots'
-import { useMe } from '@/db/people'
 import { useProviders } from '@/db/models'
-import { navigate } from '@/lib/router'
+import { useMe } from '@/db/people'
 import { EntryScreen } from '@/features/auth'
-import { FacePicker } from '@/features/bots'
-import { useConnectProvider } from '@/features/models'
+import { useReportAttempt } from '@/features/models'
+import { meetBot } from '@/lib/meet-bot'
+import { firstModel } from '@/lib/models'
+import { RequestError } from '@/lib/api-client'
+import { navigate } from '@/lib/router'
+import { cn } from '@/lib/utils'
 
-const choices = [...PROVIDERS.filter((provider) => provider.kind === 'subscription'), ...KEY_PROVIDERS]
+const ALIVE_MS = 700
+
+const BRAINS: { id: ProviderId; name: string; plan: string; mark: ReactNode }[] = [
+  { id: 'claude', name: 'Claude', plan: 'Claude', mark: <Glyph name="claude" size={28} /> },
+  { id: 'codex', name: 'ChatGPT', plan: 'ChatGPT', mark: <Glyph name="openai" size={28} /> },
+  { id: 'antigravity', name: 'Google', plan: 'Google', mark: <Glyph name="google_sign_in" size={28} /> },
+  { id: 'openrouter', name: 'API key', plan: 'your own key', mark: <Icon icon={Key01Icon} size={28} className="text-hue-violet" /> },
+]
+const tileOf = (id?: ProviderId) => BRAINS.find((brain) => brain.id === id) ?? (id ? BRAINS[3] : undefined)
 
 export function Welcome() {
-  const [picked, pick] = useState<ProviderId>()
-  const [connected, finish] = useState<ProviderId>()
-  const [face, setFace] = useState<string>()
+  const [picked, setPicked] = useState<ProviderId>()
+  const [stage, setStage] = useState<Stage | 'alive'>('trying')
+  const face = useRef<HTMLDivElement>(null)
+  const saving = useRef(false)
   const me = useMe()
   const providers = useProviders()
   const bots = useBots()
-  const hut = bots.data?.find((bot) => bot.profile === EGGHEAD.profile)
-  const update = useUpdateBot(hut?.id ?? '')
-  const back = { label: 'Choose another model', onClick: () => { finish(undefined); pick(undefined) } }
-  if (connected) {
-    const model = firstModel(providers.data, connected)
-    return <form onSubmit={(event) => {
-      const field = formValues(event)
-      const name = field('name').trim()
-      if (hut && model && name) update.mutate({ name, face: field('face'), model }, { onSuccess: async () => { await me.refetch(); navigate(botPath({ botId: hut.id }), true) } })
-    }}>
-      <EntryScreen title="Meet your first bot" back={back}
-        panel={{ mood: 'done', face }}
-        icon={<div className="mb-5 flex h-24 items-center justify-center min-[900px]:order-last min-[900px]:mt-4 min-[900px]:mb-0 min-[900px]:h-20"><FacePicker initial={EGGHEAD.face} onFaceChange={setFace} compact /></div>}>
-        <label htmlFor="bot-name" className="-mb-1.5 text-caption font-medium phone:sr-only">Bot name</label>
-        <Input id="bot-name" name="name" required maxLength={40} defaultValue={EGGHEAD.name} autoComplete="off" className="h-10 text-base phone:h-12 phone:text-center" />
-        <ErrorNote message={update.error?.message ?? bots.error?.message ?? providers.error?.message} />
-        {!hut && !bots.isFetching && <Button variant="link" onClick={() => void bots.refetch()}>Check for your bot</Button>}
-        {!model && !providers.isFetching && <Button variant="link" onClick={() => void providers.refetch()}>Check for models again</Button>}
-        <Button size="block" type="submit" disabled={!hut || !model || update.isPending}>Start chatting</Button>
-      </EntryScreen>
-    </form>
+  const first = bots.data?.[0]
+  const update = useUpdateBot(first?.id ?? '')
+  const { mutate: report } = useReportAttempt()
+  const brain = tileOf(picked)
+  const name = first?.name ?? FIRST_BOT.name
+  const alive = stage === 'alive'
+  const model = picked && alive ? firstModel(providers.data, picked) : undefined
+  const botId = first?.id
+  const pick = (id: ProviderId) => {
+    setPicked(id)
+    report({ id })
+    setStage(firstModel(providers.data, id) ? 'alive' : 'trying')
   }
-  return <EntryScreen title="How your bot thinks" panel={{ mood: picked ? 'working' : 'thinking' }}>
-    <div className="divide-y divide-hair border-y border-hair">{choices.map((provider) => {
-      const { id, short, blurb } = provider
-      const active = picked === id
-      const ready = firstModel(providers.data, id)
-      return <div key={id}>
-        <ListRow size="lg" aria-expanded={active} onClick={() => ready ? finish(id) : pick(active ? undefined : id)}>
-          <Glyph name={id} size={20} />
-          <span className="grid flex-1 whitespace-normal"><b className="text-sm font-medium">{short}</b>
-            <span className="text-caption font-normal text-mute">{blurb}</span>
-          </span>
-          <I icon={ArrowRight01Icon} size={16} className={active ? 'rotate-90' : 'text-mute'} />
-        </ListRow>
-        {active && <div className="pt-1 pb-4">
-          <ConnectProvider provider={provider} onFinish={finish} />
-        </div>}
-      </div>
-    })}</div>
+  const fail = (error: Error) => {
+    setStage('failed')
+    if (picked) report({ id: picked, failed: error instanceof RequestError && error.status < 500 ? 'refused' : 'unreachable' })
+  }
+  const start = () => {
+    if (!botId || !model || saving.current) return
+    saving.current = true
+    const shown = new Promise((resolve) => setTimeout(resolve, ALIVE_MS))
+    update.mutate({ model }, {
+      onSuccess: async () => {
+        await Promise.all([me.refetch(), shown])
+        meetBot({ from: face.current, open: () => navigate(botPath({ botId }), true) })
+      },
+      onError: () => { saving.current = false },
+    })
+  }
+  useEffect(start, [botId, model])
+  const missing = alive && ((!botId && !bots.isFetching) || (!model && !providers.isFetching))
+  const problem = update.error?.message ?? (missing ? `${name} isn’t ready yet. Try again in a moment.` : undefined)
+  const forms = { onStage: setStage, onFail: fail, onDone: () => setStage('alive') }
+  return <EntryScreen title="Give your bots a brain" line={`Pick one, then put ${name} to work.`}
+    side={(wide) => <Sleeper face={face} bot={first} name={name} wide={wide} stage={stage} brain={brain} />}>
+    <ToggleGroup variant="tile" aria-label="Brain" value={brain?.id ?? ''} disabled={stage === 'waking' || alive} onPick={(value) => { const id = ProviderId.safeParse(value); if (id.success) pick(id.data) }}>
+      {BRAINS.map((each) => <ToggleGroupItem key={each.id} value={each.id}>{each.mark}{each.name}</ToggleGroupItem>)}
+    </ToggleGroup>
+    {picked && !alive && <div key={brain?.id} data-moves className="flex animate-arrive flex-col gap-3.5">
+      {picked === 'claude' && <ClaudeForm {...forms} />}
+      {picked === 'codex' && <ChatGPTForm {...forms} />}
+      {picked === 'antigravity' && <GoogleForm {...forms} />}
+      {brain === BRAINS[3] && <KeyForm {...forms} id={picked} onPick={pick} />}
+    </div>}
+    {alive && !problem && <Button variant="success" size="entry" role="status" disabled>It’s alive</Button>}
+    <ErrorNote message={problem} />
+    {problem && <Button size="entry" onClick={() => { update.reset(); void Promise.all([bots.refetch(), providers.refetch()]).then(start) }}>Try again</Button>}
   </EntryScreen>
 }
 
-function ConnectProvider({ provider, onFinish }: { provider: typeof choices[number]; onFinish: (id: ProviderId) => void }) {
-  if (provider.id === 'claude') return <Claude onFinish={() => onFinish(provider.id)} />
-  if (provider.id === 'codex') return <ChatGPT onFinish={() => onFinish(provider.id)} />
-  if (provider.id === 'antigravity') return <Antigravity onFinish={() => onFinish(provider.id)} />
-  return <KeyForm provider={provider} onFinish={onFinish} />
-}
+type SleeperBot = Parameters<typeof lookOf>[0]
 
-function KeyForm({ provider, onFinish }: { provider: typeof KEY_PROVIDERS[number]; onFinish: (id: ProviderId) => void }) {
-  const connect = useConnectProvider()
-  return <form className="grid gap-3" onSubmit={(event) => {
-    const field = formValues(event)
-    connect.mutate({ id: provider.id, apiKey: field('key').trim(), baseUrl: field('baseUrl').trim() || undefined }, { onSuccess: () => onFinish(provider.id) })
-  }}>
-    {provider.id === 'compatible' && <Input type="url" required name="baseUrl" placeholder="Base URL" aria-label="Base URL" className="h-10" />}
-    <Input mono name="key" type="password" autoComplete="off" required placeholder={provider.keyHint ?? 'API key'} aria-label="API key" className="h-10" />
-    {provider.keysAt && <a className="w-fit text-caption text-mute underline-offset-4 hover:text-ink hover:underline" href={`https://${provider.keysAt}`} target="_blank" rel="noreferrer">Get a key at {provider.keysAt}</a>}
-    <ErrorNote message={connect.error?.message} />
-    <Button size="block" type="submit" disabled={connect.isPending}>{connect.isPending ? 'Connecting…' : 'Connect'}</Button>
-  </form>
+function Sleeper({ face, bot, name, wide, stage, brain }: { face: RefObject<HTMLDivElement | null>; bot?: SleeperBot; name: string; wide: boolean; stage: Stage | 'alive'; brain?: typeof BRAINS[number] }) {
+  const alive = stage === 'alive'
+  const says = {
+    trying: brain ? `Trying on ${brain.plan}` : 'Asleep. Needs a brain.',
+    waiting: 'Waiting for your code',
+    waking: 'Waking up',
+    failed: 'Still asleep',
+    alive: `Thinking with ${brain?.plan}`,
+  }[stage]
+  return <div className="flex flex-col items-center text-center">
+    <div aria-hidden className={cn('relative', wide ? 'size-55' : 'size-28')}>
+      <div ref={face} data-moves className={cn('size-full transition-[filter,opacity] duration-500', !alive && 'opacity-55 grayscale', stage === 'waking' && 'opacity-80', alive && 'animate-hop')}>
+        <Creature look={lookOf(bot ?? { ...FIRST_BOT, instructions: '' })} state={alive ? 'done' : 'sleep'} />
+      </div>
+      <span className={cn('absolute grid place-items-center rounded-full border border-dashed border-mute-2 bg-card', brain && 'border-solid border-hair', wide ? 'right-1 bottom-1 size-16' : '-right-1.5 -bottom-1.5 size-12')}>
+        {brain && <span key={brain.id} className="animate-pop">{brain.mark}</span>}
+      </span>
+    </div>
+    <b className={cn('text-base font-semibold', wide ? 'mt-6' : 'mt-3')}>{name}</b>
+    <span role="status" className={cn('text-base text-mute', alive && 'text-tone-green')}>{says}</span>
+  </div>
 }

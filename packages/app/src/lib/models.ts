@@ -17,7 +17,7 @@ export function glyphOf({ provider, model }: { provider: ProviderId; model: stri
   return LABS[model.split('/')[0]] ?? MAKERS[provider] ?? provider
 }
 
-export function money(value: number) {
+function money(value: number) {
   if (value >= 10) return `$${Math.round(value)}`
   return value >= 1 ? `$${+value.toFixed(2)}` : `$${+value.toPrecision(2)}`
 }
@@ -43,11 +43,6 @@ export function find({ providers, key }: { providers: Provider[] | undefined; ke
   const provider = providers?.find((each) => each.id === split?.provider)
   const model = provider?.models.find((each) => each.id === split?.model)
   return { split, provider, model }
-}
-
-export function nameOf({ providers, key }: { providers: Provider[] | undefined; key: string }) {
-  const { split, model } = find({ providers, key })
-  return model?.name ?? split?.model ?? key
 }
 
 export function matches({ model, query }: { model: ProviderModel; query: string }) {
@@ -91,7 +86,7 @@ export function updatedAgo(iso: string | null) {
   return `${Math.round(seconds / 86400)} days ago`
 }
 
-export const DEFAULT_MODEL = 'claude:opus'
+const DEFAULT_MODEL = 'claude:opus'
 
 export function firstModel(providers: Provider[] | undefined, only?: ProviderId): string | null {
   const ready = providers?.filter((provider) => provider.connected && (!only || provider.id === only)) ?? []

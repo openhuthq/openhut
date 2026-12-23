@@ -1,7 +1,7 @@
 import { openhut } from '@/lib/openhut'
 
 const CODE_ERRORS: Record<string, string> = {
-  INVALID_OTP: 'That code didn’t work. Enter the latest code from your email or request a new one.',
+  INVALID_OTP: 'Nope, not that one. Try the newest email.',
   OTP_EXPIRED: 'That code expired. Request a new one.',
   TOO_MANY_ATTEMPTS: 'Too many tries. Request a new code.',
 }

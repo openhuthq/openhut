@@ -15,7 +15,7 @@ import { CONNECTION_TITLES } from '@openhut/common/connections/connection.ts'
 import { personName } from '@/lib/format'
 import { Row, Rows } from '@/components/rows'
 import { I } from '@/components/ui/icon'
-import { PhoneHeader, useEdgeBack } from '@/components/push-list'
+import { PhoneHeader } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { open } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
@@ -58,7 +58,7 @@ function Library({ templates, category, onCategory, body, onOpen, onScratch }: {
         {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each} className="phone:h-11 phone:shrink-0 phone:px-4 phone:text-base">{each}</ToggleGroupItem>)}
       </ToggleGroup>
     </div>
-    <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-3 pb-3 phone:pt-2 phone:h-auto phone:max-h-none phone:flex-1 phone:px-4">
+    <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-3 pb-3 phone:pt-2 phone:h-auto phone:max-h-none phone:flex-1 phone:px-4 phone:-mb-(--safe-bottom) phone:pb-[calc(16px+var(--safe-bottom))]">
       {phone && <Rows>
         {category === 'All' && <Row icon={<span className="-m-1.5 grid size-10 place-items-center rounded-full border border-dashed border-mid text-body"><I icon={PlusSignIcon} size={20} /></span>} title={BLANK.title} note={BLANK.note} onClick={onScratch} />}
         {picked.map((template) => <Row key={template.id} icon={<span className="-m-1.5 grid"><Face bot={shown(template)} size={40} /></span>} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}
@@ -143,9 +143,8 @@ function CreateButton({ template }: { template: Template }) {
 function Detail({ template, body, onBack }: { template: Template; body: React.RefObject<HTMLDivElement | null>; onBack: () => void }) {
   const phone = useMedia(PHONE)
   const link = `${location.origin}${location.pathname}?open=${encodeURIComponent(`templates:${template.id}`)}`
-  useEdgeBack({ page: body, onBack })
   return <>
-    <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 phone:px-4">
+    <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 phone:px-4 phone:-mb-(--safe-bottom) phone:pb-(--safe-bottom)">
       <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 phone:pb-4 animate-fade phone:my-0 phone:pt-0">
         <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:gap-3.5 phone:rounded-2xl phone:border-0 phone:bg-card phone:p-4 dark:phone:bg-raised/75">
           <span className="shrink-0"><Face bot={shown(template)} size={phone ? 56 : 96} /></span>

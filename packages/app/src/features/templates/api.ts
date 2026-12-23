@@ -17,9 +17,9 @@ import { freeName, type Template } from '@/features/templates/catalog'
 const TEMPLATE_LIST = List(TeamTemplate)
 const TEMPLATE_DELETED = Deleted('template')
 
-export type Make = { template: Template; shared: boolean; customize?: boolean }
+type Make = { template: Template; shared: boolean; customize?: boolean }
 
-export const templates = defineStore<TeamTemplate>({
+const templates = defineStore<TeamTemplate>({
   name: 'templates',
   order: (a, b) => b.createdAt.localeCompare(a.createdAt),
   load: async () => (await request({ schema: TEMPLATE_LIST, path: '/api/templates' })).data,

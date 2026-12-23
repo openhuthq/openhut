@@ -26,8 +26,7 @@ try {
       const card = id => page.locator(`[data-reply="${id}"] [data-ask]`)
       const face = '[data-slot=creature]'
       assert.equal(await page.locator(`[data-reply] > :first-child ${face}`).count(), 6)
-      assert.equal(await page.locator(`[data-reply] [data-ask] ${face}`).count(), 1)
-      assert.equal(await card('settings').locator('dd').filter({ hasText: 'Release Engineering' }).locator(face).count(), 1)
+      assert.equal(await page.locator(`[data-reply] [data-ask] ${face}`).count(), 0)
       assert.equal(await page.locator('[data-ask]').last().locator(face).count(), 1)
       assert.equal(await card('gmail').locator('use[href="#lg-gmail"]').count(), 1)
       assert.equal(await card('github').locator('svg path[style*="var(--ink)"]').count(), 1)

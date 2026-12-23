@@ -1,15 +1,15 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-export function FieldSet({ className, ...props }: ComponentProps<'div'>) {
+function FieldSet({ className, ...props }: ComponentProps<'div'>) {
   return <div data-slot="field" className={cn('flex flex-col gap-1.5', className)} {...props} />
 }
 
-export function FieldLabel({ className, strong = false, ...props }: ComponentProps<'label'> & { strong?: boolean }) {
+function FieldLabel({ className, strong = false, ...props }: ComponentProps<'label'> & { strong?: boolean }) {
   return <label className={cn(strong && 'text-sm font-medium', 'phone:text-[14px] phone:font-normal phone:text-mute', className)} {...props} />
 }
 
-export function FieldDescription({ className, ...props }: ComponentProps<'span'>) {
+function FieldDescription({ className, ...props }: ComponentProps<'span'>) {
   return <span className={cn('text-xs text-mute', className)} {...props} />
 }
 

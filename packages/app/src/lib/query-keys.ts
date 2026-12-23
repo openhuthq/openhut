@@ -121,6 +121,7 @@ export function cloudSlugKey(slug: string) {
 }
 
 export const VOICE_KEY = ['voice']
+export const MCP_APPS_KEY = ['mcp-apps']
 export const AUTH_SESSION_KEY = ['auth-session']
 
 export const THREAD_RECOVERY_KEY = ['thread-recovery']

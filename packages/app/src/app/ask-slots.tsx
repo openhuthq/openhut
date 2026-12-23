@@ -20,8 +20,6 @@ const RequestIcon: AskIcon = ({ ask }) => {
     case 'use_codex': return <CoderMark coder="codex" size={18} />
     case 'use_gemini': return <CoderMark coder="gemini" size={18} />
     case 'update_channel': return <I icon={ShieldUserIcon} size={18} />
-    case 'delete_bot':
-    case 'delete_agent':
     case 'remove_channel': return <I icon={Delete02Icon} size={18} />
     case 'move_routine': return <I icon={Clock01Icon} size={18} />
     case 'add_webhook': return <I icon={WebhookIcon} size={18} />

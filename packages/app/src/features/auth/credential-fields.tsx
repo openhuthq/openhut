@@ -28,7 +28,7 @@ export function CredentialFields({ error, email }: { error: Error | null; email?
   </>
 }
 
-export function strength(password: string): number {
+function strength(password: string): number {
   if (!password) return 0
   if (password.length < MIN_LENGTH) return 1
   const varied = KINDS.filter((kind) => kind.test(password)).length >= 3

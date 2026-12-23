@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import * as z from 'zod/mini'
-import { Computer } from '@openhut/common/computers.ts'
+import { Computer, ConnectCommand } from '@openhut/common/computers.ts'
 import { bots } from '@/db/bots'
 import { defineStore } from '@/db/store'
 import { request } from '@/lib/api-client'
@@ -17,31 +17,25 @@ export function sizeOf({ cpus, memoryGb }: Computer): string[] {
   return [...cpus ? [`${cpus} vCPU`] : [], ...memoryGb ? [`${memoryGb} GB`] : []]
 }
 
-export function useComputers() {
-  return computers.use('all', { enabled: !!useCloudUrl() })
+export function useComputers({ watch }: { watch?: boolean } = {}) {
+  return computers.use('all', { refetchInterval: watch ? 2000 : false })
 }
 
-export function useSshKey() {
-  return useQuery({ queryKey: ['ssh-key'], queryFn: () => request({ schema: z.object({ key: z.string() }), path: '/api/computers/ssh-key' }) })
-}
+export const useHomeComputer = (): string => useCloudUrl() ? 'OpenHut Cloud' : 'This server'
 
-export const useConnectComputer = () => computers.useChange({ send: (address: string) => request({ schema: Computer, path: '/api/computers', method: 'POST', body: { address } }) })
+export function useConnectCommand() {
+  return useQuery({ queryKey: ['connect-command'], queryFn: () => request({ schema: ConnectCommand, path: '/api/computers/links', method: 'POST' }), gcTime: 0, staleTime: Infinity })
+}
 
 export const useRenameComputer = () => computers.useChange({
   to: ({ id, name }: { id: string; name: string }) => ({ id, patch: { name } }),
   send: ({ id, name }) => request({ schema: Computer, path: pathOf(id), method: 'PATCH', body: { name } }),
 })
 
-export const useCheckComputer = () => useMutation({
-  mutationFn: (id: string) => request({ schema: Computer, path: `${pathOf(id)}/checks`, method: 'POST' }),
-  onSuccess: (checked) => computers.put(checked),
-  onError: () => computers.again(),
-})
-
 export function useRemoveComputer() {
   return useMutation({
     mutationFn: (id: string) => request({ schema: z.object({ id: z.string() }), path: pathOf(id), method: 'DELETE' }),
-    onSuccess: ({ id }) => computers.drop(id),
+    onSuccess: ({ id }) => { computers.drop(id); bots.again() },
   })
 }
 

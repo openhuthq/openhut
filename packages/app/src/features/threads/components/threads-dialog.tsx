@@ -22,15 +22,12 @@ import { SettledInPlace, useInPlace, useSettleActions } from '@/features/threads
 import { useCopy } from '@/components/copy-button'
 import { withBase } from '@/lib/base'
 import { cn } from '@/lib/utils'
-import { SwipeAction } from '@/features/threads/components/swipe-action'
 
 const LIST_ROW = 'flex h-9 w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-normal text-ink no-underline outline-none hover:bg-hover focus-visible:bg-hover phone:h-12 phone:rounded-none phone:px-3.5 phone:text-[16px]'
 const LIFTED = 'pointer-coarse:data-popup-open:scale-[.96] pointer-coarse:data-popup-open:bg-card pointer-coarse:data-popup-open:shadow-menu'
 const ROW = cn(LIST_ROW, 'h-auto min-h-9 gap-2 py-1 phone:h-auto phone:min-h-12 phone:[&_[data-blank]]:hidden', LIFTED)
 
 const CARD = 'flex flex-col gap-1 phone:gap-0 phone:overflow-hidden phone:rounded-lg phone:border-[0.5px] phone:border-hair phone:bg-card phone:[&>*+*]:shadow-[inset_0_1px_0_var(--hair)]'
-
-const ACTION = 'phone:text-ink phone:hover:bg-hover'
 
 export function ThreadsDialog({ botId, title = 'Threads', onClose }: { botId?: string; title?: string; onClose: () => void }) {
   const bot = useBots().data?.find((each) => each.id === botId)
@@ -57,7 +54,7 @@ export function ThreadsDialog({ botId, title = 'Threads', onClose }: { botId?: s
   const groups = groupsOf({ rows: kept.rows })
   const snoozed = kept.rows.filter(({ thread }) => thread.snoozedUntil)
   const retrying = failedPicks.length > 0 && chosen.length === failedPicks.length && chosen.every((thread) => failedPicks.includes(thread.id))
-  const settledRow = (thread: SourcedThread) => <SettledRow key={thread.id} thread={thread} failed={blocked.has(thread.id)} disabled={busy} onReopen={() => reopen([thread])} />
+  const settledRow = (thread: SourcedThread) => <SettledRow key={thread.id} thread={thread} failed={blocked.has(thread.id) || !settlementTarget(thread, botId)} disabled={busy} onReopen={() => reopen([thread])} />
   const live = (items: Row[]) => items.filter((row) => !kept.settling(row))
   const finished = live(groups.find(group => group.label === 'Finished')?.rows ?? []).filter(row => !blocked.has(row.thread.id))
   const pick = (id: string) => !busy && picked && setPicked(picked.includes(id) ? picked.filter((each) => each !== id) : [...picked, id])
@@ -136,7 +133,7 @@ function DialogRow({ row, busy, disabled, onSettle }: { row: Row; busy: boolean;
   if (renaming) return <div className={ROW}>
     <RenameField title={thread.title} draft={rename.variables} error={rename.isError ? 'Couldn’t rename this thread. Try again.' : undefined} onDone={done} />
   </div>
-  const content = <div className="flex items-center pr-1">
+  return <div className="flex items-center pr-1">
     <ThreadMenu thread={thread} disabled={disabled} onRename={() => setRenaming(true)} onSettle={onSettle} onCopy={() => void copy(`${location.origin}${withBase(href)}`)}>
       <a data-row data-thread-id={thread.id} href={href} className={cn(ROW, 'min-w-0 flex-1 pr-1 phone:pr-0')}>
         <ThreadTitle thread={thread} />
@@ -155,7 +152,6 @@ function DialogRow({ row, busy, disabled, onSettle }: { row: Row; busy: boolean;
     </Button>}
     {!copied && feedback}
   </div>
-  return onSettle ? <SwipeAction disabled={disabled} label="Settle" tone="bg-pass" onAction={onSettle}>{content}</SwipeAction> : content
 }
 
 function PickRow({ row, checked, disabled, onPick }: { row: Row; disabled: boolean; checked: boolean; onPick: () => void }) {
@@ -170,7 +166,7 @@ function PickRow({ row, checked, disabled, onPick }: { row: Row; disabled: boole
 
 function SettledRow({ thread, failed, disabled, onReopen }: { failed: boolean; thread: SourcedThread; disabled: boolean; onReopen: () => void }) {
   const starter = useStarter(thread, true)
-  const row = <div className={cn(ROW, 'pr-1.5 has-[a:focus-visible]:bg-hover phone:pr-3.5 phone:py-0.5 phone:[&>:first-child]:order-none')}>
+  return <div className={cn(ROW, 'pr-1.5 has-[a:focus-visible]:bg-hover phone:pr-3.5 phone:py-0.5 phone:[&>:first-child]:order-none')}>
     <a data-row href={threadRoute({ botId: thread.agentId, threadId: thread.id })} className="flex min-w-0 flex-1 items-center gap-2 text-ink no-underline outline-none phone:min-h-11">
       <span className="min-w-0 flex-1 truncate phone:leading-[23px]">{shownTitle(thread.title)}</span>
       {starter && <span className="max-w-[35%] truncate text-xs text-mute phone:hidden">{starter}</span>}
@@ -179,5 +175,4 @@ function SettledRow({ thread, failed, disabled, onReopen }: { failed: boolean; t
     </a>
     {!failed && <Button size="sm" tint variant="secondary" aria-label={`Reopen ${shownTitle(thread.title)}`} data-thread-id={thread.id} disabled={disabled} onClick={onReopen}>Reopen</Button>}
   </div>
-  return <SwipeAction disabled={disabled || failed} label="Reopen" tone="bg-primary" onAction={onReopen}>{row}</SwipeAction>
 }

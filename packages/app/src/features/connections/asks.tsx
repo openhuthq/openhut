@@ -46,9 +46,6 @@ const WantedApp = z.object({
 })
 type Wanted = z.infer<typeof WantedApp>
 const SHOWN: ToolGroup[] = ['read', 'create', 'update', 'delete']
-const OPTION = 'flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-3 py-2 text-left'
-const IDLE = 'shadow-[inset_0_0_0_1px_var(--hair)] hover:bg-hover'
-const PICKED = 'bg-tint shadow-[inset_0_0_0_1.5px_var(--ink)]'
 const ALL_ALLOWED: Record<ToolGroup, Permission> = { read: 'allow', create: 'allow', update: 'allow', delete: 'allow', other: 'allow' }
 const SUGGESTED: Record<ToolGroup, Permission> = { read: 'allow', create: 'ask', update: 'ask', delete: 'ask', other: 'ask' }
 

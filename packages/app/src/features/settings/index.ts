@@ -1,5 +1,6 @@
 export { useUpdatesHere } from './api/admin'
 export { AdminSettings } from './components/admin'
+export { ComputersSettings, ConnectButton } from './components/computers'
 export { GeneralSettings, ProfileSettings, VoiceSettings } from './components/general'
 export { NotificationSettings } from './components/notifications'
 export { PhoneSettings } from './components/phone'

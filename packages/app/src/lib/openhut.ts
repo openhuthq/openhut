@@ -7,7 +7,7 @@ import { withBase } from '@/lib/base'
 import { cloudInit } from '@/lib/cloud-init'
 import { throughWake } from '@/lib/waking'
 
-export type Where = { computer?: string; of?: string }
+type Where = { computer?: string; of?: string }
 
 type Schema<T> = { safeParse: (data: unknown) => { success: true; data: T } | { success: false } }
 const BOT_LIST = List(Bot)

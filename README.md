@@ -95,7 +95,7 @@ Share updates in chats and channels.
 
 Ask one bot if a release is ready. It can delegate work to Codex, Claude Code and Gemini CLI, then report back in the same chat.
 
-![OpenHut’s control plane handles chat, approvals and schedules. Pi uses your model and sends tasks to each bot’s computer, where it can delegate coding to Claude Code, Codex or Gemini CLI.](assets/readme/architecture.png)
+![OpenHut’s control plane handles chat, approvals and schedules. Pi uses your model and sends tasks to the runtime, which is the same on OpenHut Cloud, your server or your own computer. It runs each bot in its own locked box, where it can delegate coding to Claude Code, Codex or Gemini CLI.](assets/readme/architecture.png)
 
 <p align="center">
   <a href="https://openhut.dev/#code"><img src="assets/readme/release.png" width="868" alt="The Release bot coordinates Codex testing checkout, Claude Code reviewing sign-in security and Gemini CLI drafting release notes."></a>

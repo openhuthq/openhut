@@ -25,7 +25,7 @@ export function useRows(threads: SourcedThread[]): Row[] {
   return threads.map((thread) => ({ thread, status: rowStatus({ thread, working: busyNow(thread.id) }) }))
 }
 
-export function openThreadId(path: string): string | undefined {
+function openThreadId(path: string): string | undefined {
   const match = /^\/bots\/[^/]+\/threads\/([^/]+)/.exec(path)
   return match ? decodeURIComponent(match[1]) : undefined
 }
@@ -153,8 +153,8 @@ export function ThreadMenu({ thread, onRename, onSettle, onCopy, disabled, moreC
     {onSettle && <DropdownMenuItem disabled={disabled} onClick={onSettle}><I icon={Tick02Icon} size={16} />Settle</DropdownMenuItem>}
     <DropdownMenuItem onClick={onCopy}><I icon={Link01Icon} size={16} />Copy link</DropdownMenuItem>
   </>
-  return <div className="flex min-w-0 flex-1 items-center pr-1 phone:pr-0">
-    <LongPressMenu menu={menu}>{children}</LongPressMenu>
+  return <div className="flex min-w-0 flex-1 items-center self-stretch pr-1 phone:pr-0">
+    <LongPressMenu cancelOnDrag menu={menu}>{children}</LongPressMenu>
     <span className={cn('flex', moreClass)}><DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" data-thread-menu aria-label={`More options for ${shownTitle(thread.title)}`} title="More" />}><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
       <DropdownMenuContent align="end">{menu}</DropdownMenuContent>

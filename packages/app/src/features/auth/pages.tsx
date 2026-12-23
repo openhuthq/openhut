@@ -65,8 +65,8 @@ export function SignInPage() {
   if (linking) return <EmailLink onBack={() => setLinking(false)} />
   const emailSignIn = setup.emailSignIn ?? setup.passwordReset
   const methods = <>
-    {setup.googleSignIn && <Button variant="secondary" size="block" href="/api/google-sign-in"><Glyph name="google_sign_in" size={16} />Continue with Google</Button>}
-    {emailSignIn && <Button size="block" variant="secondary" onClick={() => setLinking(true)}>Email me a sign-in link</Button>}
+    {setup.googleSignIn && <Button variant="outline" size="entry" href="/api/google-sign-in"><Glyph name="google_sign_in" size={20} />Continue with Google</Button>}
+    {emailSignIn && <Button size="entry" variant="outline" onClick={() => setLinking(true)}>Email me a sign-in link</Button>}
   </>
   const failure = createSession.error ?? signInError(location.search)
   const invite = 'No account? Ask the owner for an invite.'
@@ -77,7 +77,7 @@ export function SignInPage() {
   </EntryScreen>
   return <AuthForm title="Welcome back" line={line} error={failure ?? null}
     fields={['email', 'password']} busy={createSession.isPending} button="Sign in"
-    foot={<span>{invite}{setup.passwordReset && <> · <Button variant="quiet" onClick={() => setForgot(true)}>Forgot password</Button></>}</span>}
+    foot={<span>{invite}{setup.passwordReset && <> · <Button variant="quiet" size="text" onClick={() => setForgot(true)}>Forgot password</Button></>}</span>}
     onSubmit={(event) => {
       const field = formValues(event)
       createSession.mutate({ email: field('email').trim(), password: field('password') })
@@ -100,7 +100,7 @@ function EmailLink({ onBack }: { onBack: () => void }) {
   const [sent, setSent] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<Error | null>(null)
-  if (sent) return <EntryScreen title="Check your email" mood="asleep" line={<>If <span className="break-all text-ink">{sent}</span> is on the team, a sign-in link is on its way. It works once, for 10 minutes.</>} back={signInBack(onBack)} />
+  if (sent) return <EntryScreen title="Check your email" line={<>If <span className="break-all text-ink">{sent}</span> is on the team, a sign-in link is on its way. It works once, for 10 minutes.</>} back={signInBack(onBack)} />
   return <AuthForm title="Email me a link" line="No password needed. We’ll email you a link that signs you in." error={error} fields={['email']} busy={busy} button="Send link" back={signInBack(onBack)}
     onSubmit={(event) => {
       const email = formValues(event)('email')
@@ -141,7 +141,7 @@ export function InvitePage({ token }: { token: string }) {
   if (invite.error) return <EntryScreen title="This link doesn’t work" line={invite.error.message} foot={<a className={QUIET} href="/login">Sign in</a>} />
   if (!invite.data || !setup.data || me.isPending) return <EntryScreen title="Join your team" line={setup.error?.message} />
   if (me.data) return <EntryScreen title="You’re already on this team" line={`You’re signed in as ${me.data.user.email}.`}>
-    <Button size="block" onClick={() => navigate('/', true)}>Open OpenHut</Button>
+    <Button size="entry" onClick={() => navigate('/', true)}>Open OpenHut</Button>
   </EntryScreen>
   if (setup.data.cloudUrl) return <CloudInvite invite={invite.data} token={token} url={setup.data.cloudUrl} />
   const password = setup.data.passwordSignIn
@@ -167,16 +167,16 @@ function CloudInvite({ invite, token, url }: { invite: Invite; token: string; ur
   if (account.isPending) return <EntryScreen title="Join your team" line="Checking your account…" />
   if (account.error instanceof CloudError && account.error.status === 401) return <EntryScreen title="Join your team"
     line={invite.email ? `Sign in as ${invite.email} to join as ${role}.` : `Sign in to join as ${role}.`}>
-    <Button size="block" onClick={() => location.assign(`${url}/#${location.pathname}`)}>Sign in to join</Button>
+    <Button size="entry" onClick={() => location.assign(`${url}/#${location.pathname}`)}>Sign in to join</Button>
   </EntryScreen>
   if (!account.data) return <EntryScreen title="Couldn’t check your account" line="Check your connection and try again.">
-    <Button size="block" onClick={() => void account.refetch()}>Try again</Button>
+    <Button size="entry" onClick={() => void account.refetch()}>Try again</Button>
   </EntryScreen>
   const { name, email } = account.data
   if (invite.email && invite.email !== email) return <EntryScreen title="This invite is for another account"
     line={`You’re signed in as ${email}. Open this link in a private window and sign in as ${invite.email}.`} />
   return <EntryScreen title="Join your team" line={`You’ll join as ${role} using ${email}.`}>
     <ErrorNote message={join.error?.message} />
-    <Button size="block" disabled={join.isPending} onClick={() => join.mutate({ inviteToken: token, name: name.trim().slice(0, 80) || email.split('@')[0]!, email })}>{join.isPending ? 'Joining…' : 'Join'}</Button>
+    <Button size="entry" disabled={join.isPending} onClick={() => join.mutate({ inviteToken: token, name: name.trim().slice(0, 80) || email.split('@')[0]!, email })}>{join.isPending ? 'Joining…' : 'Join'}</Button>
   </EntryScreen>
 }

@@ -5,19 +5,19 @@ import { problemOf, spaced, wav, type Problem } from '@/features/threads/voice'
 
 const BARS = 200
 
-export async function toWav(blob: Blob): Promise<Blob> {
+async function toWav(blob: Blob): Promise<Blob> {
   const decoded = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer())
   return wav(decoded.getChannelData(0))
 }
 
-export async function transcribe(audio: Blob, signal: AbortSignal): Promise<string> {
+async function transcribe(audio: Blob, signal: AbortSignal): Promise<string> {
   const response = await openhut.fetch({ path: '/api/transcriptions', init: { method: 'POST', signal, body: audio, headers: { 'content-type': 'audio/wav' } } })
   const payload: unknown = await response.json().catch(() => null)
   if (response.ok) return textOf(payload)
   throw new DictationError(problemOf({ status: response.status, payload }))
 }
 
-export class DictationError extends Error {
+class DictationError extends Error {
   readonly problem: Problem
 
   constructor(problem: Problem) {
@@ -30,14 +30,14 @@ function textOf(payload: unknown): string {
   return payload && typeof payload === 'object' && 'text' in payload && typeof payload.text === 'string' ? payload.text.trim() : ''
 }
 
-export function insertAt({ box, text, notify = true }: { box: HTMLTextAreaElement; text: string; notify?: boolean }) {
+export function insertAt({ box, text }: { box: HTMLTextAreaElement; text: string }) {
   box.setRangeText(spaced({ before: box.value.slice(0, box.selectionStart), text, after: box.value.slice(box.selectionEnd) }), box.selectionStart, box.selectionEnd, 'end')
-  if (notify) box.dispatchEvent(new Event('input', { bubbles: true }))
+  box.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
 export const isDictateKey = (event: { altKey: boolean; code: string; metaKey: boolean; ctrlKey: boolean }) => event.altKey && !event.metaKey && !event.ctrlKey && event.code === 'Space'
 
-export function useDictate({ threadId, covered, onText, onLevel }: { covered: boolean; threadId: string; onText: (text: string, send: boolean) => void; onLevel?: (level: number) => void }) {
+export function useDictate({ threadId, covered, onText }: { covered: boolean; threadId: string; onText: (text: string) => void }) {
   const [phase, setPhase] = useState<'idle' | 'opening' | 'recording' | 'transcribing'>('idle')
   const [levels, setLevels] = useState<number[]>([])
   const [started, setStarted] = useState(0)
@@ -57,8 +57,8 @@ export function useDictate({ threadId, covered, onText, onLevel }: { covered: bo
     try {
       if (!audio) {
         setPhase('opening')
-        if (!onLevel) setLevels(Array<number>(BARS).fill(0))
-        const session = await record({ current: active, onLevel: onLevel ?? ((level) => setLevels((last) => [...last.slice(1 - BARS), level])) })
+        setLevels(Array<number>(BARS).fill(0))
+        const session = await record({ current: active, onLevel: (level) => setLevels((last) => [...last.slice(1 - BARS), level]) })
         if (!session || !current.attach(session.stop)) return
         opening = false
         setStarted(Date.now())
@@ -72,8 +72,8 @@ export function useDictate({ threadId, covered, onText, onLevel }: { covered: bo
         setPhase('transcribing')
       }
       const captured = audio
-      await current.deliver(signal => transcribe(captured, signal), (text, send) => {
-        if (text) said.current(text, send)
+      await current.deliver(signal => transcribe(captured, signal), (text) => {
+        if (text) said.current(text)
         else setProblem({ problem: 'empty' })
       })
     } catch (error) {
@@ -92,11 +92,11 @@ export function useDictate({ threadId, covered, onText, onLevel }: { covered: bo
     }
   }
 
-  const finish = (send = false) => {
+  const finish = () => {
     const current = take.current
     if (!current || covered || phase !== 'recording') return
     setPhase('transcribing')
-    current.finish(send)
+    current.finish()
   }
   const cancel = () => {
     const current = take.current

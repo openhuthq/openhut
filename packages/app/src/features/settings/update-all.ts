@@ -1,7 +1,7 @@
 import type { Admin, Update } from '@openhut/common/admin/admin.ts'
 
 export type Behind = { id: string; name: string }
-export type Outcome = { id: string; name: string; ok: boolean; reason: string | null }
+type Outcome = { id: string; name: string; ok: boolean; reason: string | null }
 type Steps = {
   start: (server: Behind) => Promise<Update>
   read: (server: Behind) => Promise<Admin | undefined>

@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 
 const HUES = ['--hue-amber', '--hue-blue', '--hue-green', '--hue-red', '--hue-sky', '--hue-teal', '--hue-violet']
 
-export function hueOf(email: string): string {
+function hueOf(email: string): string {
   let hash = 0
   for (const char of email.toLowerCase()) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   return HUES[hash % HUES.length] ?? '--hue-slate'

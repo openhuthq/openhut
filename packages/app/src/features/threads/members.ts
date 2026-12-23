@@ -5,7 +5,7 @@ export const Addressed = z.object({ agentId: z.optional(z.string()), to: z.optio
 
 type Said = { role: string; metadata?: unknown }
 
-export type Joined = { before: string[]; after: string[] }
+type Joined = { before: string[]; after: string[] }
 
 export function joinsOf({ messages, lead }: { messages: Said[]; lead: string }): Joined[] {
   const seen = new Set([lead])
@@ -69,9 +69,9 @@ export function matching<T extends { name: string }>({ bots, query }: { bots: T[
   return bots.filter((bot) => bot.name.toLowerCase().includes(word)).sort((a, b) => Number(starts(b)) - Number(starts(a)))
 }
 
-export type Mentionable = { id: string; name: string; discordUserId: string | null }
+type Mentionable = { id: string; name: string; discordUserId: string | null }
 
-export type Part = string | { chip: string; agentId?: string }
+type Part = string | { chip: string; agentId?: string }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 

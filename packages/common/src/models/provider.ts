@@ -80,6 +80,9 @@ export type UpdateProvider = z.infer<typeof UpdateProvider>
 export const ProviderParams = z.object({ id: ProviderId })
 export type ProviderParams = z.infer<typeof ProviderParams>
 
+export const CreateAttempt = z.object({ failed: z.optional(z.enum(['refused', 'unreachable'])) })
+export type CreateAttempt = z.infer<typeof CreateAttempt>
+
 export const VOICE_PROVIDERS = ['codex', 'openrouter', 'openai'] as const satisfies readonly ProviderId[]
 export const VoiceProviderId = z.enum(VOICE_PROVIDERS)
 export type VoiceProviderId = z.infer<typeof VoiceProviderId>

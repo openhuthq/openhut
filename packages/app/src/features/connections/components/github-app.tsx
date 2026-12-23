@@ -1,5 +1,4 @@
 import { ConnectionSetup } from '@/features/connections/components/connection-page'
-import { closeInApp, isPhone, openInApp } from '@/lib/native'
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { AlertCircleIcon, CheckmarkCircle02Icon, CircleIcon } from '@hugeicons/core-free-icons'
 import { useMutation, useQueries } from '@tanstack/react-query'
@@ -28,7 +27,7 @@ const STEADY = 'mt-[max(24px,calc(50vh-150px))] mb-auto'
 const CLOSED_GRACE_MS = 4000
 const SIZES: Record<number, string> = { 20: 'size-5', 24: 'size-6', 28: 'size-7' }
 
-export type Sheet = Pick<ComponentProps<typeof ConnectionSetup>, 'className' | 'icon' | 'title' | 'blurb' | 'safe' | 'error' | 'foot' | 'onSubmit' | 'children'>
+type Sheet = Pick<ComponentProps<typeof ConnectionSetup>, 'className' | 'icon' | 'title' | 'blurb' | 'safe' | 'error' | 'foot' | 'onSubmit' | 'children'>
 
 export function GitHubRow() {
   const query = useGithubApp()
@@ -129,13 +128,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   const login = owner.trim()
   const name = named ?? appName({ owner: login, host: location.hostname })
   const remove = useGithubAppChange(removeGithubApp)
-  const unlisten = useRef<() => void>(undefined)
   const go = (url: string) => {
-    if (isPhone()) {
-      unlisten.current?.()
-      unlisten.current = openInApp({ url, onClosed: () => { void query.refetch().then(({ data }) => { if (setupStage({ started: true, app: data?.app }) !== 'done') setStarted(false) }) } })
-      return
-    }
     if (tab.current && !tab.current.closed) tab.current.location.href = url
     else setBlocked(url)
   }
@@ -148,7 +141,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
     },
   })
   const start = () => {
-    if (!isPhone()) tab.current = window.open('', 'openhut-github', 'popup,width=1020,height=780')
+    tab.current = window.open('', 'openhut-github', 'popup,width=1020,height=780')
     setLost(false)
     setBlocked(undefined)
     setStarted(true)
@@ -159,12 +152,10 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   useEffect(() => {
     if (stage !== 'done') return
     tab.current?.close()
-    if (isPhone()) closeInApp()
-    unlisten.current?.()
     onDone?.()
   }, [stage])
   useEffect(() => {
-    if (!started || stage === 'done' || isPhone()) return
+    if (!started || stage === 'done') return
     let closedAt = 0
     const timer = setInterval(() => {
       if (!tab.current?.closed) return
@@ -183,7 +174,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   const following = () => {
     if (lost) return primary('Try again')
     if (blocked) return openGithub(blocked)
-    return <Button variant="secondary" onClick={() => tab.current?.focus()} className={isPhone() ? 'hidden' : undefined}>Show GitHub</Button>
+    return <Button variant="secondary" onClick={() => tab.current?.focus()}>Show GitHub</Button>
   }
   const pending = <Skeleton className="size-5 rounded-full" />
   const idle = <I icon={CircleIcon} size={20} className="text-mute-2" />
@@ -194,7 +185,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
       title: 'Set up GitHub',
       blurb: `Bots open pull requests as ${slugOf(name) || 'your bot'}[bot].`,
       error: formError(create.error, ['name', 'owner']),
-      safe: isPhone() ? undefined : 'GitHub opens in a small window.',
+      safe: 'GitHub opens in a small window.',
       onSubmit: (event) => {
         event.preventDefault()
         start()

@@ -1,6 +1,6 @@
 import { isBrand, type BrandName } from '../config/brand-icons.ts'
 
-export type LinkRef = { brand: BrandName | undefined; label: string }
+type LinkRef = { brand: BrandName | undefined; label: string }
 
 export function linkRef(href: string): LinkRef | undefined {
   if (!URL.canParse(href) || !/^https?:/.test(href)) return undefined
@@ -21,7 +21,7 @@ function googleBrand({ host, parts }: { host: string; parts: string[] }): BrandN
   return GOOGLE[host.split('.')[0] ?? ''] ?? 'google_sign_in'
 }
 
-export function shortUrl(href: string) {
+function shortUrl(href: string) {
   const short = href.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
   return short.length > 40 ? `${short.slice(0, 38)}…` : short
 }

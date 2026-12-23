@@ -9,7 +9,7 @@ export function suggestedBotName(head: string, bots: { name: string }[]): string
   return name
 }
 
-export function nameProblem(name: string): string {
+function nameProblem(name: string): string {
   return name.match(HIDDEN_CHARACTERS) ? 'This name has hidden characters. Retype it to save.' : ''
 }
 

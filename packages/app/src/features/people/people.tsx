@@ -24,7 +24,6 @@ import { copyText } from '@/lib/clipboard'
 import { open, useOpen } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { share } from '@/lib/share'
-import { cn } from '@/lib/utils'
 
 const ROLE = { owner: 'Owner', admin: 'Admin', member: 'Member' }
 

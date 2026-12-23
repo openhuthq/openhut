@@ -3,7 +3,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Suspense } from 'react'
 import { cn } from '@/lib/utils'
 
-export type OrbState = 'solving' | 'working' | 'searching' | 'composing' | 'connecting'
+type OrbState = 'solving' | 'working' | 'searching' | 'composing' | 'connecting'
 
 const ThinkingOrb = lazyRetry(() => import('thinking-orbs').then((module) => module.ThinkingOrb), <Spinner />)
 

@@ -14,7 +14,7 @@ import { QrCode } from '@/components/qr-code'
 import { authCall } from '@/lib/auth-call'
 import { formValues } from '@/lib/form'
 import { AUTH_SESSION_KEY } from '@/lib/query-keys'
-import { cn } from '@/lib/utils'
+import { ConnectedApps } from '@/features/settings/components/connected-apps'
 
 type AuthSession = { user: { twoFactorEnabled: boolean } } | null
 type Enabled = { totpURI: string; backupCodes: string[] }
@@ -23,6 +23,10 @@ type Action = 'enable' | 'disable' | 'codes'
 const ACTION_LABEL: Record<Action, string> = { enable: 'Continue', disable: 'Turn off', codes: 'Make new codes' }
 
 export function SecuritySettings() {
+  return <><TwoFactor /><ConnectedApps /></>
+}
+
+function TwoFactor() {
   const session = useQuery({ queryKey: AUTH_SESSION_KEY, queryFn: async () => ({ session: await authCall<AuthSession>('/get-session'), accounts: await authCall<{ providerId: string }[]>('/list-accounts').catch(() => []) }) })
   const client = useQueryClient()
   const [setup, setSetup] = useState<Enabled>()

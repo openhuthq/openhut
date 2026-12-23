@@ -49,7 +49,6 @@ export async function record({ current, onLevel }: { current: () => boolean; onL
 export class VoiceTake {
   readonly controller = new AbortController()
   private stop?: () => void
-  private send = false
 
   attach(stop: () => void) {
     if (this.controller.signal.aborted) { stop(); return false }
@@ -57,9 +56,8 @@ export class VoiceTake {
     return true
   }
 
-  finish(send: boolean) {
+  finish() {
     if (!this.stop) return
-    this.send = send
     const stop = this.stop
     this.stop = undefined
     stop()
@@ -67,13 +65,13 @@ export class VoiceTake {
 
   cancel() {
     this.controller.abort()
-    this.finish(false)
+    this.finish()
   }
 
-  async deliver(transcribe: (signal: AbortSignal) => Promise<string>, receive: (text: string, send: boolean) => void) {
+  async deliver(transcribe: (signal: AbortSignal) => Promise<string>, receive: (text: string) => void) {
     const { signal } = this.controller
     if (signal.aborted) return
     const text = await transcribe(signal)
-    if (!signal.aborted) receive(text, this.send)
+    if (!signal.aborted) receive(text)
   }
 }

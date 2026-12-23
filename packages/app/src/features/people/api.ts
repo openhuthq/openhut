@@ -9,7 +9,7 @@ import { request } from '@/lib/api-client'
 const Invites = List(Invite)
 const Deleted = z.object({ id: z.string(), deleted: z.boolean() })
 
-export const invites = defineStore<Invite>({
+const invites = defineStore<Invite>({
   name: 'invites',
   load: async () => (await request({ schema: Invites, path: '/api/invites' })).data,
 })

@@ -15,9 +15,9 @@ const shared = { ...process.env, PORT: String(PORT), OPENHUT_GATEWAY_PORT: Strin
 
 rmSync(SOCK, { force: true })
 const FAKE = process.env.OPENHUT_FAKE_SANDBOX ?? String(process.platform !== 'linux')
-const agentd = spawn(process.execPath, ['packages/runtime/src/agentd/agentd.ts'], { env: { ...shared, AGENTD_DATA: `${DATA}/agentd`, OPENHUT_FAKE_SANDBOX: FAKE }, stdio: 'inherit' })
+const agentd = spawn(process.execPath, ['packages/runtime/src/main.ts'], { env: { ...shared, AGENTD_DATA: `${DATA}/agentd`, OPENHUT_FAKE_SANDBOX: FAKE }, stdio: 'inherit' })
 while (!existsSync(SOCK) && agentd.exitCode === null) await sleep(100)
-const app = spawn(process.execPath, ['--no-node-snapshot', '--env-file-if-exists=.env', 'packages/runtime/src/server/app.ts'], {
+const app = spawn(process.execPath, ['--no-node-snapshot', '--env-file-if-exists=.env', 'packages/server/src/server/app.ts'], {
   env: { ...shared, OPENHUT_DATA: DATA, OPENHUT_DEV_KEY_SHA256: createHash('sha256').update('dev').digest('hex'), ...(FAKE === 'true' && { OPENHUT_FAKE_AGENTS: 'true', OPENHUT_MODEL: process.env.OPENHUT_MODEL ?? 'test' }) },
   stdio: 'inherit',
 })

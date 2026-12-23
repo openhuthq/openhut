@@ -16,6 +16,7 @@ RUN apk add --no-cache nodejs npm >/dev/null
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY packages/common/package.json packages/common/
+COPY packages/server/package.json packages/server/
 COPY packages/runtime/package.json packages/runtime/
 COPY packages/app/package.json packages/app/
 RUN npm ci --no-audit --no-fund --loglevel=error >/dev/null
@@ -28,11 +29,14 @@ ARG BUILD=dev
 COPY package.json package-lock.json /opt/openhut/
 COPY install /opt/openhut/install
 COPY packages/common /opt/openhut/packages/common
+COPY packages/server/package.json /opt/openhut/packages/server/
+COPY packages/server/src /opt/openhut/packages/server/src
 COPY packages/runtime/package.json /opt/openhut/packages/runtime/
 COPY packages/runtime/src /opt/openhut/packages/runtime/src
+COPY packages/runtime/install /opt/openhut/packages/runtime/install
 COPY packages/app/package.json /opt/openhut/packages/app/
 COPY --from=web /src/packages/app/dist /opt/openhut/packages/app/dist
-RUN printf '%s\n' "$BUILD" > /opt/openhut/BUILD && chmod -R go-w /opt/openhut
+RUN printf '%s\n' "$BUILD" > /opt/openhut/BUILD && ln -s ../packages/runtime/install/box-health.mjs /opt/openhut/install/box-health.mjs && chmod -R go-w /opt/openhut
 
 FROM --platform=$BUILDPLATFORM $ALPINE AS agent
 ARG TARGETARCH
@@ -61,13 +65,13 @@ ARG AGENT_BROWSER_SHA512_arm64=f030b6df82c69570a7f00d985c693ac28cb5b938f27b1bed1
 ARG CADDY=2.11.9
 ARG CADDY_SHA512_amd64=0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75
 ARG CADDY_SHA512_arm64=9e5e76d7888542924de2c25353ae87c5f77e2a22c5b1198633cae13688922282e05383d142599205c88d8d80eee5e967d291214d7abce4835329a191b20dd6e0
-ARG ANTIGRAVITY=1.6.1-5833254750781440
-ARG ANTIGRAVITY_SHA512_amd64=3083fa3981831e7d5e232e789fbf10fe8fe890448f223b8a2910991846904cc463760535d1f854649ea95e12996116b435c086dc9cff0b0af5241516ed03cd3a
-ARG ANTIGRAVITY_SHA512_arm64=cb52ad3c4b7a4886b4b31c06b884843680d044aa182d27f45dc93a83e318f89adba92eb95f97747e4ec5e5b1f346fd96dd196a062ad6e297e5fc0ac9b6775134
+# Google deleted Antigravity CLI 1.6.1's musl builds, so it comes from the downloads layer of our own 0.6.1712 image, by digest.
+ARG ANTIGRAVITY_LAYER_amd64=c6fa7dde3e3995673d7b2524e092573196c478c169857d3229b56512383512f0
+ARG ANTIGRAVITY_LAYER_arm64=b7d77ae2b548ffdcebbe43a2b7e7a3b26f0847218705f9ed28465ba382fa4c6a
 RUN <<EOF
 set -eu
-case "$TARGETARCH" in amd64) A=x86_64 N=x64 AG_DIR=linux-x64-musl ;; arm64) A=aarch64 N=arm64 AG_DIR=linux-arm-musl ;; *) exit 1 ;; esac
-eval "G=\$GVISOR_SHA512_$TARGETARCH B=\$AGENT_BROWSER_SHA512_$TARGETARCH Y=\$CADDY_SHA512_$TARGETARCH AG=\$ANTIGRAVITY_SHA512_$TARGETARCH"
+case "$TARGETARCH" in amd64) A=x86_64 N=x64 ;; arm64) A=aarch64 N=arm64 ;; *) exit 1 ;; esac
+eval "G=\$GVISOR_SHA512_$TARGETARCH B=\$AGENT_BROWSER_SHA512_$TARGETARCH Y=\$CADDY_SHA512_$TARGETARCH AG=\$ANTIGRAVITY_LAYER_$TARGETARCH"
 fetch() { curl -fsSL --retry 4 --retry-all-errors "$1" -o "$2"; }
 fetch "https://storage.googleapis.com/gvisor/releases/release/$GVISOR/$A/gvisor.tar.zstd" /tmp/gvisor.tar.zstd
 printf '%s  %s\n' "$G" /tmp/gvisor.tar.zstd | sha512sum -c - >/dev/null
@@ -78,9 +82,10 @@ tar -xzf /tmp/agent-browser.tgz -C /tmp package/bin/agent-browser && mv /tmp/pac
 fetch "https://github.com/caddyserver/caddy/releases/download/v$CADDY/caddy_${CADDY}_linux_$TARGETARCH.tar.gz" /tmp/caddy.tgz
 printf '%s  %s\n' "$Y" /tmp/caddy.tgz | sha512sum -c - >/dev/null
 tar -xzf /tmp/caddy.tgz -C /out/usr/local/bin caddy
-fetch "https://storage.googleapis.com/antigravity-public/antigravity-cli/$ANTIGRAVITY/$AG_DIR/cli_linux_${N}_musl.tar.gz" /tmp/antigravity.tgz
-printf '%s  %s\n' "$AG" /tmp/antigravity.tgz | sha512sum -c - >/dev/null
-tar -xzf /tmp/antigravity.tgz -C /out/usr/local/bin antigravity
+TOKEN=$(curl -fsSL --retry 4 "https://ghcr.io/token?scope=repository:openhuthq/openhut:pull" | sed 's/.*"token":"\([^"]*\)".*/\1/')
+curl -fsSL --retry 4 --retry-all-errors -H "authorization: Bearer $TOKEN" "https://ghcr.io/v2/openhuthq/openhut/blobs/sha256:$AG" -o /tmp/antigravity.tgz
+printf '%s  %s\n' "$AG" /tmp/antigravity.tgz | sha256sum -c - >/dev/null
+tar -xzf /tmp/antigravity.tgz -C /out usr/local/bin/antigravity
 rm -f /tmp/gvisor.tar.zstd /tmp/agent-browser.tgz /tmp/caddy.tgz /tmp/antigravity.tgz
 chown -R root:root /out && chmod 0755 /out/opt/openhut/bin/* /out/usr/local/bin/*
 EOF
@@ -93,12 +98,13 @@ RUN mkdir -p /etc/docker && echo '{"runtimes":{"runsc":{"path":"/usr/local/bin/r
 
 FROM ${BASE} AS deps
 COPY --from=tree /opt/openhut/package.json /opt/openhut/package-lock.json /opt/openhut/
+COPY --from=tree /opt/openhut/packages/server/package.json /opt/openhut/packages/server/
 COPY --from=tree /opt/openhut/packages/runtime/package.json /opt/openhut/packages/runtime/
 COPY --from=tree /opt/openhut/packages/common/package.json /opt/openhut/packages/common/
 COPY --from=tree /opt/openhut/packages/app/package.json /opt/openhut/packages/app/
 RUN cd /opt/openhut && npm ci --omit=dev --no-audit --no-fund --loglevel=error >/dev/null && \
-    mkdir -p packages/runtime/node_modules && \
-    chown -R root:root node_modules packages/runtime/node_modules && chmod -R go-w node_modules packages/runtime/node_modules
+    mkdir -p packages/server/node_modules && \
+    chown -R root:root node_modules packages/server/node_modules && chmod -R go-w node_modules packages/server/node_modules
 
 FROM ${BASE} AS main
 ARG TARGETARCH
@@ -106,7 +112,7 @@ ARG CLAUDE
 ARG CLAUDE_MUSL_SHA256_amd64
 ARG CLAUDE_MUSL_SHA256_arm64
 COPY --from=deps /opt/openhut/node_modules /opt/openhut/node_modules
-COPY --from=deps /opt/openhut/packages/runtime/node_modules /opt/openhut/packages/runtime/node_modules
+COPY --from=deps /opt/openhut/packages/server/node_modules /opt/openhut/packages/server/node_modules
 COPY --from=tree /opt/openhut /opt/openhut
 COPY install/updater.sh /usr/local/lib/openhut-updater.sh
 # The seat sign-in downloads the musl build of claude once, the first time someone signs in, since this runs on Alpine.

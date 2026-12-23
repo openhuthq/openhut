@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Capacitor } from '@capacitor/core'
 import { WifiDisconnected01Icon } from '@hugeicons/core-free-icons'
 import { I } from '@/components/ui/icon'
 
@@ -7,24 +6,13 @@ export function NetworkBanner() {
   const [offline, setOffline] = useState(() => typeof navigator !== 'undefined' && !navigator.onLine)
 
   useEffect(() => {
-    const sync = (connected: boolean) => setOffline(!connected)
-    const up = () => sync(true)
-    const down = () => sync(false)
+    const up = () => setOffline(false)
+    const down = () => setOffline(true)
     window.addEventListener('online', up)
     window.addEventListener('offline', down)
-    let stop: (() => void) | undefined
-    if (Capacitor.isNativePlatform()) {
-      void import('@capacitor/network').then(async ({ Network }) => {
-        const status = await Network.getStatus().catch(() => undefined)
-        if (status) sync(status.connected)
-        const handle = await Network.addListener('networkStatusChange', ({ connected }) => sync(connected))
-        stop = () => void handle.remove()
-      }).catch(() => undefined)
-    }
     return () => {
       window.removeEventListener('online', up)
       window.removeEventListener('offline', down)
-      stop?.()
     }
   }, [])
 

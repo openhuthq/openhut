@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils'
 
 const PICKER = cn('inline-flex h-7 w-[200px] min-w-0 max-w-full items-center justify-between gap-2 rounded-lg bg-soft px-2.5 text-caption font-medium text-ink hover:bg-mid focus-visible:bg-mid disabled:opacity-50 w-[270px] phone:h-11 phone:w-auto phone:min-w-0 phone:max-w-[70%] phone:justify-end phone:border-0 phone:bg-transparent phone:px-0 phone:text-[16px] phone:text-mute phone:shadow-none phone:[&>span]:flex-initial phone:[&>span]:text-right')
 
-export type ModelSteps = ComponentType<{ step: ProviderId | undefined; signing: boolean; prepare: boolean; onSigned: () => void }>
+type ModelSteps = ComponentType<{ step: ProviderId | undefined; signing: boolean; prepare: boolean; onSigned: () => void }>
 
 export function NewBotDialog({ onClose, modelSteps }: { onClose: () => void; modelSteps: ModelSteps }) {
   if (useMedia(PHONE)) return <Dialog size="full" label="New bot" onClose={onClose} className="flex-col">

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { Button, Press } from '@/components/ui/button'
+import { Press } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { PhoneHeader } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
@@ -21,7 +21,7 @@ function nameOf(person: Pick<LivePerson, 'name' | 'email'>): string {
 const BOT_WORD: Record<BotLive['state'], string> = { idle: 'Idle', starting: 'Thinking', thinking: 'Thinking', working: 'Working', replying: 'Replying' }
 const PERSON_WORD: Record<LivePerson['state'], string> = { viewing: 'Viewing', typing: 'Typing' }
 
-export function useWorkingBot({ threadId, fallback }: { threadId: string; fallback: Bot }): Bot {
+function useWorkingBot({ threadId, fallback }: { threadId: string; fallback: Bot }): Bot {
   const id = usePresence(threadId).agent.agentId
   return useBots().data?.find((each) => each.id === id) ?? fallback
 }

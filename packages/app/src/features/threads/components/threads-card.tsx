@@ -25,7 +25,7 @@ import { withBase } from '@/lib/base'
 import { cn } from '@/lib/utils'
 import type { Tracked } from './tracked-threads'
 
-const ROW = 'mx-1.5 flex h-[38px] shrink-0 items-center gap-2.5 rounded-lg px-3 text-left text-sm font-normal text-ink no-underline outline-none hover:bg-hover focus-visible:bg-hover pointer-coarse:h-11'
+const ROW = 'mx-1.5 flex h-[38px] shrink-0 items-center gap-2.5 rounded-lg px-3 text-left text-sm font-normal text-ink no-underline outline-none hover:bg-hover focus-visible:bg-hover phone:h-11 pointer-coarse:h-11'
 const ON_HOVER = 'hidden group-hover:flex group-focus-within:flex group-has-data-popup-open:flex'
 const TAP = "after:absolute after:inset-x-0 after:-inset-y-2 after:content-['']"
 
@@ -41,6 +41,8 @@ export function botThreads({ threads, botId, tracked }: { threads: SourcedThread
   const delegated = new Map(tracked.map(row => [row.id, row]))
   return sideThreads(threads).flatMap(thread => {
     if (thread.id === botId || !memberOf({ thread, botId })) return []
+    // Shared conversations are readable, but the owning bot handles Reopen.
+    if (thread.archived && !settlementTarget(thread, botId)) return []
     // A cached copy must not turn a run into an ordinary thread.
     const row = delegated.get(thread.id)
     if (row && (row.to !== 'thread' || row.agentId !== thread.agentId)) return []
@@ -74,6 +76,7 @@ export function ThreadsList({ botId, threadId, list, enlarged, onEnlarge, onClos
   const gone = past.filter((thread) => !inPlace.has(thread.id))
   const open = shown.filter((row) => !kept.settling(row) && !blocked.has(row.thread.id) && settlementTarget(row.thread, botId))
   const finished = open.filter(isFinished)
+  const showBulk = enlarged && !picked && finished.length > 1
   const chosen = open.filter((row) => picked?.includes(row.thread.id)).map((row) => row.thread)
   const pick = (id: string) => setPicked((ids) => ids && (ids.includes(id) ? ids.filter((each) => each !== id) : [...ids, id]))
   const resize = () => { setPicked(null); onEnlarge(!enlarged) }
@@ -82,11 +85,11 @@ export function ThreadsList({ botId, threadId, list, enlarged, onEnlarge, onClos
   const loading = pending || archived.isPending
   const any = shown.length > 0 || past.length > 0
   return <div data-thread-scope className="flex min-h-0 flex-col">
-    <header className="flex h-[42px] shrink-0 items-center gap-0.5 pr-2.5 pl-4.5 pointer-coarse:h-12">
-      <h2 className="m-0 text-sm font-semibold">Threads</h2>
-      {enlarged && !picked && finished.length > 1 && <Button variant="quiet" size="xs" className="ml-1.5" disabled={busy} onClick={() => change({ threads: finished.map((row) => row.thread), bulk: true })}><span>Settle all {finished.length}<span className="phone:hidden"> finished</span></span></Button>}
+    <header className="flex h-[42px] shrink-0 items-center gap-0.5 pr-2.5 pl-4.5 phone:h-12 pointer-coarse:h-12">
+      <h2 className={cn('m-0 text-sm font-semibold', showBulk && 'max-[380px]:sr-only')}>Threads</h2>
+      {showBulk && <Button variant="quiet" size="sm" className="ml-1.5" disabled={busy} onClick={() => change({ threads: finished.map((row) => row.thread), bulk: true })}><span>Settle all {finished.length}<span className="phone:hidden"> finished</span></span></Button>}
       <span className="flex-1" />
-      {enlarged && (picked || open.length > 0) && <Button variant="quiet" size="xs" disabled={busy} onClick={() => setPicked(picked ? null : [])}>{picked ? 'Cancel' : 'Select'}</Button>}
+      {enlarged && (picked || open.length > 0) && <Button variant="quiet" size="sm" disabled={busy} onClick={() => setPicked(picked ? null : [])}>{picked ? 'Cancel' : 'Select'}</Button>}
       {any && <Button size="icon-sm" variant="ghost" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={resize}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={15} /></Button>}
       <Button size="icon-sm" variant="ghost" aria-label="Close threads" title="Close" onClick={onClose}><I icon={Cancel01Icon} size={16} /></Button>
     </header>
@@ -97,14 +100,14 @@ export function ThreadsList({ botId, threadId, list, enlarged, onEnlarge, onClos
       <LoadError of={list} />
       <div className="px-1.5">{feedback}</div>
       {shown.map((row) => kept.settling(row)
-        ? <SettledInPlace key={row.thread.id} thread={row.thread} avatar={<span className="grid size-5 shrink-0 place-items-center"><StatusMark mark="done" size={17} label="" className="text-pass" /></span>} className={ROW} disabled={busy} onReopen={() => reopen([row.thread])} expires={kept.expires(row)} />
+        ? <SettledInPlace key={row.thread.id} thread={row.thread} avatar={<span className="grid size-5 shrink-0 place-items-center"><StatusMark mark="done" size={17} label="" className="text-pass" /></span>} className={ROW} actionClassName={TAP} disabled={busy} onReopen={() => reopen([row.thread])} expires={kept.expires(row)} />
         : picked ? <PickLine key={row.thread.id} row={row} checked={chosen.some((thread) => thread.id === row.thread.id)} disabled={busy || !open.includes(row)} onPick={() => pick(row.thread.id)} />
         : <ThreadLine key={row.thread.id} row={row} active={row.thread.id === threadId} enlarged={enlarged} busy={busy} disabled={busy || blocked.has(row.thread.id)} onSettle={settlementTarget(row.thread, botId) ? () => change({ threads: [row.thread] }) : undefined} />)}
       {loading && <div role="status" aria-label="Loading threads" className={cn(ROW, 'hover:bg-transparent')}><span className="h-3 w-2/3 rounded-md bg-soft" /></div>}
-      {!picked && past.length > 0 && <Collapsible open={unfolded} onOpenChange={setUnfolded}>
+      {!picked && gone.length > 0 && <Collapsible open={unfolded} onOpenChange={setUnfolded}>
         <CollapsibleTrigger className={cn(ROW, 'w-[calc(100%-12px)] border-0 bg-transparent text-mute')}>
           <span className="grid size-5 shrink-0 place-items-center"><I icon={Archive02Icon} size={17} /></span>
-          <span className="min-w-0 flex-1">Settled<span className="ml-1.5 text-mute-2 tabular-nums">{past.length}</span></span>
+          <span className="min-w-0 flex-1">Settled<span className="ml-1.5 text-mute-2 tabular-nums">{gone.length}</span></span>
           <span className={cn('transition-transform duration-200 ease-out motion-reduce:transition-none', unfolded && 'rotate-90')}><I icon={ArrowRight01Icon} size={14} /></span>
         </CollapsibleTrigger>
         <CollapsibleContent inert={!unfolded}>
@@ -141,7 +144,7 @@ function sideOf(row: Row): { text: string; tone: string } {
 }
 
 function Line({ thread, active, mark, muted, wrap = (link) => link, children }: { wrap?: (link: ReactElement) => ReactNode; thread: SourcedThread; active: boolean; mark?: ReactNode; muted?: boolean; children: ReactNode }) {
-  return <div className={cn('group mx-1.5 flex h-[38px] shrink-0 items-center gap-1 rounded-lg pr-3 hover:bg-hover has-[a:focus-visible]:bg-hover pointer-coarse:h-11', active && 'bg-picked hover:bg-picked')}>
+  return <div className={cn('group mx-1.5 flex overflow-clip h-[38px] shrink-0 items-center gap-1 rounded-lg pr-3 hover:bg-hover has-[a:focus-visible]:bg-hover phone:h-11 pointer-coarse:h-11', active && 'bg-picked hover:bg-picked')}>
     {wrap(<a href={threadRoute({ botId: thread.agentId, threadId: thread.id })} data-thread-id={thread.id} aria-current={active ? 'page' : undefined} className={cn('flex h-full min-w-0 flex-1 items-center gap-2.5 pl-3 text-sm text-ink no-underline outline-none', muted && 'text-body', active && 'font-medium')}>
       <span className="grid size-5 shrink-0 place-items-center">{mark}</span>
       <ThreadTitle thread={thread} />

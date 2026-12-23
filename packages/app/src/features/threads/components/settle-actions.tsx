@@ -50,7 +50,7 @@ export function useSettleActions({ phoneList, agentId: botId, parentId, onChange
   const present = new Set([...(live ?? []), ...(open ?? []), ...(archived ?? [])].map(row => row.id))
   const eligible = new Set(open?.filter(row => !unavailable.has(row.id)).map(row => row.id))
   const problems = recoveryProblems({
-    failures: failures.filter(item => !item.settled || settlementTarget(item.thread, botId)),
+    failures: failures.filter(item => settlementTarget(item.thread, botId)),
     scope: scopeId, visible: present, eligible,
   })
   const blocked = new Set([...unavailable, ...problems.map(item => item.thread.id)])
@@ -77,7 +77,8 @@ export function useSettleActions({ phoneList, agentId: botId, parentId, onChange
     const { threads, settled = true, checkOnly, bulk = false } = action
     const read = () => client.getQueryData<Recovery>(key) ?? EMPTY
     if (!threads.length || read().pending) return
-    if (settled && !checkOnly && !canSettle(threads, open, busyNow, botId)) {
+    const allowed = settled ? canSettle(threads, open, busyNow, botId) : threads.every(thread => settlementTarget(thread, botId))
+    if (!checkOnly && !allowed) {
       announce({ message: 'The available threads changed. Check the selection and try again.', sequence: read().sequence })
       return
     }
@@ -171,7 +172,7 @@ export function visibleControl(node: HTMLElement) {
   return rect.bottom > (bounds?.top ?? 0) && rect.top < (bounds?.bottom ?? innerHeight)
 }
 
-export function SettledInPlace({ anchored, thread, className, disabled, onReopen, expires, avatar }: { anchored?: boolean; thread: Target; className: string; disabled: boolean; onReopen: () => void; expires?: number; avatar?: ReactNode }) {
+export function SettledInPlace({ anchored, thread, className, disabled, onReopen, expires, avatar, actionClassName }: { actionClassName?: string; anchored?: boolean; thread: Target; className: string; disabled: boolean; onReopen: () => void; expires?: number; avatar?: ReactNode }) {
   const compact = !!avatar
   const box = useRef<HTMLDivElement>(null)
   const [mounted] = useState(Date.now)
@@ -200,7 +201,7 @@ export function SettledInPlace({ anchored, thread, className, disabled, onReopen
           {expires ? <svg viewBox="0 0 14 14" className="size-3.5 animate-settled-pop motion-reduce:animate-none"><circle cx="7" cy="7" r="7" fill="currentColor" /><path d="M4 7.3 6.2 9.4 10.1 4.9" pathLength="1" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1" className="animate-settled-tick motion-reduce:animate-none" /></svg> : <span className="size-2 rounded-full bg-mute" />}
         </span>}
         <span className={compact ? 'sr-only' : 'shrink-0 text-xs text-mute'}>{expires ? 'Settled' : 'Settling…'}</span>
-        <Button variant={compact ? 'secondary' : 'link'} size={compact ? 'xs' : undefined} data-thread-id={thread.id} aria-label={`${expires ? 'Reopen' : 'Settling'} ${shownTitle(thread.title)}`} disabled={disabled} className={compact ? undefined : cn(BUTTON, 'w-16 text-center')} onClick={onReopen}>{expires ? 'Reopen' : 'Saving…'}</Button>
+        <Button variant={compact ? 'secondary' : 'link'} size={compact ? 'xs' : undefined} data-thread-id={thread.id} aria-label={`${expires ? 'Reopen' : 'Settling'} ${shownTitle(thread.title)}`} disabled={disabled} className={compact ? actionClassName : cn(BUTTON, 'w-16 text-center')} onClick={onReopen}>{expires ? 'Reopen' : 'Saving…'}</Button>
       </div>
     </div>
   </div>

@@ -14,7 +14,6 @@ import { CopyButton } from '@/components/copy-button'
 import { ErrorNote, LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { useBots } from '@/db/bots'
-import { EmptyState } from '@/components/empty-state'
 import { afterPageChange, PhoneTitle, SheetClose } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { SettingsSkeleton, Section, ListNote, Row, Rows, Hint } from '@/components/rows'
@@ -26,13 +25,13 @@ import { useMe } from '@/db/people'
 import { useConfirming } from '@/components/confirm-button'
 import { ModelSetup } from '@/lib/model-setup'
 import { useCodexSignIn, useCompleteAntigravitySignIn, useConnectProvider, useDisconnectProvider, useRefreshProvider, useSetModel, useAdmin, useCompleteSeatSignIn, useSeatUsage, useStartAntigravitySignIn, useStartSeatSignIn } from '@/features/models/api'
+import { PLAN_LIMITS } from '@/features/models/plan-limits'
 import { useProviders, useSetDefaultModel } from '@/db/models'
 import { consequence, count, describe, firstModel, foundNotice, glyphOf, matches, plural, updatedAgo, inUse } from '@/lib/models'
 import { open, Redirect, useOpen } from '@/lib/router'
 import { formValues } from '@/lib/form'
 import { fieldError } from '@/lib/api-client'
 import { Feedback } from '@/components/feedback'
-import { cn } from '@/lib/utils'
 
 let returningTo: ProviderId | undefined
 const resetTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
@@ -180,7 +179,7 @@ function connectStep({ id, provider, onDone }: { id: ProviderId; provider: Provi
   return <ConnectKey provider={provider} onConnected={onDone} />
 }
 
-export function leave(id: ProviderId) {
+function leave(id: ProviderId) {
   if (location.pathname.endsWith('/settings/models')) returningTo = id
   open()
 }
@@ -242,6 +241,7 @@ function CodexSignInStep({ onSignedIn }: { onSignedIn: () => void }) {
   const { signIn, error, restart } = useCodexSignIn(onSignedIn)
   return <SetupSheet brand="codex" title="ChatGPT" blurb="Sign in with your ChatGPT plan. One for this whole install." error={error?.message} onClose={cancel}
     foot={<><Button variant="ghost" onClick={cancel}>Cancel</Button>{error && <Button onClick={restart}>Start again</Button>}</>}>
+    <p className="m-0 text-caption text-mute">{PLAN_LIMITS}</p>
     <div className="flex items-center gap-3 rounded-lg bg-sidebar py-3 pr-3 pl-4">
       <span className="flex-1 font-mono text-[24px] tracking-[.08em]" aria-label="Sign-in code">{signIn?.userCode ?? '····-····'}</span>
       {signIn && <CopyButton text={signIn.userCode} label="Copy" variant="ghost" />}
@@ -497,6 +497,7 @@ function SeatSignIn({ start: prepared, onClose = () => open(), onDone = () => op
       {!phone && <PageHeader as={DialogTitle} title={<><Glyph name="claude" size={20} />Claude</>}
         trailing={<DesktopNav onClick={onClose} />} className="mb-0 px-0" />}
       <p className="m-0 text-caption text-body">{opened ? <>Press <b>Authorize</b> on claude.ai, then paste the code here.</> : 'Sign in with your Claude plan. One for this whole install.'}</p>
+      <p className="m-0 text-caption text-mute">{PLAN_LIMITS}</p>
       {start.error && <FieldError>{start.error.message}</FieldError>}
       {!opened && !start.error && (signIn?.url
         ? <Button size="block" href={signIn.url} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}>Sign in with Claude</Button>

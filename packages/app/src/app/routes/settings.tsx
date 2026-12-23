@@ -1,30 +1,26 @@
 import { Fragment, useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
-import { isPhone } from '@/lib/native'
 import { PHONE, useMedia } from '@/lib/media'
-import { PhonePage } from '@/app/layout/phone-page'
-import { usePhoneBack } from '@/lib/layout'
-import { afterPageChange, PhoneHeader, PushList, SheetClose } from '@/components/push-list'
+import { afterPageChange, PhoneHeader, PushList } from '@/components/push-list'
 import { stepOf } from '@/lib/models'
 import { useMe } from '@/db/people'
 import { useSetup } from '@/db/setup'
 import { Section, SettingsSkeleton } from '@/components/rows'
 import { I } from '@/components/ui/icon'
-import { AppWindow, InWindow } from '@/components/window'
+import { AppWindow } from '@/components/window'
 import { navigate, open, Redirect, useOpen, usePath } from '@/lib/router'
 import { LoadError } from '@/components/error-note'
 import { cn } from '@/lib/utils'
 import { AppsSettings, AppsSheet, GitHubDialogs, GitHubRow } from '@/features/connections'
 import { ModelsSettings, ModelsStep, UsageSettings } from '@/features/models'
 import { PeopleSettings } from '@/features/people'
-import { AdminSettings, GeneralSettings, NotificationSettings, PhoneSettings, ProfileSettings, SecuritySettings, UpdatesSettings, UsageReport, VoiceSettings, tabsFor, useUpdatesHere } from '@/features/settings'
+import { AdminSettings, ComputersSettings, ConnectButton, GeneralSettings, NotificationSettings, PhoneSettings, ProfileSettings, SecuritySettings, UpdatesSettings, UsageReport, VoiceSettings, tabsFor, useUpdatesHere } from '@/features/settings'
 
-export function SettingsView({ tab: asked, inline = false, onClose }: { tab: string; inline?: boolean; onClose: () => void }) {
+export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: () => void }) {
   const phone = useMedia(PHONE)
   const setup = useSetup()
   const me = useMe().data
   const owner = me?.user.role === 'owner'
-  const legacy = !!setup.data?.cloudUrl && owner && me?.canUpdate === undefined && !isPhone()
+  const legacy = !!setup.data?.cloudUrl && owner && me?.canUpdate === undefined
   const admin = useUpdatesHere(legacy)
   const opened = useOpen()
   const path = usePath()
@@ -47,24 +43,16 @@ export function SettingsView({ tab: asked, inline = false, onClose }: { tab: str
     })
   }, [phone, path, opened])
   if (!setup.data) {
-    if (inline) return <section aria-label="Settings" className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
-      <header className="mb-2 flex h-11 shrink-0 items-center px-4"><h1 className="m-0 text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink">Settings</h1></header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">{setup.error ? <LoadError of={setup} /> : <SettingsSkeleton count={5} />}</div>
-    </section>
     return <AppWindow label="Settings" onClose={onClose}>
       {phone && <PhoneHeader label="Settings" title="Settings" />}
       {setup.error ? <LoadError of={setup} /> : <SettingsSkeleton count={5} />}
     </AppWindow>
   }
   const checking = legacy && admin.isPending
-  const tabs = tabsFor({ owner, phone: isPhone(), cloudUrl: setup.data.cloudUrl, updates: me?.canUpdate ?? admin.data?.updates, push: setup.data.push })
+  const tabs = tabsFor({ owner, cloudUrl: setup.data.cloudUrl, updates: me?.canUpdate ?? admin.data?.updates, push: setup.data.push })
   const tab = asked || (phone ? '' : 'people')
   const current = tabs.find(({ slug }) => slug === tab)
   if (tab === 'admin' && checking) {
-    if (inline) return <>
-      <PushList inline scrollKey="settings" label="Settings" head="Settings" items={tabs} group={(item) => item.scope === 'you' ? 'You' : 'Organization'} onPick={(slug) => navigate(`/settings/${slug}`)} />
-      {createPortal(<PhonePage key="admin" to="/settings" nested={false} enter><InlineSettingsPage title="Admin"><SettingsSkeleton /></InlineSettingsPage></PhonePage>, document.body)}
-    </>
     return <AppWindow label="Settings" onClose={onClose}>{phone && <PhoneHeader label="Admin" title="Admin" />}<SettingsSkeleton /></AppWindow>
   }
   if (tab === 'appearance') return <Redirect to="/settings/profile" />
@@ -81,21 +69,17 @@ export function SettingsView({ tab: asked, inline = false, onClose }: { tab: str
   </nav>
   const step = tab === 'models' ? stepOf(opened) : undefined
   const apps = section === 'connections' && Boolean(sheet)
-  if (inline) {
-    const pick = (slug: string) => {
-      const picked = tabs.find((each) => each.slug === slug)
-      if (picked?.external && picked.href) window.open(picked.href, '_blank', 'noreferrer')
-      else navigate(`/settings/${slug}`)
-    }
-    return <>
-      <PushList inline scrollKey="settings" label="Settings" head="Settings" items={tabs} group={(item) => item.scope === 'you' ? 'You' : 'Organization'} onPick={pick} />
-      {current && createPortal(<PhonePage key={tab} to="/settings" nested={false} enter={!step}>
-        <InlineSettingsPage title={current.name} step={step}>
-          <Tab phone tab={tab} opened={opened} />
-        </InlineSettingsPage>
-      </PhonePage>, document.body)}
-    </>
-  }
+  if (phone && !current) return <AppWindow label="Settings" onClose={onClose}>
+    <PushList scrollKey="settings" label="Settings" head="Settings" items={tabs} group={(item) => item.scope === 'you' ? 'You' : 'Organization'} onPick={(slug) => navigate(`/settings/${slug}`)} />
+  </AppWindow>
+  if (phone && current && section === 'settings') return <AppWindow label="Settings" back={current.name} onClose={step ? () => open() : onClose}>
+    {step ? <ModelsStep key={step} id={step} /> : <div data-page className="flex min-h-0 flex-1 flex-col">
+      <PhoneHeader back label="Settings" title={current.name} onClose={() => navigate('/settings', true)} />
+      <div key={tab} className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-6">
+        <div className="flex grow flex-col gap-6"><Tab phone tab={tab} opened={opened} /></div>
+      </div>
+    </div>}
+  </AppWindow>
   if (phone && section === 'connections' && !sheet) return <AppWindow label="Apps" onClose={onClose}>
     <PhoneHeader label="Apps" title="Apps" />
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-5"><Tab tab="apps" opened={opened} /></div>
@@ -108,6 +92,7 @@ export function SettingsView({ tab: asked, inline = false, onClose }: { tab: str
         <div className="flex items-end justify-between gap-4">
           <div><h2 className="m-0 text-[24px]/[32px] font-semibold">{current?.name}</h2>
             <p className="m-0 mt-1 text-sm text-body">{current?.subtitle}</p></div>
+          {tab === 'computers' && <ConnectButton />}
         </div>
       </div>
       <div key={tab} className="no-scrollbar fade-b flex min-h-0 flex-1 flex-col overflow-y-auto px-10 pt-5 pb-7 max-[840px]:px-5">
@@ -115,37 +100,6 @@ export function SettingsView({ tab: asked, inline = false, onClose }: { tab: str
       </div>
     </>}
   </AppWindow>
-}
-
-function InlineSettingsPage({ title, step, children }: { title: string; step?: ReturnType<typeof stepOf>; children: ReactNode }) {
-  const back = usePhoneBack()
-  return <InWindow value="Settings"><SheetClose value={back}>
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas">
-      <div data-moves inert={!!step} aria-hidden={!!step || undefined} className="push-under flex min-h-0 min-w-0 flex-1 flex-col">
-        <PhoneHeader back label="Settings" title={title} onClose={back} />
-        <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-6"
-          onFocusCapture={({ target, currentTarget }) => {
-            if (currentTarget.contains(target) && target.matches('button, a')) {
-              requestAnimationFrame(() => { if (document.activeElement === target) target.scrollIntoView({ block: 'nearest' }) })
-            }
-          }}>
-          <div className="flex grow flex-col gap-6">{children}</div>
-        </div>
-      </div>
-      {step && <PhonePage key={step} to="/settings/models" onBack={() => open()}>
-        <InlineStep title={title} id={step} />
-      </PhonePage>}
-    </div>
-  </SheetClose></InWindow>
-}
-
-function InlineStep({ title, id }: { title: string; id: NonNullable<ReturnType<typeof stepOf>> }) {
-  const back = usePhoneBack()
-  return <InWindow value={title}><SheetClose value={back}>
-    <section aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
-      <ModelsStep key={id} id={id} />
-    </section>
-  </SheetClose></InWindow>
 }
 
 function AdminPage({ children }: { children: ReactNode }) {
@@ -165,6 +119,7 @@ function Tab({ tab, opened, phone }: { phone?: boolean; tab: string; opened: str
     case 'notifications': return <NotificationSettings />
     case 'profile': return <ProfileSettings />
     case 'voice': return <VoiceSettings />
+    case 'computers': return <ComputersSettings />
     case 'usage': return <><UsageReport phone={phone} /><UsageSettings /></>
     case 'models': return <ModelsSettings />
     case 'apps': return <AppsSettings />

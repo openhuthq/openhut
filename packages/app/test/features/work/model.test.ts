@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardColumns, filterBoard, filterSearch, linkTip, phoneGroups, readFilter, shownLinks, toggled, unmatched, withProgress, type Work } from '../../../src/features/work/model.ts'
+import { boardColumns, filterBoard, filterSearch, linkTip, readFilter, shownLinks, toggled, unmatched, withProgress, type Work } from '../../../src/features/work/model.ts'
 import type { Thread } from '@openhut/common/threads/thread.ts'
 
 const NOW = Date.parse('2026-11-29T12:00:00Z')
@@ -35,15 +35,6 @@ test('the filter reads and writes the URL, and narrows by bot and status', () =>
   assert.deepEqual(toggled({ list: ['a'], value: 'a' }), [])
   const shown = filterBoard({ threads: [work('x', { state: 'needs_you', botId: 'ag_2' }), work('y', { state: 'needs_you' })], filter, now: NOW })
   assert.deepEqual(shown.map((column) => column.threads.map((each) => each.id)), [['x']])
-})
-
-test('the phone hides empty groups, folds Finished only beside other work, and keeps the status filter', () => {
-  const groups = (threads: Work[], status: Work['progress']['state'][] = []) => phoneGroups(filterBoard({ threads, filter: { status, agent: [] }, now: NOW })).map(({ column, open }) => [column.state, open])
-  const threads = [work('w'), work('d', { state: 'done' })]
-  assert.deepEqual(groups(threads), [['working', true], ['done', false]])
-  assert.deepEqual(groups([work('d', { state: 'done' })]), [['done', true]])
-  assert.deepEqual(groups(threads, ['done']), [['done', true]])
-  assert.deepEqual(groups(threads, ['working', 'in_review']), [['working', true]])
 })
 
 test('a link says its state, and a PR its checks while open', () => {

@@ -14,7 +14,7 @@ export function rowStatus({ thread, working }: { thread: Pick<SourcedThread, 'wa
   return thread.status === 'done' ? 'done' : null
 }
 
-export function ordered(rows: Row[]): Row[] {
+function ordered(rows: Row[]): Row[] {
   return [...rows].sort((a, b) => (RANK[a.status ?? ''] ?? 2) - (RANK[b.status ?? ''] ?? 2) || Date.parse(b.thread.updatedAt) - Date.parse(a.thread.updatedAt))
 }
 

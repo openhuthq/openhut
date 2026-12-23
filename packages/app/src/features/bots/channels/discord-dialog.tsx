@@ -14,7 +14,6 @@ import { ChannelPicker } from '@/features/bots/channels/channel-picker'
 import { useConversations, useCreateChannel, useSyncProfile, useUpdateChannel } from '@/features/bots/api/channels'
 import { fieldError, formError } from '@/lib/api-client'
 import { formValues } from '@/lib/form'
-import { cn } from '@/lib/utils'
 import { Hint } from '@/components/rows'
 
 export function DiscordDialog({ bot, channel, onClose }: { bot: Bot; channel: Channel | undefined; onClose: () => void }) {

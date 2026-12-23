@@ -4,14 +4,13 @@ import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { Tooltip } from '@/components/ui/tooltip'
 import { I } from '@/components/ui/icon'
 import { PHONE, useMedia } from '@/lib/media'
-import { cn } from '@/lib/utils'
 import { AlertDialog } from '@/components/ui/alert-dialog'
 import { Button, type ButtonVariants } from '@/components/ui/button'
 import { DialogFoot } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 
-export type Point = { icon: IconSvgElement; text: string }
+type Point = { icon: IconSvgElement; text: string }
 type Confirmation = { failure?: string; question: string; detail: string; action: string; list?: string[]; points?: Point[]; typed?: string; onConfirm: () => unknown }
 
 export function ConfirmButton({ variant = 'destructive', size, label, disabled, className, children, ...confirmation }: Confirmation & ButtonVariants & {

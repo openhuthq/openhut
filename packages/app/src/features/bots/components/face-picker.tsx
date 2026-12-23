@@ -8,7 +8,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { I } from '@/components/ui/icon'
-import { Face, lookOf, photoOf } from '@/components/bot-face'
+import { Face, lookOf } from '@/components/bot-face'
 import { lookFor, PICKABLE_HEADS } from '@/lib/face'
 import { COLORS, HEADS } from '@openhut/common/brand/avatars.js'
 import { Creature } from '@/components/creature'
@@ -20,8 +20,6 @@ const shown = (face: string) => ({ id: '', instructions: '', face })
 
 export function FacePicker({ initial, compact = false, children, onFaceChange }: { onFaceChange?: (face: string) => void; initial: string | null; compact?: boolean; children?: (head: string) => ReactNode }) {
   const [look, setLook] = useState(() => initial ? lookOf(shown(initial)) : lookFor('new', HEADS[1 + Math.floor(Math.random() * (HEADS.length - 1))].id))
-  const [pictureUrl, setPicture] = useState(photoOf(initial))
-  const [photo, setUsePhoto] = useState(!!pictureUrl)
   const phone = useMedia(PHONE)
   const [original, setOriginal] = useState<typeof look>()
   const cancel = () => {
@@ -29,35 +27,32 @@ export function FacePicker({ initial, compact = false, children, onFaceChange }:
     setOriginal(undefined)
   }
   const [spin, setSpin] = useState(0)
-  const face = photo && pictureUrl ? pictureUrl : JSON.stringify(look)
+  const face = JSON.stringify(look)
   useEffect(() => onFaceChange?.(face), [face, onFaceChange])
   const choose = (id: string, color?: string) => {
     setLook(lookFor(look.seed, id, color))
-    setUsePhoto(false)
     setSpin((n) => n + 1)
   }
   const shuffle = () => {
     const choices = PICKABLE_HEADS.filter((head) => head.id !== look.head)
     choose(choices[Math.floor(Math.random() * choices.length)].id)
   }
-  const removePhoto = () => { setPicture(null); setUsePhoto(false) }
   const tiles = <div className="grid w-[min(270px,100%)] gap-3 phone:w-[min(284px,100%)] phone:gap-1">
     <div className="grid grid-cols-6 gap-1.5 phone:gap-1" role="group" aria-label="Creature">
       {PICKABLE_HEADS.map(({ id, name }) => {
-        const on = !photo && look.head === id
+        const on = look.head === id
         return <Press key={id} aria-pressed={on} aria-label={name} title={name} className={tileClass(on)} onClick={() => choose(id)}>
           <Creature look={on ? look : lookFor(id, id)} size={32} />
         </Press>
       })}
     </div>
     <div className="grid grid-cols-6 place-items-center gap-1.5 phone:gap-1" role="group" aria-label="Color">
-      {COLORS.map(({ name, value }) => <Press key={name} aria-pressed={!photo && look.color === value} title={name} aria-label={name}
+      {COLORS.map(({ name, value }) => <Press key={name} aria-pressed={look.color === value} title={name} aria-label={name}
         className="group grid size-[22px] place-items-center rounded-full phone:size-11" onClick={() => choose(look.head, value)}>
         <span className="size-[17px] rounded-full group-aria-pressed:ring-2 group-aria-pressed:ring-ink group-aria-pressed:ring-offset-2 group-aria-pressed:ring-offset-card" style={{ background: value }} />
       </Press>)}
     </div>
   </div>
-  const picture = pictureUrl && !photo && <Button variant="secondary" size="sm" onClick={() => setUsePhoto(true)}>Use picture</Button>
   const stage = (size: number) => <span key={spin} className={cn('block', spin > 0 && 'animate-hop')}><Face bot={shown(face)} size={size} label="Bot face" /></span>
   if (compact) return <>
     <span className="relative">
@@ -72,7 +67,6 @@ export function FacePicker({ initial, compact = false, children, onFaceChange }:
         <PopoverTrigger render={<Press aria-label="Change face" title="Change face" className="grid size-20 place-items-center rounded-xl shadow-[inset_0_0_0_1px_var(--hair)]" style={{ background: 'var(--sidebar)' }} />}>{stage(64)}</PopoverTrigger>
         <PopoverContent align="center" className="w-[296px] items-center gap-3 p-3">
           {tiles}
-          {pictureUrl && <span className="flex gap-2">{picture}{photo && <Button variant="secondary" size="sm" round onClick={removePhoto}>Remove picture</Button>}</span>}
         </PopoverContent>
       </Popover>}
       <Button variant="float" size="icon-sm" round aria-label="Shuffle" title="Shuffle" className="absolute -right-2 -bottom-2" onClick={shuffle}><I icon={DiceFaces03Icon} size={14} /></Button>
@@ -86,9 +80,5 @@ export function FacePicker({ initial, compact = false, children, onFaceChange }:
       <Tooltip label="Shuffle"><Button variant="float" size="icon-sm" round aria-label="Shuffle" className="absolute -right-2 -bottom-2" onClick={shuffle}><I icon={DiceFaces03Icon} size={14} /></Button></Tooltip>
     </span>
     {tiles}
-    {pictureUrl && <span className="flex justify-center gap-2">
-      {photo && <Button variant="secondary" size="sm" round onClick={removePhoto}>Remove picture</Button>}
-      {picture}
-    </span>}
   </>
 }

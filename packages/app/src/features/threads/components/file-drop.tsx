@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Cancel01Icon, Csv02Icon, Doc02Icon, File01Icon, Image01Icon, MusicNote01Icon, Pdf02Icon, Ppt01Icon, SourceCodeIcon, Video01Icon, Xls02Icon, Zip02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import type { ChatFile } from '@openhut/common/threads/thread.ts'
-import { Button, Press } from '@/components/ui/button'
+import { Press } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { I } from '@/components/ui/icon'
 import { deleteUpload, uploadFile } from '@/features/threads/api/threads'
@@ -83,7 +83,7 @@ export type Attachments = ReturnType<typeof useAttachments>
 
 const KINDS: Record<string, string> = { md: 'Markdown', markdown: 'Markdown', txt: 'Text', pdf: 'PDF', png: 'PNG', jpg: 'JPG', jpeg: 'JPG', gif: 'GIF', webp: 'WebP', svg: 'SVG', csv: 'CSV', json: 'JSON', html: 'HTML', ts: 'TypeScript', tsx: 'TypeScript', js: 'JavaScript', py: 'Python', zip: 'Zip', docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint' }
 
-export function kindOf(name: string): string {
+function kindOf(name: string): string {
   const ext = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : ''
   return KINDS[ext] ?? (ext ? ext.toUpperCase() : 'File')
 }

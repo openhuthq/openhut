@@ -1,8 +1,6 @@
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react'
-import * as z from 'zod/mini'
 import { artifactPath } from '@/config/paths'
 import { ArrowExpand01Icon } from '@hugeicons/core-free-icons'
-import { fileInHome } from '@openhut/common/threads/thread.ts'
 import { Button, Press } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
 import { sizeOf } from '@/lib/format'
@@ -10,7 +8,6 @@ import { threadPath } from '@/db/threads'
 import { saveFile, useFileSize, useThumb } from '@/features/threads/api/threads'
 import { homeFile, mediaTypeOf, playable, RASTER } from '@/features/threads/files'
 import { AudioPlayer, VideoThumb } from '@/features/threads/components/player'
-import { media } from '@/lib/markdown'
 import { useMutation } from '@tanstack/react-query'
 import { Feedback } from '@/components/feedback'
 import { FILE_PREFIX, opensInPane } from '@/features/threads/components/file-pane'
@@ -45,7 +42,7 @@ export function SentFile({ name, path, mediaType }: { name: string; path: string
   </>
 }
 
-export function Thumb({ src, name, onOpen }: { src: string; name: string; onOpen: () => void }) {
+function Thumb({ src, name, onOpen }: { src: string; name: string; onOpen: () => void }) {
   return <Press aria-label={`Open ${name}`} onClick={onOpen} className="thumb block h-60 w-fit max-w-full cursor-pointer overflow-hidden rounded-2xl border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className="!m-0 block h-full w-auto max-w-[min(420px,70vw)] !rounded-none object-cover" /></Press>
 }
 
@@ -55,7 +52,7 @@ export function FileCode({ children, className }: { children?: ReactNode; classN
   return <code className={className}>{children}</code>
 }
 
-export function MediaPlayer({ mediaType, ...props }: { src: string; mediaType: string; name: string; onOpen: () => void; onError: () => void }) {
+function MediaPlayer({ mediaType, ...props }: { src: string; mediaType: string; name: string; onOpen: () => void; onError: () => void }) {
   return mediaType.startsWith('video/') ? <VideoThumb key={props.src} {...props} /> : <AudioPlayer {...props} />
 }
 

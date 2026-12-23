@@ -35,6 +35,8 @@ const components = {
   Connect: { props: z.object({ title: z.string().max(150), brand: z.string().max(40).optional(), subtitle: z.string().max(300).optional(), url: z.url() }) },
 }
 
+export type CardPart = keyof typeof components
+
 export const cardCatalog = defineCatalog(schema, { components })
 
 const Spec = z.object({

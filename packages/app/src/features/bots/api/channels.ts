@@ -11,7 +11,7 @@ const DELETED_CHANNEL = Deleted('channel')
 
 const pathOf = (channelId: string) => `/api/channels/${encodeURIComponent(channelId)}`
 
-export const channels = defineStore<Channel>({
+const channels = defineStore<Channel>({
   name: 'channels',
   part: (channel) => channel.agentId,
   load: async (botId) => {

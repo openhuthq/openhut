@@ -6,7 +6,7 @@ const ACTIONS_SHOWN = 12
 const BUSY_MS = 15_000
 const BEAT_MS = 10_000
 
-export type Action = { action: string; url: string; at: number }
+type Action = { action: string; url: string; at: number }
 
 export function useLive(botId: string) {
   const [state, setState] = useState<'connecting' | 'live' | 'closed'>('connecting')
@@ -101,7 +101,7 @@ export function screenStateOf({ up, failed, fatal, asleep, slow }: { up: boolean
   return asleep || slow ? 'wake' : 'load'
 }
 
-export function holdOf(message: Record<string, unknown>) {
+function holdOf(message: Record<string, unknown>) {
   const held = message.held === true
   return { held, mine: typeof message.mine === 'boolean' ? message.mine : held }
 }

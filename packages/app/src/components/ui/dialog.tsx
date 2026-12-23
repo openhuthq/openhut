@@ -1,12 +1,10 @@
 import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { PhoneNav } from '@/components/phone-nav'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from 'react'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { PHONE, TOUCH, dragged, slide, useMedia } from '@/lib/media'
+import { PHONE, TOUCH, useMedia } from '@/lib/media'
 import { sharing } from '@/lib/share'
-import { coverBelow, useEdgeSwipe } from '@/lib/edge'
-import { clearNavUnder, enterNav } from '@/lib/nav-spring'
 import { reducedMotion } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
@@ -32,13 +30,9 @@ export function backdropClass(size: DialogSize, nested = false) {
   return cn('sheet-backdrop fixed inset-0 z-50 transition-opacity duration-150 phone:duration-300 data-ending-style:opacity-0 data-ending-style:pointer-events-none', size === 'sheet' ? 'bg-[oklch(0%_0_0/.1)] backdrop-blur-[4px]' : 'bg-[oklch(0%_0_0/.32)] backdrop-blur-[3px]', nested && 'bg-[oklch(0%_0_0/.18)] backdrop-blur-none', 'phone:bg-[oklch(0%_0_0/.35)] phone:backdrop-blur-none')
 }
 
-export function SheetHandle() {
-  return <div aria-hidden className="hidden shrink-0 justify-center pt-2 pb-1 phone:flex"><span className="h-1 w-9 rounded-full bg-mid" /></div>
-}
-
 export function usePopup(size: DialogSize, className?: string) {
   const phone = useMedia(PHONE)
-  const detent = phone && (size === 'confirm' || size === 'narrow')
+  const detent = phone && size === 'confirm'
   const framed = phone && size !== 'full' && !detent
   const popup = useRef<HTMLDivElement>(null)
   const [element, setElement] = useState<HTMLDivElement | null>(null)
@@ -47,11 +41,10 @@ export function usePopup(size: DialogSize, className?: string) {
     setElement(node)
   }, [])
 
-  // On the web the keyboard can pan and shrink only the visual viewport.
-  // Native already supplies --kb, so keep the two inset sources separate.
+  // The keyboard can pan and shrink only the visual viewport.
   useLayoutEffect(() => {
     const viewport = window.visualViewport
-    if (!phone || !element || !viewport || document.documentElement.hasAttribute('data-native')) return
+    if (!phone || !element || !viewport) return
     const resize = () => {
       if (viewport.scale !== 1) {
         element.removeAttribute('data-keyboard')
@@ -110,9 +103,8 @@ export function firstFocusable(popup: HTMLElement | null) {
 
 export function Dialog({ size = 'default', dismissable = true, nested = false, push = false, label, onClose, onEscape, className, children, phoneTitle, phoneAction }: PhoneHeading & { size?: DialogSize; dismissable?: boolean; nested?: boolean; push?: boolean; label?: string; onClose: () => void; onEscape?: () => void; className?: string; children: ReactNode }) {
   const layout = usePopup(size, className)
-  const { popup, element: sheet } = layout
+  const { popup } = layout
   const backdrop = useRef<HTMLDivElement>(null)
-  const none = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     clearExits()
     return () => leaveAfter({ sheet: popup.current, backdrop: backdrop.current, push })
@@ -130,29 +122,9 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, p
     if (back) back.click()
     else if (dismissable) onClose()
   }
-  let axis: 'x' | 'y' | 'both' = 'both'
-  if (push) axis = 'x'
-  else if (layout.detent) axis = 'y'
-  useEdgeSwipe({ page: layout.phone && dismissable ? popup : none, axis, onBack: (velocity, direction) => {
-    const element = popup.current
-    // Pulling the sheet down closes all of it; only a sideways swipe steps back a page.
-    if (direction === 'y' && !onEscape) onClose()
-    else exit()
-    if (push) return
-    requestAnimationFrame(() => { if (element?.isConnected && dragged(element)) slide({ element, to: '0 0', velocity, axis: direction }) })
-  } })
-  useEffect(() => {
-    if (!push || !sheet || !matchMedia(PHONE).matches) return
-    const uncover = coverBelow(sheet)
-    enterNav(sheet)
-    return () => {
-      uncover()
-      clearNavUnder(sheet)
-    }
-  }, [push, sheet])
   let content = children
   if (layout.framed) content = <PhoneDialogBody phoneTitle={phoneTitle} phoneAction={phoneAction} onClose={onClose} className={className}>{children}</PhoneDialogBody>
-  else if (layout.detent) content = <div data-dialog-body className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain [&_button[aria-label=Close]]:hidden', className, 'phone:m-0 phone:w-full phone:max-w-none phone:rounded-none phone:shadow-none')}>{children}</div>
+  else if (layout.detent) content = <div data-dialog-body className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain', className, 'phone:m-0 phone:w-full phone:max-w-none phone:rounded-none phone:shadow-none')}>{children}</div>
   return <DialogPrimitive.Root open disablePointerDismissal={!dismissable} onOpenChange={(open, details) => {
     if (open) return
     if (details.reason === 'outside-press' && (sharing() || (details.event.target instanceof Element && details.event.target.closest('[data-toasts]')))) return
@@ -161,8 +133,7 @@ export function Dialog({ size = 'default', dismissable = true, nested = false, p
   }}>
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop ref={backdrop} forceRender className={cn(backdropClass(size, nested), push && 'phone:bg-transparent')} />
-      <DialogPrimitive.Popup ref={layout.ref} initialFocus={() => size === 'window' || size === 'full' || layout.framed || layout.detent || matchMedia(TOUCH).matches ? popup.current ?? true : firstFocusable(popup.current)} data-size={size} data-slide={push && layout.phone ? '' : undefined} data-moves={layout.phone || undefined} aria-label={label} className={cn(layout.className, push && 'phone:animate-none')} onMouseDown={keepField}>
-        {layout.phone && dismissable && !push && <SheetHandle />}
+      <DialogPrimitive.Popup ref={layout.ref} initialFocus={() => size === 'window' || size === 'full' || layout.framed || layout.detent || matchMedia(TOUCH).matches ? popup.current ?? true : firstFocusable(popup.current)} data-size={size} data-moves={layout.phone || undefined} aria-label={label} className={cn(layout.className, push && 'phone:animate-none')} onMouseDown={keepField}>
         {content}
       </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>
@@ -206,13 +177,10 @@ function leaveAfter({ sheet, backdrop, push }: { sheet: HTMLElement | null; back
   const fade = !phone || reducedMotion()
   clearExits()
   // Pages leave at once on a tap; a sheet goes back down the way it came up.
-  if (phone && !dragged(sheet) && (push || sheet.querySelector(SENSITIVE))) return
+  if (phone && (push || sheet.querySelector(SENSITIVE))) return
   const rest = sheet.getBoundingClientRect()
-  // A swipe carries the sheet out in the direction of the drag.
-  const horizontal = push || (rest.left > 0 && rest.top <= 0)
-  const gone = horizontal ? rest.left >= innerWidth - 1 : rest.top >= innerHeight - 1
-  const away = fade ? { opacity: '0' } : { translate: horizontal ? '100% 0' : `0 ${innerHeight - rest.top}px` }
-  for (const [element, to] of [[backdrop, { opacity: '0' }], [gone ? null : sheet, away]] as const) {
+  const away = fade ? { opacity: '0' } : { translate: `0 ${innerHeight - rest.top}px` }
+  for (const [element, to] of [[backdrop, { opacity: '0' }], [sheet, away]] as const) {
     // Never clone a form containing a secret into a second live DOM tree.
     const sensitive = element?.querySelector(SENSITIVE)
     if (sensitive && !phone) continue
@@ -247,10 +215,9 @@ export function DialogDescription({ className, ...props }: ComponentProps<typeof
 }
 
 export function DialogHead({ title, subtitle, onClose }: { title: string; subtitle?: ReactNode; onClose?: () => void }) {
-  const phone = useMedia(PHONE)
   return <DialogHeader className="flex-col gap-0">
     <PageHeader as={DialogTitle} title={title} className="mb-0 min-h-0 w-full px-0"
-      trailing={!phone && onClose && <DesktopNav onClick={onClose} />} />
+      trailing={onClose && <DesktopNav onClick={onClose} />} />
     {subtitle && <DialogDescription className="phone:w-full phone:text-center">{subtitle}</DialogDescription>}
   </DialogHeader>
 }

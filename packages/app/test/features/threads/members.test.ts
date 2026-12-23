@@ -53,24 +53,24 @@ test('mentions the server resolved chip whole: people, roles and channels', () =
 })
 
 test('a new thread gets the bots tagged in its first message, first tagged leads', () => {
-  const bots = [{ id: 'ag_ops', name: 'Ops', discordUserId: null }, { id: 'ag_growth', name: 'Growth', discordUserId: null }, { id: 'ag_cos', name: 'Chief of Staff', discordUserId: null }]
-  assert.deepEqual(taggedBots({ text: '@Growth and @Chief of Staff, ask @Growth again', bots }), ['ag_growth', 'ag_cos'])
+  const bots = [{ id: 'ag_ops', name: 'Ops', discordUserId: null }, { id: 'ag_growth', name: 'Growth', discordUserId: null }, { id: 'ag_cos', name: 'Release Report', discordUserId: null }]
+  assert.deepEqual(taggedBots({ text: '@Growth and @Release Report, ask @Growth again', bots }), ['ag_growth', 'ag_cos'])
   assert.deepEqual(taggedBots({ text: 'mail me@Ops.com about @Sara', bots }), [])
 })
 
 test('Backspace right after a whole @mention takes the whole mention, with the space after it', () => {
-  const names = ['Chief of Staff', 'Chief', 'Ops']
-  assert.equal(mentionBefore({ text: '@Chief of Staff ', caret: 16, names }), 0)
-  assert.equal(mentionBefore({ text: '@Chief of Staff', caret: 15, names }), 0)
+  const names = ['Release Report', 'Release', 'Ops']
+  assert.equal(mentionBefore({ text: '@Release Report ', caret: 16, names }), 0)
+  assert.equal(mentionBefore({ text: '@Release Report', caret: 15, names }), 0)
   assert.equal(mentionBefore({ text: 'ask @Ops ', caret: 9, names }), 4)
-  assert.equal(mentionBefore({ text: '@Chief of Staff hi', caret: 18, names }), null)
+  assert.equal(mentionBefore({ text: '@Release Report hi', caret: 18, names }), null)
   assert.equal(mentionBefore({ text: 'mo@Ops', caret: 6, names }), null)
-  assert.equal(mentionBefore({ text: '@Chief of Staff  ', caret: 17, names }), null)
+  assert.equal(mentionBefore({ text: '@Release Report  ', caret: 17, names }), null)
 })
 
 test('Delete right before a whole @mention takes the whole mention and the space after it', () => {
-  const names = ['Chief of Staff', 'Ops']
-  assert.equal(mentionAfter({ text: '@Chief of Staff hi', caret: 0, names }), 16)
+  const names = ['Release Report', 'Ops']
+  assert.equal(mentionAfter({ text: '@Release Report hi', caret: 0, names }), 16)
   assert.equal(mentionAfter({ text: 'ask @Ops', caret: 4, names }), 8)
   assert.equal(mentionAfter({ text: 'ask @Opsy', caret: 4, names }), null)
   assert.equal(mentionAfter({ text: 'mo@Ops', caret: 2, names }), null)

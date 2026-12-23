@@ -12,7 +12,6 @@ import { Approve, RequestCard } from '@/components/request-card'
 import { Md } from '@/components/markdown'
 import { plainKey } from '@/lib/tool-label'
 import { useHold } from '@/lib/hold'
-import { cn } from '@/lib/utils'
 import { askDetails, type AskExtra, type AskKinds } from '@/lib/asks'
 import { useAnswer, useAsks } from '@/db/asks'
 

@@ -37,7 +37,7 @@ function Tile({ card, name }: { card: CallCard; name: string }) {
   </span>
 }
 
-export function CallCardBody({ card, name, seen, calls, children }: { card: CallCard; name: string; seen?: number; calls?: CallRow[]; children?: ReactNode }) {
+function CallCardBody({ card, name, seen, calls, children }: { card: CallCard; name: string; seen?: number; calls?: CallRow[]; children?: ReactNode }) {
   const many = calls && calls.length > 1 ? calls : undefined
   return <div className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-3">
     <Tile card={card} name={name} />

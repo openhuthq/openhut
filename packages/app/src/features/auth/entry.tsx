@@ -1,28 +1,17 @@
 import { useEffect, useRef, type FormEvent, type ReactNode } from 'react'
-import { EGGHEAD } from '@openhut/common/bots/profiles.ts'
-import type { AvatarState } from '@openhut/common/brand/avatars.js'
-import { lookOf } from '@/components/bot-face'
-import { Creature } from '@/components/creature'
 import { PhoneNav } from '@/components/phone-nav'
-import { useEdgeSwipe } from '@/lib/edge'
-import { lookFor } from '@/lib/face'
-import { PHONE, slide, useMedia } from '@/lib/media'
-import { isPhone, shown } from '@/lib/native'
+import { PHONE, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
-import { Hut } from '@/components/hut'
-import { Room } from '@/features/auth/room'
-import { SampleProduct } from '@/features/auth/sample-product'
+import { Mark } from '@/components/hut'
+import { LaunchChat } from '@/features/auth/launch-chat'
 import { formError } from '@/lib/api-client'
-import type { Mood } from '@/lib/hut'
-
 
 type EntryBack = { label: string; onClick: () => void }
 
-export function AuthForm({ title, line, mood, error, fields, busy, button, foot, back, onSubmit, children }: {
+export function AuthForm({ title, line, error, fields, busy, button, foot, back, onSubmit, children }: {
   title: string
-  mood?: Mood
   line: string
   error: Error | null
   fields: readonly string[]
@@ -33,22 +22,22 @@ export function AuthForm({ title, line, mood, error, fields, busy, button, foot,
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   children: ReactNode
 }) {
-  return <EntryScreen title={title} line={line} mood={mood} foot={foot} back={back}>
-    <form className="flex w-full flex-col gap-4 text-left phone:gap-3" noValidate onSubmit={(event) => { event.preventDefault(); onSubmit(event) }}>
+  return <EntryScreen title={title} line={line} foot={foot} back={back}>
+    <form className="flex w-full flex-col gap-4 text-left" noValidate onSubmit={(event) => { event.preventDefault(); onSubmit(event) }}>
       <ErrorNote message={formError(error, fields)} />
       {children}
-      <Button size="block" type="submit" disabled={busy}>{busy ? `${button}…` : button}</Button>
+      <Button size="entry" type="submit" disabled={busy}>{busy ? `${button}…` : button}</Button>
     </form>
   </EntryScreen>
 }
 
-// Native reports --kb. Web keyboards can shrink just the visual viewport.
-export function useEntryViewport<T extends HTMLElement>() {
+// Phone keyboards can shrink just the visual viewport.
+function useEntryViewport<T extends HTMLElement>() {
   const screen = useRef<T>(null)
   useEffect(() => {
     const viewport = window.visualViewport
     const node = screen.current
-    if (!viewport || !node || isPhone()) return
+    if (!viewport || !node) return
     const resize = () => {
       if (viewport.scale !== 1) return node.style.removeProperty('height')
       node.style.height = `${viewport.height}px`
@@ -62,79 +51,45 @@ export function useEntryViewport<T extends HTMLElement>() {
   return screen
 }
 
-type Panel = { mood: AvatarState; face?: string }
-
-export function EntryScreen({ title, panel, line, foot, back, close, icon, mood, moving = false, children }: { title: string; panel?: Panel; line?: ReactNode; foot?: ReactNode; back?: EntryBack; close?: () => void; icon?: ReactNode; mood?: Mood; moving?: boolean; children?: ReactNode }) {
+export function EntryScreen({ title, line, foot, back, close, icon, side, centered = false, children }: {
+  title: string
+  line?: ReactNode
+  foot?: ReactNode
+  back?: EntryBack
+  close?: () => void
+  icon?: ReactNode
+  side?: (wide: boolean) => ReactNode
+  centered?: boolean
+  children?: ReactNode
+}) {
   const screen = useEntryViewport<HTMLDivElement>()
   const phone = useMedia(PHONE)
-  const wide = useMedia('(min-width: 900px)')
-  const split = wide && !phone && !isPhone() && panel
-  const stack = !split && panel
+  const wide = useMedia('(min-width: 900px)') && !phone
   const exit = back?.onClick ?? close
-  const footer = back && !phone
-    ? <Button variant="quiet" onClick={back.onClick}>{back.label}</Button>
-    : foot
-  const none = useRef<HTMLDivElement>(null)
-  useEdgeSwipe({ page: phone && back ? screen : none, onBack: () => {
-    // Cloud can reuse the same screen for the previous step.
-    if (screen.current) slide({ element: screen.current, to: '0 0' })
-    back?.onClick()
-  } })
-  useEffect(shown, [])
-  return <div ref={screen} data-moves={phone && back ? '' : undefined} className={cn('relative isolate flex h-dvh flex-col items-center justify-center-safe overflow-y-auto bg-canvas p-6 text-ink phone:h-[calc(100dvh-var(--kb))] phone:justify-start phone:overflow-hidden phone:pt-[env(safe-area-inset-top)] phone:pr-[env(safe-area-inset-right)] phone:pb-[var(--safe-bottom)] phone:pl-[env(safe-area-inset-left)]', split && 'justify-start bg-card pt-[max(96px,24dvh)] pr-[calc(50%+32px)] pb-12 pl-8', stack && 'justify-start bg-card p-0 phone:bg-card phone:pt-0')}>
+  const art = centered ? undefined : side?.(wide) ?? <LaunchChat wide={wide} />
+  const split = wide && !!art
+  const leave = back && !phone && <Button variant="quiet" size="text" onClick={back.onClick}>{back.label}</Button>
+  return <div ref={screen} className="flex h-dvh bg-card text-ink [&_a:focus-visible]:underline [&_button:focus-visible]:underline [&_input:focus-visible]:border-mute phone:@container-size phone:pt-[env(safe-area-inset-top)] phone:pr-[env(safe-area-inset-right)] phone:pb-[var(--safe-bottom)] phone:pl-[env(safe-area-inset-left)]">
     <title>{`${title} · OpenHut`}</title>
-    {split ? <>
-      <div className="absolute top-8 left-10 flex items-center gap-2 text-[19px] font-semibold tracking-[-.04em]"><Hut className="size-8" />OpenHut</div>
-      <EntryPanel {...split} />
-    </> : stack ? <EntryPanel {...stack} stack /> : !phone && <div aria-hidden className="fixed inset-0 -z-10 overflow-hidden">
-      <div className="absolute -inset-6 blur-[6px] saturate-[.7]"><SampleProduct /></div>
-      <div className="absolute inset-0 bg-white/45 dark:bg-black/35" />
-    </div>}
-    <main aria-label={title} className={cn(
-      'flex shrink-0 flex-col gap-3 text-left wrap-anywhere',
-      phone ? cn('min-h-0 w-full flex-1 bg-canvas', panel && 'bg-card') : [
-        panel ? 'w-[360px] max-w-full gap-6 pb-8' : [
-          'w-[420px] max-w-full gap-6 rounded-xl border border-hair bg-card p-8',
-          'shadow-[0_24px_64px_rgb(0_0_0/.12),0_2px_8px_rgb(0_0_0/.06)] dark:shadow-[0_24px_64px_rgb(0_0_0/.45),0_2px_8px_rgb(0_0_0/.25)]',
-        ],
-        '[&_a:focus-visible]:underline [&_button:focus-visible]:underline [&_input:focus-visible]:border-mute',
-      ],
-    )}>
-      {phone && exit && <div className={cn('px-4', stack && 'absolute top-[env(safe-area-inset-top)] left-[env(safe-area-inset-left)] z-10')}><PhoneNav back={!!back} label={back?.label} onClick={exit} /></div>}
-      <div className={cn('flex flex-col gap-1.5 phone:items-center phone:px-6 phone:text-center', split && icon && 'items-start', stack ? 'items-center pt-6 text-center' : exit ? 'phone:pt-[4dvh]' : 'phone:pt-[calc(4dvh+56px)]')}>
-        {icon ?? (!panel && <span className="relative isolate mb-3 size-10 shrink-0 phone:mb-5 phone:size-24">
-          <Hut mood={mood} className={moving ? 'size-full' : 'still size-full'} />
-        </span>)}
-        <h1 className="m-0 text-[24px]/[32px] font-semibold tracking-[-.015em] text-balance">{title}</h1>
-        {line && <p className="m-0 text-sm text-mute phone:max-w-[320px] phone:text-base phone:text-balance">{line}</p>}
+    <main aria-label={title} className={cn('flex min-w-0 flex-1 flex-col', split && 'max-w-[560px] border-r border-hair')}>
+      <div className="flex h-24 shrink-0 items-center px-10 phone:h-14 phone:px-4">
+        {phone && exit
+          ? <PhoneNav back={!!back} label={back?.label} onClick={exit} className="self-center" />
+          : <span className="flex items-center gap-2 text-lg font-semibold tracking-[-.02em] phone:px-2"><Mark className="size-[22px]" />openhut</span>}
       </div>
-      <div key={title} className="flex flex-col gap-4 text-sm empty:hidden phone:mx-auto phone:min-h-0 phone:w-full phone:max-w-[460px] phone:overflow-y-auto phone:px-6 phone:pt-4 phone:pb-5 phone:[&_input:not([type=checkbox],[type=radio])]:min-h-11 phone:[&>*]:shrink-0">
-        {children && <div className={cn('flex w-full flex-col gap-3 empty:hidden', panel && '[&>form]:gap-4')}>{children}</div>}
-        {footer && <div className="text-caption text-mute phone:text-center">{footer}</div>}
+      <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-8 pb-10 phone:px-6 phone:pb-6">
+        {art && !wide && <div className="w-full shrink-0 pt-4 pb-8 [@container(height<560px)]:hidden">{art}</div>}
+        <div key={title} data-moves className={cn('flex w-[360px] max-w-full shrink-0 animate-arrive flex-col gap-6 text-left wrap-anywhere phone:w-full phone:max-w-[420px]', wide && !centered && 'mt-[12dvh]', centered && 'my-auto phone:mt-[8dvh]')}>
+          <div className={cn('flex flex-col gap-1', centered && 'items-center text-center')}>
+            {icon}
+            <h1 className="m-0 text-[28px]/[34px] font-semibold tracking-[-.03em] text-balance">{title}</h1>
+            {line && <p className="m-0 text-base text-mute text-pretty">{line}</p>}
+          </div>
+          {children && <div className="flex w-full flex-col gap-4 text-sm empty:hidden [&_input:not([type=checkbox],[type=radio])]:h-12 [&_input:not([type=checkbox],[type=radio])]:text-base">{children}</div>}
+          {(foot || leave) && <div className={cn('flex flex-wrap items-center gap-x-6 gap-y-2 text-caption text-pretty text-mute', centered && 'justify-center text-center')}>{foot}{leave}</div>}
+        </div>
       </div>
     </main>
+    {split && <aside className="flex min-w-0 flex-1 items-center justify-center overflow-hidden p-10 select-none">{art}</aside>}
   </div>
-}
-
-const CREW = [
-  { head: 'sagu', place: 'bottom-[31%] left-[12%] w-[34%]' },
-  { head: 'pogo', place: 'bottom-[31%] left-[54%] w-[34%] delay-75' },
-  { head: 'bloop', place: '-bottom-[3%] left-0 w-[34%] delay-150' },
-  { head: 'tutti', place: '-bottom-[5%] left-[65%] w-[35%] delay-200' },
-]
-
-function EntryPanel({ mood, face = EGGHEAD.face, stack = false }: Panel & { stack?: boolean }) {
-  return <aside aria-hidden className={cn('pointer-events-none @container-size overflow-hidden bg-sidebar select-none', stack ? 'relative h-[40%] w-full shrink-0' : 'fixed inset-y-0 right-0 w-1/2 border-l border-hair')}>
-    <Room asleep={mood === 'sleep'} className={cn('absolute', stack ? 'bottom-0 left-1/2 h-auto w-[max(110cqh,48cqw)] -translate-x-1/2 overflow-visible' : 'inset-0')} />
-    <div className={cn('absolute inset-x-0 bottom-0 mx-auto aspect-4/3', stack ? 'w-[min(75cqw,80cqh)]' : 'w-[min(75cqw,100cqh)]')}>
-      {CREW.map(({ head, place }, index) => <Pop key={head} place={place}>
-        <Creature look={lookFor(head, head)} state={mood === 'thinking' && index % 2 ? 'waiting' : mood} />
-      </Pop>)}
-      <Pop place="-bottom-[5%] left-[28%] w-[44%]"><Creature look={lookOf({ ...EGGHEAD, face })} state={mood === 'thinking' ? 'idle' : mood} /></Pop>
-    </div>
-  </aside>
-}
-
-function Pop({ place, children }: { place: string; children: ReactNode }) {
-  return <div className={cn('absolute aspect-square', place)}>{children}</div>
 }

@@ -16,7 +16,6 @@ import { useMemory, useUpdateMemory } from '@/features/bots/api/memory'
 import type { Crumb } from '@/features/bots/components/skills-dialog'
 import { formValues } from '@/lib/form'
 import { Feedback } from '@/components/feedback'
-import { cn } from '@/lib/utils'
 
 export function MemoryEditor({ bot, head }: { bot: Bot; head: (crumb?: Crumb, action?: ReactNode, count?: string) => ReactNode }) {
   const memory = useMemory(bot.id)

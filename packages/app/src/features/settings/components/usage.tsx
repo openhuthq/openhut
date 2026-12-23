@@ -14,11 +14,11 @@ import { dollars, pace } from '@/features/settings/credits'
 import { useBots } from '@/db/bots'
 import { useIsOwner } from '@/db/people'
 import { useCloudUrl } from '@/db/setup'
+import { compact, tokenLabel } from '@/lib/format'
 import { USAGE_KEY } from '@/lib/query-keys'
 import { cn } from '@/lib/utils'
 
 const count = new Intl.NumberFormat('en-US')
-const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 const names = new Intl.ListFormat('en-US', { type: 'conjunction', style: 'long' })
 
 export function UsageReport({ phone = false }: { phone?: boolean }) {
@@ -62,6 +62,7 @@ function Balance({ credits: { granted, used, left, over, weekUsd }, phone }: { c
     <div role="img" aria-label={`${dollars(used)} of ${dollars(granted)} used`} className="h-1.5 overflow-hidden rounded-full bg-mid">
       <div className={cn('h-full rounded-full', out ? 'bg-fail' : 'bg-primary')} style={{ width: `${out ? 100 : Math.min(100, left / granted * 100)}%` }} />
     </div>
+    <p className="m-0 text-caption/[19px] text-mute phone:text-[14px]">Pays for the time your bots’ computers run on OpenHut Cloud, not for AI.</p>
     <p className="m-0 text-caption/[19px] text-mute phone:text-[14px]">
       {dollars(used)} used of {dollars(granted)}.
       {out ? over >= 0.01 && (phone ? ` ${dollars(over)} over.` : ` The last run went ${dollars(over)} over.`) : lasts && ` ${lasts}`}
@@ -154,11 +155,6 @@ function runtime(seconds: number): string {
   const m = Math.floor(seconds / 60) % 60
   const s = seconds % 60
   return [h && `${h}h`, m && `${m}m`, !h && s && `${s}s`].filter(Boolean).join(' ') || '0s'
-}
-
-function tokenLabel(total: number | null) {
-  if (total === null) return 'Tokens unavailable'
-  return total === 1 ? '1 token' : `${compact.format(total)} tokens`
 }
 
 function PhoneBot({ row, bot, cloud, paused }: { row: BotUsage; bot?: Bot; cloud: boolean; paused: boolean }) {

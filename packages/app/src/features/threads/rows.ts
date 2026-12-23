@@ -6,7 +6,7 @@ type Turn = { agentId: string; state: 'queued' | 'running' }
 export type ThreadRow<T extends Said> = { kind: 'message'; message: T; live: boolean; queued?: boolean } | { kind: 'pending'; agentId: string; state: 'queued' | 'starting' }
 
 const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown }
-export const authorOf = (message: Said, lead: string): string => typeof metaOf(message).agentId === 'string' ? String(metaOf(message).agentId) : lead
+const authorOf = (message: Said, lead: string): string => typeof metaOf(message).agentId === 'string' ? String(metaOf(message).agentId) : lead
 
 export type Delivery = 'queued' | 'steering' | 'steered' | 'read' | 'waiting'
 

@@ -1,7 +1,7 @@
 import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { PhoneNav } from '@/components/phone-nav'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import { afterPageChange, useEdgeBack } from '@/components/push-list'
+import { afterPageChange } from '@/components/push-list'
 import { ArrowRight01Icon, CancelCircleIcon, CircleIcon, Loading02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Routine } from '@openhut/common/routines/routine.ts'
@@ -65,8 +65,6 @@ function PhoneRoutines({ bot, selected, items, onClose, children }: {
   }
 
   const back = setup ? onClose : () => show()
-  const detail = useRef<HTMLDivElement>(null)
-  useEdgeBack({ page: detail, onBack: back })
 
   useLayoutEffect(() => {
     if (selected) {
@@ -87,7 +85,7 @@ function PhoneRoutines({ bot, selected, items, onClose, children }: {
   }, [selected])
 
   return <Dialog size="full" onClose={onClose} className="flex-col wrap-anywhere">
-    <div key={selected} ref={selected ? detail : undefined} className="flex min-h-0 flex-1 flex-col">
+    <div key={selected} className="flex min-h-0 flex-1 flex-col">
       <PageHeader as={DialogTitle} headingRef={heading} title="Routines"
         leading={<PhoneNav back={!!selected} onClick={selected ? back : onClose} />} />
       {children}

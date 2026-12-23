@@ -12,10 +12,3 @@ export function useScrollMemory({ key, element }: { key: string; element: HTMLEl
     return () => element.removeEventListener('scroll', onScroll)
   }, [key, element])
 }
-
-export function scrollTopActive() {
-  const target = [...document.querySelectorAll<HTMLElement>('[data-scroll-root], nav, [role=dialog] .overflow-y-auto, [aria-live]')]
-    .filter((node) => !node.closest('[inert], [aria-hidden=true]') && node.scrollHeight > node.clientHeight && node.scrollTop > 0)
-    .at(-1)
-  target?.scrollTo({ top: 0, behavior: 'smooth' })
-}

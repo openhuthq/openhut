@@ -1,4 +1,4 @@
-export type SetupStage = 'form' | 'creating' | 'installing' | 'done'
+type SetupStage = 'form' | 'creating' | 'installing' | 'done'
 
 export function setupStage({ started, app }: { started: boolean; app?: { repositories: number | null } | null }): SetupStage {
   if (!app) return started ? 'creating' : 'form'

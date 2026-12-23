@@ -45,10 +45,8 @@ try {
         }
       }
     }
-    for (const scenario of ['email', 'change', 'diff', 'edit']) {
-      await open(scenario === 'edit' ? 'change' : scenario)
-      if (scenario === 'change') await activate('Show 1 change')
-      if (scenario === 'edit') await activate('Edit')
+    for (const scenario of ['email', 'change', 'diff']) {
+      await open(scenario)
       if (process.env.EVIDENCE) {
         for (const theme of ['light', 'dark']) {
           await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme)
@@ -70,15 +68,8 @@ try {
         await expectAnswer('approvals', { answer: { always: false } })
       }
       if (scenario === 'change') {
-        assert.equal(await page.locator('dt').allTextContents().then(labels => labels.includes('Job')), false)
-        const label = await page.locator('dt').last().boundingBox()
-        const diff = await page.locator('[data-diff]').boundingBox()
-        assert.equal(diff.x === label.x, phone)
+        await page.locator('[data-diff]').waitFor()
         assert.equal(await button('Show full diff').count(), 0)
-        await activate('Edit')
-        await page.locator('[name=name]').fill('')
-        await activate('Cancel')
-        await button('Hide changes').waitFor()
         await activate('Approve')
         await expectAnswer('approvals', {})
       }
@@ -89,23 +80,9 @@ try {
         await activate('Show less')
         await button('Show full diff').waitFor()
       }
-      if (scenario === 'edit') {
-        const draft = page.locator('textarea')
-        await draft.fill('Draft instructions')
-        await page.keyboard.press('Escape')
-        assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Edit')
-        await activate('Edit')
-        assert.equal(await draft.inputValue(), 'Draft instructions')
-        await activate('Cancel')
-        await activate('Edit')
-        await activate('Approve')
-        await expectAnswer('approvals', { answer: { name: 'Release Operations Assistant', summary: '', instructions: 'Draft instructions' } })
-      }
     }
     if (stage !== 'before') {
-      await open('clear')
-      await page.getByText('Clear job').waitFor()
-      await page.getByText('Clear instructions').waitFor()
+      await open('change')
       await activate('Dismiss')
       await expectAnswer('declines', {})
       await open('email')

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { keepComposerDown, releaseComposer, takeComposerFocus } from '@/lib/layout'
+import { takeComposerFocus } from '@/lib/layout'
 import { CornerDownLeftIcon, Attachment01Icon, Cancel01Icon, EraserIcon, Mic01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { I } from '@/components/ui/icon'
 import { botState } from '@/components/status-badge'
 import { useClearChat } from '@/db/threads'
-import { PHONE, TOUCH, useMedia } from '@/lib/media'
+import { TOUCH, useMedia } from '@/lib/media'
 import { sizeOf } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useTyping } from '@/db/presence'
@@ -22,29 +22,20 @@ import { useMentions } from '@/features/threads/components/mention-picker'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
 import { plainText } from '@/features/threads/members'
 import { clearSent, pressHolds, type Role } from '@/lib/taps'
-import { haptic } from '@/lib/haptics'
-import { PhoneComposerIcon } from './phone-composer-icon'
-import { PhoneDictation, type Meter } from './phone-dictation'
 import { useDictation } from '@/lib/dictation'
 import { insertAt, isDictateKey, useDictate } from '@/features/threads/dictation'
 import type { Problem } from '@/features/threads/voice'
 import { Hint } from '@/components/rows'
 
-const DOCK = 'composer-dock shrink-0 px-8 pb-5 phone:px-3 phone:pb-1.5 phone:in-data-keyboard:pb-1'
-const CARD = 'phone:gap-1 phone:rounded-[10px] phone:px-1 phone:pt-2 phone:pb-[52px]'
-const PILL = 'phone:flex-row phone:items-center phone:py-0.5'
+const DOCK = 'composer-dock shrink-0 px-8 pb-5 phone:px-3 phone:pb-2'
 const BOX = 'relative mx-auto flex max-w-[840px] flex-col gap-2 rounded-[10px] border border-mid focus-within:border-ink/24 bg-card px-3 pt-3 pb-2.5 transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2'
 
 export function ComposerSkeleton() {
-  return <div className={DOCK}><div className={cn(BOX, CARD, PILL, 'h-[114.5px] phone:h-[50px]')} /></div>
+  return <div className={DOCK}><div className={cn(BOX, 'h-[114.5px]')} /></div>
 }
 
 export function Composer({ covered = false, bot, threadId, draftKey = threadId, busy, quiet, attachments, clear, placeholder, members = [], onSend, onStop }: { covered?: boolean; bot: Bot; threadId: string; draftKey?: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; members?: string[]; onSend: (text: string, people: string[], typed: string) => void; onStop: () => void }) {
   const touch = useMedia(TOUCH)
-  const phone = useMedia(PHONE)
-  const form = useRef<HTMLFormElement>(null)
-  const [tall, setTall] = useState(false)
-  const slot = useRef(0)
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -68,22 +59,12 @@ export function Composer({ covered = false, bot, threadId, draftKey = threadId, 
   const ready = !BLOCKED.includes(state)
   const nothing = empty && !attachments.items.length
   const typing = useTyping(threadId)
-  useLayoutEffect(() => {
-    const editor = box.current
-    if (covered) typing.stop()
-    return () => releaseComposer(editor)
-  }, [covered, typing.stop])
+  useLayoutEffect(() => { if (covered) typing.stop() }, [covered, typing.stop])
   const dictation = useDictation().on
   const typed = useRef(false)
-  const meter = useRef<Meter>(null)
-  const voice = useDictate({ covered, threadId, onLevel: phone ? (level) => meter.current?.push(level) : undefined, onText: (text, send) => {
+  const voice = useDictate({ covered, threadId, onText: (text) => {
     const current = box.current
     if (covered || !current || current.closest('[data-thread-view]')?.closest('[inert]')) return
-    if (phone) {
-      insertAt({ box: current, text, notify: !send || !ready || attachments.uploading })
-      if (send) sendDraft(current)
-      return
-    }
     if (touch && !typed.current) return void (insertAt({ box: current, text }), current.form?.requestSubmit())
     current.focus()
     insertAt({ box: current, text })
@@ -92,42 +73,24 @@ export function Composer({ covered = false, bot, threadId, draftKey = threadId, 
   const opening = voice.phase === 'opening'
   const transcribing = voice.phase === 'transcribing'
   const recording = voice.phase === 'recording'
-  const phoneVoice = phone && listening
-  const waveform = !phone && (opening || recording)
-  const pill = phone && !tall && !attachments.items.length
-  // Center the caret and the mention overlay in the same 44px target as the side buttons.
-  const textBox = cn('px-1.5 py-0.5 text-base/[1.55] phone:text-[16px]/[1.55] pointer-coarse:text-[16px]/[1.55]', pill && 'phone:py-[calc((44px-1lh)/2)]')
-  const size = (box: HTMLTextAreaElement) => {
-    if (phone && !box.value) {
-      box.style.height = ''
-      return
-    }
+  const waveform = opening || recording
+  const textBox = 'px-1.5 py-0.5 text-base/[1.55] phone:text-[16px]/[1.55] pointer-coarse:text-[16px]/[1.55]'
+  const grow = (box: HTMLTextAreaElement) => {
     const held = box.form
     if (held) held.style.height = `${held.offsetHeight}px`
     box.style.height = 'auto'
-    box.style.height = `${Math.min(box.scrollHeight, phone ? 104 : 240)}px`
+    box.style.height = `${Math.min(box.scrollHeight, 240)}px`
     if (held) held.style.height = ''
   }
-  const grow = (box: HTMLTextAreaElement) => {
-    if (pill) slot.current = innerWidth(box)
-    if (phone) setTall(box.value.includes('\n') || textWidth(box) > slot.current)
-    size(box)
-  }
-  useLayoutEffect(() => { if (box.current) size(box.current) }, [pill])
   const mentions = useMentions({ members: members.length ? members : [bot.id], onPicked: (box) => { setEmpty(false); grow(box) } })
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const box = event.currentTarget.elements.namedItem('text')
-    if (phone && listening) {
-      if (recording && ready && !attachments.uploading) voice.finish(true)
-      return
-    }
     if (box instanceof HTMLTextAreaElement) sendDraft(box)
   }
   function sendDraft(box: HTMLTextAreaElement) {
     if (covered || !ready || attachments.uploading) return
     if (!box.value.trim() && !attachments.items.length) return
-    haptic.light()
     onSend(plainText(box.value), mentions.tagged(box.value), box.value)
     clearSent(box)
   }
@@ -153,33 +116,31 @@ export function Composer({ covered = false, bot, threadId, draftKey = threadId, 
       </div>)}
     </div>}
     {(!ready || state === 'not_answering') && !busy && !quiet && <NotReady bot={bot} />}
-    <form ref={form} data-voice={phoneVoice || undefined} className={cn(BOX, phone && CARD, pill && PILL)} onSubmit={submit} data-keeps-keyboard>
+    <form className={BOX} onSubmit={submit}>
       {mentions.picker}
       <TypingNow threadId={threadId} />
-      {phone && (dictation || listening) && <PhoneDictation voice={voice} meter={meter} empty={nothing} canSend={ready && !attachments.uploading} />}
       {attachments.items.length > attachments.failed.length && <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">{attachments.items.filter((item) => !item.failure).map((each) => each.thumb
         ? <FileTile key={each.key} name={each.name} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />
         : <FileChip key={each.key} name={each.name} image={each.image} detail={each.file ? sizeOf(each.file.size) : 'Uploading…'} busy={!each.file} className="w-[220px] shrink-0" onRemove={() => attachments.remove(each.key)} />)}</div>}
       <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
-      <div inert={phoneVoice && pill} className={cn('relative flex', pill && 'draft-side', pill ? 'min-w-0 flex-1' : 'phone:mx-1', waveform && 'invisible')}>
-      {!phone && opening ? <span role="status" aria-label="Starting microphone" className="visible absolute inset-x-1.5 top-0.5 truncate text-sm/6 text-mute">Starting mic…</span>
+      <div className={cn('relative flex', waveform && 'invisible')}>
+      {opening ? <span role="status" aria-label="Starting microphone" className="visible absolute inset-x-1.5 top-0.5 truncate text-sm/6 text-mute">Starting mic…</span>
         : waveform && <Listening levels={voice.levels} started={voice.started} />}
       <MentionLayer box={box} className={textBox} />
-      <Textarea ref={box} variant="composer" name="text" rows={touch ? 1 : 2} aria-label="Message" readOnly={phoneVoice} placeholder={ready && placeholder ? placeholder : placeholderOf(bot)} disabled={!ready} autoFocus={!touch && !covered}
-          className={cn(textBox, 'relative min-h-[48px] w-full placeholder:truncate text-ellipsis text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]', pill ? 'phone:min-h-11' : 'phone:min-h-0')} onKeyDown={enter} onPaste={paste} onBlur={(event) => { keepDraft({ threadId: draftKey, text: event.currentTarget.value }); typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
+      <Textarea ref={box} variant="composer" name="text" rows={touch ? 1 : 2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(bot)} disabled={!ready} autoFocus={!touch && !covered}
+          className={cn(textBox, 'relative min-h-[48px] phone:min-h-0 w-full placeholder:truncate text-ellipsis text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]')} onKeyDown={enter} onPaste={paste} onBlur={(event) => { keepDraft({ threadId: draftKey, text: event.currentTarget.value }); typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
           onInput={(event) => { if (covered || !event.nativeEvent.bubbles) return; const box = event.currentTarget; keepDraft({ threadId: draftKey, text: box.value }); setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
       </div>
-      <div inert={phoneVoice} className={cn('flex items-center gap-1', pill ? 'contents' : 'phone:absolute phone:inset-x-1 phone:bottom-0.5')}>
-        <Button size="icon" variant="ghost" className={cn('phone:size-11 phone:text-ink', phone && 'draft-side', pill && 'order-first')} aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}>{phone ? <PhoneComposerIcon name="plus" /> : <I icon={Attachment01Icon} size={16} />}</Button>
-        {!pill && clear && <span className={cn('flex', phone && 'draft-side')}>{clear}</span>}
-        <span className={cn('ml-auto flex items-center gap-2 phone:gap-0', phone && 'draft-side', pill && 'order-last')}>{!pill && <PresenceFaces bot={bot} threadId={threadId} members={members} />}
-          {phone && (dictation || listening) && <Button variant="ghost" size="icon" className="touch-manipulation" aria-label="Dictate" disabled={!ready} onMouseDown={(event) => event.preventDefault()} onClick={() => void voice.start()}><PhoneComposerIcon name="mic" /></Button>}
-          {!phone && (opening || recording) && <Tooltip label="Cancel (Esc)"><Button size="icon" variant="ghost" aria-label="Cancel recording" onClick={voice.cancel}><I icon={Cancel01Icon} size={16} /></Button></Tooltip>}
-          {!phone && dictation && !listening && <Tooltip label="Dictate ⌥Space"><Button size="icon" variant="ghost" aria-label="Dictate" disabled={!ready} onPointerDown={() => { typed.current = document.activeElement === box.current }} onClick={() => void voice.start()}><I icon={Mic01Icon} size={16} /></Button></Tooltip>}
-          {!phone && transcribing ? <span className="shimmer text-caption" role="status">Transcribing…</span>
-          : !phone && listening ? <Button size="icon" disabled={opening} aria-label="Done" onClick={() => voice.finish()}><I icon={Tick02Icon} className="text-primary-foreground" /></Button>
-          : busy && nothing ? <Tooltip label="Stop"><Button variant="destructive" size="icon-tight" className="phone:mx-2" aria-label="Stop" onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = 'stop' }} onClick={() => { if (!pressHolds({ pressed: pressed.current, role: 'stop', changedAt: changed.current, now: Date.now() })) return; keepComposerDown(form.current); onStop() }}><span className="size-3 rounded-[3px] bg-current" /></Button></Tooltip>
-          : <span className="inline-flex" title={attachments.uploading ? 'Waiting for the upload…' : busy ? 'Send now. It’s answered after the current step' : 'Send (Enter). Shift+Enter for a new line'}><Button type="submit" size="icon-tight" className="phone:mx-2" onMouseDown={(event) => event.preventDefault()} aria-label="Send" disabled={!ready || nothing || attachments.uploading}>{phone ? <PhoneComposerIcon name="arrow" /> : <I icon={CornerDownLeftIcon} className="text-primary-foreground" />}</Button></span>}</span>
+      <div className="flex items-center gap-1">
+        <Button size="icon" variant="ghost" aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>
+        {clear}
+        <span className="ml-auto flex items-center gap-2"><PresenceFaces bot={bot} threadId={threadId} members={members} />
+          {waveform && <Tooltip label="Cancel (Esc)"><Button size="icon" variant="ghost" aria-label="Cancel recording" onClick={voice.cancel}><I icon={Cancel01Icon} size={16} /></Button></Tooltip>}
+          {dictation && !listening && <Tooltip label="Dictate ⌥Space"><Button size="icon" variant="ghost" aria-label="Dictate" disabled={!ready} onPointerDown={() => { typed.current = document.activeElement === box.current }} onClick={() => void voice.start()}><I icon={Mic01Icon} size={16} /></Button></Tooltip>}
+          {transcribing ? <span className="shimmer text-caption" role="status">Transcribing…</span>
+          : listening ? <Button size="icon" disabled={opening} aria-label="Done" onClick={() => voice.finish()}><I icon={Tick02Icon} className="text-primary-foreground" /></Button>
+          : busy && nothing ? <Tooltip label="Stop"><Button variant="destructive" size="icon-tight" aria-label="Stop" onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = 'stop' }} onClick={() => { if (!pressHolds({ pressed: pressed.current, role: 'stop', changedAt: changed.current, now: Date.now() })) return; onStop() }}><span className="size-3 rounded-[3px] bg-current" /></Button></Tooltip>
+          : <span className="inline-flex" title={attachments.uploading ? 'Waiting for the upload…' : busy ? 'Send now. It’s answered after the current step' : 'Send (Enter). Shift+Enter for a new line'}><Button type="submit" size="icon-tight" onMouseDown={(event) => event.preventDefault()} aria-label="Send" disabled={!ready || nothing || attachments.uploading}><I icon={CornerDownLeftIcon} className="text-primary-foreground" /></Button></span>}</span>
       </div>
     </form>
     {voice.problem && <VoiceProblem problem={voice.problem} onRetry={voice.canRetry ? voice.retry : undefined} />}
@@ -225,18 +186,6 @@ export function keepDraft({ threadId, text }: { threadId: string; text: string }
   if (text) drafts.set(threadId, text)
   else drafts.delete(threadId)
   try { if (text) localStorage.setItem(DRAFT + threadId, text); else localStorage.removeItem(DRAFT + threadId) } catch { return }
-}
-
-const ruler = globalThis.document?.createElement('canvas').getContext('2d')
-function innerWidth(box: HTMLTextAreaElement) {
-  const style = getComputedStyle(box)
-  return box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2
-}
-
-function textWidth(box: HTMLTextAreaElement) {
-  if (!ruler) return 0
-  ruler.font = getComputedStyle(box).font
-  return ruler.measureText(box.value).width
 }
 
 const BLOCKED: string[] = ['no_seat', 'setup_failed']

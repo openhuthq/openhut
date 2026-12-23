@@ -10,6 +10,10 @@ export const ChatMessage = z.looseObject({
 })
 export type ChatMessage = z.infer<typeof ChatMessage>
 
+export type OldPart = 'data-tool' | 'data-calls' | 'data-changes' | 'data-step'
+export type ReplyPart = 'data-work' | 'data-spec' | 'data-asks' | 'data-artifact' | 'data-asked' | 'data-runs' | 'data-notified' | 'data-webhook-setup'
+export type PartKind = 'text' | 'reasoning' | 'file' | ReplyPart | OldPart
+
 export const ThreadSource = z.enum(['app', 'routine', 'webhook', 'discord', 'slack', 'telegram'])
 export type ThreadSource = z.infer<typeof ThreadSource>
 

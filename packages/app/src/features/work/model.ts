@@ -10,7 +10,7 @@ export const STATES: ProgressState[] = ['needs_you', 'working', 'in_review', 'do
 export const STATE_LABEL: Record<ProgressState, string> = { needs_you: 'Needs you', working: 'Working', in_review: 'In review', done: 'Finished' }
 export const STATE_POSE = { needs_you: 'waiting', working: 'working', in_review: 'thinking', done: 'done' } as const
 export const STATE_MARK: Record<ProgressState, Mark> = { needs_you: 'needs', working: 'working', in_review: 'review', done: 'done' }
-export const PR_WORD: Record<PrState, string> = { open: 'Open', merged: 'Merged', closed: 'Closed', gone: 'Deleted' }
+const PR_WORD: Record<PrState, string> = { open: 'Open', merged: 'Merged', closed: 'Closed', gone: 'Deleted' }
 const CHECKS_WORD = { passing: 'Checks passing', failing: 'Checks failing', pending: 'Checks running' } as const
 
 export type Column = { state: ProgressState; label: string; threads: Work[] }
@@ -53,12 +53,6 @@ export function filterBoard({ threads, filter, now = Date.now() }: { threads: Wo
 
 export function unmatched({ filter, columns }: { filter: BoardFilter; columns: Column[] }) {
   return (filter.status.length > 0 || filter.agent.length > 0) && columns.every((column) => !column.threads.length)
-}
-
-export function phoneGroups(columns: Column[]) {
-  const shown = columns.filter((column) => column.threads.length)
-  const busy = shown.some((column) => column.state !== 'done')
-  return shown.map((column) => ({ column, open: column.state !== 'done' || !busy }))
 }
 
 export function linkTip(link: Link) {

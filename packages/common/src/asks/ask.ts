@@ -4,6 +4,8 @@ import { Timestamp } from '../api.ts'
 export const AskStatus = z.enum(['open', 'done', 'declined', 'expired', 'undone'])
 export type AskStatus = z.infer<typeof AskStatus>
 
+export type AskKindName = 'use_claude_code' | 'use_codex' | 'use_gemini' | 'send_card' | 'call_tool' | 'connect_app' | 'add_secret' | 'update_self' | 'move_routine' | 'add_webhook' | 'add_channel' | 'update_channel' | 'remove_channel'
+
 export const Ask = z.object({
   id: z.string(),
   object: z.literal('ask'),

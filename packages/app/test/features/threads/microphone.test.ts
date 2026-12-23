@@ -68,7 +68,7 @@ test('a disconnected device releases the capture and cancels the recording timer
   assert.deepEqual(events, ['start', 'release', 'close'])
 })
 
-test('cover stops attached and late recorders once, and invalidates a requested send across rapid return', async t => {
+test('cover stops attached and late recorders once, and drops a stale transcript across rapid return', async t => {
   const { events, finish } = microphone(t)
   for (const late of [false, true]) {
     const take = new VoiceTake()
@@ -83,20 +83,20 @@ test('cover stops attached and late recorders once, and invalidates a requested 
   }
   assert.deepEqual(events, ['start', 'stop', 'release', 'close', 'start', 'stop', 'release', 'close'])
   const said: string[] = []
-  const receive = (text: string, send: boolean) => said.push(text + ':' + send)
+  const receive = (text: string) => said.push(text)
   const old = new VoiceTake()
   old.attach(() => {})
-  old.finish(true)
+  old.finish()
   const late = Promise.withResolvers<string>()
   const pending = old.deliver(() => late.promise, receive)
   old.cancel()
   assert.ok(old.controller.signal.aborted)
   const current = new VoiceTake()
   current.attach(() => {})
-  current.finish(true)
+  current.finish()
   await current.deliver(async () => 'current', receive)
   late.resolve('old')
   await pending
   await old.deliver(async () => 'late decode', receive)
-  assert.deepEqual(said, ['current:true'])
+  assert.deepEqual(said, ['current'])
 })

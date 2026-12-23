@@ -19,7 +19,7 @@ import { CallText } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
 import { CallCardMessage } from '@/components/call-card'
 import { SentFile, nameOf } from '@/features/threads/components/chat-files'
-import { type BotMessage, USER_EXTENSIONS, USER_PARTS, CopyMenu, read, textOf } from '@/features/threads/components/messages'
+import { type BotMessage, USER_EXTENSIONS, USER_PARTS, CopyMenu, textOf } from '@/features/threads/components/messages'
 
 export function UserMessage({ message, seen, delivery, entering, onSendNow }: { message: BotMessage; seen?: string; delivery?: Delivery; entering: boolean; onSendNow?: () => void }) {
   const [rising] = useState(entering)
@@ -61,9 +61,9 @@ export function UserMessage({ message, seen, delivery, entering, onSendNow }: { 
   </div>
 }
 
-export const DELIVERY = { queued: 'Queued · Waiting to be read', steering: 'Steer · Waiting to be read', waiting: 'Waiting to be read', steered: 'Steered · Read', read: 'Read' }
+const DELIVERY = { queued: 'Queued · Waiting to be read', steering: 'Steer · Waiting to be read', waiting: 'Waiting to be read', steered: 'Steered · Read', read: 'Read' }
 
-export function DeliveryLine({ state, onSteer, seen }: { state: Delivery; onSteer?: () => void; seen?: string }) {
+function DeliveryLine({ state, onSteer, seen }: { state: Delivery; onSteer?: () => void; seen?: string }) {
   const read = state === 'read' || state === 'steered'
   return <div className="flex h-6 max-w-full items-center gap-2 text-xs text-mute">
     <span role="status" className="flex min-w-0 items-center gap-1">
@@ -75,11 +75,11 @@ export function DeliveryLine({ state, onSteer, seen }: { state: Delivery; onStee
   </div>
 }
 
-export const FOLD_PX = 264
+const FOLD_PX = 264
 
-export const FOLD_OVER_PX = 400
+const FOLD_OVER_PX = 400
 
-export function Folded({ children }: { children: ReactNode }) {
+function Folded({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const [long, setLong] = useState(false)
   const box = useRef<HTMLDivElement>(null)

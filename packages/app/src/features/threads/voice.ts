@@ -31,8 +31,3 @@ export function problemOf({ status, payload }: { status: number; payload: unknow
 export function spaced({ before, text, after }: { before: string; text: string; after: string }): string {
   return `${before && !/\s$/.test(before) ? ' ' : ''}${text}${after && !/^\s/.test(after) ? ' ' : ''}`
 }
-
-// Map peak amplitude above the -60 dB noise floor to the phone meter.
-export function meterLevel(peak: number) {
-  return Math.sqrt(Math.max(0, Math.min(1, (peak - 0.001) / 0.999)))
-}

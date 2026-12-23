@@ -1,13 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import * as z from 'zod/mini'
 import { Bot } from '@openhut/common/bots/bot.ts'
-import { EGGHEAD } from '@openhut/common/bots/profiles.ts'
 
 export const WAKING_HEADER = 'x-openhut-waking'
 const RETRY_MS = 2000
-const CloudBot = z.object({ id: z.string(), name: z.string(), profile: z._default(z.nullable(z.string()), null) })
-export const Waking = z.object({ state: z.enum(['waking', 'failed']), agents: z.array(CloudBot) })
-export type Waking = z.infer<typeof Waking>
+const CloudBot = z.object({ id: z.string(), name: z.string() })
+const Waking = z.object({ state: z.enum(['waking', 'failed']), agents: z.array(CloudBot) })
+type Waking = z.infer<typeof Waking>
 const WakingBody = z.object({ waking: Waking })
 
 let now: Waking | null = null
@@ -69,11 +68,10 @@ function savedOf(base: string): unknown {
   try { return JSON.parse(localStorage.getItem(`${SAVED}:${base}`) ?? 'null') } catch { return null }
 }
 
-function fromCloud({ id, name, profile }: z.infer<typeof CloudBot>): Bot {
-  const egghead = profile === EGGHEAD.profile
+function fromCloud({ id, name }: z.infer<typeof CloudBot>): Bot {
   return z.parse(Bot, {
-    id, object: 'agent', name, profile, ownerId: '', ownerName: '', model: 'openrouter:auto', wanted: 'running', status: 'running', health: 'starting', healthDetail: '',
-    summary: egghead ? EGGHEAD.summary : '', instructions: egghead ? EGGHEAD.instructions : '', face: egghead ? EGGHEAD.face : null,
+    id, object: 'agent', name, ownerId: '', ownerName: '', model: 'openrouter:auto', wanted: 'running', status: 'running', health: 'starting', healthDetail: '',
+    summary: '', instructions: '', face: null,
     net: 0, codeExecution: false, browser: false, canEdit: false, canManage: false, shared: true, createdAt: new Date(0).toISOString(),
   })
 }

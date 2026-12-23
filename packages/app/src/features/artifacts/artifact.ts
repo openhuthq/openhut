@@ -48,7 +48,7 @@ export function metaOf(card: Pick<ArtifactCard, 'title' | 'kind' | 'access' | 's
 
 const RENEW_MS = 10 * 60 * 1000
 
-export function expiryOf(src: string): number | undefined {
+function expiryOf(src: string): number | undefined {
   const exp = Number(/^\/a\/[^/]+\/(\d+)\./.exec(new URL(src, 'http://app').pathname)?.[1])
   if (!exp) return undefined
   return exp < 1e12 ? exp * 1000 : exp

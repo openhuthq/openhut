@@ -6,14 +6,14 @@ export type Look = 'light' | 'dark'
 const KEY = 'theme'
 const DARK = '(prefers-color-scheme: dark)'
 
-export function savedTheme(): Theme {
+function savedTheme(): Theme {
   try {
     const saved = localStorage.getItem(KEY)
     return saved === 'light' || saved === 'dark' ? saved : 'system'
   } catch { return 'system' }
 }
 
-export function resolveTheme({ theme, systemDark }: { theme: Theme; systemDark: boolean }): Look {
+function resolveTheme({ theme, systemDark }: { theme: Theme; systemDark: boolean }): Look {
   if (theme === 'system') return systemDark ? 'dark' : 'light'
   return theme
 }

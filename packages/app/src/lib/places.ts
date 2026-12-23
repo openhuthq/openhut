@@ -3,8 +3,8 @@ import { Place } from '@openhut/common/channels/channel.ts'
 import { Thread, ThreadOrigin } from '@openhut/common/threads/thread.ts'
 
 
-export const Origin = ThreadOrigin
-export type Origin = z.infer<typeof Origin>
+const Origin = ThreadOrigin
+type Origin = z.infer<typeof Origin>
 
 export const SourcedThread = z.extend(Thread, {
   origin: z.optional(Origin), place: z.optional(z.nullable(Place)), waiting: z.optional(z.boolean()), readOnly: z.optional(z.boolean()), continueUrl: z.optional(z.nullable(z.string())),

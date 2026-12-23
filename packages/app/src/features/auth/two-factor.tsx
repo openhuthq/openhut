@@ -6,16 +6,14 @@ import { authCall } from '@/lib/auth-call'
 import { formValues } from '@/lib/form'
 import { withBase } from '@/lib/base'
 
-const QUIET = 'h-auto p-0 text-caption font-normal text-mute'
-
 export function TwoFactorPage({ home = '/' }: { home?: string }) {
   const [backup, setBackup] = useState(false)
   const [error, setError] = useState<Error | null>(null)
   const [busy, setBusy] = useState(false)
-  return <AuthForm key={String(backup)} title="Two-factor authentication" mood="looking"
+  return <AuthForm key={String(backup)} title="Two-factor authentication"
     line={backup ? 'Enter one of the backup codes you saved when you turned this on. Each works once.' : 'Enter the 6-digit code from your authenticator app.'}
     error={error} fields={['code']} busy={busy} button="Verify"
-    foot={<Button variant="quiet" onClick={() => { setError(null); setBackup(!backup) }}>{backup ? 'Use your authenticator app' : 'Lost your phone? Use a backup code'}</Button>}
+    foot={<Button variant="quiet" size="text" onClick={() => { setError(null); setBackup(!backup) }}>{backup ? 'Use your authenticator app' : 'Lost your phone? Use a backup code'}</Button>}
     onSubmit={(event) => {
       const field = formValues(event)
       setBusy(true)

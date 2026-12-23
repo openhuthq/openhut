@@ -25,11 +25,6 @@ export function plainKey(key: string): string {
   return capital((key.split('.').at(-1) ?? key).replace(/[_-]+/g, ' ').replace(/^max (.+?)s?$/, '$1 limit'))
 }
 
-export function toolSentence(name: string): string {
-  const label = toolLabel(name)
-  return Object.values(VERBS).some(([past]) => label.startsWith(`${past} `) || label === past) ? label : `Used ${label.charAt(0).toLowerCase()}${label.slice(1)}`
-}
-
 function capital(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }

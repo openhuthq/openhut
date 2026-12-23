@@ -4,13 +4,12 @@ import { summarizeWebhook, type WebhookSeverity } from '@openhut/common/webhooks
 import { } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { I } from '@/components/ui/icon'
-import { cn } from '@/lib/utils'
 import { PayloadButton } from '@/components/call-card'
 import { ChatCard, CardBody, CardFoot, CardHead, FieldRow, Fields, type CardTone } from '@/components/chat-card'
 import { Button } from '@/components/ui/button'
 
-export const WebhookSource = z.object({ source: z.object({ kind: z.literal('webhook'), id: z.string(), name: z.string() }), payload: z.optional(z.unknown()) })
-export type WebhookSource = z.infer<typeof WebhookSource>
+const WebhookSource = z.object({ source: z.object({ kind: z.literal('webhook'), id: z.string(), name: z.string() }), payload: z.optional(z.unknown()) })
+type WebhookSource = z.infer<typeof WebhookSource>
 
 export function webhookOf(metadata: unknown): WebhookSource | undefined {
   return z.safeParse(WebhookSource, metadata).data
@@ -20,7 +19,7 @@ export function CallText({ label, text }: { label?: string; text: string }) {
   return <span className="flex flex-wrap items-baseline gap-x-2"><span>{label || 'Webhook call'}</span><PayloadButton title={`${label || 'Webhook call'} payload`} text={text} /></span>
 }
 
-export function sizeOf(text: string): string {
+function sizeOf(text: string): string {
   const bytes = new TextEncoder().encode(text).length
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`
 }

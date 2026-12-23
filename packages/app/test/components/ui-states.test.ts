@@ -130,39 +130,3 @@ test('exit copies have no active identifiers or field values, Work errors stay i
     await vite.close()
   }
 })
-
-test('Stop suppresses only the originating idle editor until cover and leaves a focused child alone', async () => {
-  const root = new URL('../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'document')
-  try {
-    const { keepComposerDown, releaseComposer } = await vite.ssrLoadModule('/src/lib/layout.ts')
-    class Editor extends EventTarget {
-      blurs = 0
-      blur() { this.blurs++ }
-      focus() { this.dispatchEvent(new Event('focus')) }
-    }
-    const parent = new Editor()
-    const child = new Editor()
-    const source = { closest: () => ({ querySelector: () => child }) }
-    const doc = { activeElement: child }
-    Object.defineProperty(globalThis, 'document', { value: doc, configurable: true })
-    keepComposerDown(source)
-    child.focus()
-    assert.equal(child.blurs, 0)
-    doc.activeElement = parent
-    keepComposerDown(source)
-    parent.focus()
-    child.focus()
-    child.focus()
-    assert.deepEqual([parent.blurs, child.blurs], [0, 1])
-    keepComposerDown(source)
-    releaseComposer(child)
-    child.focus()
-    assert.equal(child.blurs, 1)
-  } finally {
-    if (original) Object.defineProperty(globalThis, 'document', original)
-    else Reflect.deleteProperty(globalThis, 'document')
-    await vite.close()
-  }
-})

@@ -3,7 +3,6 @@ import { PageHeader } from '@/components/ui/page-header'
 import { PhoneNav } from '@/components/phone-nav'
 import { createContext, Fragment, memo, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import * as z from 'zod/mini'
 import { useChat } from '@ai-sdk/react'
 import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -20,7 +19,6 @@ import { useMe } from '@/db/people'
 import { shownTitle } from '@/features/threads/thread-row'
 import { usePhoneBack } from '@/lib/layout'
 import { PHONE, useMedia } from '@/lib/media'
-import { shouldDismissKeyboard } from '@/lib/taps'
 import { instantMotion, useLast } from '@/lib/motion'
 import { botState } from '@/components/status-badge'
 import { RetryApply } from '@/components/bot-status'
@@ -349,7 +347,7 @@ function ThreadView({ covered, thread, fetchedAt, bot, asks, actions, tools, onT
         if (index === undefined) return null
         return <Fragment>{joined(joins[index]?.before ?? [])}<Message delivery={delivery} bot={bot} thread={thread} message={retries.current.has(message.id) ? { ...message, parts: [] } : row.live ? asShown(message) : message} done={setupsDone({ message, index })} seen={message === mine} entering={optimistic.includes(message)} live={(row.live && !stopping && !cutting) || retries.current.has(message.id)} step={row.live && !cutting && status ? status : retries.current.has(message.id) ? 'Thinking' : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={!row.live && !retries.current.has(message.id) && retryFor(message) ? onRetryRow : undefined} onStop={stopOf({ message, going: (row.live && !cutting) || retries.current.has(message.id) })} />{joined(joins[index]?.after ?? [])}{links.filter((each) => each.at === at).map(({ link }) => <LinkLine key={link.url} link={link} />)}{at === plan && <PlanCard threadId={thread.id} />}</Fragment>
       }}</Rows>
-    </History> : thread.id === bot.id && <ChatEmpty bot={bot} suggest={thread.readOnly || attachments.items.length ? undefined : send} />}
+    </History> : thread.id === bot.id && <ChatEmpty bot={bot} onStart={thread.readOnly ? undefined : send} />}
     {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine onRetry={thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
     <asks.Pending bot={bot} threadId={thread.id} shown={new Set(shown.flatMap(changesOf))} />
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className="ml-10 w-auto"><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
@@ -400,8 +398,6 @@ function ChatFrame({ newChat, live = false, covered = false, child = false, bot,
   const pose = useBotPose(bot)
   const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll } = useStickToBottom({ initial: 'instant', resize: live && !phone && !instantMotion() ? 'smooth' : 'instant' })
   const pinned = useRef(true)
-  const keyboardDrag = useRef<{ x: number; y: number } | null>(null)
-  const clearKeyboardDrag = () => { keyboardDrag.current = null }
   // The stick-to-bottom hook observes messages, but the pill and keyboard resize the viewport.
   const followLatest = useCallback(() => {
     if (pinned.current) void scrollToBottom({ animation: 'instant' })
@@ -486,18 +482,7 @@ function ChatFrame({ newChat, live = false, covered = false, child = false, bot,
     </div>}
     <div className="flex min-h-0 flex-1 flex-col">
     <div className="relative flex min-h-0 flex-1 flex-col">
-    <div ref={scrollRef} data-scroll-root className={cn(away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-5 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-1 has-[~[data-bots]]:pb-[68px]')} aria-live="polite"
-      onTouchStart={(event) => { keyboardDrag.current = event.touches.length === 1 ? { x: event.touches[0].clientX, y: event.touches[0].clientY } : null }}
-      onTouchMove={(event) => {
-        const start = keyboardDrag.current
-        const touch = event.touches[0]
-        if (!start || !touch) return
-        const dy = touch.clientY - start.y
-        if (shouldDismissKeyboard({ dy }) && dy > Math.abs(touch.clientX - start.x)) { clearKeyboardDrag(); closeKeyboard() }
-      }}
-      onTouchEnd={clearKeyboardDrag}
-      onTouchCancel={clearKeyboardDrag}
-      onClick={(event) => { if (!(event.target as Element).closest('a, button, input, textarea, [role=button], [role=menuitem]')) closeKeyboard() }} onScroll={({ currentTarget }) => {
+    <div ref={scrollRef} className={cn(away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-5 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-1 has-[~[data-bots]]:pb-[68px]')} aria-live="polite" onScroll={({ currentTarget }) => {
         if (phone) pinned.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 2
       }}>
       <div ref={contentRef} className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-7 phone:gap-5"><PauseFollow value={stopScroll}>{children}</PauseFollow></div>
@@ -535,10 +520,6 @@ function useSeen({ covered, botId, threadId, count }: { covered: boolean; botId:
     document.addEventListener('visibilitychange', see)
     return () => document.removeEventListener('visibilitychange', see)
   }, [covered, botId, threadId, count])
-}
-
-function closeKeyboard() {
-  if (document.documentElement.hasAttribute('data-keyboard') && document.activeElement instanceof HTMLElement) document.activeElement.blur()
 }
 
 type Seen = { sizes: VirtualItem[]; key?: VirtualItem['key']; delta?: number; top?: number }

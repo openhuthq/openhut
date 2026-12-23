@@ -20,7 +20,7 @@ export const ThreadEvent = z.discriminatedUnion('type', [
 ])
 export type ThreadEvent = z.infer<typeof ThreadEvent>
 
-export type ThreadLive = { people: LivePerson[]; agent: BotLive }
+type ThreadLive = { people: LivePerson[]; agent: BotLive }
 type Wire = { send: (message: object) => void; refetch: (thread: string) => Promise<unknown> }
 
 const IDLE: BotLive = { state: 'idle' }

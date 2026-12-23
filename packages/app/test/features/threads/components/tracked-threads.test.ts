@@ -18,7 +18,7 @@ function server() {
   return createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
 }
 
-test('the pill counts a thread as working from the thread itself, and a coder run is never its own row', async () => {
+test('the card keeps working state, omits coder runs and only offers owned threads for Reopen', async () => {
   const vite = await server()
   try {
     const { botThreads } = await vite.ssrLoadModule('/src/features/threads/components/threads-card.tsx')
@@ -29,6 +29,11 @@ test('the pill counts a thread as working from the thread itself, and a coder ru
     const rows = botThreads({ threads: [thread('th_parent', { activeWork: true, status: 'working' }), thread('th_run')], botId: 'a', tracked })
     assert.deepEqual(rows.map((row: { id: string }) => row.id), ['th_parent'])
     assert.equal(rowStatus({ thread: rows[0], working: false }), 'working')
+    const shared = thread('shared', { agentId: 'b', lead: 'b' })
+    const archive = [shared, thread('own'), thread('other-lead', { lead: 'b' }), thread('th_run')]
+    const past = botThreads({ threads: archive.map(row => ({ ...row, archived: true })), botId: 'a', tracked })
+    assert.deepEqual(past.map((row: { id: string }) => row.id), ['own'], 'only the owner can reopen a settled thread')
+    assert.deepEqual(botThreads({ threads: [shared], botId: 'a', tracked }), [shared])
   } finally {
     await vite.close()
   }
@@ -48,7 +53,10 @@ test('the popover keeps shared threads openable but only offers Settle on owned 
       return all(tree).flatMap(({ type, props }) => {
         if (!('row' in props) || typeof type !== 'function') return []
         const line = (type as (props: Props) => ReactElement<Props>)(props)
-        return all((line.type as (props: Props) => ReactNode)(line.props)).filter(node => node.props['aria-label'] || 'data-thread-id' in node.props)
+        const rendered = (line.type as (props: Props) => ReactElement<Props>)(line.props)
+        assert.match(rendered.props.className!, /phone:h-11/)
+        assert.match(rendered.props.className!, /overflow-clip/, 'extended button hits stop at the row boundary')
+        return all(rendered).filter(node => node.props['aria-label'] || 'data-thread-id' in node.props)
       })
     }
     const client = new QueryClient({ defaultOptions: { queries: { queryFn: () => [] } } })
@@ -57,6 +65,34 @@ test('the popover keeps shared threads openable but only offers Settle on owned 
     assert.match(html, /aria-label="Settle own"/)
     assert.doesNotMatch(html, /aria-label="Settle shared"/)
   } finally {
+    await vite.close()
+  }
+})
+
+test('a slow drag cancels the very first long press on a thread link', async (t) => {
+  const vite = await server()
+  try {
+    const { LongPressMenu } = await vite.ssrLoadModule('/src/components/ui/dropdown-menu.tsx')
+    const { ThreadMenu } = await vite.ssrLoadModule('/src/features/threads/components/thread-list.tsx')
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    function Probe() {
+      const row = ThreadMenu({ thread: { title: 'Review' }, children: createElement('a') })
+      const menu = all(row).find(node => node.type === LongPressMenu)!
+      const link = LongPressMenu(menu.props).props
+      const start = { pointerType: 'touch', isPrimary: true, pointerId: 7, clientX: 60, clientY: 100 }
+      link.onPointerDownCapture(start)
+      link.onTouchStart({ touches: [start] })
+      link.onPointerMoveCapture({ ...start, clientY: 92 })
+      link.onPointerMoveCapture(start)
+      t.mock.timers.tick(550)
+      let prevented = false
+      link.onClickCapture({ detail: 1, preventDefault: () => { prevented = true } })
+      assert.ok(prevented)
+      return null
+    }
+    renderToStaticMarkup(createElement(Probe))
+  } finally {
+    t.mock.timers.reset()
     await vite.close()
   }
 })

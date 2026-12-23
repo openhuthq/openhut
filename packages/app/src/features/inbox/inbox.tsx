@@ -7,13 +7,13 @@ import { I } from '@/components/ui/icon'
 import { threadRoute } from '@/config/paths'
 import { CalmEmpty } from '@/components/calm-empty'
 import { ErrorNote, LoadError } from '@/components/error-note'
-import { PullIndicator, usePullToRefresh } from '@/components/pull-to-refresh'
 import { Button, Press } from '@/components/ui/button'
 import { keepOrder, openAfter, saidOf, tooLate } from '@/features/inbox/model'
 import type { AskKinds } from '@/lib/asks'
-import { haptic } from '@/lib/haptics'
 import { hold, useHold, type Held } from '@/lib/hold'
 import { PHONE, useMedia } from '@/lib/media'
+import { PhoneHeader } from '@/components/push-list'
+import { usePhoneBack } from '@/lib/layout'
 import { useScrollMemory } from '@/lib/scroll-memory'
 import { useBots } from '@/db/bots'
 import { asks, HoldAnswer, inboxAsks, sendAnswer, useInboxAsks, type Answer } from '@/db/asks'
@@ -29,10 +29,10 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
   const roster = useBots()
   const bots = roster.data ?? []
   const phone = useMedia(PHONE)
+  const back = usePhoneBack()
   const { held, away, errors } = useHold()
   const page = useRef<HTMLElement>(null)
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
-  const pull = usePullToRefresh({ container: scroller, onRefresh: () => Promise.all([inbox.refetch(), roster.refetch()]) })
   useScrollMemory({ key: 'inbox', element: scroller })
   const [seen, setSeen] = useState<Ask[]>([])
   const [picked, setPicked] = useState<string | null>()
@@ -65,10 +65,8 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
   const send = async ({ ask, answer }: Held) => {
     try {
       const late = tooLate({ answer, answered: await sendAnswer({ botId: ask.agentId, answer }) })
-      if (late) { haptic.error(); notice({ ...late, failure: true, action: { label: 'Open chat', onClick: () => navigate(threadRoute({ botId: ask.agentId, threadId: ask.threadId ?? ask.agentId })) } }) }
-      else haptic.success()
+      if (late) notice({ ...late, failure: true, action: { label: 'Open chat', onClick: () => navigate(threadRoute({ botId: ask.agentId, threadId: ask.threadId ?? ask.agentId })) } })
     } catch (error) {
-      haptic.error()
       await asks.again()
       const listed = inboxAsks()?.some((each) => each.id === ask.id)
       if (page.current && listed && !document.activeElement?.matches('input, textarea')) {
@@ -79,21 +77,17 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
     }
   }
   const undo = () => {
-    haptic.light()
     setPicked(heldId)
     hold.undo()
     requestAnimationFrame(focusOpen)
   }
 
   return <section ref={page} tabIndex={-1} aria-label="Inbox" className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-canvas outline-none">
-    {phone && <header className="mb-2 flex h-11 shrink-0 items-center px-4">
-      <h1 className="m-0 flex items-baseline gap-2 text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink">Inbox{live.size > 0 && <span className="text-sm font-normal text-mute tabular-nums">{live.size}</span>}</h1>
-    </header>}
+    {phone && <PhoneHeader back label="Inbox" title={<>Inbox{live.size > 0 && <span className="text-sm font-normal text-mute tabular-nums">{live.size}</span>}</>} onClose={back} />}
     <div role="status" className="pointer-events-none absolute inset-x-3 bottom-[calc(var(--safe-bottom,0px)+22px)] z-10 flex justify-center phone:bottom-4">
       {held && <UndoBar key={held.ask.id} held={held} bot={bots.find((bot) => bot.id === held.ask.agentId)} onUndo={undo} />}
     </div>
-    <div ref={setScroller} data-scroll-root className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" onClickCapture={(event) => { if (!hold.settling()) return; event.preventDefault(); event.stopPropagation() }}>
-      <PullIndicator {...pull} />
+    <div ref={setScroller} className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" onClickCapture={(event) => { if (!hold.settling()) return; event.preventDefault(); event.stopPropagation() }}>
       <LoadError of={[inbox, roster]} />
       {!phone && <h1 className="mx-auto mt-[76px] mb-[22px] w-full max-w-[592px] px-8 text-[24px]/[32px] font-semibold tracking-[-.03em]">Inbox {live.size > 0 && <span className="font-normal text-mute tabular-nums">{live.size}</span>}</h1>}
       <div className={cn('mx-auto w-full max-w-[592px] px-4', live.size > 0 && 'pb-[120px]')}>
@@ -106,7 +100,7 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
           const bot = bots.find((each) => each.id === ask.agentId)
           if (!bot) return !roster.isPending && live.has(ask.id) && <p key={ask.id} className="m-0 px-4 py-3 text-sm text-mute">Bot unavailable</p>
           return <Line key={ask.id} bot={bot} ask={ask} kinds={kinds} Body={Body} gone={!live.has(ask.id)} over={!live.has(ask.id) && !away.includes(ask.id)} open={open === ask.id} error={errors[ask.id]} onToggle={() => setPicked(open === ask.id ? null : ask.id)}
-            onAnswer={(answer) => { haptic.light(); hold.hold({ held: { ask, answer, said: saidOf(answer) }, send }) }} />
+            onAnswer={(answer) => { hold.hold({ held: { ask, answer, said: saidOf(answer) }, send }) }} />
         })}
       </div>
       {inbox.data && !live.size && <CaughtUp bots={bots} />}

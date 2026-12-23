@@ -10,6 +10,14 @@ export function ago(iso: string, now = Date.now()) {
   if (days < 30) return `${Math.floor(days / 7)}w`
   return `${Math.floor(days / 30)}mo`
 }
+
+export const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
+
+export function tokenLabel(total: number | null) {
+  if (total === null) return 'Tokens unavailable'
+  return total === 1 ? '1 token' : `${compact.format(total)} tokens`
+}
+
 export const longDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 export function personName(email: string): string {

@@ -6,7 +6,6 @@ import { Icon } from '@/components/ui/icon'
 import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { PHONE, TOUCH, useMedia } from '@/lib/media'
-import { haptic } from '@/lib/haptics'
 import { usePath } from '@/lib/router'
 import { withoutBase } from '@/lib/base'
 import { menuPress } from './menu-press'
@@ -87,6 +86,7 @@ export function DropdownMenuSubTrigger({ className, size, ...props }: ComponentP
 type Opened = { x: number; y: number; touch: boolean }
 
 export function LongPressMenu(props: { menu: ReactNode; children: ReactElement; cancelOnDrag?: boolean }) {
+  const press = useMemo(() => props.cancelOnDrag ? menuPress() : null, [props.cancelOnDrag])
   const [opened, setOpened] = useState<Opened>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const start = useRef<{ x: number; y: number }>(undefined)
@@ -95,11 +95,13 @@ export function LongPressMenu(props: { menu: ReactNode; children: ReactElement; 
   const child = props.children as ReactElement<HTMLAttributes<HTMLElement>>
   const own = child.props
   return cloneElement(child, {
+    ...press?.handlers,
     style: { ...own.style, WebkitTouchCallout: 'none' },
     onContextMenu: (event) => {
       own.onContextMenu?.(event)
       if (event.defaultPrevented) return
       event.preventDefault()
+      if (press?.dragged()) return
       setOpened({ x: event.clientX, y: event.clientY, touch: false })
     },
     onTouchStart: (event) => {
@@ -108,7 +110,10 @@ export function LongPressMenu(props: { menu: ReactNode; children: ReactElement; 
       if (event.touches.length !== 1) return
       const { clientX: x, clientY: y } = event.touches[0]
       start.current = { x, y }
-      timer.current = setTimeout(() => { haptic.medium(); setOpened({ x, y, touch: true }) }, LONG_PRESS)
+      timer.current = setTimeout(() => {
+        if (press?.dragged()) return
+        setOpened({ x, y, touch: true })
+      }, LONG_PRESS)
     },
     onTouchMove: (event) => {
       own.onTouchMove?.(event)

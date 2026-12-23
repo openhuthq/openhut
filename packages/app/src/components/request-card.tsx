@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils'
 export const ChatAskIcon = createContext<AskIcon | undefined>(undefined)
 
 export type Decided = { label: string; tone: 'success' | 'secondary' }
-export type Action = { icon: IconSvgElement; hue: string }
+type Action = { icon: IconSvgElement; hue: string }
 
 const DEFAULT_DECIDED: Record<Ask['status'], Decided | undefined> & { expired: Decided } = {
   open: undefined,

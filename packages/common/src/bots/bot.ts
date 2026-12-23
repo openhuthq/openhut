@@ -42,7 +42,6 @@ export const Bot = z.object({
   healthDetail: z.string(),
   summary: z.string(),
   about: z._default(z.string(), ''),
-  profile: z._default(z.nullable(z.string()), null),
   featured: z._default(z.boolean(), false),
   discordUserId: z._default(z.nullable(z.string()), null),
   net: z.number(),
@@ -72,7 +71,7 @@ const BotName = z.string().check(z.minLength(1), z.maxLength(40))
 export const SUMMARY_MAX = 200
 export const Summary = z.string().check(z.maxLength(SUMMARY_MAX))
 const StoredSummary = z.pipe(z.string(), z.transform((text: string) => text.slice(0, SUMMARY_MAX)))
-const Face = z.string().check(z.maxLength(60_000))
+export const Face = z.string().check(z.maxLength(1000), z.regex(/^\{/, 'A bot\'s face is one of OpenHut\'s creatures, not a picture.'))
 const AutoArchiveDays = z.nullable(z.int().check(z.minimum(1), z.maximum(365)))
 const Emails = z.array(z.email().check(z.maxLength(320), z.toLowerCase())).check(z.maxLength(200))
 
@@ -86,7 +85,6 @@ export const CreateBot = z.object({
   people: z.optional(Emails),
   sidebars: z.optional(Emails),
   summary: z.optional(Summary),
-  profile: z.optional(z.string().check(z.maxLength(40))),
 })
 export type CreateBot = z.infer<typeof CreateBot>
 
@@ -136,7 +134,6 @@ export const BotRecord = z.object({
   face: z._default(z.nullable(Face), null),
   autoArchiveDays: z._default(AutoArchiveDays, 1),
   summary: z.optional(StoredSummary),
-  profile: z.optional(z.string().check(z.maxLength(40))),
   featured: z._default(z.boolean(), false),
   createdAt: z.string(),
 })

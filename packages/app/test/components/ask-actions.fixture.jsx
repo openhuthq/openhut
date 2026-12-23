@@ -18,8 +18,7 @@ client.setQueryData(['bots', 'all'], [bot, target])
 client.setQueryData(['connections', 'all'], [])
 const cases = {
   email: ['call_tool', { name: 'Send email', tool: 'send_email', arguments: { to: 'alex@example.com' } }],
-  change: ['update_bot', { agent: target.id, name: 'Release Operations Assistant', summary: '', instructions: 'Review mobile_release_candidate_2026_12_15_validation_results_production_europe.csv before launch.' }],
-  clear: ['update_bot', { agent: bot.id, summary: '', instructions: '' }],
+  change: ['update_self', { name: 'Release Operations Assistant', instructions: 'Be concise.\nReview mobile_release_candidate_2026_12_15_validation_results_production_europe.csv before launch.' }],
   diff: ['update_self', { instructions: ['Be concise.', ...Array.from({ length: 12 }, (_, i) => `Step ${i + 1} — verify rollout readiness for region ${i}`)].join('\n') }],
 }
 const scenario = location.search.slice(1)

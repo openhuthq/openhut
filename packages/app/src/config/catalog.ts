@@ -10,7 +10,7 @@ const SIGNED_IN = (service: string) => [
   'Your sign-in is stored safely on this computer and refreshed for you.',
 ]
 
-export const SHELVES: { shelf: string; items: Integration[] }[] = [
+const SHELVES: { shelf: string; items: Integration[] }[] = [
   { shelf: 'Data', items: [
     {
       name: 'postgres', short: 'Read-only database access', safeLine: 'Read-only. Bots never see the connection string.', eta: '2 minutes', title: 'Postgres', blurb: 'Read-only access to a Postgres database.',
@@ -128,11 +128,6 @@ export function byName<T>(list: T[], name: (each: T) => string): T[] {
 export function kindNote(connection: Pick<Connection, 'kind' | 'name' | 'account'>): string {
   const branded = connection.kind === 'mcp' && connectionBrand(connection) !== 'mcp'
   return [branded ? '' : titleOf(connection.kind), connection.account].filter(Boolean).join(' · ')
-}
-
-export function chipMarks<T extends string>(kinds: T[]): { shown: T[]; more: number } {
-  const unique = [...new Set(kinds)]
-  return { shown: unique.slice(0, 3), more: Math.max(0, unique.length - 3) }
 }
 
 const BRANDED_HOSTS: { brand: BrandName; domain: string }[] = [

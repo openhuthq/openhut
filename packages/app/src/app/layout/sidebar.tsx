@@ -1,8 +1,7 @@
 import { EASE_OUT, instantMotion, reducedMotion } from '@/lib/motion'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { Cancel01Icon, ArrowDataTransferHorizontalIcon, ArrowRight01Icon, Delete02Icon, InboxIcon, KanbanIcon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, Delete02Icon, InboxIcon, KanbanIcon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
-import { EGGHEAD } from '@openhut/common/bots/profiles.ts'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Dialog, DialogHead } from '@/components/ui/dialog'
 import { Button, Press } from '@/components/ui/button'
@@ -11,7 +10,6 @@ import { HoverCard } from '@/components/ui/hover-card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { StatusMark } from '@/components/status-mark'
 import { ConfirmDialog } from '@/components/confirm-button'
-import { Hut, HutMark } from '@/components/hut'
 import { Glyph } from '@/components/glyph'
 import { ConvoRow, SIDEBAR_WIDTH, UnreadDot } from '@/app/layout/sidebar-row'
 import { I } from '@/components/ui/icon'
@@ -19,15 +17,10 @@ import { PersonFace } from '@/components/person-face'
 import { botPath, INBOX_PATH } from '@/config/paths'
 import type { SourcedThread } from '@/lib/places'
 import { useDeleteBot, useUpdateBot } from '@/db/bots'
-import { Face, photoOf } from '@/components/bot-face'
+import { Face } from '@/components/bot-face'
 import { troubleOf } from '@/components/bot-status'
-import { hereUrl, isPhone, rememberHut, savedHuts, type Hut as SavedHut } from '@/lib/native'
-import { useSwipeForward } from '@/lib/edge'
-import { lastPhoneChat } from '@/app/layout/phone-page'
-import { PullIndicator, usePullToRefresh } from '@/components/pull-to-refresh'
 import { useScrollMemory } from '@/lib/scroll-memory'
 import { PHONE, useMedia } from '@/lib/media'
-import { placeOf } from '@/lib/huts'
 import { useMe, useOwner } from '@/db/people'
 import { personName } from '@/lib/format'
 import { moreBelow } from '@/lib/more-below'
@@ -109,9 +102,8 @@ function useCalmOrder(target: Contact[], box: HTMLElement | null) {
   return [...target].sort((a, b) => (at.get(a.agent.id) ?? Infinity) - (at.get(b.agent.id) ?? Infinity))
 }
 
-export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry, onRefresh }: {
+export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry }: {
   retry?: () => void
-  onRefresh?: () => Promise<unknown> | void
   shortcuts: { current: string[] }; contacts: Contact[] | undefined; activeId: string | undefined; collapsed: boolean; onNew: () => void
 }) {
   const [notes, setNotes] = useState<Record<string, RowNote | undefined>>({})
@@ -124,13 +116,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
   const loose = ordered.filter((contact) => !isPinned(contact))
   useLayoutEffect(() => { shortcuts.current = ordered.map(({ href }) => href) })
   const phone = useMedia(PHONE)
-  const aside = useRef<HTMLElement>(null)
-  const pull = usePullToRefresh({ container: edges.box, onRefresh: () => onRefresh?.() })
   useScrollMemory({ key: 'sidebar', element: edges.box })
-  useSwipeForward({ element: aside, enabled: phone && !activeId, onForward: () => {
-    const target = lastPhoneChat() ?? ordered[0]?.href
-    if (target) navigate(target)
-  } })
   if (collapsed) return <aside aria-label="Bots" className="relative flex w-20 shrink-0 flex-col items-center overflow-hidden bg-sidebar pt-14 pb-4">
     <nav ref={edges.ref} aria-label="Bots" className="no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto p-4 pt-2">
       {retry && <Button variant="link" onClick={retry}>Retry</Button>}
@@ -138,12 +124,12 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
     </nav>
     <You />
   </aside>
-  return <aside ref={aside} className={cn('relative shrink-0 overflow-hidden phone:min-h-0 phone:flex-1', SIDEBAR_WIDTH, contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', 'bg-sidebar phone:bg-canvas')}>
+  return <aside className={cn('relative shrink-0 overflow-hidden', SIDEBAR_WIDTH, contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', 'bg-sidebar phone:bg-canvas')}>
     <div className={cn('flex h-full flex-col phone:w-full', SIDEBAR_WIDTH)}>
     <div className="flex h-[60px] shrink-0 items-start gap-2 pt-4 pr-4 pl-14 phone:mb-2 phone:h-11 phone:items-center phone:px-4 phone:pt-0">
       <h1 className="m-0 hidden text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink phone:block">Bots</h1>
       <span className="ml-auto flex gap-2">
-        <span className="contents phone:hidden"><InboxButton /><HeadLink href="/work" label="Work" icon={KanbanIcon} /></span>
+        <InboxButton /><HeadLink href="/work" label="Work" icon={KanbanIcon} />
         <Tooltip label="New bot"><Button variant="float" size="icon" aria-label="New bot" onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip>
       </span>
     </div>
@@ -160,8 +146,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
     </div>
     <RowFeedback value={report}>
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <nav ref={edges.ref} data-scroll-root aria-label="Bots" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-3 phone:px-3 pointer-coarse:overscroll-y-contain pointer-coarse:select-none', edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px,#000_calc(100%-48px),transparent)]', edges.top && !edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px)]', !edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]')}>
-        <PullIndicator {...pull} />
+      <nav ref={edges.ref} aria-label="Bots" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-3 phone:px-3 pointer-coarse:overscroll-y-contain pointer-coarse:select-none', edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px,#000_calc(100%-48px),transparent)]', edges.top && !edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px)]', !edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]')}>
         {/* A short list still needs a scroll range for native edge bounce. */}
         <div className="flex shrink-0 flex-col gap-1 pointer-coarse:min-h-[calc(100%+1px)]">
           {retry && <div role="alert" className="px-3 py-2 text-sm">Couldn’t load the list. <Button variant="link" onClick={retry}>Try again</Button></div>}
@@ -267,14 +252,13 @@ const faceSlots = { 32: 'size-8', 40: 'size-10', 56: 'size-14' }
 function SidebarFace({ bot, size, pose }: { bot: Bot; size: keyof typeof faceSlots; pose: SidebarPose }) {
   const mark = statusMarks[pose]
   const needs = mark === 'needs'
-  const photo = photoOf(bot.face)
-  const enlarge = size === 40 && !photo
+  const enlarge = size === 40
   return <span className={cn('relative flex items-center justify-center', faceSlots[size])}>
     <Face bot={bot} state={needs ? 'idle' : pose} still size={enlarge ? Math.round(size * 1.12) : size} className="shrink-0" snug={enlarge} label={statusLabel(bot, pose) || undefined} />
     {mark === 'working' ? <i aria-hidden className={cn(
       'absolute size-2.5 rounded-full bg-pass ring-2 ring-sidebar phone:size-3 phone:border-2 phone:border-mute phone:border-t-transparent phone:bg-canvas phone:ring-canvas phone:motion-safe:animate-spin-slow',
       size === 56 ? 'bottom-0 left-0' : '-bottom-0.5 -left-0.5',
-    )} /> : mark && <span aria-hidden className={cn('absolute -top-1 -right-1 rounded-full bg-sidebar p-0.5 phone:bg-canvas', !photo && !needs && 'motion-safe:hidden')}>
+    )} /> : mark && <span aria-hidden className={cn('absolute -top-1 -right-1 rounded-full bg-sidebar p-0.5 phone:bg-canvas', !needs && 'motion-safe:hidden')}>
       <StatusMark mark={mark} size={13} />
     </span>}
   </span>
@@ -309,7 +293,7 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveBotBoar
         <span className="block max-w-full truncate text-center text-caption/6 text-ink phone:py-1.5">{bot.name}</span>
       </a>
     </HoverCard></RowMenu>
-    {bot.profile !== EGGHEAD.profile && <SidebarAccess bot={bot} tile />}
+    <SidebarAccess bot={bot} tile />
   </div>
 }
 
@@ -352,11 +336,11 @@ function RowMenu({ bot, href, children }: { bot: Bot; href: string; children: Re
   return <>
     <LongPressMenu cancelOnDrag menu={<>
       <DropdownMenuItem onClick={() => navigate(href)}><I icon={Message01Icon} size={16} />Open chat</DropdownMenuItem>
-      {bot.profile !== EGGHEAD.profile && <DropdownMenuItem className="pointer-fine:hidden" onClick={() => setAccess(true)}><I icon={accessIcons[accessOf(bot)]} size={16} />Who has access</DropdownMenuItem>}
+      <DropdownMenuItem className="pointer-fine:hidden" onClick={() => setAccess(true)}><I icon={accessIcons[accessOf(bot)]} size={16} />Who has access</DropdownMenuItem>
       {bot.canEdit && <DropdownMenuItem onClick={() => navigate(botPath({ botId: bot.id, dialog: 'setup' }))}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>}
       {bot.canEdit && <DropdownMenuItem disabled={share.isPending} onClick={publish}><I icon={Share08Icon} size={16} />Share as template</DropdownMenuItem>}
-      {bot.canEdit && bot.profile !== EGGHEAD.profile && <DropdownMenuItem onClick={pin}><I icon={bot.featured ? PinOffIcon : PinIcon} size={16} />{bot.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
-      {bot.canEdit && bot.canManage && bot.profile !== EGGHEAD.profile && <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
+      {bot.canEdit && <DropdownMenuItem onClick={pin}><I icon={bot.featured ? PinOffIcon : PinIcon} size={16} />{bot.featured ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
+      {bot.canEdit && bot.canManage && <DropdownMenuItem variant="destructive" onClick={() => setDeleting(true)}><I icon={Delete02Icon} size={16} />Delete…</DropdownMenuItem>}
     </>}>{children}</LongPressMenu>
     {access && <Dialog size="confirm" onClose={() => setAccess(false)}>
       <DialogHead title={bot.name} subtitle={accessOf(bot)} onClose={() => setAccess(false)} />
@@ -374,62 +358,22 @@ export function companyName(website: string | null | undefined): string {
 }
 
 
-const YOU_MENU = 'w-[calc(100vw-16px)] min-w-0 max-w-none rounded-[22px] border border-hair p-2 shadow-[0_6px_18px_oklch(0%_0_0/.06),0_1px_1px_oklch(0%_0_0/.05)] phone:rounded-[22px] pointer-coarse:p-2'
-const YOU_ROW = 'h-11 gap-2 rounded-xl px-3 text-base [&_svg]:size-[18px] phone:rounded-xl'
-
 function You() {
   const email = useOwner()
   const me = useMe().data
   const name = me?.user.name || personName(email)
   const signOut = useSignOut()
-  const [asking, setAsking] = useState(false)
-  const [huts, setHuts] = useState<SavedHut[]>([])
-  const website = me?.website ?? null
-  useEffect(() => {
-    if (!isPhone() || !me) return
-    void rememberHut({ origin: hereUrl(), name: companyName(website), website }).then(savedHuts).then(setHuts)
-  }, [me, website])
-  const at = hereUrl()
-  const label = (hut: { origin: string; name: string }) => huts.filter((each) => each.name === hut.name).length > 1 ? `${hut.name} (${placeOf(hut.origin)})` : hut.name
-  const here = label({ origin: at, name: companyName(website) })
-  const next = huts.find((hut) => hut.origin !== at)
-  const out = () => signOut.mutateAsync(undefined)
-  return <>
-  <ConfirmDialog open={asking} onOpenChange={setAsking} question={next ? `Sign out of ${here}?` : 'Sign out?'} detail={next ? `You\u2019ll stay signed in to ${label(next)}, and it opens next.` : 'To sign in again, scan a new code from Settings\u00a0› Phone on your computer.'} action="Sign out" onConfirm={out} />
-  <DropdownMenu>
+  return <DropdownMenu>
     <DropdownMenuTrigger render={<Press aria-label={`You: ${name}`} title={name} className="relative grid size-9 shrink-0 place-items-center rounded-lg p-0 hover:opacity-85 data-popup-open:opacity-85 phone:size-11" />}>
       <PersonFace name={name} email={email} size={32} className="rounded-lg" />
     </DropdownMenuTrigger>
-    {isPhone() ? <DropdownMenuContent side="top" align="start" sideOffset={8} edge={8} className={YOU_MENU}>
-      <div className="flex h-11 items-center gap-2 px-3"><span className="grid w-[18px] shrink-0 place-items-center"><PersonFace name={name} email={email} size={18} /></span><span className="grid min-w-0 leading-tight"><span className="truncate text-base font-medium">{name}</span><span className="truncate text-caption/[17px] text-mute">{email}</span></span></div>
-      <div className="-mx-1 my-1 h-px bg-hair" />
-      <div className="flex flex-col">
-        <div className={cn(YOU_ROW, 'flex items-center')}>
-          <HutMark website={website} className="size-[18px]" />
-          <span className="min-w-0 truncate">{companyName(website)}</span>
-          <span className="ml-auto min-w-0 shrink truncate pl-2 text-caption text-mute">{placeOf(at)}</span>
-        </div>
-        <DropdownMenuItem className={YOU_ROW} onClick={() => navigate('/huts')}>
-          <I icon={ArrowDataTransferHorizontalIcon} size={18} />Switch hut
-          <span className="ml-auto flex items-center gap-1 pl-2 text-caption text-mute">{huts.length > 1 && `${huts.length} huts`}<I icon={ArrowRight01Icon} size={16} /></span>
-        </DropdownMenuItem>
-      </div>
-      <div className="-mx-1 my-1 h-px bg-hair" />
-      <div className="flex flex-col">
-        <DropdownMenuItem className={YOU_ROW} onClick={() => navigate('/settings')}><I icon={Settings02Icon} size={18} />Settings</DropdownMenuItem>
-      </div>
-      <div className="-mx-1 my-1 h-px bg-hair" />
-      <div className="flex flex-col">
-        <DropdownMenuItem variant="destructive" className={YOU_ROW} disabled={signOut.isPending} onClick={() => setAsking(true)}><I icon={Logout01Icon} size={18} />{`Sign out of ${here}`}</DropdownMenuItem>
-      </div>
-    </DropdownMenuContent> : <DropdownMenuContent side="top" align="start" className="min-w-[220px]">
+    <DropdownMenuContent side="top" align="start" className="min-w-[220px]">
       <div className="flex items-center gap-2 px-2 pt-1.5 pb-2"><span className="grid w-4 shrink-0 place-items-center"><PersonFace name={name} email={email} size={20} /></span><span className="grid min-w-0"><span className="truncate text-sm text-ink">{name}</span><span className="truncate text-xs text-mute">{email}</span></span></div>
       <DropdownMenuSeparator />
       <OrganizationsMenu />
       <DropdownMenuItem onClick={() => navigate('/settings/profile')}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>
       <DropdownMenuSeparator />
-      <DropdownMenuItem disabled={signOut.isPending} onClick={out}><I icon={Logout01Icon} size={16} />Sign out</DropdownMenuItem>
-    </DropdownMenuContent>}
+      <DropdownMenuItem disabled={signOut.isPending} onClick={() => signOut.mutate(undefined)}><I icon={Logout01Icon} size={16} />Sign out</DropdownMenuItem>
+    </DropdownMenuContent>
   </DropdownMenu>
-  </>
 }

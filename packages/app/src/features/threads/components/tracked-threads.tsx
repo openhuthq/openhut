@@ -27,7 +27,7 @@ export function TrackedThreads({ covered, agentId: botId, parentId, onShow }: Pa
   const list = useBotThreads(botId, tracked)
   const listScope = 'list:' + botId
   const listState = useQuery({ queryKey: recoveryKey(listScope), queryFn: () => EMPTY, initialData: EMPTY, enabled: false, gcTime: Infinity }).data
-  const listProblems = useSettlementProblems().filter(item => item.scope === listScope && (!item.settled || settlementTarget(item.thread, botId)))
+  const listProblems = useSettlementProblems().filter(item => item.scope === listScope && settlementTarget(item.thread, botId))
   const listOpen = new Set(list.rows.filter(row => settlementTarget(row.thread, botId) && !isRunning(row.thread, busyNow(row.thread.id))).map(row => row.thread.id))
   const listIssue = listProblems.length ? (listProblems.some(item => item.unknown || (item.settled && !listOpen.has(item.thread.id))) ? 'Check status' : 'Retry') : undefined
   useLayoutEffect(onShow, [onShow])
@@ -100,7 +100,7 @@ function BotsPill({ covered, agentId: botId, parentId, list, busy, issue }: Pare
     {mounted && !left && <div id={id} inert={!open} className={cn('pointer-events-auto relative z-[1] -mb-[43px] flex min-h-0 w-full flex-col transition-[max-width,max-height] duration-300 ease-[cubic-bezier(.32,.72,0,1)] motion-reduce:transition-none',
       enlarged ? 'max-h-[min(100%,560px)] max-w-[600px] phone:max-h-[min(100%,660px)]' : 'max-h-[min(100%,336px)] max-w-[380px] pointer-coarse:max-h-[min(100%,376px)]')}
       onClick={event => {
-        if (!(event.target as Element).closest('a[href]')) return
+        if (event.defaultPrevented || !(event.target as Element).closest('a[href]')) return
         setLeft(true)
         setOpen(false)
       }}>

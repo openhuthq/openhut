@@ -6,7 +6,6 @@ import { I } from '@/components/ui/icon'
 import { CopyButton } from '@/components/copy-button'
 import { Field } from '@/components/sheet'
 import { fieldError } from '@/lib/api-client'
-import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 
 const CLIENT_URL = 'https://console.cloud.google.com/auth/clients/create'

@@ -11,11 +11,11 @@ const STEP = 24
 const OPEN_MOTION = 'duration-[240ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none'
 const CLOSE_MOTION = 'duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]'
 
-export const MIN_CHAT = 420
-export const MIN_PANE = 360
-export const DOCK_FROM = 820
+const MIN_CHAT = 420
+const MIN_PANE = 360
+const DOCK_FROM = 820
 
-export function paneWidth({ total, fraction }: { total: number; fraction: number }) {
+function paneWidth({ total, fraction }: { total: number; fraction: number }) {
   return Math.round(Math.min(total - MIN_CHAT, Math.max(MIN_PANE, total * fraction)))
 }
 

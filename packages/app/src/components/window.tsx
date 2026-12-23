@@ -1,8 +1,8 @@
-import { createContext, useContext, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, useContext, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowExpand01Icon, ArrowShrink01Icon, Cancel01Icon, Clock01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { Glyph } from '@/components/glyph'
 import { PhoneNav } from '@/components/phone-nav'
-import { PhoneHeader, SheetClose, useEdgeBack } from '@/components/push-list'
+import { PhoneHeader, SheetClose } from '@/components/push-list'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle, type PhoneHeading } from '@/components/ui/dialog'
 import { I } from '@/components/ui/icon'
@@ -59,9 +59,7 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
   const phone = useMedia(PHONE)
   const back = useContext(InWindow)
   const inWindow = !!back && !modal
-  const page = useRef<HTMLDivElement>(null)
   const [under, setUnder] = useState(false)
-  useEdgeBack({ page, onBack: onClose })
   const body = <>
     {phone ? <>
       {inWindow && <PhoneHeader back label={back} title={title} onClose={onClose} action={action} />}
@@ -91,7 +89,7 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
     </div>
   </>
   const content = onSubmit ? <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>{body}</form> : body
-  if (inWindow) return <div ref={page} className="flex min-h-0 flex-1 flex-col">{content}</div>
+  if (inWindow) return <div className="flex min-h-0 flex-1 flex-col">{content}</div>
   return <DialogCard phoneTitle={title} phoneAction={action} onClose={onClose} className={cn('max-h-[min(640px,calc(100vh-48px))] w-[540px] gap-0 overflow-hidden p-0', className)}>{content}</DialogCard>
 }
 

@@ -7,7 +7,6 @@ import { openhut } from '@/lib/openhut'
 import { authCall } from '@/lib/auth-call'
 import { hold } from '@/lib/hold'
 import { navigate } from '@/lib/router'
-import { hereUrl, isPhone, leaveHut } from '@/lib/native'
 
 const Reset = z.object({ object: z.literal('password_reset') })
 
@@ -56,7 +55,6 @@ export function useSignOut() {
       return request({ schema: z.object({ deleted: z.boolean() }), path: '/api/sessions/current', method: 'DELETE' })
     },
     onSuccess: () => {
-      if (isPhone()) return leaveHut(hereUrl()).then(() => new Promise<void>(() => {}))
       client.clear()
       navigate('/login', true)
     },

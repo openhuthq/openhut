@@ -10,10 +10,10 @@ import { Busy } from '@/components/status'
 import { I } from '@/components/ui/icon'
 import { SetupSheet, Step } from '@/components/window'
 import { useConversations, useCreateChannel } from '@/features/bots/api/channels'
-import { slackIcon } from '@/components/bot-face'
+import { lookOf } from '@/components/bot-face'
+import { avatarPng } from '@/components/creature'
 import { SlackChannels } from '@/features/bots/channels/slack-channels'
 import { formError } from '@/lib/api-client'
-import { cn } from '@/lib/utils'
 import { BASE } from '@/lib/base'
 import { useSetup } from '@/db/setup'
 import { Hint } from '@/components/rows'
@@ -86,7 +86,7 @@ function SharedNote({ bot, channel }: { bot: Bot; channel: Channel }) {
 
 function FaceNote({ bot }: { bot: Bot }) {
   const [src, setSrc] = useState<string>()
-  useEffect(() => { void slackIcon(bot).then((png) => setSrc(`data:image/png;base64,${png}`)) }, [bot])
+  useEffect(() => { void avatarPng(lookOf(bot)).then((png) => setSrc(`data:image/png;base64,${png}`)) }, [bot])
   return <div className="flex items-center gap-3 rounded-lg bg-soft px-3 py-2.5 text-xs text-body">
     {src && <img src={src} alt={`${bot.name}’s picture`} width={36} height={36} draggable className="shrink-0 cursor-grab rounded-lg" />}
     <span>To use this picture in Slack, drag it onto <b className="font-medium text-ink">Basic Information › App icon</b>.{' '}

@@ -23,13 +23,6 @@ export function changedLines({ before, after }: { before: string; after: string 
   return { lines, removed, added: lines.length - removed, unchanged: all.filter((line) => line.kind === 'same' && line.text.trim()).length }
 }
 
-export type BotChange = { agent: string; name?: string; summary?: string; instructions?: string }
-
-export function botChangeOf(ask: Pick<Ask, 'input'>): BotChange {
-  const text = (key: string) => typeof ask.input[key] === 'string' ? ask.input[key] : undefined
-  return { agent: text('agent') ?? '', name: text('name'), summary: text('summary'), instructions: text('instructions') }
-}
-
 export function undoable(ask: Pick<Ask, 'input'>): boolean {
   return ask.input.destructive === true
 }

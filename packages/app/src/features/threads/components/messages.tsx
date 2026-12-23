@@ -10,7 +10,7 @@ import { useJsonRenderMessage } from '@json-render/react'
 import { AlertCircleIcon, Copy01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { advance, forget, stageOf, type Stage } from '@/features/threads/stage'
-import { ChatCall, homePathsIn, ToolProgress, WAITING, Work, type ChatMessage, type TurnStatus } from '@openhut/common/threads/thread.ts'
+import { ChatCall, homePathsIn, ToolProgress, WAITING, Work, type ChatMessage, type PartKind, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { Press } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
@@ -35,6 +35,7 @@ import { bullets, media, settled } from '@/lib/markdown'
 import { useCopy } from '@/components/copy-button'
 import { TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
+import { tokenLabel } from '@/lib/format'
 import { CODER_LOOK, CODERS } from '@openhut/common/bots/bot.ts'
 import { CoderMark } from '@/components/coder-mark'
 import { StartedRun } from '@openhut/common/threads/delegation.ts'
@@ -67,7 +68,7 @@ export const ChatParts = createContext<{ Artifact: ComponentType<{ botId: string
 
 // A link to one of this app's artifacts (…/bots/<bot>/a/art_…, or /agents/ before the rename): it shows as the artifact's card.
 const ARTIFACT_LINK = /\/(?:bots|agents)\/[\w-]+\/a\/(art_[a-z0-9]+)/
-export const linkedArtifacts = (text: string): string[] => [...new Set([...text.matchAll(new RegExp(ARTIFACT_LINK, 'g'))].map((match) => match[1]!))]
+const linkedArtifacts = (text: string): string[] => [...new Set([...text.matchAll(new RegExp(ARTIFACT_LINK, 'g'))].map((match) => match[1]!))]
 
 function NotifiedRow({ notified }: { notified: Notified[number] }) {
   return <span className={cn(SYSTEM, 'self-center')} title={notified.text}>Posted in <PlaceIcon platform={notified.place.platform} size={14} /><span className="font-medium text-body">{placeName(notified.place)}</span></span>
@@ -132,6 +133,7 @@ export function StoppedLine({ onRetry }: { onRetry?: () => unknown }) {
   return <span role="status" className={cn(LIVE_ROW, 'text-sm text-mute phone:text-base/[20px]')}><span /><span className="flex min-w-0 items-center gap-2">Stopped before replying{onRetry && <RetryButton onRetry={onRetry} />}</span></span>
 }
 
+const Used = z.object({ tokens: z.number() })
 const ByCoder = z.object({ coder: z.enum(CODERS), working: z.optional(z.boolean()) })
 
 export function BotReply({ bot, named = false, threadId: liveThread, startedAt, again = false, step: given, message, done = false, live: turning, failure, onRetry, onStop }: { bot: Bot; named?: boolean; threadId?: string; startedAt?: string; again?: boolean; step?: string; message: BotMessage; done?: boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
@@ -174,6 +176,7 @@ export function BotReply({ bot, named = false, threadId: liveThread, startedAt, 
   const finished = !live && (blocks.length > 0 || error !== undefined)
   useEffect(() => { if (finished) forget(key) }, [finished, key])
   const shownStep = stage.current === 'thinking' && stageOf({ step, spoke: false }) !== 'thinking' ? undefined : step
+  const tokens = live ? undefined : z.safeParse(Used, message.metadata).data?.tokens
   const handed = z.safeParse(Handed, message.metadata).data?.to.filter((id) => id !== bot.id) ?? []
   const waiting = live && !blocks.length
   const running = stored && splitLive({ work: stored, live }).running
@@ -209,7 +212,7 @@ export function BotReply({ bot, named = false, threadId: liveThread, startedAt, 
     <CopyMenu text={textOf(message)}><div className="flex min-w-0 flex-col gap-2 rounded-xl transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {thoughts.length > 0 && !(waiting && thoughts.at(-1)?.state === 'streaming') && <Thoughts thoughts={thoughts} live={live} />}
       {earlier.map(({ text, at }) => <ReplyText key={`text-${at}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), bots, mentions })} />)}
-      {work && <WorkLine bot={bot} work={work} activity={inline ? { from: moved.current.at, stop: stopButton } : undefined} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
+      {work && <WorkLine bot={bot} work={work} activity={inline ? { from: moved.current.at, stop: stopButton } : undefined} live={live} answered={blocks.length > 0} tokens={tokens} onRetry={onRetry} />}
       {waiting && !inline && <span role="status" className="flex min-w-0 items-center gap-2"><Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={name} />{statusLine}</span>}
       {blocks.map((block, index) => block.type === 'text'
         ? <ReplyText key={`text-${block.at}`} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), bots, mentions })} />
@@ -226,6 +229,7 @@ export function BotReply({ bot, named = false, threadId: liveThread, startedAt, 
       {!live && <LearnedLines botId={bot.id} learned={z.safeParse(Learned, message.metadata).data?.learned} />}
     </div></CopyMenu>
     {working}
+    {!!tokens && !work?.calls.length && !handed.length && <span className="pointer-events-none absolute top-full right-0 left-[38px] truncate text-xs/4 text-mute-2">{tokenLabel(tokens)}</span>}
   </div>{handed.length > 0 && !live && <HandoffLine from={bot} to={handed.flatMap((id) => bots.find((each) => each.id === id) ?? [])} />}</>
 }
 
@@ -309,7 +313,7 @@ export function workOf(message: BotMessage): Work | undefined {
   return legacyWork({ events: message.parts.flatMap((part) => part.type === 'data-tool' ? [part.data] : []), calls: message.parts.flatMap((part) => part.type === 'data-calls' ? part.data : []) })
 }
 
-export function ChatLink({ href, children }: { href?: string; children?: ReactNode }) {
+function ChatLink({ href, children }: { href?: string; children?: ReactNode }) {
   if (href?.startsWith('#@')) return <Mention text={Children.toArray(children).join('')} botId={href.slice(2) || undefined} />
   const path = href === undefined ? undefined : homeFile(href)
   if (path) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
@@ -343,20 +347,24 @@ export function uiMessageOf(message: ChatMessage): BotMessage {
 
 export function read(message: ChatMessage): BotMessage {
   return { id: message.id, role: message.role, metadata: message.metadata, parts: message.parts.flatMap((part): BotPart[] => {
-    if (part.type === 'text' && typeof part.text === 'string') return [{ type: 'text', text: part.text }]
-    if (part.type === 'reasoning' && typeof part.text === 'string') return [{ type: 'reasoning', text: part.text, state: part.state === 'streaming' ? 'streaming' : 'done', providerMetadata: z.safeParse(ThoughtMeta, part.providerMetadata).data }]
-    if (part.type === 'data-tool') return [{ type: 'data-tool', data: z.safeParse(ToolProgress, part.data).data ?? {} }]
-    if (part.type === 'data-work') return z.safeParse(Work, part.data).data ? [{ type: 'data-work', id: 'work', data: z.parse(Work, part.data) }] : []
-    if (part.type === 'data-calls') return [{ type: 'data-calls', data: z.safeParse(z.array(ChatCall), part.data).data ?? [] }]
-    if (part.type === 'data-asks' || part.type === 'data-changes') return [{ type: 'data-asks', data: z.safeParse(z.array(z.string()), part.data).data ?? [] }]
-    if (part.type === 'data-webhook-setup') return z.safeParse(WebhookSetup, part.data).data ? [{ type: 'data-webhook-setup', data: z.parse(WebhookSetup, part.data) }] : []
-    if (part.type === 'data-artifact') return [{ type: 'data-artifact', data: part.data }]
-    if (part.type === 'data-runs') return [{ type: 'data-runs', data: z.safeParse(z.array(StartedRun), part.data).data ?? [] }]
-    if (part.type === 'data-asked') return [{ type: 'data-asked', data: z.safeParse(z.array(Asked), part.data).data ?? [] }]
-    if (part.type === 'data-notified') return z.safeParse(Notified, part.data).data ? [{ type: 'data-notified', data: z.parse(Notified, part.data) }] : []
-    if (part.type === 'data-spec') return [{ type: 'data-spec', data: part.data as SpecDataPart }]
-    if (part.type === 'data-step') return [{ type: 'data-step', data: {} }]
-    if (part.type === 'file' && typeof part.url === 'string' && typeof part.mediaType === 'string') return [{ type: 'file', url: part.url, mediaType: part.mediaType, filename: typeof part.filename === 'string' ? part.filename : undefined }]
+    const kind = part.type as PartKind
+    switch (kind) {
+      case 'text': return typeof part.text === 'string' ? [{ type: 'text', text: part.text }] : []
+      case 'reasoning': return typeof part.text === 'string' ? [{ type: 'reasoning', text: part.text, state: part.state === 'streaming' ? 'streaming' : 'done', providerMetadata: z.safeParse(ThoughtMeta, part.providerMetadata).data }] : []
+      case 'data-tool': return [{ type: 'data-tool', data: z.safeParse(ToolProgress, part.data).data ?? {} }]
+      case 'data-work': return z.safeParse(Work, part.data).data ? [{ type: 'data-work', id: 'work', data: z.parse(Work, part.data) }] : []
+      case 'data-calls': return [{ type: 'data-calls', data: z.safeParse(z.array(ChatCall), part.data).data ?? [] }]
+      case 'data-asks': case 'data-changes': return [{ type: 'data-asks', data: z.safeParse(z.array(z.string()), part.data).data ?? [] }]
+      case 'data-webhook-setup': return z.safeParse(WebhookSetup, part.data).data ? [{ type: 'data-webhook-setup', data: z.parse(WebhookSetup, part.data) }] : []
+      case 'data-artifact': return [{ type: 'data-artifact', data: part.data }]
+      case 'data-runs': return [{ type: 'data-runs', data: z.safeParse(z.array(StartedRun), part.data).data ?? [] }]
+      case 'data-asked': return [{ type: 'data-asked', data: z.safeParse(z.array(Asked), part.data).data ?? [] }]
+      case 'data-notified': return z.safeParse(Notified, part.data).data ? [{ type: 'data-notified', data: z.parse(Notified, part.data) }] : []
+      case 'data-spec': return [{ type: 'data-spec', data: part.data as SpecDataPart }]
+      case 'data-step': return [{ type: 'data-step', data: {} }]
+      case 'file': return typeof part.url === 'string' && typeof part.mediaType === 'string' ? [{ type: 'file', url: part.url, mediaType: part.mediaType, filename: typeof part.filename === 'string' ? part.filename : undefined }] : []
+      default: kind satisfies never
+    }
     return []
   }) }
 }

@@ -21,7 +21,6 @@ import { Busy, Dot, Loading } from '@/components/status'
 import { fieldError, formError } from '@/lib/api-client'
 import { formValues } from '@/lib/form'
 import { leave } from '@/lib/router'
-import { cn } from '@/lib/utils'
 
 const ROLE_SQL = `create role openhut_reader login password 'choose-a-password';
 grant pg_read_all_data to openhut_reader;`

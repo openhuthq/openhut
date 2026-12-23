@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 export const EASE_OUT = 'cubic-bezier(0.2, 0, 0, 1)'
 const MS = { open: 200, close: 150 } as const
 
-export function motionMs({ phase, reduced }: { phase: keyof typeof MS; reduced: boolean }) {
+function motionMs({ phase, reduced }: { phase: keyof typeof MS; reduced: boolean }) {
   return reduced ? 0 : MS[phase]
 }
 

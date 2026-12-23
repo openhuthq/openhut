@@ -1,5 +1,6 @@
 import * as z from 'zod/mini'
 import { Timestamp } from './api.ts'
+import { Face } from './bots/bot.ts'
 import { ConnectionKind } from './connections/connection.ts'
 
 export const TeamTemplate = z.object({
@@ -16,5 +17,5 @@ export const TeamTemplate = z.object({
 })
 export type TeamTemplate = z.infer<typeof TeamTemplate>
 
-export const ShareTemplate = z.object({ agent: z.string().check(z.maxLength(60)), face: z.optional(z.string().check(z.maxLength(60_000))) })
+export const ShareTemplate = z.object({ agent: z.string().check(z.maxLength(60)), face: z.optional(Face) })
 export type ShareTemplate = z.infer<typeof ShareTemplate>

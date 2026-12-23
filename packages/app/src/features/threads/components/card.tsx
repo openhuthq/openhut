@@ -11,7 +11,6 @@ import { ZoomImage } from '@/features/threads/components/image-viewer'
 import { ChatCard, CardBody, CardHead, FieldRow, Fields, type CardTone } from '@/components/chat-card'
 import { I } from '@/components/ui/icon'
 import { Md } from '@/components/markdown'
-import { cn } from '@/lib/utils'
 
 type CardIcon = typeof CARD_ICONS[number]
 type CardStatus = typeof CARD_STATUSES[number]

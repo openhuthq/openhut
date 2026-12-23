@@ -6,7 +6,7 @@ import { threadPath } from '@/db/threads'
 
 const POLL_TIMEOUT_MS = 30_000
 
-export async function readTurn({ threadId, turnId, offset = -1, signal }: { threadId: string; turnId: string; offset?: number; signal?: AbortSignal }): Promise<ReadableStream<UIMessageChunk>> {
+async function readTurn({ threadId, turnId, offset = -1, signal }: { threadId: string; turnId: string; offset?: number; signal?: AbortSignal }): Promise<ReadableStream<UIMessageChunk>> {
   const res = await stream<UIMessageChunk>({
     url: new URL(`${threadPath(threadId)}/turns/${encodeURIComponent(turnId)}`, location.origin).toString(),
     offset: String(offset),

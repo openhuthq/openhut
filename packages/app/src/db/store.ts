@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useMutation, useMutationState, useQuery, type Mutation, type UseQueryOptions } from '@tanstack/react-query'
 import { client } from './client.ts'
 
-export type Change<Row> = { id: string; patch: Partial<Row> | ((row: Row) => Partial<Row>) | null }
+type Change<Row> = { id: string; patch: Partial<Row> | ((row: Row) => Partial<Row>) | null }
 type To<Row> = (input: unknown) => Change<Row>
 type Options<Row> = Pick<UseQueryOptions<Row[]>, 'enabled' | 'placeholderData' | 'refetchInterval' | 'refetchOnMount'>
 

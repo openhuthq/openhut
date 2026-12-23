@@ -1,5 +1,4 @@
 import { useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { Button } from '@/components/ui/button'
 import { ListRow } from '@/components/rows'
 import { Face } from '@/components/bot-face'
 import { PersonFace } from '@/components/person-face'
@@ -9,15 +8,15 @@ import { useOwner, usePeople } from '@/db/people'
 import { matching, mentionAfter, mentionAt, mentionBefore, ROOM_AFTER, ROOM_BEFORE, taggedPeople } from '@/features/threads/members'
 import { cn } from '@/lib/utils'
 
-export type Choice =
+type Choice =
   | { kind: 'agent'; id: string; name: string; agent: Bot }
   | { kind: 'person'; id: string; name: string; email: string }
 
-export type PickGroup = { label: string; picks: Choice[] }
+type PickGroup = { label: string; picks: Choice[] }
 
 const LIMIT = 6
 
-export function limitGroups(groups: PickGroup[], limit = LIMIT): PickGroup[] {
+function limitGroups(groups: PickGroup[], limit = LIMIT): PickGroup[] {
   let left = limit
   return groups.map((group) => {
     const picks = group.picks.slice(0, left)
@@ -26,7 +25,7 @@ export function limitGroups(groups: PickGroup[], limit = LIMIT): PickGroup[] {
   }).filter((group) => group.picks.length > 0)
 }
 
-export function useMentionGroups({ query, members, people = true, skip = [] }: { query: string | null; members: string[]; people?: boolean; skip?: string[] }): PickGroup[] {
+function useMentionGroups({ query, members, people = true, skip = [] }: { query: string | null; members: string[]; people?: boolean; skip?: string[] }): PickGroup[] {
   const bots = useBots().data ?? []
   const team = usePeople().data ?? []
   const me = useOwner()
@@ -41,7 +40,7 @@ export function useMentionGroups({ query, members, people = true, skip = [] }: {
   ])
 }
 
-export function PickList({ groups, at, label, onPick, onHover, className, style }: { groups: PickGroup[]; at: number; label: string; onPick: (pick: Choice) => void; onHover: (index: number) => void; className?: string; style?: CSSProperties }) {
+function PickList({ groups, at, label, onPick, onHover, className, style }: { groups: PickGroup[]; at: number; label: string; onPick: (pick: Choice) => void; onHover: (index: number) => void; className?: string; style?: CSSProperties }) {
   const headed = groups.length > 1
   let index = -1
   return <div role="listbox" aria-label={label} style={style} className={cn('z-20 flex w-[320px] max-w-full flex-col rounded-lg border border-hair bg-card p-1 text-sm shadow-menu phone:rounded-2xl phone:border-0 phone:p-1.5 phone:text-[16px] phone:shadow-[0_8px_30px_oklch(0%_0_0/.16)]', className)}>

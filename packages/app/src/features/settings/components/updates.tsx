@@ -13,7 +13,7 @@ import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
 import { POLL_MS, updatesQuery } from '@/features/settings/api/updates'
 
-export const WHATS_NEW = 'https://openhut.dev/changelog'
+const WHATS_NEW = 'https://openhut.dev/changelog'
 const INSTALL = { id: 'install', name: 'OpenHut' }
 
 export function UpdatesSettings() {

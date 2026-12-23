@@ -18,7 +18,7 @@ client.setQueryData(['connections', 'all'], [{ id: 'mail', kind: 'gmail' }, { id
 const asks = [
   ['gmail', 'call_tool', 'Send preview email', 'Release update for Alex', { connectionId: 'mail', name: 'Send email' }],
   ['github', 'call_tool', 'Create issue', 'Track the rollout checklist', { connectionId: 'repo', name: 'Create issue' }],
-  ['settings', 'update_bot', 'Update settings', 'Give the release bot a new job.', { agent: target.id, summary: 'Check the rollout.' }],
+  ['settings', 'update_self', 'Update settings', 'Take on the rollout.', { name: 'Release Engineering' }],
   ['permission', 'add_secret', 'Add an API key', 'Read release metrics.', {}],
   ['unknown', 'other', 'Review request', 'Confirm the next step.', {}],
   ['missing', 'call_tool', 'Run tool', 'Check the latest report.', { connectionId: 'unavailable', name: 'Fetch report' }],

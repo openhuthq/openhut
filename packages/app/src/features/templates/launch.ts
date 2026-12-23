@@ -1,4 +1,4 @@
-export type Launch<Made> = {
+type Launch<Made> = {
   create: () => Promise<Made>
   show: (made: Made) => void
   start: (made: Made) => Promise<unknown>

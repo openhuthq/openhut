@@ -24,10 +24,9 @@ import { ago } from '@/lib/format'
 import { formValues } from '@/lib/form'
 import { Feedback } from '@/components/feedback'
 import { PHONE, useMedia } from '@/lib/media'
-import { afterPageChange, useEdgeBack } from '@/components/push-list'
+import { afterPageChange } from '@/components/push-list'
 import { botPath } from '@/config/paths'
 import { navigate, open, useOpen, usePath } from '@/lib/router'
-import { cn } from '@/lib/utils'
 
 
 export function WebhooksDialog({ bot, selected, onClose }: { selected?: string; bot: Bot; onClose: () => void }) {
@@ -83,8 +82,6 @@ function PhoneWebhooks({ bot, id, items, onClose, footer, children }: {
   const previous = useRef<string | undefined>(id)
   const scroll = useRef(0)
   const back = setup ? onClose : () => show()
-  const detail = useRef<HTMLDivElement>(null)
-  useEdgeBack({ page: detail, onBack: back })
 
   useLayoutEffect(() => {
     const saved = previous.current
@@ -99,7 +96,7 @@ function PhoneWebhooks({ bot, id, items, onClose, footer, children }: {
   }, [id])
 
   return <Dialog size="full" onClose={onClose} className="flex-col wrap-anywhere">
-    <div key={id} ref={id ? detail : undefined} className="flex min-h-0 flex-1 flex-col">
+    <div key={id} className="flex min-h-0 flex-1 flex-col">
       <PageHeader as={DialogTitle} headingRef={heading} title={setup && !id ? 'Add webhook' : 'Webhooks'}
         leading={<PhoneNav back={!!id} onClick={id ? back : onClose} />} />
       {children}

@@ -1,11 +1,10 @@
 import { authoritative, settled } from '@/lib/grant-list'
-import { overlayOpen } from '@/lib/edge'
-import { PhonePage } from '@/app/layout/phone-page'
+import { overlayOpen } from '@/lib/overlay'
 import { focusNextComposer, usePhoneBack } from '@/lib/layout'
 import { SceneLoading } from '@/components/empty-art'
 import { PhoneHeader } from '@/components/push-list'
 import { stepOf } from '@/lib/models'
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ComputerIcon, File01Icon, GridTableIcon, Message01Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
 import { I } from '@/components/ui/icon'
 import { SplitPanel, SplitTabs, type PaneProps, type SplitTab } from '@/components/split-panel'
@@ -15,7 +14,7 @@ import { LoadError } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { BOT_DIALOGS, botPath, artifactPath, goneBotPath, THREAD_PREFIX, threadRoute, type BotDialog } from '@/config/paths'
-import { hasParentEntry } from '@/app/routes'
+import { fromOtherPage, hasParentEntry } from '@/app/routes'
 import { CoderMark } from '@/components/coder-mark'
 import { useLast, usePresence } from '@/lib/motion'
 import { useBot, useBots } from '@/db/bots'
@@ -26,7 +25,6 @@ import { RequestError } from '@/lib/api-client'
 import { BOTS_KEY } from '@/lib/query-keys'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, Redirect, useOpen, useSearch } from '@/lib/router'
-import { fromOtherPage } from '@/app/layout/phone-page'
 import { ArtifactCardLink, ArtifactName, ArtifactPane, ArtifactTabIcon, ArtifactTabLabel, NotesMarkdown } from '@/features/artifacts'
 import { ChannelDialog, CustomizeDialog, DoesDialog, NewBotDialog, SetupDialog, SyncFace } from '@/features/bots'
 import { COMPUTER_PANE, ComputerDot, ComputerPane, ComputerView, ComputerWatch, ScreenDot, type ScreenState } from '@/features/computer'
@@ -66,11 +64,6 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const back = usePhoneBack()
   const search = useSearch()
   const starting = !routeThread && new URLSearchParams(search).has('new')
-  const directKey = threadId ? `${botId}/${threadId}` : undefined
-  const [directFor, setDirectFor] = useState<string | undefined>(() => phone && directKey && fromOtherPage() ? directKey : undefined)
-  if (phone && directKey && directKey !== directFor && fromOtherPage()) setDirectFor(directKey)
-  if (!directKey && directFor) setDirectFor(undefined)
-  const direct = phone && !!directKey && !starting && directFor === directKey
   const overlay = useOpen()
   const [opened = '', linkedDetail] = (overlay ?? '').split(':')
   const linked = BOT_DIALOGS.find((each) => each === opened)
@@ -189,7 +182,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     onPick={(id) => { pick(id); focusTab() }}
     onClose={(id) => { closeTab(id); if (openTabs.length > 1) focusTab() }} />
   const head = {}
-  const chat = (id: string, covered = false) => <ErrorBoundary key={id}><Chat covered={covered || modal || coveredByPreview} bot={data} threadId={id} asks={ASKS} actions={actions}
+  const chat = (id: string) => <ErrorBoundary key={id}><Chat covered={modal || coveredByPreview} bot={data} threadId={id} asks={ASKS} actions={actions}
     onTitle={phone ? () => navigate(botPath({ botId, dialog: 'setup' })) : undefined} panel={phone ? undefined : head} /></ErrorBoundary>
   const actions = <>
     {!starting && <HeadIcon icon={PencilEdit02Icon} label="New chat" active={false} onClick={() => {
@@ -198,17 +191,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     }} />}
     <HeadIcon icon={ComputerIcon} label="Computer" active={!phone && computerOpen} onClick={toggleComputer} badge={<ComputerDot bot={bot.data} browsing={browsing} />} />
   </>
-  let body: ReactNode
-  if (phone) {
-    if (direct && threadId) body = chat(threadId)
-    else body = <>
-      <div data-moves inert={!!threadId || starting} className="push-under flex min-w-0 flex-1">{chat(botId, !!threadId || starting)}</div>
-      {starting && <PhonePage key="new" to={botPath({ botId })}><NewChat covered={modal || coveredByPreview} key={botId} bot={bot.data} tools={actions} /></PhonePage>}
-      {!starting && threadId && <PhonePage key={threadId} to={botPath({ botId })}>{chat(threadId)}</PhonePage>}
-    </>
-  } else {
-    body = starting ? <NewChat covered={modal || coveredByPreview} key={botId} bot={bot.data} tools={actions} panel={head} /> : chat(threadId ?? botId)
-  }
+  const body = starting ? <NewChat covered={modal || coveredByPreview} key={botId} bot={bot.data} tools={actions} panel={phone ? undefined : head} /> : chat(threadId ?? botId)
   return <>
     <SyncFace bot={bot.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={phone && !artifactPane.mounted ? undefined : setRow} className="relative flex min-w-0 flex-1">

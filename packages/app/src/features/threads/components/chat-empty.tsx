@@ -1,12 +1,12 @@
 import { useEffect, type ReactNode } from 'react'
-import * as z from 'zod/mini'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { startFailedKey } from '@/lib/query-keys'
-import { EGGHEAD } from '@openhut/common/bots/profiles.ts'
+import { STARTERS } from '@openhut/common/bots/first-bot.ts'
 import { type Bot } from '@openhut/common/bots/bot.ts'
+import { BulbIcon, Calendar03Icon, Mail01Icon } from '@hugeicons/core-free-icons'
+import { Icon } from '@/components/ui/icon'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { I } from '@/components/ui/icon'
 import { useProviders } from '@/db/models'
 import { useIsAdmin } from '@/db/people'
 import { botState } from '@/components/status-badge'
@@ -15,8 +15,7 @@ import { Face } from '@/components/bot-face'
 import { botPath } from '@/config/paths'
 import { Feedback } from '@/components/feedback'
 
-export function ChatEmpty({ bot, suggest }: { bot: Bot; suggest?: (text: string) => void }) {
-  const prompt = 'What can you do for me?'
+export function ChatEmpty({ bot, onStart }: { bot: Bot; onStart?: (text: string) => void }) {
   const state = botState(bot)
   const note = {
     running: '',
@@ -28,13 +27,27 @@ export function ChatEmpty({ bot, suggest }: { bot: Bot; suggest?: (text: string)
   }[state]
   const detail = state === 'not_answering' || state === 'setup_failed' ? bot.healthDetail : ''
   return <Welcome bot={bot}>
-    {suggest && bot.profile === EGGHEAD.profile && !note && <Button variant="secondary" round className="mt-2 self-start" onClick={() => suggest(prompt)}>{prompt}</Button>}
     {note && <p className="m-0 flex flex-wrap items-center gap-x-2 text-caption text-mute">{note}{state === 'no_seat' && <ModelStep bot={bot} />}</p>}
     {detail && <Details text={detail} />}
+    {onStart && !bot.summary && state !== 'no_seat' && <Starters onStart={onStart} />}
   </Welcome>
 }
 
-export function ModelStep({ bot }: { bot: Bot }) {
+const LOOKS = [
+  { icon: Calendar03Icon, color: 'text-hue-red' },
+  { icon: Mail01Icon, color: 'text-hue-blue' },
+  { icon: BulbIcon, color: 'text-hue-green' },
+]
+
+function Starters({ onStart }: { onStart: (text: string) => void }) {
+  return <div className="flex flex-wrap gap-2 pt-1">
+    {STARTERS.map((text, index) => <span key={text} data-moves className="animate-arrive" style={{ animationDelay: `${.2 + index * .07}s` }}>
+      <Button variant="outline" onClick={() => onStart(text)}><Icon icon={LOOKS[index].icon} size={16} className={LOOKS[index].color} />{text}</Button>
+    </span>)}
+  </div>
+}
+
+function ModelStep({ bot }: { bot: Bot }) {
   const admin = useIsAdmin()
   const providers = useProviders({ enabled: bot.canEdit })
   const connected = providers.data?.some((provider) => provider.connected && provider.models.some((model) => model.on))
@@ -45,16 +58,16 @@ export function ModelStep({ bot }: { bot: Bot }) {
 }
 
 export function Welcome({ bot, children }: { bot: Bot; children?: ReactNode }) {
-  return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span className="-mt-1"><Face bot={bot} size={28} /></span><div className="flex min-w-0 flex-col gap-2">
+  return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span data-greeting className="-mt-1"><Face bot={bot} size={28} /></span><div className="flex min-w-0 flex-col gap-2">
     <div className="msg-t text-base/[22px]">
       <p>Hey! I’m {bot.name}.</p>
-      <p>{bot.profile === EGGHEAD.profile ? 'I can help you plan a project or find the right bot for a task.' : bot.summary || 'Ask me anything, or tell me what my job is.'}</p>
+      <p>{bot.summary || 'Ask me anything, or tell me what my job is.'}</p>
     </div>
     {children}
   </div></div>
 }
 
-export function Details({ text }: { text: string }) {
+function Details({ text }: { text: string }) {
   return <Collapsible className="flex flex-col items-center gap-1.5 text-caption">
     <CollapsibleTrigger className="group/details inline-flex phone:min-h-11 pointer-coarse:min-h-11 cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-mute hover:text-ink">Details<span className="[transition:transform_.15s] group-data-panel-open/details:rotate-90">›</span></CollapsibleTrigger>
     <CollapsibleContent><p className="m-0 max-w-[400px] rounded-lg bg-tint px-3 py-2 text-left font-mono text-xs [overflow-wrap:anywhere] text-body">{text}</p></CollapsibleContent>

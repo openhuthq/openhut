@@ -127,7 +127,7 @@ test('a web, browser or search step shows the searching orb, anything else the w
 })
 
 test('an error row without a Retry button keeps the next step and drops Retry', () => {
-  assert.equal(withoutRetry('Chief of Staff isn’t answering. Retry, or check it in Setup.'), 'Chief of Staff isn’t answering. Check it in Setup.')
+  assert.equal(withoutRetry('Release Report isn’t answering. Retry, or check it in Setup.'), 'Release Report isn’t answering. Check it in Setup.')
   assert.equal(withoutRetry('Ops couldn’t answer. Retry.'), 'Ops couldn’t answer.')
   assert.equal(withoutRetry('Stopped.'), 'Stopped.')
 })
@@ -138,7 +138,7 @@ test('a retry that fails again says still', () => {
 })
 
 test('an error splits into its one-line head and the Retry hint under it', () => {
-  assert.deepEqual(errorParts('Chief of Staff still isn’t answering. Retry, or check it in Setup.'), { head: 'Chief of Staff still isn’t answering.', hint: 'Retry, or check it in Setup.' })
+  assert.deepEqual(errorParts('Release Report still isn’t answering. Retry, or check it in Setup.'), { head: 'Release Report still isn’t answering.', hint: 'Retry, or check it in Setup.' })
   assert.deepEqual(errorParts('Ops couldn’t answer. Retry.'), { head: 'Ops couldn’t answer.', hint: 'Retry.' })
   assert.deepEqual(errorParts('Something broke.'), { head: 'Something broke.', hint: '' })
 })

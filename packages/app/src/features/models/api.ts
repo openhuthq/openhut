@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Admin, AntigravitySignIn, CodexSignIn, SeatSignIn, SeatUsage } from '@openhut/common/admin/admin.ts'
-import { Provider, type ProviderId } from '@openhut/common/models/provider.ts'
+import { Provider, type CreateAttempt, type ProviderId } from '@openhut/common/models/provider.ts'
 import { request } from '@/lib/api-client'
+import { openhut } from '@/lib/openhut'
 import { bots } from '@/db/bots'
 import { providers } from '@/db/models'
 import { ADMIN_KEY, codexSignInKey, SEAT_USAGE_KEY } from '@/lib/query-keys'
@@ -11,6 +12,12 @@ const pathOf = (id: ProviderId) => `/api/providers/${id}`
 
 export function useConnectProvider() {
   return providers.useChange({ send: ({ id, apiKey, baseUrl }: { id: ProviderId; apiKey: string; baseUrl?: string }) => request({ schema: Provider, path: pathOf(id), method: 'PATCH', body: { apiKey, baseUrl } }), after: () => void providers.again() })
+}
+
+export function useReportAttempt() {
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: ProviderId } & CreateAttempt) => openhut.fetch({ path: `${pathOf(id)}/attempts`, init: { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } }),
+  })
 }
 
 export function useRefreshProvider() {
@@ -61,8 +68,7 @@ export function useCodexSignIn(onSignedIn: () => void) {
   useEffect(() => {
     if (!done || finished.current) return
     finished.current = true
-    onSignedIn()
-    void providers.again()
+    void Promise.resolve(providers.again()).finally(onSignedIn)
   }, [done, onSignedIn])
   return { signIn: start.data, error: start.error ?? poll.error, restart: () => start.mutate() }
 }

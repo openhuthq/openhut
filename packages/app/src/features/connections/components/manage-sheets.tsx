@@ -39,7 +39,7 @@ const KEY_FIELDS: Partial<Record<Connection['kind'], { name: 'dsn' | 'deployKey'
   mcp: { name: 'token', label: 'New token', placeholder: 'Paste the new token' },
 }
 
-export function BotGrants({ connection, bots, fresh }: { connection: Connection; bots: Bot[]; fresh: boolean }) {
+function BotGrants({ connection, bots, fresh }: { connection: Connection; bots: Bot[]; fresh: boolean }) {
   const grants = useGrants({ connectionId: connection.id })
   const createGrant = useCreateGrant()
   const deleteGrant = useDeleteGrant()

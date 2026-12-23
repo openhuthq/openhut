@@ -9,6 +9,8 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { EmptyState } from '@/components/empty-state'
 import { ErrorNote } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
+import { PhoneNav } from '@/components/phone-nav'
+import { usePhoneBack } from '@/lib/layout'
 import { StatusMark } from '@/components/status-mark'
 import { threadRoute } from '@/config/paths'
 import { ago } from '@/lib/format'
@@ -24,14 +26,16 @@ export function WorkBoard() {
 }
 
 export function BoardView({ roster, work, filter }: { roster: ReturnType<typeof useBots>; work: ReturnType<typeof useWork>; filter: BoardFilter }) {
+  const back = usePhoneBack()
   const bots = roster.data ?? []
   const setFilter = (next: BoardFilter) => navigate(`/work${filterSearch(next)}`, true)
   const byId = new Map(bots.map((bot) => [bot.id, bot]))
   const columns = filterBoard({ threads: work.data ?? [], filter })
   const on = filter.status.length > 0 || filter.agent.length > 0
   return <section aria-label="Work" className="flex min-w-0 flex-1 flex-col bg-canvas">
-    <header className="flex h-[44px] shrink-0 items-center gap-2 border-b-[0.5px] border-hair pr-3 pl-5">
-      <span className="flex text-mute"><I icon={KanbanIcon} size={16} /></span>
+    <header className="flex h-[44px] shrink-0 items-center gap-2 border-b-[0.5px] border-hair pr-3 pl-5 phone:h-14 phone:px-4">
+      <PhoneNav back className="hidden self-center phone:grid" onClick={back} />
+      <span className="flex text-mute phone:hidden"><I icon={KanbanIcon} size={16} /></span>
       <h1 className="m-0 text-sm font-medium text-ink">Work</h1>
       {(work.error || roster.error) && <div className="flex min-w-0 items-center">
         <ErrorNote className="max-h-10 overflow-y-auto py-0" message={work.error?.message ?? roster.error?.message} />
@@ -56,13 +60,13 @@ export function BoardView({ roster, work, filter }: { roster: ReturnType<typeof 
         </DropdownMenu>
       </span>
     </header>
-    {work.data && unmatched({ columns, filter }) ? <NoMatches /> : <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pt-4 pb-4">
+    {work.data && unmatched({ columns, filter }) ? <NoMatches /> : <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pt-4 phone:px-4 pb-4">
       {columns.map((column) => <Lane key={column.state} column={column} byId={byId} loaded={!!work.data} pending={work.isPending || (!!column.threads.length && roster.isPending)} />)}
     </div>}
   </section>
 }
 
-export function NoMatches() {
+function NoMatches() {
   return <EmptyState className="m-auto" line="No work matches these filters." action={<Button variant="secondary" onClick={() => navigate('/work', true)}>Clear filters</Button>} />
 }
 
@@ -136,11 +140,11 @@ function Lane({ column, byId, loaded, pending }: { pending: boolean; column: Col
   </section>
 }
 
-export function LaneTitle({ column, loaded = true }: { column: Column; loaded?: boolean }) {
+function LaneTitle({ column, loaded = true }: { column: Column; loaded?: boolean }) {
   return <><StatusMark mark={STATE_MARK[column.state]} size={14} />{column.label}<span className="font-normal text-mute tabular-nums">{loaded && column.threads.length}</span></>
 }
 
-export function Badge({ state, children }: { state: Column['state']; children: ReactNode }) {
+function Badge({ state, children }: { state: Column['state']; children: ReactNode }) {
   return <span className="relative flex size-7 shrink-0">
     {children}
     <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full bg-card"><StatusMark mark={STATE_MARK[state]} size={12} /></span>

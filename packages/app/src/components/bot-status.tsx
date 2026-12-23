@@ -14,10 +14,6 @@ const STATES: Record<ReturnType<typeof botState>, [Tone, string]> = {
   setup_failed: ['bad', 'Couldn’t start'],
 }
 
-export function toneOf(bot: Bot): Tone {
-  return STATES[botState(bot)][0]
-}
-
 export function troubleOf(bot: Bot): string | undefined {
   const [tone, word] = STATES[botState(bot)]
   return tone === 'bad' ? word : undefined

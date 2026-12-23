@@ -34,13 +34,12 @@ import { KeysList } from '@/features/bots/components/secrets'
 import { ActivityList } from '@/features/bots/components/activity-dialog'
 import { SkillsBrowser, type Crumb, type SkillSelection } from '@/features/bots/components/skills-dialog'
 import { DEFAULT_SOUL, soulOf } from '@openhut/common/bots/soul.ts'
-import { EGGHEAD } from '@openhut/common/bots/profiles.ts'
 import { useDeleteBot, useUpdateBot } from '@/db/bots'
 import { useChannels, useDeleteChannel } from '@/features/bots/api/channels'
 import { useCreateGrant, useGrants, useConnections } from '@/db/connections'
 import { ORDER } from '@/features/bots/channels/channel-kinds'
 import { useIsAdmin } from '@/db/people'
-import { sizeOf, useComputers } from '@/db/computers'
+import { sizeOf, useComputers, useHomeComputer } from '@/db/computers'
 import { ModelRows } from '@/features/bots/components/model-rows'
 import { byName, connectionBrand, integration, kindNote } from '@/config/catalog'
 import { useRoutines } from '@/db/routines'
@@ -70,7 +69,6 @@ const SETUP_TABS = [
 const LINE = 'flex h-[42px] w-full items-center gap-3 text-sm text-ink no-underline'
 const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[58px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:h-auto phone:[&>*]:min-h-12 phone:[&>*]:px-3.5 phone:[&>*]:gap-4 phone:[&>*]:text-[16px]'
 const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-sm text-body'
-const ICON_ACTION = 'grid size-8 phone:size-11 place-items-center rounded-lg p-0 text-mute hover:bg-hover hover:text-ink'
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', telegram: 'Telegram' }
 
 export function SetupDialog({ bot, tab, onClose, children, skill }: { skill?: SkillSelection; bot: Bot; tab: string | undefined; onClose: () => void; children?: ReactNode }) {
@@ -170,10 +168,10 @@ function GeneralPane({ bot }: { bot: Bot }) {
           <Press disabled={!bot.canEdit} onClick={() => open('does')} className="h-auto max-w-full truncate p-0 phone:h-11 phone:w-full text-sm font-normal text-mute hover:text-ink">{bot.summary || 'Add what it does'}</Press>
         </span>
         <span className="flex shrink-0 items-center gap-0.5 phone:flex-col">
-          {bot.canEdit && bot.profile !== EGGHEAD.profile && <Button size="icon" variant="ghost" aria-pressed={bot.featured} aria-label={bot.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={bot.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} disabled={pin.isPending} onClick={() => pin.mutate({ featured: !bot.featured })}>
+          {bot.canEdit && <Button size="icon" variant="ghost" aria-pressed={bot.featured} aria-label={bot.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={bot.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} disabled={pin.isPending} onClick={() => pin.mutate({ featured: !bot.featured })}>
             <I icon={bot.featured ? PinOffIcon : PinIcon} size={16} />
           </Button>}
-          {bot.canManage && bot.profile !== EGGHEAD.profile && <DeleteBot bot={bot} />}
+          {bot.canManage && <DeleteBot bot={bot} />}
         </span>
       </div>
       <Feedback error={pin.error} message="Couldn’t change the pin. Try again." />
@@ -189,7 +187,7 @@ function GeneralPane({ bot }: { bot: Bot }) {
         <PushRow bot={bot} />
       </Group>
       <Group title="Capabilities" note={`Running code is always on. Turn on what else ${bot.name} may use.`}>
-        <label className={GROW}><Tile hue="text-hue-sky" icon={Globe02Icon} /><Two title="Browser" note={bot.computer ? 'Needs OpenHut Cloud' : 'A real Chrome it drives, and you can take over'} />
+        <label className={GROW}><Tile hue="text-hue-sky" icon={Globe02Icon} /><Two title="Browser" note={bot.computer ? `Doesn’t work on ${bot.computer.name} yet` : 'A real Chrome it drives, and you can take over'} />
           <Switch className="ml-auto" checked={bot.browser && !bot.computer} aria-label="Browser" disabled={!bot.canEdit || !!bot.computer || browser.isPending} onCheckedChange={() => browser.mutate({ browser: !bot.browser })} /></label>
         <Feedback className="px-3 py-2" error={browser.error} message="Couldn’t change browser access. Try again." />
         <CoderRows bot={bot} onChange={(selected) => coders.mutate({ coders: selected })} />
@@ -232,8 +230,8 @@ function ComputerRow({ bot }: { bot: Bot }) {
   const mine = bot.computer && computers?.find(({ id }) => id === bot.computer?.id)
   const memory = (bot.browser ? BOT_BOX.computerMemoryMib : BOT_BOX.memoryMib) / 1024
   const hosted = [`${BOT_BOX.cpus} vCPU`, `${memory} GB`, ...bot.browser ? ['Chrome'] : []]
-  const chips = bot.computer ? [...mine ? sizeOf(mine) : [], 'No credits used'] : hosted
-  const here = cloud ? 'OpenHut Cloud' : 'This server'
+  const chips = bot.computer ? [...mine ? sizeOf(mine) : [], ...cloud ? ['No credits used'] : []] : hosted
+  const here = useHomeComputer()
   const [tone, word]: [Tone, string] = bot.asleep ? ['off', 'Asleep'] : bot.health === 'starting' ? ['wait', 'Starting'] : bot.health === 'answering' ? ['on', 'Awake'] : ['bad', 'Not answering']
   const pick = (computerId: string | null) => { if (computerId !== (bot.computer?.id ?? null)) move.mutate({ computerId }) }
   return <>
@@ -241,16 +239,16 @@ function ComputerRow({ bot }: { bot: Bot }) {
       <span className="grid min-w-0 flex-1 gap-1"><span className="truncate text-sm text-ink">{bot.computer?.name ?? here}</span>
         <span className="flex flex-wrap gap-1.5">{chips.map((chip) => <span key={chip} className="rounded-md bg-hover px-1.5 py-px text-xs text-body">{chip}</span>)}</span></span>
       {!bot.computer && <span className="flex items-center gap-1.5 text-sm text-body"><Dot tone={tone} />{word}</span>}
-      {cloud && admin && <DropdownMenu>
+      {admin && <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="sm" disabled={move.isPending} />}>{move.isPending ? 'Moving…' : 'Change'}</DropdownMenuTrigger>
         <MenuCard label="Computer" row>
           {computers?.map((each) => <Choice key={each.id} name={each.name} detail={sizeOf(each).join(' · ')} selected={each.id === bot.computer?.id} onClick={() => pick(each.id)} />)}
-          <Choice name="OpenHut Cloud" detail="Uses credits" selected={!bot.computer} onClick={() => pick(null)} />
+          <Choice name={here} detail={cloud ? 'Uses credits' : undefined} selected={!bot.computer} onClick={() => pick(null)} />
           <Choice name="Connect a computer…" onClick={() => navigate('/settings/computers?open=connect')} />
         </MenuCard>
       </DropdownMenu>}
     </div>
-    {cloud && admin && <p className="m-0 px-3 py-2 text-xs text-mute">If you move it, files stay on the old computer. Browser needs OpenHut Cloud.</p>}
+    {admin && <p className="m-0 px-3 py-2 text-xs text-mute">If you move it, files stay on the old computer. Browser only works on {here === 'This server' ? 'this server' : here}.</p>}
     {move.error && <p role="alert" className="m-0 px-3 py-2 text-caption text-fail">{move.error.message}</p>}
   </>
 }

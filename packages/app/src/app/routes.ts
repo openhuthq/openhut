@@ -1,4 +1,5 @@
 import { BOT_DIALOGS, type BotDialog } from '../config/paths.ts'
+import { withoutBase } from '../lib/base.ts'
 
 export type Route =
   | { page: 'home'; adding: boolean }
@@ -41,6 +42,14 @@ export function routeOf(path: string): Route {
   const known = BOT_DIALOGS.find((each) => each === dialog)
   if (!known || (detail && !DETAILED.has(known))) return MISSING
   return { page: 'bot', botId: id, dialog: known, detail: detail || undefined }
+}
+
+export function fromOtherPage(): boolean {
+  const from: unknown = history.state?.from
+  const here = withoutBase(location.pathname).split('/').slice(0, 3).join('/')
+  if (typeof from !== 'string') return false
+  if (from === '/work' || from.startsWith('/work?') || from === '/inbox') return true
+  return from.startsWith('/bots/') && from !== here && !from.startsWith(`${here}/`)
 }
 
 export function hasParentEntry(from: unknown, parent: string) {

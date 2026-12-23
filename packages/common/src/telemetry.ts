@@ -1,14 +1,21 @@
 export const SOURCES = ['search', 'organic', 'reddit', 'github', 'x', 'direct', 'other'] as const
 export type Source = typeof SOURCES[number]
 
+export const DEVICES = ['web', 'phone'] as const
+export type Device = typeof DEVICES[number]
+
 type Shape = { text: readonly string[]; numbers: readonly string[] }
 export const TELEMETRY_EVENTS = {
   web_app_clicked: { text: ['location', 'source'], numbers: [] },
   self_host_clicked: { text: ['location', 'source'], numbers: [] },
   download_clicked: { text: ['platform', 'location', 'source'], numbers: [] },
+  signup_opened: { text: ['source', 'device'], numbers: [] },
   team_country: { text: [], numbers: [] },
-  team_created: { text: ['source'], numbers: [] },
-  model_connected: { text: [], numbers: [] },
+  team_created: { text: ['source', 'device'], numbers: [] },
+  model_picked: { text: ['model'], numbers: [] },
+  model_failed: { text: ['model', 'reason'], numbers: [] },
+  model_connected: { text: ['model'], numbers: [] },
+  first_message_sent: { text: ['wording'], numbers: [] },
   member_joined: { text: [], numbers: [] },
   run_finished: { text: ['asked_by', 'outcome'], numbers: ['ms', 'cost_usd', 'tokens'] },
   container_stopped: { text: [], numbers: ['cost_usd'] },
@@ -16,7 +23,7 @@ export const TELEMETRY_EVENTS = {
 } as const satisfies Record<string, Shape>
 
 export const TELEMETRY_MAX_BATCH = 100
-export const BROWSER_EVENTS: readonly TelemetryName[] = ['web_app_clicked', 'self_host_clicked', 'download_clicked']
+export const BROWSER_EVENTS: readonly TelemetryName[] = ['web_app_clicked', 'self_host_clicked', 'download_clicked', 'signup_opened']
 export const INSTALL_KINDS = ['cloud', 'server'] as const
 
 export type TelemetryName = keyof typeof TELEMETRY_EVENTS

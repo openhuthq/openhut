@@ -4,7 +4,7 @@ export function previewOf({ bot, threads }: { bot: { id: string; name: string; i
   return { text: plainText({ text: newest.preview, name: bot.name }) || (newest.id === bot.id ? 'Main thread' : newest.title), at: newest.updatedAt }
 }
 
-export function plainText({ text, name }: { text: string; name: string }): string {
+function plainText({ text, name }: { text: string; name: string }): string {
   return text.split('\n')
     .map((line) => line.replace(/^\s*(#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+)/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~]/g, '').trim())
     .filter((line) => line && line.toLowerCase() !== name.trim().toLowerCase())

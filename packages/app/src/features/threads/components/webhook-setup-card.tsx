@@ -14,7 +14,6 @@ import { useBot } from '@/db/bots'
 import { webhookSetupQuery } from '@/features/threads/api/threads'
 import { ChatCard, CardBody, CardFoot, CardHead } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
-import { cn } from '@/lib/utils'
 
 export const WebhookSetup = z.object({
   webhookId: z.string(),

@@ -11,7 +11,7 @@ const DELETED_SKILL = Deleted('skill')
 
 const pathOf = (skillId: string) => `/api/skills/${encodeURIComponent(skillId)}`
 
-export const skills = defineStore<Skill>({
+const skills = defineStore<Skill>({
   name: 'skills',
   part: (skill) => skill.agentId,
   load: async (botId) => (await request({ schema: SKILL_LIST, of: botId, path: `/api/skills?${new URLSearchParams({ agentId: botId })}` })).data,

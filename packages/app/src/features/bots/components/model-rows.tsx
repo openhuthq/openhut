@@ -13,7 +13,7 @@ import type { ProviderId } from '@openhut/common/models/provider.ts'
 import { ModelSetup } from '@/lib/model-setup'
 import { RowValue } from '@/components/rows'
 
-export function useBotProviders(_bot: Bot) {
+function useBotProviders(_bot: Bot) {
   return useProviders().data
 }
 

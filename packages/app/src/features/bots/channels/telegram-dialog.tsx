@@ -14,7 +14,6 @@ import { fieldError, formError } from '@/lib/api-client'
 import { useCopy } from '@/components/copy-button'
 import { formValues } from '@/lib/form'
 import { Feedback } from '@/components/feedback'
-import { cn } from '@/lib/utils'
 import { PersonFace } from '@/components/person-face'
 
 export function TelegramDialog({ bot, channel, onClose }: { bot: Bot; channel: Channel | undefined; onClose: () => void }) {

@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import * as z from 'zod/mini'
 import { Clock01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { CODER_LOOK, type Bot } from '@openhut/common/bots/bot.ts'
 import { CoderMark } from '@/components/coder-mark'

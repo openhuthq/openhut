@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { ConfirmButton, ConfirmDialog } from '@/components/confirm-button'
-import { Delete02Icon, Link01Icon, Building03Icon, ComputerIcon, Download04Icon, Globe02Icon, Mic01Icon, Moon02Icon, SmartPhone01Icon, Sun03Icon, MicOff01Icon } from '@hugeicons/core-free-icons'
+import { Delete02Icon, Link01Icon, Building03Icon, ComputerIcon, Download04Icon, Globe02Icon, Mic01Icon, Moon02Icon, Sun03Icon, MicOff01Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,14 +19,13 @@ import { setTheme, useLook, useTheme, type Theme } from '@/lib/theme'
 import { Feedback } from '@/components/feedback'
 import { ErrorNote, LoadError } from '@/components/error-note'
 import { TOUCH, useMedia } from '@/lib/media'
-import { isPhone } from '@/lib/native'
 import { useSetVoice, useVoice } from '@/lib/dictation'
 import { Glyph } from '@/components/glyph'
 import { providerInfo, VOICE_PROVIDERS } from '@openhut/common/models/provider.ts'
 import { SettingsPicker } from '@/components/settings-picker'
 
 const THEMES = [
-  { value: 'system', name: 'System', icon: isPhone() ? SmartPhone01Icon : ComputerIcon },
+  { value: 'system', name: 'System', icon: ComputerIcon },
   { value: 'light', name: 'Light', icon: Sun03Icon },
   { value: 'dark', name: 'Dark', icon: Moon02Icon },
 ] as const
@@ -151,9 +150,11 @@ function SaveField({ name, label, value, placeholder, onSave, failed, pending, r
 function ThemeRow() {
   const theme = useTheme()
   const look = useLook()
-  return <Row icon={<I icon={look === 'dark' ? Moon02Icon : Sun03Icon} size={20} className="text-hue-slate" />} title="Theme" note={isPhone() ? 'On this phone' : 'In this browser'} wide>
-    <ToggleGroup variant="segmented" aria-label="Theme" value={theme} onPick={(value) => setTheme(value as Theme)} className="phone:grid phone:w-full phone:grid-cols-3">
-      {THEMES.map(({ value, name, icon }) => <ToggleGroupItem key={value} value={value} className="text-caption justify-center phone:h-11 phone:px-1 phone:text-[15px] phone:[&_svg]:hidden"><I icon={icon} size={14} />{name}</ToggleGroupItem>)}
+  const at = THEMES.findIndex(({ value }) => value === theme)
+  return <Row icon={<I icon={look === 'dark' ? Moon02Icon : Sun03Icon} size={20} className="text-hue-slate" />} title="Theme" note={THEMES[at]?.name}>
+    <ToggleGroup variant="segmented" aria-label="Theme" value={theme} onPick={(value) => setTheme(value as Theme)} className="relative gap-0 rounded-full p-[3px]">
+      <span aria-hidden data-moves data-at={at} className="absolute top-[3px] left-[3px] h-7 w-9 rounded-full bg-raised dark:bg-ink/15 shadow-[0_1px_2px_oklch(0%_0_0/.12)] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(.34,1.4,.64,1)] phone:h-11 phone:w-12 data-[at=1]:translate-x-full data-[at=2]:translate-x-[200%]" />
+      {THEMES.map(({ value, name, icon }) => <ToggleGroupItem key={value} value={value} aria-label={name} title={name} className="relative h-7 w-9 justify-center rounded-full px-0 data-pressed:bg-transparent data-pressed:shadow-none phone:h-11 phone:w-12"><I icon={icon} size={16} /></ToggleGroupItem>)}
     </ToggleGroup>
   </Row>
 }
@@ -190,7 +191,7 @@ function WebsiteRow() {
   const update = useUpdateInstallSettings()
   const website = (admin ? settings.data?.website : me?.website) ?? ''
   if (!admin) return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={website.replace(/^https?:\/\//, '') || 'Not set'} />
-  return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={isPhone() ? 'Its logo shows at the top of the bot list' : 'Its logo shows at the top of the sidebar'} wide>
+  return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={'Its logo shows at the top of the sidebar'} wide>
     <SaveField failed={update.isError} pending={update.isPending} reset={update.reset} key={website} name="website" label="Website" value={website.replace(/^https?:\/\//, '')} placeholder="example.com" onSave={(value) => update.mutate({ website: value })} />
   </Row>
 }

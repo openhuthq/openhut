@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { meterLevel, problemOf, spaced, wav } from '../../../src/features/threads/voice.ts'
+import { problemOf, spaced, wav } from '../../../src/features/threads/voice.ts'
 
 test('a wav is a 16 kHz mono 16-bit file with clipped samples', async () => {
   const file = wav(new Float32Array([0, 1, -1, 2]))
@@ -25,10 +25,4 @@ test('dictated words get a space from the text around them', () => {
   assert.equal(spaced({ before: '', text: 'hi', after: '' }), 'hi')
   assert.equal(spaced({ before: 'say', text: 'hi', after: 'now' }), ' hi ')
   assert.equal(spaced({ before: 'say ', text: 'hi', after: ' now' }), 'hi')
-})
-
-test('the phone meter suppresses noise and clips peaks', () => {
-  assert.equal(meterLevel(0.001), 0)
-  assert.ok(meterLevel(0.25) > 0.45 && meterLevel(0.25) < 0.5)
-  assert.equal(meterLevel(1.1), 1)
 })
