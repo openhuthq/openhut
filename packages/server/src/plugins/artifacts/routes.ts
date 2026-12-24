@@ -1,10 +1,10 @@
 import * as z from 'zod'
-import { KeepAwake, UpdateArtifact } from '@openhut/common/artifacts.ts'
+import { UpdateArtifact } from '@openhut/common/artifacts.ts'
 import { IdParams } from '../../server/platform/responses.ts'
 import { defineController, RateLimits, securityAccess } from '../../server/platform/security-access.ts'
 import { artifactService } from './service.ts'
 
-export const SANDBOX = 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals; frame-ancestors \'self\''
+const SANDBOX = 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals; frame-ancestors \'self\''
 
 const NEW_TAB = '<script>addEventListener("click",(e)=>{const a=e.target.closest&&e.target.closest("a[href]");if(a&&!a.target&&a.origin!==location.origin){a.target="_blank";a.rel="noopener"}},true)</script>'
 
@@ -17,7 +17,6 @@ export const artifactController = defineController(async (app) => {
   app.get('/', ListRequest, async (req) => artifactService.list({ actor: req.actor, botId: req.query.agent }))
   app.get('/:id', { config: { security: securityAccess.member() }, schema: { params: IdParams } }, async (req) => artifactService.view({ actor: req.actor, id: req.params.id }))
   app.patch('/:id', UpdateRequest, async (req) => artifactService.update({ actor: req.actor, id: req.params.id, patch: req.body }))
-  app.patch('/:id/live', { config: { security: securityAccess.member() }, schema: { params: IdParams, body: KeepAwake } }, async (req) => artifactService.keepAwake({ actor: req.actor, id: req.params.id, awake: req.body.awake }))
   app.post('/:id/links', { config: { security: securityAccess.member() }, schema: { params: IdParams } }, async (req) => artifactService.resetLink({ actor: req.actor, id: req.params.id }))
   app.delete('/:id', { config: { security: securityAccess.member() }, schema: { params: IdParams } }, async (req, reply) => {
     await artifactService.remove({ actor: req.actor, id: req.params.id })

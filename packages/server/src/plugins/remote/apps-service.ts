@@ -23,6 +23,16 @@ const GONE = 'That app was already removed.'
 export const mcpAddress = (): string => `${stableAddress()}/mcp`
 
 export const mcpApps = {
+  async feedback(actor: Caller): Promise<boolean> {
+    const row = await db.selectFrom('member').select('mcp_feedback').where('id', '=', actor.id).executeTakeFirstOrThrow()
+    return row.mcp_feedback
+  },
+
+  async setFeedback(actor: Caller, feedback: boolean) {
+    await db.updateTable('member').set({ mcp_feedback: feedback }).where('id', '=', actor.id).executeTakeFirstOrThrow()
+    return { feedback }
+  },
+
   async list({ actor }: { actor: Caller }): Promise<McpApp[]> {
     const rows = await db.selectFrom('mcp_app').selectAll().where('member_id', '=', actor.id).orderBy(sql`coalesce(last_used_at, created_at)`, 'desc').execute()
     return rows.map(appOf)
@@ -76,13 +86,13 @@ export const mcpApps = {
 
   async open({ req, accountId, clientId, issuedAt }: { req: FastifyRequest; accountId: string; clientId: string; issuedAt: number }): Promise<McpAccess | undefined> {
     const row = await db.selectFrom('mcp_app as p').innerJoin('member as m', 'm.id', 'p.member_id').innerJoin('account as a', 'a.id', 'm.account_id')
-      .select(['p.id', 'p.name', 'p.scopes', 'm.id as member_id', 'm.role', 'a.email'])
+      .select(['p.id', 'p.name', 'p.scopes', 'm.mcp_feedback', 'm.id as member_id', 'm.role', 'a.email'])
       .where('p.client_id', '=', clientId).where('p.created_at', '<', new Date((issuedAt + 1) * 1000)).where('m.account_id', '=', accountId).where('m.removed_at', 'is', null).executeTakeFirst()
     if (!row) return undefined
     const now = new Date()
     await db.updateTable('mcp_app').set({ last_used_at: now, ...placeOf(req) }).where('id', '=', row.id)
       .where((eb) => eb.or([eb('last_used_at', 'is', null), eb('last_used_at', '<', new Date(now.getTime() - USED_EVERY_MS))])).execute()
-    return { caller: { id: row.member_id, email: row.email, role: row.role }, app: row.name, scopes: new Set(row.scopes) }
+    return { caller: { id: row.member_id, email: row.email, role: row.role }, app: row.name, scopes: new Set(row.scopes.filter((scope) => scope !== 'feedback' || row.mcp_feedback)) }
   },
 
   async offer(): Promise<void> {

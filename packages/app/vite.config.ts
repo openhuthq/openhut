@@ -29,6 +29,5 @@ export default defineConfig(({ command }) => ({
   server: { proxy: {
     [`^${BASE}/api`]: { target: RUNTIME, ws: true, headers: { authorization: 'Bearer dev' }, rewrite: unbased },
     [`^${BASE}/a/`]: { target: RUNTIME, rewrite: unbased },
-    [`^${BASE}/live/`]: { target: RUNTIME, ws: true, rewrite: unbased },
   } },
 }))

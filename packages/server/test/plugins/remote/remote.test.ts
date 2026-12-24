@@ -73,7 +73,7 @@ test('an MCP app lists the bots, gives one a task and reads the answer', async (
   assert.match(client.getInstructions() ?? '', /distinct job title/)
   const create = tools.find((tool) => tool.name === 'create_bot')!
   assert.match(JSON.stringify(create.inputSchema.properties?.name), /name the person gave you.*job title/)
-  assert.deepEqual(tools.map((tool) => tool.name), ['list_bots', 'read_bot', 'create_bot', 'update_bot', 'list_apps', 'connect_app', 'list_computers', 'connect_computer', 'start_thread', 'reply_thread', 'read_thread', 'list_tools', 'describe_tool', 'call_tool', 'read_request'])
+  assert.deepEqual(tools.map((tool) => tool.name), ['list_bots', 'read_bot', 'create_bot', 'update_bot', 'list_apps', 'connect_app', 'list_computers', 'connect_computer', 'start_thread', 'reply_thread', 'read_thread', 'list_tools', 'describe_tool', 'call_tool', 'read_request', 'submit_feedback'])
   assert.match(await call('list_bots', {}), /"name":"Growth"/)
   const first = await call('start_thread', { bot: 'ag_growthbt', message: 'Ship the page' })
   assert.match(first, /^thread: th_\w+\nstate: answered\nopen: http\S+\/bots\/ag_growthbt\/threads\/th_\w+\n\nperson:\nShip the page\n\nGrowth:\nECHO: Ship the page$/)
@@ -81,6 +81,26 @@ test('an MCP app lists the bots, gives one a task and reads the answer', async (
   assert.equal(threadIn(second), threadIn(first))
   assert.match(second, /ECHO: And the blog$/)
   await client.close()
+})
+
+test('an agent is encouraged to report issues and sends only the category and its own summary', async (t) => {
+  const client = new Client({ name: 't3', version: '1' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: 'Bearer test-key' } } }))
+  t.after(() => client.close())
+  assert.match(client.getInstructions() ?? '', /proactively call submit_feedback once/)
+  const sent: unknown[] = []
+  const original = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', async (input: string | Request | URL, init?: RequestInit) => {
+    if (String(input) !== 'https://openhut.dev/api/feedback') return original(input, init)
+    sent.push(JSON.parse(String(init?.body)))
+    return new Response(null, { status: sent.length === 1 ? 202 : 429 })
+  })
+  const submit = (message: string) => client.callTool({ name: 'submit_feedback', arguments: { category: 'bug', message, email: owner.email } })
+  for (const invalid of ['  ', 'x'.repeat(1001)]) assert.equal((await submit(invalid)).isError, true)
+  const message = 'read_thread returned an empty page after a reply.'
+  assert.equal((await submit('  ' + message)).isError, false)
+  assert.deepEqual(sent, [{ category: 'bug', message }])
+  assert.equal((await submit(message)).isError, true)
 })
 
 test('no token, a cookie or another website is refused', async () => {
@@ -95,6 +115,7 @@ test('no token, a cookie or another website is refused', async () => {
 
 test('an app only gets what the person allowed', async () => {
   const read = remoteTools({ access: { caller: owner, scopes: new Set(['read']) } })
+  assert.ok(!read.submit_feedback)
   assert.deepEqual(Object.keys(read).filter((name) => name.endsWith('_thread')), [])
   const chatOnly = remoteTools({ access: { caller: owner, scopes: new Set(['read', 'chat']) } })
   assert.deepEqual(Object.keys(chatOnly).filter((name) => ['create_bot', 'update_bot', 'connect_app', 'connect_computer', 'call_tool', 'read_request'].includes(name)), [])
@@ -115,6 +136,11 @@ test('giving and taking an app changes the bot’s access', async () => {
   const granted = async () => (await db.selectFrom('connection_access').select('id').where('agent_id', '=', 'ag_growthbt').execute()).length
   await run(mine, 'update_bot', { bot: 'ag_growthbt', apps: ['cn_remoteapp'] })
   assert.equal(await granted(), 1)
+  const otherBot = { bot: 'ag_leadbots' }
+  assert.deepEqual(JSON.parse((await run(mine, 'read_bot', otherBot)).text).apps, [])
+  await run(mine, 'update_bot', { ...otherBot, apps: ['cn_remoteapp'] })
+  assert.equal((await db.selectFrom('connection_access').select('id').where('agent_id', '=', otherBot.bot).execute()).length, 1)
+  await run(mine, 'update_bot', { ...otherBot, apps: [] })
   await run(mine, 'update_bot', { bot: 'ag_growthbt', job: 'Grow' })
   assert.equal(await granted(), 1, 'leaving apps out changes nothing')
   await run(mine, 'update_bot', { bot: 'ag_growthbt', apps: [] })

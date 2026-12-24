@@ -118,7 +118,7 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
     two_factor_enabled boolean not null default false, approved_at timestamptz, created_at timestamptz not null default now(), updated_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists member (
     org_id text not null default ${sql.lit(HOME_ORG)}, id text primary key, account_id text not null references account(id),
-    role text not null check (role in ('owner', 'admin', 'member')), created_at timestamptz not null default now(), removed_at timestamptz)`.execute(db)
+    role text not null check (role in ('owner', 'admin', 'member')), mcp_feedback boolean not null default true, created_at timestamptz not null default now(), removed_at timestamptz)`.execute(db)
   await sql`create unique index if not exists member_account on member (org_id, account_id) where removed_at is null`.execute(db)
   await sql`create unique index if not exists member_owner on member (org_id) where role = 'owner'`.execute(db)
   await sql`create table if not exists session (

@@ -27,18 +27,18 @@ test('the organization switcher marks the organization whose path the page is un
   assert.equal(sameHut({ url: 'not a url', here, base: '/acme' }), false)
 })
 
-test('hutPage is true only for a bot page on this hut, so server pages like live previews still open in a new tab', () => {
+test('hutPage is true only for a bot page on this hut, so shared pages still open in a new tab', () => {
   const here = 'https://cloud.openhut.dev/acme/bots/ag_1'
   assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/bots/ag_1/a/art_1', here, base: '/acme' }), true)
   assert.equal(hutPage({ url: '/acme/bots/ag_2', here, base: '/acme' }), true)
-  assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/live/tok/', here, base: '/acme' }), false)
+  assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/share/tok', here, base: '/acme' }), false)
   assert.equal(hutPage({ url: 'https://cloud.openhut.dev/other/bots/ag_1', here, base: '/acme' }), false)
   assert.equal(hutPage({ url: 'https://github.com/bots/x', here, base: '/acme' }), false)
 })
 
-test('inSheet keeps phone links in the app: other sites and new-window links (like live previews) open in the sheet', () => {
+test('inSheet keeps phone links in the app: other sites and new-window links open in the sheet', () => {
   const here = 'https://cloud.openhut.dev/acme/bots/ag_1'
   assert.equal(inSheet({ url: 'https://github.com/x', target: '', here }), true)
-  assert.equal(inSheet({ url: 'https://cloud.openhut.dev/openhut/live/tok/', target: '_blank', here }), true)
+  assert.equal(inSheet({ url: 'https://cloud.openhut.dev/openhut/share/tok', target: '_blank', here }), true)
   assert.equal(inSheet({ url: 'https://cloud.openhut.dev/acme/bots/ag_2', target: '', here }), false)
 })

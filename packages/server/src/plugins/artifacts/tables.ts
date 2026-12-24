@@ -7,7 +7,7 @@ export async function createTables(db: Kysely<Database>): Promise<void> {
     access text not null default 'private' check (access in ('private', 'team', 'link')), people text[] not null default '{}',
     entry text not null default 'index.html', share_token text unique, ver integer not null default 1,
     created_at timestamptz not null default now(), updated_at timestamptz not null default now())`.execute(db)
-  await sql`alter table artifact add column if not exists live_port integer, add column if not exists preview_token text unique`.execute(db)
+  await sql`alter table artifact drop column if exists live_port, drop column if exists preview_token`.execute(db)
   await sql`create index if not exists artifact_agent on artifact (agent_id, updated_at desc)`.execute(db)
   await sql`create table if not exists artifact_file (
     artifact_id text not null references artifact(id) on delete cascade, path text not null, type text not null, key text, size integer, body bytea,

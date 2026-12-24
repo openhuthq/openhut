@@ -25,7 +25,7 @@ export const botController = defineController(async (app) => {
 export const grantController = defineController(async (app) => {
   app.get('/', ListGrantsRequest, async (req) => {
     const visible = await botService.visibleIds({ actor: req.actor })
-    return listOf({ req, data: (await botService.listGrants(req.query)).filter((grant) => visible.has(grant.agentId)) })
+    return listOf({ req, data: (await botService.listGrants({ botId: req.query.agentId, connectionId: req.query.connectionId })).filter((grant) => visible.has(grant.agentId)) })
   })
 
   app.post('/', CreateGrantRequest, async (req) => botService.createGrant({ actor: req.actor, ...req.body }))

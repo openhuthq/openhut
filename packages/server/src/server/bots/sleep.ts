@@ -9,7 +9,7 @@ import { turns } from '../threads/turns.ts'
 import { botService } from './bot-service.ts'
 import { durable } from '../../core/durable.ts'
 
-export const IDLE_MS = 3 * 60_000
+const IDLE_MS = 3 * 60_000
 const ENSURE_MS = 60_000
 export const WAIT_MS = 2 * 60_000
 const LATER = sql<Date>`greatest(last_active_at, now())`

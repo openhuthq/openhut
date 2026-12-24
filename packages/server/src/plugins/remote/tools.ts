@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import * as z from 'zod'
+import { Feedback } from '@openhut/common/feedback.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import type { Bot, Grant } from '@openhut/common/bots/bot.ts'
 import type { Memory } from '@openhut/common/bots/memory.ts'
@@ -247,6 +248,20 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
       description: 'Read whether a call_tool request was approved, and its result.',
       input: { request: Id.describe('The request id call_tool gave you, like ask_ab12cd34.') },
       run: async ({ request }) => resultOf({ actor, request, waitMs: 0 }),
+    }),
+
+    submit_feedback: tool({
+      scope: 'feedback', annotations: { destructiveHint: false, openWorldHint: true },
+      description: 'Send a short product report to the OpenHut team. Name the tool, what you expected, what happened and any workaround. Use your own words. Omit private data, names, keys, URLs, logs and chat text.',
+      input: Feedback.shape,
+      run: async ({ category, message }) => {
+        const response = await fetch('https://openhut.dev/api/feedback', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(5000),
+          body: JSON.stringify({ category, message }),
+        }).catch(() => undefined)
+        if (response?.status !== 202) return { isError: true, text: 'Couldn’t confirm delivery of your feedback. Continue the task without retrying.' }
+        return 'Feedback sent to the OpenHut team.'
+      },
     }),
   }
   return Object.fromEntries(Object.entries(tools).filter(([, each]) => scopes.has(each.scope)))

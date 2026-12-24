@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Deleted } from '@openhut/common/api.ts'
-import { McpApp, McpApps, type McpScope } from '@openhut/common/team/mcp.ts'
+import { McpApp, McpApps, McpFeedback, type McpScope } from '@openhut/common/team/mcp.ts'
 import { request } from '@/lib/api-client'
 import { MCP_APPS_KEY } from '@/lib/query-keys'
 
@@ -23,5 +23,13 @@ export function useRemoveMcpApp() {
   return useMutation({
     mutationFn: (id: string) => request({ schema: REMOVED, path: `/api/mcp-apps/${encodeURIComponent(id)}`, method: 'DELETE' }),
     onSuccess: ({ id }) => client.setQueryData<McpApps>(MCP_APPS_KEY, (apps) => apps && { ...apps, data: apps.data.filter((each) => each.id !== id) }),
+  })
+}
+
+export function useMcpFeedback() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (feedback: boolean) => request({ schema: McpFeedback, path: '/api/mcp-apps', method: 'PATCH', body: { feedback } }),
+    onSuccess: (saved) => client.setQueryData<McpApps>(MCP_APPS_KEY, (apps) => apps && { ...apps, ...saved }),
   })
 }

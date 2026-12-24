@@ -19,7 +19,7 @@ export async function withAccess({ req, run }: { req: FastifyRequest; run: (acce
   const { origin } = req.headers
   if (origin && origin !== new URL(mcpAddress()).origin) throw new HttpError(403, 'Requests from other websites aren’t allowed here.')
   const developer = await devCaller(req)
-  if (developer) return run({ caller: developer, scopes: new Set(McpScope.options) })
+  if (developer) return run({ caller: developer, scopes: new Set(await mcpApps.feedback(developer) ? McpScope.options : McpScope.options.filter((scope) => scope !== 'feedback')) })
   const guarded = requireMcpAuth(auth() as unknown as Parameters<typeof requireMcpAuth>[0], async (_request, claims) => {
     const access = await mcpApps.open({ req, accountId: String(claims.sub), clientId: String(claims.azp), issuedAt: Number(claims.iat) })
     return access ? run(access) : signInAgain()

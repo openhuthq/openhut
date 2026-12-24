@@ -1,6 +1,5 @@
 export const BOT_API_PORT = 8642
 export const SCREEN_PORT = 6080
-export const SCREEN_PORTS = [6080, 5901, 9223]
 export const BOT_HOME = '/opt/data/home'
 export const BOT_BOX = { cpus: 1, memoryMib: 1024, computerMemoryMib: 4096 }
 export const CA_GUEST = '/opt/openhut/vault-ca.pem'

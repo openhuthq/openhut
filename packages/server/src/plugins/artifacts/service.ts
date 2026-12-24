@@ -1,13 +1,9 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { extname } from 'node:path'
 import { sql, type ExpressionBuilder, type Selectable } from 'kysely'
-import type { Artifact, ArtifactAccess, ArtifactCard, ArtifactKind, ArtifactVersion, ArtifactView, KeepAwake, LivePreview, SharedArtifact, UpdateArtifact } from '@openhut/common/artifacts.ts'
-import { BOT_API_PORT, SCREEN_PORTS } from '@openhut/runtime/contract.ts'
+import type { Artifact, ArtifactAccess, ArtifactCard, ArtifactKind, ArtifactVersion, ArtifactView, SharedArtifact, UpdateArtifact } from '@openhut/common/artifacts.ts'
 import { botService } from '../../server/bots/bot-service.ts'
 import { removal } from '../../server/bots/removal.ts'
-import { IDLE_MS, sleep } from '../../server/bots/sleep.ts'
-import { basePath } from '../../server/platform/address.ts'
-import { config } from '../../server/platform/config.ts'
 import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
 import { log } from '../../server/platform/events.ts'
@@ -24,7 +20,6 @@ const READ_BYTES = 400 * 1024
 const SIGNED_MS = 12 * 60 * 60_000
 const HOUR_MS = 60 * 60_000
 const KEPT_MS = 60 * 60_000
-const HELD_HOURS: Record<Exclude<KeepAwake['awake'], 'sleep'>, number> = { open: 0, '1h': 1, '4h': 4 }
 const key = keyFor('artifacts')
 const shown = new Map<string, { at: number; card: ArtifactCard }>()
 
@@ -132,15 +127,6 @@ async function changeAccess({ row, access, add = [], remove = [] }: { row: Row; 
   return db.updateTable('artifact').set({ access: next, people, share_token: shareToken, updated_at: new Date() }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
 }
 
-export const livePath = (token: string): string => `${basePath()}/live/${token}/`
-
-async function liveOf(row: Row): Promise<LivePreview | undefined> {
-  if (!row.live_port || !row.preview_token) return undefined
-  const bot = await db.selectFrom('agent').select(['awake', 'last_active_at']).where('id', '=', row.agent_id).executeTakeFirstOrThrow()
-  const active = bot.last_active_at ? new Date(bot.last_active_at).getTime() : 0
-  return { url: `/live/${row.preview_token}/`, asleep: !bot.awake, heldUntil: active > Date.now() ? new Date(active + IDLE_MS).toISOString() : null }
-}
-
 async function versionsOf(row: Row): Promise<ArtifactVersion[]> {
   const rows = await db.selectFrom('artifact_version').select(['ver', 'title', 'note', 'created_at']).where('artifact_id', '=', row.id).orderBy('ver', 'desc').execute()
   return rows.map((each) => ({ ver: each.ver, title: each.title, note: each.note, createdAt: new Date(each.created_at).toISOString(), src: srcOf({ id: row.id, entry: row.entry, ver: each.ver }) }))
@@ -148,16 +134,13 @@ async function versionsOf(row: Row): Promise<ArtifactVersion[]> {
 
 async function viewOf({ row, canManage }: { row: Row; canManage: boolean }): Promise<ArtifactView> {
   const [artifact] = await artifactsOf([row])
-  const live = canManage ? await liveOf(row) : undefined
   const versions = canManage ? await versionsOf(row) : undefined
-  return { ...artifact!, src: srcOf(row), canManage, people: canManage ? row.people : [], ...canManage && row.access === 'link' && row.share_token && { shareUrl: `/share/${row.share_token}` }, ...live && { live }, ...versions && { versions } }
+  return { ...artifact!, src: srcOf(row), canManage, people: canManage ? row.people : [], ...canManage && row.access === 'link' && row.share_token && { shareUrl: `/share/${row.share_token}` }, ...versions && { versions } }
 }
 
 function showCard({ botId, threadId, artifact }: { botId: string; threadId?: string; artifact: Artifact }): void {
   if (threadId) shown.set(`${botId}:${threadId}`, { at: Date.now(), card: { id: artifact.id, title: artifact.title, kind: artifact.kind, access: artifact.access, size: artifact.size } })
 }
-
-const reserved = (port: number): boolean => [config.port, config.gatewayPort, BOT_API_PORT, ...SCREEN_PORTS].includes(port)
 
 export const artifactService = {
   async publish({ botId, threadId, createdBy, artifact, title, note = '', files, remove = [], ver }: { botId: string; threadId?: string; createdBy: string; artifact?: string; title?: string; note?: string; files: FileInput[]; remove?: string[]; ver?: number }): Promise<Artifact> {
@@ -175,7 +158,7 @@ export const artifactService = {
       const sent = bodies.find((file) => file.path === entry)
       const named = title?.trim() || (!existing?.titled && sent && kindOf(entry) === 'page' ? titleIn(sent.body.toString()) : undefined)
       const saved = existing
-        ? await trx.updateTable('artifact').set({ title: named ?? existing.title, titled: existing.titled || !!title?.trim(), ver: existing.ver + 1, live_port: null, updated_at: new Date() }).where('id', '=', existing.id).returningAll().executeTakeFirstOrThrow()
+        ? await trx.updateTable('artifact').set({ title: named ?? existing.title, titled: existing.titled || !!title?.trim(), ver: existing.ver + 1, updated_at: new Date() }).where('id', '=', existing.id).returningAll().executeTakeFirstOrThrow()
         : await trx.insertInto('artifact').values({ id: newArtifactId(), agent_id: botId, created_by: createdBy, title: named ?? entry.split('/').at(-1)!, titled: !!title?.trim(), entry }).returningAll().executeTakeFirstOrThrow()
       const replaced = [...removed, ...bodies.map((file) => file.path)]
       if (existing) {
@@ -202,29 +185,6 @@ export const artifactService = {
     const [published] = await artifactsOf([row])
     showCard({ botId, threadId, artifact: published! })
     return published!
-  },
-
-  async goLive({ botId, threadId, artifact, port }: { botId: string; threadId?: string; artifact: string; port: number }): Promise<{ title: string; path: string }> {
-    if (reserved(port)) throw new HttpError(400, `Port ${port} belongs to OpenHut. Run your dev server on another port, like 5173.`, { param: 'port' })
-    const row = await db.selectFrom('artifact').selectAll().where('id', '=', artifact).where('agent_id', '=', botId).executeTakeFirst()
-    if (!row) throw notYours(artifact)
-    const saved = await db.updateTable('artifact').set({ live_port: port, preview_token: row.preview_token ?? newShareToken(), updated_at: new Date() }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
-    const [shownNow] = await artifactsOf([saved])
-    showCard({ botId, threadId, artifact: shownNow! })
-    return { title: saved.title, path: livePath(saved.preview_token!) }
-  },
-
-  async keepAwake({ actor, id, awake }: { actor: Caller; id: string } & KeepAwake): Promise<ArtifactView> {
-    const row = await managed({ actor, id })
-    if (awake === 'sleep') await sleep.rest(row.agent_id)
-    else await db.updateTable('agent').set({ last_active_at: new Date(Date.now() + Math.max(0, HELD_HOURS[awake] * HOUR_MS - IDLE_MS)) }).where('id', '=', row.agent_id).execute()
-    return viewOf({ row, canManage: true })
-  },
-
-  async liveTarget({ token }: { token: string }): Promise<{ agentId: string; net: number; port: number; awake: boolean } | undefined> {
-    const row = await db.selectFrom('artifact').innerJoin('agent', 'agent.id', 'artifact.agent_id').select(['agent.id', 'agent.net', 'agent.awake', 'artifact.live_port'])
-      .where('artifact.preview_token', '=', token).executeTakeFirst()
-    return row?.live_port ? { agentId: row.id, net: row.net, port: row.live_port, awake: row.awake } : undefined
   },
 
   card({ botId, threadId, since }: { botId: string; threadId: string; since: Date }): { type: 'data-artifact'; data: ArtifactCard } | undefined {

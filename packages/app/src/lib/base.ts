@@ -31,7 +31,7 @@ export function hutPage({ url, here, base }: { url: string; here: string; base: 
   return at.origin === new URL(here).origin && !!stripBase({ path: at.pathname, base })?.match(/^\/(bots|agents)\//)
 }
 
-// Phone: a link leaving this hut, or asking for a new window (live previews, pages), opens in the in-app browser sheet, not Safari.
+// Phone: a link leaving this hut, or asking for a new window, opens in the in-app browser sheet, not Safari.
 export function inSheet({ url, target, here }: { url: string; target: string; here: string }): boolean {
   if (!URL.canParse(url, here)) return false
   return new URL(url, here).origin !== new URL(here).origin || target === '_blank'

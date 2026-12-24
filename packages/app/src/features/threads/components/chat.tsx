@@ -30,7 +30,6 @@ import { seeThread, threadPath, useThread, touchThread, useThreads, type ThreadW
 import { stopThread, useRetryReply } from '@/features/threads/api/threads'
 import { saidAfter } from '@/features/threads/said-after'
 import { CardReply } from '@/features/threads/components/card'
-import { chatSay } from '@/lib/chat-say'
 import { Feedback } from '@/components/feedback'
 import { plainError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -282,11 +281,6 @@ function ThreadView({ covered, thread, fetchedAt, bot, asks, actions, tools, onT
     if ((message.metadata as { working?: unknown } | undefined)?.working === true) return undefined
     return going && busy && stopOne ? onStopRow : undefined
   }
-  useLayoutEffect(() => {
-    if (thread.readOnly || covered) return
-    chatSay.set(send)
-    return () => chatSay.set(undefined)
-  })
   const progress = threads.data?.find((each) => each.id === thread.id)?.progress ?? thread.progress
   const placeOf = (iso?: string) => {
     const time = Date.parse(iso ?? '') || Infinity

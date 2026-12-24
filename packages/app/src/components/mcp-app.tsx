@@ -15,6 +15,7 @@ export const MCP_SCOPES: Record<McpScope, { long: string; short: string }> = {
   chat: { long: 'Chat with your bots and give them work', short: 'chat' },
   manage: { long: 'Create and change bots, and connect apps', short: 'build' },
   apps: { long: 'Use the apps your bots can use', short: 'use apps' },
+  feedback: { long: 'Send product feedback to the OpenHut team', short: 'send feedback' },
 }
 
 export function McpAppIcon({ app: { name, host }, size }: { app: App; size: number }) {

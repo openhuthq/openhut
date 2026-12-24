@@ -8,7 +8,7 @@ type Optional = ColumnType<string | null, string | null | undefined, string | nu
 export interface Database {
   org: { id: string; slug: string; name: string; needs_model: Generated<boolean>; compute_granted: Optional; compute_used: Generated<string>; compute_out: Generated<boolean>; created_at: Generated<Date> }
   account: { id: string; email: string; name: Generated<string>; picture: string | null; email_verified: Generated<boolean>; two_factor_enabled: Generated<boolean>; approved_at: Timestamp | null; created_at: Generated<Date>; updated_at: Generated<Date> }
-  member: { org_id: Generated<string>; id: string; account_id: string; role: 'owner' | 'admin' | 'member'; created_at: Generated<Date>; removed_at: Timestamp | null }
+  member: { org_id: Generated<string>; mcp_feedback: Generated<boolean>; id: string; account_id: string; role: 'owner' | 'admin' | 'member'; created_at: Generated<Date>; removed_at: Timestamp | null }
   session: { id: string; token: string | null; token_hash: string | null; account_id: string; device: string | null; ip_address: string | null; user_agent: string | null; expires_at: Timestamp; created_at: Generated<Date>; updated_at: Generated<Date> }
   auth_account: { id: string; account_id: string; provider_id: string; user_id: string; password: string | null; created_at: Generated<Date>; updated_at: Generated<Date> }
   two_factor: { id: string; secret: string; backup_codes: string; user_id: string; verified: Generated<boolean> }
@@ -77,7 +77,7 @@ export interface Database {
   webhook_thread: { org_id: Generated<string>; webhook_id: string; group_key: string; thread_id: string }
   artifact: { org_id: Generated<string>;
     id: string; agent_id: string; created_by: string; title: string; titled: Generated<boolean>; access: Generated<'private' | 'team' | 'link'>; people: Generated<string[]>; entry: Generated<string>
-    share_token: string | null; ver: Generated<number>; created_at: Generated<Date>; updated_at: Generated<Date>; live_port: number | null; preview_token: string | null
+    share_token: string | null; ver: Generated<number>; created_at: Generated<Date>; updated_at: Generated<Date>
   }
   artifact_file: { org_id: Generated<string>; artifact_id: string; path: string; type: string; key: string | null; size: number | null; body: ColumnType<Uint8Array | null, Uint8Array | null | undefined, Uint8Array | null>; from_ver: Generated<number>; to_ver: number | null }
   artifact_version: { org_id: Generated<string>; artifact_id: string; ver: number; title: string; note: Generated<string>; created_at: Generated<Date> }

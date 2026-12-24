@@ -29,7 +29,7 @@ export const agentd = {
   ps: ({ on }: { on?: Own } = {}) => ask({ on, request: { cmd: 'ps' }, doing: 'list the bots', schema: z.object({ states: z.record(z.string(), z.string()) }) }),
   cost: ({ id }: { id: string }) => ask({ request: { cmd: 'cost', id }, doing: 'read the bot\'s compute cost', schema: z.object({ usd: z.number(), seconds: z.optional(z.number()), box: z.optional(z.string()) }) }),
   address: ({ id }: { id: string }) => ask({ request: { cmd: 'address', id }, doing: 'find the bot', schema: z.object({ url: z.nullable(z.string()) }) }),
-  expose: ({ id, port }: { id: string; port: number }) => ask({ request: { cmd: 'expose', id, port }, doing: 'open the live preview', schema: z.object({ url: z.nullable(z.string()) }) }),
+  expose: ({ id, port }: { id: string; port: number }) => ask({ request: { cmd: 'expose', id, port }, doing: 'open the computer screen', schema: z.object({ url: z.nullable(z.string()) }) }),
   apply: ({ id, net, files, browser, running, force = false, restart = true }: { id: string; net: number; files: BotFiles; browser: boolean; running: boolean; force?: boolean; restart?: boolean }) =>
     ask({ request: { cmd: 'apply', id, net, files, browser, running, force, restart }, doing: 'set up the bot', schema: z.object({ applied: z.string(), change: Change }) }),
   stop: ({ id, on }: { id: string; on?: Own }) => ask({ on, request: { cmd: 'stop', id }, doing: 'stop the bot', schema: z.object({ stopped: z.string() }) }),
@@ -72,21 +72,21 @@ export function computerEvents({ id, onLine, onEnd }: { id: string; onLine: (lin
   return stream({ id, request: { cmd: 'computer-events', id }, onLine, onEnd })
 }
 
-export type Hop = { key: string; https: boolean; host: string; port?: number; hostHeader: string; cookie?: string; query?: string }
+export type Hop = { key: string; https: boolean; host: string; port?: number; cookie?: string; query?: string }
 const exposed = new Map<string, URL>()
 
 export async function portOf({ botId, net, port }: { botId: string; net: number; port: number }): Promise<Hop> {
   const own = await computers.of(botId)
-  if (own) throw new HttpError(409, `Live previews don’t work on ${own.name} yet. Open the published version instead.`)
+  if (own) throw new HttpError(409, `Browser access isn’t available on ${own.name}.`)
   const key = `${botId}:${port}`
   if (config.cloud && !exposed.has(key)) {
     const { url } = await agentd.expose({ id: botId, port })
     if (url) exposed.set(key, new URL(url))
   }
   const boat = exposed.get(key)
-  if (!boat) return { key, https: false, host: config.fakeAgents ? '127.0.0.1' : `${botSubnet(net)}.2`, port, hostHeader: `localhost:${port}` }
+  if (!boat) return { key, https: false, host: config.fakeAgents ? '127.0.0.1' : `${botSubnet(net)}.2`, port }
   const token = boat.searchParams.get('_token')
-  return { key, https: true, host: boat.hostname, hostHeader: boat.host, ...token && { cookie: `_port_auth=${token}`, query: `_token=${token}` } }
+  return { key, https: true, host: boat.hostname, ...token && { cookie: `_port_auth=${token}`, query: `_token=${token}` } }
 }
 
 export function forgetPort(hop: Hop): void {

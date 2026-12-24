@@ -187,6 +187,17 @@ test('a bot publishes a PDF of several MB, and the card waits in the app thread 
   assert.equal(artifactService.card({ botId: 'ag_artone', threadId: 'C1', since }), undefined)
 })
 
+test('empty updates and sharing alone do not create a version', async () => {
+  const client = await botTools('ag_artone')
+  const made = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }] })
+  const update = (args: Record<string, unknown>) => client.callTool({ name: 'publish_artifact', arguments: { artifact: made.id, ...args } })
+  assert.equal((await update({})).isError, true)
+  assert.match((await update({ access: 'team' })).content[0]!.text, /Anyone on the team/)
+  const view = (await app.inject({ url: `/api/artifacts/${made.id}`, headers: as('own') })).json()
+  assert.equal(view.ver, 1)
+  assert.equal(view.access, 'team')
+})
+
 test('each publish keeps the earlier version: its files, its title and note, for managers only', async () => {
   const one = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: '<title>CRM</title>one' }, { path: 'a.css', text: 'a1' }] })
   await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: one.id, note: 'New styles', files: [{ path: 'a.css', text: 'a2' }] })

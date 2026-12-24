@@ -30,18 +30,16 @@ import { phoneController, phoneSignInController } from './team/phone-sign-in-con
 import { listenLocally } from './team/identity.ts'
 import { plugins, startPlugins } from '../core/plugins.ts'
 import { computersController, connectController } from '../computers/routes.ts'
-import { livePreviews } from '../plugins/artifacts/live.ts'
 
 await migrate()
 writeCaddyfile()
 
-const app = Fastify({ serverFactory: (handler) => livePreviews.attach(createServer((req, res) => {
-  if (livePreviews.serve(req, res)) return
+const app = Fastify({ serverFactory: (handler) => createServer((req, res) => {
   const gateway = config.cloud || settings.address() ? /^\/gateway(\/.*)$/.exec(req.url ?? '') : null
   if (!gateway) return handler(req, res)
   req.url = gateway[1]
   gatewayServer.serve(req, res)
-})), rewriteUrl: (req) => oldPath(orgScope.rewriteUrl(req)), logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
+}), rewriteUrl: (req) => oldPath(orgScope.rewriteUrl(req)), logger: false, bodyLimit: 1 << 20, trustProxy: (address: string, hop: number) => hop === 0 && (config.behindProxy || address === '127.0.0.1'), forceCloseConnections: true }).withTypeProvider<ZodTypeProvider>()
 answerErrors(app)
 enforceSecurity(app)
 orgScope.hooks(app)

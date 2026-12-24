@@ -10,14 +10,9 @@ export type ArtifactCard = { id: string; title: string; kind: ArtifactKind; acce
 
 export type Artifact = ArtifactCard & { agentId: string; entry: string; ver: number; createdBy: string; updatedAt: string }
 
-export type LivePreview = { url: string; asleep: boolean; heldUntil: string | null }
-
 export type ArtifactVersion = { ver: number; title: string; note: string; createdAt: string; src: string }
 
-export type ArtifactView = Artifact & { src: string; canManage: boolean; people: string[]; shareUrl?: string; live?: LivePreview; versions?: ArtifactVersion[] }
-
-export const KeepAwake = z.object({ awake: z.enum(['open', '1h', '4h', 'sleep']) })
-export type KeepAwake = z.infer<typeof KeepAwake>
+export type ArtifactView = Artifact & { src: string; canManage: boolean; people: string[]; shareUrl?: string; versions?: ArtifactVersion[] }
 
 export type SharedArtifact = { id: string; title: string; kind: ArtifactKind; agentName: string; src: string }
 

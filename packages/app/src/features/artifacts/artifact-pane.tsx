@@ -29,7 +29,6 @@ import { cn } from '@/lib/utils'
 import { ACCESS_WORD, ArtifactView, keptSrc, titleParts, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
 import { ACCESS_ICON, artifactKey, fetchArtifact, KindTile, kindIcon, retryUnlessGone } from '@/features/artifacts/artifact-card'
 import { withBase } from '@/lib/base'
-import { awakeLive, LiveBar } from '@/features/artifacts/live-bar'
 
 export const NotesMarkdown = createContext<ComponentType<{ text: string }>>(({ text }) => <p className="m-0 whitespace-pre-wrap">{text}</p>)
 
@@ -41,7 +40,6 @@ const NOTE: Record<ArtifactAccess, string> = {
 
 export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, tabs, onEnlarge, onClose }: { bot: Bot; artifactId: string } & PaneProps) {
   const view = useQuery({ queryKey: artifactKey(artifactId), queryFn: () => fetchArtifact(artifactId), retry: retryUnlessGone, refetchInterval: (query) => query.state.data?.canManage && query.state.data.kind === 'page' ? 15_000 : false })
-  const [reloads, setReloads] = useState(0)
   const [picked, setPicked] = useState<number>()
   const { copy, feedback } = useCopy('Link copied')
   const client = useQueryClient()
@@ -53,7 +51,6 @@ export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, tabs, on
   const latest = view.data
   const old = latest?.versions?.find((version) => version.ver === picked && version.ver !== latest.ver)
   const data = latest && old ? { ...latest, src: old.src, ver: old.ver, title: old.title } : latest
-  const live = data && awakeLive(data)
   const gone = view.error instanceof RequestError && view.error.status === 404
   const phone = useMedia(PHONE)
   const compact = phone && sheet && data
@@ -73,8 +70,7 @@ export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, tabs, on
       {compact && !confirming && <span className="float flex shrink-0 items-center rounded-full bg-card">{latest && <VersionMenu view={latest} shown={data.ver} onPick={setPicked} />}{own}</span>}
     </PaneHead>
     {confirmingInSheet && <div className="flex justify-center border-b border-hair px-2 py-2 [&_span]:whitespace-normal">{own}</div>}
-    {!confirmingInSheet && data?.live && <LiveBar view={data} botName={bot.name} onReload={() => setReloads((count) => count + 1)}>{!compact && own}</LiveBar>}
-    {!compact && !confirmingInSheet && data && !data.live && <PaneBar>
+    {!compact && !confirmingInSheet && data && <PaneBar>
       <Badge variant="secondary"><I icon={ACCESS_ICON[data.access]} size={11} />{ACCESS_WORD[data.access]}</Badge>
       {latest && <VersionMenu view={latest} shown={data.ver} onPick={setPicked} />}
       <span className="flex-1" />
@@ -83,8 +79,8 @@ export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, tabs, on
     {feedback}
     <Feedback className="px-3 py-2" error={remove.error} message="Couldn’t delete this file. Check whether it’s still available and try again." />
     <div className={cn('relative min-h-0 flex-1 overflow-hidden', still && 'pointer-events-none')}>
-      {phone && (live || data?.kind === 'page' || data?.kind === 'pdf') && <div aria-hidden className="absolute inset-y-0 left-0 z-10 w-5 touch-pan-x" />}
-      {data && live ? <iframe key={reloads} title={data.title} src={withBase(live.url)} sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals" referrerPolicy="no-referrer" className="block size-full border-0 bg-card" /> : data ? <Viewer view={data} /> : <div className="grid size-full place-items-center">{gone ? <p className="m-0 p-6 text-center text-mute">This was deleted, or you can’t open it.</p> : <ErrorNote message={view.error?.message} />}</div>}
+      {phone && (data?.kind === 'page' || data?.kind === 'pdf') && <div aria-hidden className="absolute inset-y-0 left-0 z-10 w-5 touch-pan-x" />}
+      {data ? <Viewer view={data} /> : <div className="grid size-full place-items-center">{gone ? <p className="m-0 p-6 text-center text-mute">This was deleted, or you can’t open it.</p> : <ErrorNote message={view.error?.message} />}</div>}
     </div>
   </div>
 }
@@ -136,7 +132,7 @@ function MoreMenu({ view, onDelete, onCopy }: { view: ArtifactView; onDelete: ()
   return <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="ghost" size="icon" />} aria-label="More" title="More"><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
     <MenuCard label="More" row>
-      <DropdownMenuItem onClick={() => window.open(withBase(view.live && !view.live.asleep ? view.live.url : view.src), '_blank', 'noopener')}><I icon={LinkSquare02Icon} />Open in new tab</DropdownMenuItem>
+      <DropdownMenuItem onClick={() => window.open(withBase(view.src), '_blank', 'noopener')}><I icon={LinkSquare02Icon} />Open in new tab</DropdownMenuItem>
       <DropdownMenuItem onClick={() => void onCopy(link)}><I icon={Copy01Icon} />Copy link</DropdownMenuItem>
       {view.canManage && <>
         <DropdownMenuSeparator />
