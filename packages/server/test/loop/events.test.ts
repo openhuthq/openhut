@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { eventsOf, submit, unstick } from '../../src/loop/index.ts'
+import { eventsOf, reasonOf, submit, unstick } from '../../src/loop/index.ts'
+import { modelFailure } from '../../src/server/threads/relay.ts'
 
 test('a streamed reply becomes deltas, tool calls and finished tools, each once', () => {
   const seen = new Set<number>()
@@ -52,4 +53,13 @@ test('an input left queued behind an aborted run starts a run once the conversat
   assert.equal(await unstick({ conversation, submission: placed, live: {} as never }), false)
   assert.equal(await unstick({ conversation, submission: queued, live: {} as never }), true)
   assert.deepEqual(sent, ['continue'])
+})
+
+test('a failed model call tells the person why', () => {
+  const said = (detail?: string) => modelFailure({ name: 'Rawi', message: reasonOf({ reason: 'model_error', detail }) })
+  assert.equal(said('429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed your account\'s rate limit. Please try again later."},"request_id":"req_1"}'), 'Rawi\'s model is rate limited right now. Try again in a few minutes.')
+  assert.match(said('401 {"type":"error","error":{"type":"authentication_error","message":"Invalid bearer token"}}'), /seat isn't signed in/)
+  assert.equal(said('529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'), 'Rawi\'s model failed: Overloaded')
+  assert.equal(said('400 {"error":{"message":"No model \\"x\\". Pick another."}}'), 'Rawi\'s model failed: No model "x".')
+  assert.equal(said(), 'Rawi\'s model failed: The bot couldn\'t answer: model_error.')
 })

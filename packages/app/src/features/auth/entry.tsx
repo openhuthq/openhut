@@ -4,7 +4,7 @@ import { PHONE, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
-import { Mark } from '@/components/hut'
+import { Mark } from '@/components/mark'
 import { LaunchChat } from '@/features/auth/launch-chat'
 import { formError } from '@/lib/api-client'
 

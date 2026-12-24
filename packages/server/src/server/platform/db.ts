@@ -76,49 +76,11 @@ export async function migrate(): Promise<void> {
     where org_id in (select org.id from org join agent on agent.org_id = org.id
       group by org.id having sum(round(agent.compute_usd::numeric, 6)) = org.compute_used and org.compute_used > 0)`)
   if (unsent) await exec('update agent set compute_sent = compute_billed; update org set compute_out = true where compute_used >= compute_granted')
-  if (threadless) await chatFilesToThreads()
-  await creditsOffModels()
-  await opusOffRetired()
-  await facesOffPictures()
-}
-
-async function facesOffPictures(): Promise<void> {
-  await exec(`delete from avatar where platform = 'github' and agent_id in (select id from agent where face not like '{%');
-    update agent set face = null where face not like '{%';
-    update template set face = null where face not like '{%'`)
-}
-
-export async function opusOffRetired(): Promise<void> {
-  const [old, now] = ['anthropic/claude-opus-5.5', 'anthropic/claude-opus-5.6']
-  const bots = await query(`update agent set model = $2 where model = $1`, [`openrouter:${old}`, `openrouter:${now}`])
-  const rows = await query(`update setting set value = replace(value, $1, $2)
-    where name in ('default_model', 'provider_models_openrouter') and value like '%' || $1 || '%' and value not like '%' || $2 || '%'`, [old, now])
-  if (!bots.changed && !rows.changed) return
-  log.info({ event: 'db.opus_off_retired', agents: bots.changed, settings: rows.changed })
-  const { settings } = await import('./settings.ts')
-  await settings.reload()
-}
-
-export async function creditsOffModels(): Promise<void> {
-  const managed = `org_id in (select org_id from setting where name = 'provider_label_openrouter')`
-  const has = (name: string) => `exists (select 1 from setting where setting.org_id = agent.org_id and name = '${name}')`
-  const bots = await query(`update agent set model = case
-    when ${has('seat_token')} then 'claude:sonnet'
-    when ${has('codex_tokens')} then 'codex:gpt-6.3-astra'
-    when not (${managed}) and ${has('provider_key_openrouter')} and exists (
-      select 1 from setting s, jsonb_array_elements(s.value::jsonb->'models') m
-      where s.org_id = agent.org_id and s.name = 'provider_models_openrouter'
-        and m->>'id' = substr(agent.model, 9) and m->>'on' = 'true'
-    ) then 'openrouter:' || substr(model, 9)
-    else 'claude:sonnet' end where model like 'credits:%' or (model like 'openrouter:%' and ${managed})`)
-  const rows = await query(`delete from setting where name like 'provider_%_credits'
-    or (name = 'default_model' and value like 'credits:%') or (name = 'voice_provider' and value = 'credits')
-    or (${managed} and (name in ('provider_key_openrouter', 'provider_models_openrouter', 'provider_label_openrouter')
-      or (name = 'default_model' and value like 'openrouter:%') or (name = 'voice_provider' and value = 'openrouter')))`)
-  if (!bots.changed && !rows.changed) return
-  log.info({ event: 'db.credits_off_models', agents: bots.changed, settings: rows.changed })
-  const { settings } = await import('./settings.ts')
-  await settings.reload()
+  if (threadless) await (await import('../../db/migrations/chat-files-to-threads.ts')).chatFilesToThreads()
+  await (await import('../../db/migrations/credits-off-models.ts')).creditsOffModels()
+  await (await import('../../db/migrations/opus-off-retired.ts')).opusOffRetired()
+  await (await import('../../db/migrations/faces-off-pictures.ts')).facesOffPictures()
+  await (await import('../../db/migrations/hang-old-threads.ts')).hangOldThreads()
 }
 
 async function lacksColumn({ table, column }: { table: string; column: string }): Promise<boolean> {
@@ -127,16 +89,6 @@ async function lacksColumn({ table, column }: { table: string; column: string })
     exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = $1 and column_name = $2) as has_column`, [table, column])
   const [found] = rows
   return found.has_table && !found.has_column
-}
-
-export async function chatFilesToThreads(): Promise<void> {
-  const { changed } = await query(`update chat_file f set thread_id = (
-    select m.thread_id from message m
-    where (m.thread_id = f.agent_id or m.thread_id in (select t.id from thread t where t.agent_id = f.agent_id))
-      and position('/uploads/' || f.name || '"' in m.body) > 0
-    order by m.id limit 1)
-  where f.thread_id is null`)
-  log.info({ event: 'db.chat_files_threaded', rows: changed })
 }
 
 async function addMissingColumns(): Promise<void> {

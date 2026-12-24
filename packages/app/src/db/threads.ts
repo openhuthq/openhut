@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { queryOptions, useMutation, useQuery } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { Deleted, List } from '@openhut/common/api.ts'
@@ -7,10 +6,9 @@ import { ChatMessage } from '@openhut/common/threads/thread.ts'
 import { threadRoute } from '@/config/paths'
 import { request } from '@/lib/api-client'
 import { SourcedThread } from '@/lib/places'
-import { delegationsKey, threadKey, WORK_KEY } from '@/lib/query-keys'
+import { delegationsKey, threadKey } from '@/lib/query-keys'
 import { navigate } from '@/lib/router'
 import { useWaking } from '@/lib/waking'
-import { addThread } from '@/db/add-thread'
 import { client } from '@/db/client'
 import { PROBLEMS, commitSettlement, type Action } from '@/db/settlement-cache'
 import type { Failure } from '@/db/settle'
@@ -25,11 +23,14 @@ export type ThreadWithMessages = z.infer<typeof THREAD_WITH_MESSAGES>
 
 const rankOf = ({ status }: SourcedThread) => RANKS[status ?? ''] ?? 2
 
+const SETTLED = 'archived:'
+const settledIn = (botId: string) => `${SETTLED}${botId}`
+
 export const threads = defineStore<SourcedThread>({
   name: 'threads',
-  part: (thread) => thread.archived ? 'archived' : 'open',
+  part: (thread) => thread.archived ? settledIn(thread.agentId) : 'open',
   order: (a, b) => rankOf(a) - rankOf(b) || b.updatedAt.localeCompare(a.updatedAt),
-  load: async (at) => (await request({ schema: THREAD_LIST, path: at === 'archived' ? '/api/threads?archived=true' : '/api/threads' })).data,
+  load: async (at) => (await request({ schema: THREAD_LIST, path: at === 'open' ? '/api/threads' : `/api/threads?archived=true&agentId=${encodeURIComponent(at.slice(SETTLED.length))}` })).data,
   one: (id) => request({ schema: SourcedThread, path: `${threadPath(id)}?messages=false` }),
 })
 
@@ -51,9 +52,10 @@ export function useThreads() {
   return threads.use('open')
 }
 
-export function useListedThreads({ mine, archived = false }: { mine: boolean; archived?: boolean }) {
-  const found = threads.use(archived ? 'archived' : 'open')
-  return { ...found, data: useMemo(() => mine ? found.data?.filter((thread) => thread.mine) : found.data, [found.data, mine]) }
+export function useThreadOn({ botId, messageId }: { botId: string; messageId: string }) {
+  const open = threads.use('open')
+  const archived = threads.use(settledIn(botId), { enabled: !!open.data })
+  return [...open.data ?? [], ...archived.data ?? []].find((thread) => thread.root === messageId)
 }
 
 export function useThread({ botId, threadId }: { botId: string; threadId: string }) {
@@ -83,14 +85,13 @@ export function touchThread({ messages: _, ...thread }: SourcedThread & { messag
   void client.invalidateQueries({ queryKey: threadKey(thread.id), refetchType: 'all' })
 }
 
-export function useCreateThread(generation?: { current: number }) {
+export function useStartThread() {
   return useMutation({
-    mutationFn: (body: { agentIds: string[]; text: string; people?: string[]; files?: { path: string; name?: string; mediaType: string }[] }) => request({ schema: SourcedThread, of: body.agentIds[0], path: '/api/threads', method: 'POST', body }),
-    onMutate: () => generation?.current,
-    onSuccess: (thread, { text }, started) => {
-      addThread({ client, thread, text })
+    mutationFn: ({ botId, messageId }: { botId: string; messageId: string }) => request({ schema: SourcedThread, of: botId, path: '/api/threads', method: 'POST', body: { root: messageId } }),
+    onMutate: () => location.pathname,
+    onSuccess: (thread, _, started) => {
       void threads.put(thread)
-      if (started === generation?.current) navigate(threadRoute({ botId: thread.agentId, threadId: thread.id }), true)
+      if (started === location.pathname) navigate(threadRoute({ botId: thread.agentId, threadId: thread.id }))
     },
   })
 }
@@ -101,16 +102,6 @@ export function useClearChat({ botId, threadId }: { botId: string; threadId: str
     onSuccess: () => {
       client.setQueryData<ThreadWithMessages>(threadKey(threadId), (thread) => thread && { ...thread, messages: [] })
       void threads.again()
-    },
-  })
-}
-
-export function useSnooze(thread: Pick<SourcedThread, 'id' | 'agentId'>) {
-  return threads.useChange({
-    to: (snoozedUntil: string | null) => ({ id: thread.id, patch: { snoozedUntil } }),
-    send: (snoozedUntil) => request({ schema: SourcedThread, of: thread.agentId, path: threadPath(thread.id), method: 'PATCH', body: { snoozedUntil } }),
-    after: () => {
-      for (const queryKey of [threadKey(thread.id), WORK_KEY]) void client.invalidateQueries({ queryKey })
     },
   })
 }

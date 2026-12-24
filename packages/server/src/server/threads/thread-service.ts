@@ -110,11 +110,11 @@ export const threadService = {
     cache.clear()
   },
 
-  async list({ actor, archived = false, mine = false, progress = false, runs = progress }: { actor: Caller; archived?: boolean; mine?: boolean; progress?: boolean; runs?: boolean }): Promise<Thread[]> {
+  async list({ actor, agentId, archived = false, mine = false, progress = false, runs = progress }: { actor: Caller; agentId?: string; archived?: boolean; mine?: boolean; progress?: boolean; runs?: boolean }): Promise<Thread[]> {
     const view = await viewOf(actor)
-    const bots = (await db.selectFrom('agent').selectAll().execute()).filter((bot) => view.usable.has(bot.id))
+    const bots = (await db.selectFrom('agent').selectAll().execute()).filter((bot) => view.usable.has(bot.id) && (!agentId || bot.id === agentId))
     const byId = new Map(bots.map((bot) => [bot.id, bot]))
-    const rows = await db.selectFrom('thread').selectAll().$if(progress, (query) => query.where('progress_state', 'is not', null)).$if(!archived && !progress, (query) => query.where('archived_at', 'is', null))
+    const rows = await db.selectFrom('thread').selectAll().$if(progress, (query) => query.where('progress_state', 'is not', null)).$if(!archived && !progress, (query) => query.where('archived_at', 'is', null)).$if(!!agentId, (query) => query.where('agent_id', '=', agentId!))
       .$if(!runs, (query) => query.where('id', 'not in', db.selectFrom('delegation').select('thread_id').where('coder', 'is not', null))).execute()
     const chats: Chat[] = [...archived || mine || progress ? [] : bots.map((bot) => ({ id: bot.id, agent: bot })), ...rows.flatMap((row) => {
       const bot = byId.get(row.agent_id)
@@ -181,18 +181,31 @@ export const threadService = {
     return threadService.view({ actor, id })
   },
 
-  async create({ actor, body }: { actor: Caller; body: CreateThread }): Promise<{ id: string; agentId: string; said: Inbound }> {
-    const botIds = [...new Set(body.agentIds)]
-    const bots = []
-    for (const botId of botIds) bots.push(await runner({ actor, id: botId }))
-    const parts = [...body.text.trim() ? [{ type: 'text', text: body.text }] : [], ...(body.files ?? []).map((file) => ({ type: 'file', mediaType: file.mediaType, ...file.name && { filename: file.name }, url: file.path }))]
-    if (!parts.length) throw new HttpError(400, 'Write a message or attach a file to start a thread.', { param: 'text' })
-    checkFiles({ id: 'new', role: 'user', parts })
-    const lead = botIds[0]
-    const to = [...new Set([...botIds, ...await taggedFor({ actor, text: body.text })])]
-    const id = await threadService.open({ botId: lead, title: titleOf({ text: body.text, names: await namesNear(bots[0]) }), origin: APP_ORIGIN })
-    const people = await mentionedPeople({ text: body.text, given: body.people })
-    return { id, agentId: lead, said: { ref: randomBytes(6).toString('base64url'), at: new Date(), author: actor.email, text: body.text, parts, meta: { to, personId: actor.id, ...people.length && { people } } } }
+  async create({ actor, body: { root } }: { actor: Caller; body: CreateThread }): Promise<Thread> {
+    const row = await db.selectFrom('message').select('thread_id').where('id', '=', root).executeTakeFirst()
+    if (!row || row.thread_id.startsWith('th_')) throw new HttpError(404, 'That message isn\'t in a bot\'s chat. It may have been deleted.', { param: 'root' })
+    await runner({ actor, id: row.thread_id })
+    return threadService.view({ actor, id: await threadService.startOn({ botId: row.thread_id, messageId: root, to: [] }) })
+  },
+
+  async begin({ actor, botId, text, via }: { actor: Caller; botId: string; text: string; via?: string }): Promise<string> {
+    const chat = await chatOf(botId)
+    await runner({ actor, id: botId })
+    const to = [...new Set([botId, ...await taggedFor({ actor, text })])]
+    const people = await mentionedPeople({ text })
+    return hang({ chat, root: { id: nextId(), role: 'user', parts: [{ type: 'text', text }], metadata: { author: actor.email, personId: actor.id, ...via && { via }, ...people.length && { people } } }, to })
+  },
+
+  async startOn({ botId, messageId, to }: { botId: string; messageId: string; to?: string[] }): Promise<string> {
+    const chat = await chatOf(botId)
+    const root = await threadService.message({ threadId: botId, messageId })
+    if (!root) throw new HttpError(404, 'That message isn\'t in the bot\'s chat. It may have been deleted.', { param: 'root' })
+    return hang({ chat, root, to })
+  },
+
+  async threadFor({ botId, origin, title }: { botId: string; origin: unknown; title: string }): Promise<string> {
+    const asked = (await threadService.turnOf({ botId, origin }))?.askedId
+    return asked ? threadService.startOn({ botId, messageId: asked, to: [] }) : threadService.open({ botId, title, origin: APP_ORIGIN })
   },
 
   async update({ actor, id, title, progress }: { actor: Caller; id: string; title?: string; progress?: 'working' | 'done' }): Promise<Thread> {
@@ -215,7 +228,7 @@ export const threadService = {
     const chat = await chatOf(threadId)
     if (!nameable(chat)) return undefined
     const said = await saidOf(chat)
-    const asked = said.find((each) => (each.message.role === 'user' && !isWake(each.message)) || moved(each.message))
+    const asked = said.find((each) => each.message.role === 'user' && !isWake(each.message))
     const reply = said.find((each) => answeredIn({ message: each.message, lead: chat.agent.id }) && textOf(each.message).trim())
     const by = reply ? replier({ message: reply.message, lead: chat.agent.id }) : chat.agent.id
     if (!asked || !by) return undefined
@@ -278,15 +291,17 @@ export const threadService = {
 
   botIdOf: async (id: string): Promise<string> => (await chatOf(id)).agent.id,
 
-  async open({ botId, key, title, origin, place }: { botId: string; key?: string; title: string; origin: ThreadOrigin; place?: ThreadPlace }): Promise<string> {
-    const found = () => db.selectFrom('thread').select('id').where('key', '=', key ?? '').executeTakeFirst()
-    const held = key ? await found() : undefined
+  async open({ botId, key, title, origin, place, text, author }: { botId: string; key?: string; title: string; origin: ThreadOrigin; place?: ThreadPlace; text?: string; author?: string }): Promise<string> {
+    const held = key ? await db.selectFrom('thread').select('id').where('key', '=', key).executeTakeFirst() : undefined
     if (held) return held.id
-    const made = await db.insertInto('thread').values({ id: newId('th'), agent_id: botId, key: key ?? null, title: title.slice(0, 120), origin: JSON.stringify(origin), ...place && { channel: place.platform, place: JSON.stringify(place) } })
-      .onConflict((conflict) => conflict.column('key').where('key', 'is not', null).doNothing()).returning('id').executeTakeFirst()
-    const id = made?.id ?? (await found())?.id
-    if (!id) throw new HttpError(500, 'The chat couldn\'t be saved. Try again.')
-    emit({ name: 'thread.created', target: { type: 'thread', id, agentId: botId, platform: origin.platform } })
+    const via = origin.platform === 'app' && author ? undefined : threadService.viaOf({ ...origin, title })
+    return hang({ chat: await chatOf(botId), root: { id: nextId(), role: 'user', parts: [{ type: 'text', text: text?.trim() || title }], metadata: { ...author && { author }, ...via && { via } } }, key, title, origin, place })
+  },
+
+  async openRun({ botId, parentId, title }: { botId: string; parentId: string; title: string }): Promise<string> {
+    const id = newId('th')
+    await db.insertInto('thread').values({ id, agent_id: botId, key: `run:${parentId}:${id}`, title: title.slice(0, 120), origin: JSON.stringify(APP_ORIGIN) }).execute()
+    emit({ name: 'thread.created', target: { type: 'thread', id, agentId: botId, platform: 'app' } })
     return id
   },
 
@@ -307,7 +322,7 @@ export const threadService = {
     return membersOf({ said: await saidOf(chat), lead: chat.agent.id })
   },
 
-  async outstanding(threadId: string): Promise<{ deliver: string[]; handoff: string[]; returned: string[]; agents: string[] }> {
+  async outstanding(threadId: string): Promise<{ deliver: string[]; handoff: string[]; agents: string[] }> {
     const chat = await chatOf(threadId)
     const said = await saidOf(chat)
     const lead = chat.agent.id
@@ -315,7 +330,6 @@ export const threadService = {
     return {
       deliver: said.filter((each) => metaOf(each.message).delivery === 'pending').map((each) => each.id),
       handoff: said.filter((each) => metaOf(each.message).handoff === 'pending' && (web || metaOf(each.message).delivery !== 'pending')).map((each) => each.id),
-      returned: said.filter((each) => metaOf(each.message).returned === 'pending').map((each) => each.id),
       agents: membersOf({ said, lead }).filter((botId) => unanswered({ said, botId, lead }).length),
     }
   },
@@ -367,8 +381,8 @@ export const threadService = {
     emit({ name: 'thread.updated', target: { type: 'thread', id: threadId, agentId: (await chatOf(threadId)).agent.id } })
   },
 
-  placeThread: ({ botId, place, title }: { botId: string; place: ThreadPlace; title?: string }): Promise<string> => threadService.open({
-    botId: botId, key: keyOf(place), title: title || place.chat_name || LABELS[place.platform] || place.platform, origin: { platform: place.platform as ThreadOrigin['platform'], label: place.chat_name || LABELS[place.platform] || place.platform }, place,
+  placeThread: ({ botId, place, title, text, author }: { botId: string; place: ThreadPlace; title?: string; text?: string; author?: string }): Promise<string> => threadService.open({
+    botId: botId, key: keyOf(place), title: title || place.chat_name || LABELS[place.platform] || place.platform, origin: { platform: place.platform as ThreadOrigin['platform'], label: place.chat_name || LABELS[place.platform] || place.platform }, place, text, author,
   }),
 
   async whereOf(id: string): Promise<{ agentId: string; title: string; origin: string; place?: ThreadPlace }> {
@@ -414,6 +428,8 @@ export const threadService = {
     await turn.done.catch((err: unknown) => { if (!turn.retryIn()) throw err })
     return { text: turn.text(), saved: turn.saved(), retryIn: turn.retryIn() }
   },
+
+  viaOf: ({ platform, label, title }: { platform: string; label: string; title: string }): string => [...new Set([SOURCES[platform], label])].filter((each) => each && each !== title).join(' · '),
 
   inboundId: ({ threadId, at, ref }: { threadId: string; at: Date; ref: string }): string => idAt({ ms: at.getTime(), tail: `${ref}${threadId}` }),
 
@@ -479,7 +495,7 @@ export const threadService = {
     return (parsed && await threadService.threadOfOrigin({ botId, origin: parsed })) ?? botId
   },
 
-  turnOf: async ({ botId, origin }: { botId: string; origin: unknown }): Promise<{ threadId: string; personId?: string } | undefined> =>
+  turnOf: async ({ botId, origin }: { botId: string; origin: unknown }): Promise<Talk | undefined> =>
     talking.get(`${botId}:${await threadService.callerThread({ botId, origin })}`),
 
   async talkingTo({ botId, origin }: { botId: string; origin: { platform: string; chat_id: string } }): Promise<string | undefined> {
@@ -490,15 +506,19 @@ export const threadService = {
     const chat = await chatOf(id)
     const bot = await runner({ actor, id: chat.agent.id })
     const said = await saidOf(chat)
-    await db.deleteFrom('message').where('thread_id', '=', id).execute()
+    const roots = new Set(chat.row ? [] : (await db.selectFrom('thread').select('root_id').where('agent_id', '=', id).execute()).map((row) => row.root_id))
+    for (const { id: messageId } of said.filter((each) => roots.has(each.id) && each.message.role === 'user')) await threadService.updateMetadata({ threadId: id, messageId, change: (metadata) => ({ ...metadata, to: [], overheard: true }) })
+    await db.deleteFrom('message').where('thread_id', '=', id).$if(!chat.row, (query) => query.where('id', 'not in', db.selectFrom('thread').select('root_id').where('agent_id', '=', id).where('root_id', 'is not', null).$narrowType<{ root_id: string }>())).execute()
     await db.deleteFrom('thread').where('id', '=', id).execute()
     if (chat.row) await db.deleteFrom('thread_member').where('thread_id', '=', id).execute()
     cache.delete(id)
     emit({ name: 'thread.deleted', actor, target: { type: 'thread', id, agentId: bot.id } })
     const sent = said.flatMap((each) => filesOf(each.message)).map((file) => file.url)
-    const names = [...new Set([...sent, ...uploads].flatMap((path) => uploadName(path) ?? []).concat(await chatFiles.uploadsIn({ botId: bot.id, threadId: id })))]
+    const left = await db.selectFrom('message').select('body').where((eb) => eb.or([eb('thread_id', '=', id), eb('id', '=', chat.row?.root_id ?? '')])).execute()
+    const keep = new Set(left.flatMap(({ body }) => filesOf(JSON.parse(body) as ChatMessage)).flatMap((file) => uploadName(file.url) ?? []))
+    const names = [...new Set([...sent, ...uploads].flatMap((path) => uploadName(path) ?? []).concat(await chatFiles.uploadsIn({ botId: bot.id, threadId: id })))].filter((name) => !keep.has(name))
     for (let start = 0; start < names.length; start += MAX_REMOVED) await chatFiles.remove({ botId: bot.id, names: names.slice(start, start + MAX_REMOVED) })
-    await chatFiles.dropThread({ botId: bot.id, threadId: id })
+    await chatFiles.dropThread({ botId: bot.id, threadId: id, keep })
     return deleted({ id, object: 'thread' })
   },
 
@@ -561,7 +581,7 @@ export const threadService = {
     return reply.code(206).header('content-range', `bytes ${range.start}-${range.end}/${body.length}`).send(body.subarray(range.start, range.end + 1))
   },
 
-  async chat({ actor, id, body, at = ++stopClock }: { actor: Caller; id: string; body: SendChat; at?: number }): Promise<{ agentId: string; movedTo?: string; said?: Inbound; duplicate?: boolean }> {
+  async chat({ actor, id, body, at = ++stopClock }: { actor: Caller; id: string; body: SendChat; at?: number }): Promise<{ agentId: string; startedIn?: string; said?: Inbound; duplicate?: boolean }> {
     const chat = await chatOf(id)
     if (chat.row && chat.row.channel !== 'web') throw new HttpError(409, `This thread is in ${LABELS[chat.row.channel] ?? chat.row.channel}. Reply there.`)
     await runner({ actor, id: chat.agent.id })
@@ -576,6 +596,7 @@ export const threadService = {
     if (given && !asked) return { agentId: chat.agent.id, duplicate: true }
     if (!asked && (body.messageId ? !stored.some((each) => each.message.role === 'user') : stored.at(-1 - retried.length)?.message.role !== 'user')) throw new HttpError(400, 'Send a message first.', { param: 'message' })
     if (body.messageId && !trailing.length) throw new HttpError(400, 'That reply can’t be retried. Send a new message instead.', { param: 'messageId' })
+    if (trailing.length && await db.selectFrom('thread').select('id').where('root_id', 'in', trailing.map((reply) => reply.id)).executeTakeFirst()) throw new HttpError(400, 'That reply has a thread, so it can’t be retried. Send a new message instead.', { param: 'messageId' })
     if (body.messageId && trailing.length === 1 && stored.at(-1)?.id !== trailing[0].id && !queuedBehind.includes(trailing[0])) keptPlace.set(`${chat.id}:${replier({ message: trailing[0].message, lead: chat.agent.id }) ?? chat.agent.id}`, timeOf(trailing[0].id))
     for (const reply of trailing) {
       resumed.set(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id }) ?? chat.agent.id}`, at)
@@ -591,22 +612,21 @@ export const threadService = {
     const said = { ref: refOf(asked.id), at: new Date(), author: actor.email, text, parts: asked.parts, meta: { to, personId: actor.id, ...turns.current(chat.id) && { followUp: true }, ...people.length && { people } } }
     const others = chat.row ? [] : to.filter((each) => each !== chat.agent.id)
     if (!others.length) return { agentId: to[0] ?? chat.agent.id, said }
-    const movedTo = await moveOut({ chat, title: titleOf({ text, names: await namesNear(chat.agent) }), from: nextId(), said: stored })
-    return { agentId: others[0], movedTo, said: { ...said, meta: { ...said.meta, to: others, from: chat.id } } }
+    const { to: _, ...meta } = said.meta
+    const root = { id: threadService.inboundId({ threadId: chat.id, at: said.at, ref: said.ref }), role: 'user' as const, parts: said.parts, metadata: { ...meta, author: said.author, ref: said.ref } }
+    return { agentId: others[0], startedIn: await hang({ chat, root, to: others }) }
   },
 
-  async moveReply({ threadId, messageId }: { threadId: string; messageId: string }): Promise<string> {
-    const chat = await chatOf(threadId)
-    const said = await saidOf(chat)
+  async handReply({ threadId, messageId }: { threadId: string; messageId: string }): Promise<string> {
+    const said = await saidOf(await chatOf(threadId))
     const reply = said.find((each) => each.id === messageId)
     if (!reply) throw new HttpError(404, MISSING)
-    const meta = metaOf(reply.message)
-    const asked = said.find((each) => each.id === meta.answered && each.message.role === 'user' && !isWake(each.message))
-    const movedTo = await moveOut({ chat, title: titleOf({ text: textOf((asked ?? reply).message), names: await namesNear(chat.agent) }), from: messageId, said })
-    const { handoff: _, to: __, answered: ___, delivery: ____, ...kept } = meta
-    await threadService.add({ threadId: movedTo, messages: [{ ...reply.message, id: threadService.inboundId({ threadId: movedTo, at: new Date(timeOf(messageId)), ref: 'moved' }), metadata: { ...kept, from: chat.id, handoff: 'pending' } }] })
-    if (typeof meta.by === 'string') await threadMembers.join({ threadId: movedTo, emails: [meta.by] })
-    return movedTo
+    const { handoff: _, to: __, answered, delivery: ___, ...kept } = metaOf(reply.message)
+    const asked = said.find((each) => each.id === answered && each.message.role === 'user' && !isWake(each.message) && !metaOf(each.message).silent)
+    const startedIn = await threadService.startOn({ botId: threadId, messageId: asked?.id ?? messageId, ...asked && { to: [] } })
+    await threadService.add({ threadId: startedIn, messages: [{ ...reply.message, id: threadService.inboundId({ threadId: startedIn, at: new Date(timeOf(messageId)), ref: 'reply' }), metadata: { ...kept, handoff: 'pending' } }] })
+    await threadService.updateMetadata({ threadId, messageId, change: (metadata) => ({ ...metadata, handoff: 'done', ...asked && { silent: true } }) })
+    return startedIn
   },
 
   async follow({ after, reply }: { after: Promise<string | undefined>; reply: FastifyReply }): Promise<FastifyReply> {
@@ -713,7 +733,7 @@ function startTurn({ chat, bot, final }: { chat: Chat; bot: BotRow; final: boole
     const members = membersOf({ said, lead })
     const names = await namesOf(members)
     const asked = together({ asked: waiting.map((each) => each.message), names, lead, others: members.filter((each) => each !== bot.id).map((each) => names.get(each) ?? each), shared: !web || bot.shared || !!await db.selectFrom('agent_access').select('agent_id').where('agent_id', '=', bot.id).where('kind', '=', 'use').executeTakeFirst(), inThread: !!chat.row?.place && !!(JSON.parse(chat.row.place) as ThreadPlace).thread_id })
-    const turn = { threadId: chat.id, personId: personOf(waiting) }
+    const turn: Talk = { threadId: chat.id, personId: personOf(waiting), by: byOf(waiting), askedId: waiting.findLast((each) => !isWake(each.message) && !metaOf(each.message).silent)?.id }
     let spoke = false
     const writer = { write: (chunk: UIMessageChunk) => {
       if (chunk.type === 'text-delta' || chunk.type === SPEC_DATA_PART_TYPE) spoke = true
@@ -762,7 +782,6 @@ function startTurn({ chat, bot, final }: { chat: Chat; bot: BotRow; final: boole
     const empty = !answer.parts.some((part) => part.type !== 'step-start')
     const silent = (empty && !aborted) || SILENT.test(text)
     const hops = Math.max(0, ...waiting.map((each) => hopsOf(each.message))) + 1
-    const reportsTo = said.map((each) => metaOf(each.message).asked).filter(Boolean).at(-1) as { agentId: string; threadId: string } | undefined
     const by = byOf(waiting)
     const personId = personOf(waiting)
     const tags = silent ? [] : taggedIn({ text, names: await teamNames() }).filter((each) => each !== bot.id)
@@ -776,7 +795,6 @@ function startTurn({ chat, bot, final }: { chat: Chat; bot: BotRow; final: boole
       ...aborted && !silent && { stopped: true },
       ...!silent && !empty && !web && { delivery: 'pending' },
       ...tags.length && { handoff: 'pending' },
-      ...(waiting.some((each) => metaOf(each.message).asked) || (!silent && reportsTo)) && { returned: 'pending', ...reportsTo && { reportsTo } },
     }
     const stored = z.safeParse(ChatMessage, { ...answer, ...silent && { parts: [] }, id, metadata }).data
     if (!stored) return
@@ -816,12 +834,11 @@ export function retriedReplies<T extends { message: ChatMessage }>(stored: T[]):
   return failed
 }
 
-const moved = (message: ChatMessage): boolean => typeof metaOf(message).from === 'string'
 
-const answeredIn = ({ message, lead }: { message: ChatMessage; lead: string }): boolean => !!replier({ message, lead }) && !moved(message)
+const answeredIn = ({ message, lead }: { message: ChatMessage; lead: string }): boolean => !!replier({ message, lead })
 
 function nameable(chat: Chat): boolean {
-  return !!chat.row && !chat.row.key?.startsWith('subagent:') && chat.row.title_by === 'auto' && chat.row.channel === 'web' && (JSON.parse(chat.row.origin) as ThreadOrigin).platform === 'app'
+  return !!chat.row && chat.row.title_by === 'auto' && chat.row.channel === 'web' && (JSON.parse(chat.row.origin) as ThreadOrigin).platform === 'app'
 }
 
 export function cleanName(text: string): string | undefined {
@@ -988,13 +1005,14 @@ function keepSaid({ id, rows }: { id: string; rows: Promise<{ id: string; body: 
   return found
 }
 
-function factsOf({ said, lead }: { said: Said[]; lead: string }): Facts {
+function factsOf({ said, lead, main }: { said: Said[]; lead: string; main: boolean }): Facts {
   const held = facts.get(said)
   if (held?.lead === lead) return held
   const first = said.find((each) => each.message.role === 'user' && !isWake(each.message))
+  const woke = (message: ChatMessage) => isWake(message) && (main || message.role === 'user' || metaOf(message).silent === true)
   const found: Facts = {
-    lead, members: membersOf({ said, lead }), ends: endsOf({ said, lead }), preview: previewOf(said), author: first && metaOf(first.message).author,
-    last: said.findLast((each) => !metaOf(each.message).silent && !isWake(each.message)), activeId: said.findLast((each) => !isWake(each.message))?.id,
+    lead, members: membersOf({ said, lead }), ends: endsOf({ said, lead }), ...previewOf({ said, lead }), author: first && metaOf(first.message).author,
+    last: said.findLast((each) => !metaOf(each.message).silent && !woke(each.message)), activeId: said.findLast((each) => !woke(each.message))?.id,
     setups: said.flatMap((each, index) => each.message.parts.flatMap((part) => {
       const card = z.safeParse(SetupPart, part).data
       const done = card && said.slice(index + 1).some((later) => later.message.role === 'user' && textOf(later.message).trim() === `Done: ${card.data.title}`)
@@ -1036,11 +1054,26 @@ async function joinFrom({ threadId, message, seen }: { threadId: string; message
   if (Array.isArray(people)) await threadMembers.join({ threadId, emails: people.filter((each): each is string => typeof each === 'string' && each !== author), at, mentioned: !seen, seen })
 }
 
-async function moveOut({ chat, title, from, said }: { chat: Chat; title: string; from: string; said: Said[] }): Promise<string> {
-  const movedTo = await threadService.open({ botId: chat.agent.id, key: `moved:${from}`, title, origin: APP_ORIGIN })
-  const note = `${from}-moved`
-  if (!said.some((each) => each.id === note)) await write({ chat, message: { id: note, role: 'assistant', parts: [{ type: 'text', text: `Moved to ${title}` }], metadata: { notice: true, moved: movedTo } } })
-  return movedTo
+async function hang({ chat, root, to, key, title, origin = APP_ORIGIN, place }: { chat: Chat; root: ChatMessage; to?: string[]; key?: string; title?: string; origin?: ThreadOrigin; place?: ThreadPlace }): Promise<string> {
+  const id = newId('th')
+  const named = title ?? titleOf({ text: textOf(root), names: await namesNear() })
+  const kept = await withBotMentions({ chat, message: { ...root, metadata: { ...metaOf(root), to: [], overheard: true } } })
+  const { answered: _, handoff: __, ...meta } = metaOf(kept)
+  const first = to && { ...kept, id: threadService.inboundId({ threadId: id, at: new Date(timeOf(root.id)), ref: 'root' }), metadata: { ...meta, to, overheard: !to.length } }
+  const made = await db.transaction().execute(async (trx) => {
+    const row = await trx.insertInto('thread').values({ id, agent_id: chat.agent.id, root_id: root.id, key: key ?? null, title: named.slice(0, 120), origin: JSON.stringify(origin), ...place && { channel: place.platform, place: JSON.stringify(place) } })
+      .onConflict((conflict) => conflict.doNothing()).returning('id').executeTakeFirst()
+    if (!row) return false
+    await trx.insertInto('message').values({ id: root.id, thread_id: chat.id, body: JSON.stringify(kept) }).onConflict((conflict) => conflict.column('id').doNothing()).execute()
+    if (first) await trx.insertInto('message').values({ id: first.id, thread_id: id, body: JSON.stringify(first) }).execute()
+    return true
+  })
+  if (!made) return (await db.selectFrom('thread').select('id').where((eb) => eb.or([eb('root_id', '=', root.id), ...key ? [eb('key', '=', key)] : []])).executeTakeFirstOrThrow()).id
+  cache.delete(chat.id)
+  if (first) await joinFrom({ threadId: id, message: first })
+  emit({ name: 'thread.created', target: { type: 'thread', id, agentId: chat.agent.id, platform: origin.platform } })
+  emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
+  return id
 }
 
 async function doneWaiting({ id, runs = false }: { id: string; runs?: boolean }): Promise<void> {
@@ -1142,7 +1175,7 @@ export function titleOf({ text, names }: { text: string; names: string[] }): str
 
 const escaped = (text: string): string => text.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')
 
-async function namesNear(bot: BotRow): Promise<string[]> {
+async function namesNear(): Promise<string[]> {
   return [...(await teamNames()).values(), ...(await peopleNames()).values()]
 }
 
@@ -1158,8 +1191,14 @@ async function mentionedPeople({ text, given = [] }: { text: string; given?: str
   return [...new Set([...taggedIn({ text, names }), ...given])].filter((email) => known.has(email))
 }
 
-export function previewOf(said: Said[]): string {
-  return said.filter((each, at) => !isWake(each.message) && !metaOf(each.message).silent && !(metaOf(each.message).failed && at < said.length - 1)).map((each) => textOf(each.message).replace(/\s+/g, ' ').trim()).findLast(Boolean)?.slice(0, 200) ?? ''
+function previewOf({ said, lead }: { said: Said[]; lead: string }): { preview: string; previewBy: string | null } {
+  for (const [at, { message }] of [...said.entries()].reverse()) {
+    if (message.role === 'user' && isWake(message) || metaOf(message).silent || (metaOf(message).failed && at < said.length - 1)) continue
+    const preview = textOf(message).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^#+ |[*`~]/gm, '').replace(/\s+/g, ' ').trim().slice(0, 200)
+    const { author } = metaOf(message)
+    if (preview) return { preview, previewBy: replier({ message, lead }) ?? (typeof author === 'string' ? author : null) }
+  }
+  return { preview: '', previewBy: null }
 }
 
 function textOf(message: UIMessage | ChatMessage): string {
@@ -1172,7 +1211,8 @@ export function placedId(ms: number): string {
 }
 
 const keptPlace = new Map<string, number>()
-const talking = new Map<string, { threadId: string; personId?: string }>() // by `${agentId}:${threadId}`: one bot runs several threads' turns at once
+type Talk = { threadId: string; personId?: string; by?: string; askedId?: string }
+const talking = new Map<string, Talk>() // by `${agentId}:${threadId}`: one bot runs several threads' turns at once
 const failedBefore = new Map<string, number>()
 
 function nextId(): string {
@@ -1187,6 +1227,7 @@ const timeOf = (id: string): number => parseInt(id.slice(4, 13), 36) || 0
 const keyOf = (place: ThreadPlace): string => `${place.platform}:${place.chat_id}:${place.thread_id ?? ''}`
 
 const LABELS: Record<string, string> = { web: 'OpenHut', discord: 'Discord', slack: 'Slack', telegram: 'Telegram' }
+const SOURCES: Record<string, string> = { ...LABELS, app: 'OpenHut', routine: 'Routine', webhook: 'Webhook' }
 
 async function seeded({ said, session, message, botId, lead, names, waiting }: { said: Said[]; session: string; message: ChatMessage; botId: string; lead: string; names: Map<string, string>; waiting: Said[] }): Promise<ChatMessage> {
   const asked = new Set(waiting.map((each) => each.id))
@@ -1225,16 +1266,23 @@ function threadOf({ chat: { id, agent: bot, row }, said, view }: { chat: Chat; s
   const at = (each: string | undefined) => new Date(each ? timeOf(each) : row?.created_at ?? bot.created_at).toISOString()
   const member = view.members.get(id)
   const origin = row ? JSON.parse(row.origin) as ThreadOrigin : APP_ORIGIN
-  const { members, ends, preview, author, last, activeId, setups } = factsOf({ said, lead: bot.id })
+  const { members, ends, preview, previewBy, author, last, activeId, setups } = factsOf({ said, lead: bot.id, main: !row })
   const source = origin.platform as ThreadSource
   return {
-    id, object: 'thread', mine: mineFor({ thread: { id, agentId: bot.id, source }, view }), agentId: bot.id, lead: bot.id, members, title: row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, setups, view }), activeTurn: turns.current(id), turns: turns.states(id), ends, preview, archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
+    id, object: 'thread', root: row?.root_id ?? null, replies: repliesIn(said), mine: mineFor({ thread: { id, agentId: bot.id, source }, view }), agentId: bot.id, lead: bot.id, members, title: row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, setups, view }), activeTurn: turns.current(id), turns: turns.states(id), ends, preview, previewBy, archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
     activeWork: !!turns.current(id) || view.busy.has(id),
     archived: !!row && !!(row.archived_at || member?.archived_at), startedBy: typeof author === 'string' && view.people.has(author) ? author : null, status: statusOf({ id, last, view, member }),
     snoozedUntil: member?.snoozed_until && new Date(member.snoozed_until).getTime() > Date.now() ? new Date(member.snoozed_until).toISOString() : null,
     seenAt: member?.seen_at ? new Date(member.seen_at).toISOString() : null, source, titleBy: row?.title_by ?? 'auto', progress: progressOf({ row: row ?? view.mains.get(id), links: view.links.get(id) ?? [], working: !!turns.current(id) || view.busy.has(id) }),
     createdAt: at(said[0]?.id), updatedAt: at(activeId),
   }
+}
+
+function repliesIn(said: Said[]): number {
+  const shown = said.filter(({ message }) => !metaOf(message).silent && !metaOf(message).notice && !(message.role === 'user' && isWake(message)))
+  const [first] = shown
+  const { overheard, handoff, answered } = first ? metaOf(first.message) : {}
+  return shown.length - (first && (first.message.role === 'user' || overheard || (handoff && !answered)) ? 1 : 0)
 }
 
 function progressOf({ row, links, working }: { row?: Selectable<Database['thread']>; links: Link[]; working: boolean }): Progress | null {
@@ -1280,7 +1328,7 @@ const scheduled = ({ waiting, said }: { waiting: Said[]; said: Said[] }): boolea
   || said.every((each) => each.message.role !== 'user' || isWake(each.message))
 const isWake = (message: ChatMessage): boolean => z.safeParse(Woken, message).success
 
-type Facts = { lead: string; members: string[]; ends: BotEnd[]; preview: string; author: unknown; last?: Said; activeId?: string; setups: { webhookId: string; at: number }[] }
+type Facts = { lead: string; members: string[]; ends: BotEnd[]; preview: string; previewBy: string | null; author: unknown; last?: Said; activeId?: string; setups: { webhookId: string; at: number }[] }
 type Said = { id: string; by: string; message: ChatMessage; session?: string }
 type Inbound = { ref: string; at: Date; author: string; text: string; parts: ChatMessage['parts']; meta: Record<string, unknown> }
 type Waiting = { asks: Map<string, { agentId: string; anyone: boolean; personId: string | null }[]>; calledAt: Map<string, number> }

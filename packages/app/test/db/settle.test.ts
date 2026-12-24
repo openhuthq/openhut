@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canSettle, changeThreads, EMPTY, failureGroups, keepSettled, pendingChange, recover, recoveryProblems, settlementAction, type Outcome, type Target } from '../../src/db/settle.ts'
+import { changeThreads, EMPTY, recover, type Outcome, type Target } from '../../src/db/settle.ts'
 import type { SourcedThread } from '../../src/lib/places.ts'
 
 const thread = (id: string, archived = false) => ({ id, agentId: 'agent', title: 'Release notes', archived } as SourcedThread)
@@ -77,20 +77,6 @@ test('a failed last sub-bot stays open, and a failed inverse retains recovery', 
   assert.equal(inverse.failures[0].settled, false)
 })
 
-test('settling waiting or needs_you threads is one click on desktop, phone and bulk', async () => {
-  const needs = { ...thread('a'), waiting: true, progress: { state: 'needs_you' } }
-  assert.equal(settlementAction({ threads: [needs] }), 'save')
-  assert.equal(settlementAction({ threads: [thread('b'), needs], bulk: true }), 'save')
-  assert.equal(settlementAction({ threads: [needs], checkOnly: true }), 'check')
-  assert.equal(settlementAction({ threads: [needs], settled: false }), 'save')
-  assert.deepEqual(pendingChange({ threads: [needs], checkOnly: true }).settling, [])
-  assert.deepEqual(pendingChange({ threads: [needs, needs] }).settling, ['a'])
-  let writes = 0
-  const outcome = await changeThreads({ threads: [needs], read: failed, write: async () => { writes++; return thread('a', true) } })
-  assert.equal(writes, 1)
-  assert.deepEqual(ids(outcome.confirmed), ['a'])
-})
-
 test('simultaneous duplicate commands coalesce and the inverse checks after confirmation', async () => {
   const first = Promise.withResolvers<SourcedThread>()
   const calls: string[] = []
@@ -113,18 +99,9 @@ test('earlier failures never join a later selection, retry or inverse', () => {
   assert.deepEqual(ids(two.batch), ['b'])
   assert.deepEqual(two.failures.filter((item) => item.operation === two.batchId).map((item) => item.thread.id), ['bfailed'])
   const inverse = recover({ ...batch, before: two, settled: false, outcome: { confirmed: [], failed: [thread('b', true)], unknown: [] } })
-  assert.deepEqual(failureGroups(inverse.failures).map((items) => items.map((item) => item.thread.id)), [['b'], ['bfailed'], ['single'], ['afailed']])
+  assert.deepEqual(inverse.failures.map((item) => item.thread.id), ['b', 'bfailed', 'single', 'afailed'])
   const retryEarlier = recover({ ...batch, before: inverse, retry: one.batchId, outcome: { confirmed: [thread('afailed', true)], failed: [], unknown: [] } })
   assert.deepEqual(ids(retryEarlier.batch), ['afailed'])
-})
-
-test('a settled row keeps its place in the list until it is removed', () => {
-  const idOf = (row: string) => row
-  const last = new Map(['a', 'b', 'c', 'd'].map((row, at) => [row, { row, at }]))
-  assert.deepEqual(keepSettled({ rows: ['a', 'c', 'd'], idOf, last, settled: new Set(['b']) }), ['a', 'b', 'c', 'd'])
-  assert.deepEqual(keepSettled({ rows: ['a', 'd'], idOf, last, settled: new Set(['b', 'c']) }), ['a', 'b', 'c', 'd'])
-  assert.deepEqual(keepSettled({ rows: ['a', 'c', 'd'], idOf, last, settled: new Set() }), ['a', 'c', 'd'])
-  assert.deepEqual(keepSettled({ rows: ['a', 'b', 'c', 'd'], idOf, last, settled: new Set(['b']) }), ['a', 'b', 'c', 'd'])
 })
 
 test('ordinary confirmations overlap, rollback clears optimistic state, bulk recovery is disjoint', () => {
@@ -136,32 +113,11 @@ test('ordinary confirmations overlap, rollback clears optimistic state, bulk rec
   const many = save(two, 'third', true)
   assert.deepEqual(ids(many.batch), ['third'])
   assert.deepEqual(ids(many.recent), ['second', 'first'])
-  const rollback = recover({ ...batch, bulk: false, before: { ...many, ...pendingChange({ threads: [thread('x')] }) },
+  const rollback = recover({ ...batch, bulk: false, before: { ...many, settling: ['x'] },
     outcome: { confirmed: [], failed: [thread('x')], unknown: [] } })
   assert.equal(rollback.settling, undefined)
   assert.deepEqual(ids(rollback.recent), ['second', 'first'])
   assert.equal(rollback.failures[0].thread.id, 'x')
-})
-
-test('missing and resumed IDs get a separate status check without blocking eligible retries', () => {
-  const state = recover({ ...batch, before: EMPTY, outcome: { confirmed: [], failed: [thread('a'), thread('b')], unknown: [] } })
-  const problems = recoveryProblems({ failures: state.failures, scope: 'list', visible: new Set(['a', 'b']), eligible: new Set(['b']) })
-  assert.deepEqual(problems.map(item => item.absent), [true, false])
-  assert.equal(failureGroups(problems).length, 2)
-})
-
-test('recheck selections and retries when a waiting thread resumes', () => {
-  const waiting = { ...thread('a'), waiting: true }
-  const both = [waiting, thread('b')]
-  assert.ok(canSettle(both, both, () => false))
-  assert.ok(!canSettle(both, both, id => id === 'b'))
-  assert.ok(!canSettle(both, [waiting], () => false))
-  assert.ok(canSettle([thread('a')], both, () => false))
-  for (const change of [{ activeWork: true }, { activeTurn: 'turn' }, { turns: [{ state: 'queued' }] }, { status: 'working' }, { mark: 'working' }, { progress: { state: 'working' } }]) {
-    const open = [{ ...waiting, ...change }, thread('b')]
-    assert.ok(!canSettle(both, open, () => false))
-    assert.ok(!canSettle([waiting], open, () => false))
-  }
 })
 
 test('last archived task survives a lost Reopen, read-only reconciliation and explicit retry', async () => {
@@ -170,7 +126,7 @@ test('last archived task survives a lost Reopen, read-only reconciliation and ex
   const threads = [last]
   let writes = 0
   let before = { ...EMPTY, recent: threads } as typeof EMPTY
-  const problems = () => recoveryProblems({ failures: before.failures.map(item => ({ ...item, scope: 'tracked' })), scope: 'tracked', visible: new Set(), eligible: new Set() })
+  const problems = () => before.failures
   const lost = await changeThreads({ threads, settled: false, read: failed, write: () => { writes++; return failed() } })
   before = recover({ ...args, before, outcome: lost })
   assert.equal(problems()[0].unknown, true)
@@ -188,18 +144,3 @@ test('last archived task survives a lost Reopen, read-only reconciliation and ex
   assert.deepEqual(before.recent, [])
 })
 
-test('bot-scoped selection and retries require an own side thread, even with a matching cached ID', () => {
-  const own = thread('a')
-  const other = { ...thread('b'), agentId: 'other', members: ['agent'] }
-  const ok = (requested: Target[], open = requested) => canSettle(requested, open, () => false, 'agent')
-  assert.ok(ok([own]))
-  assert.ok(!ok([own, other]))
-  assert.ok(!ok([thread('agent')]))
-  assert.ok(!ok([own], [{ ...own, lead: 'other' }]))
-  assert.ok(canSettle([own, other], [own, other], () => false))
-  for (const to of ['codex', 'claude', 'gemini'] as const) {
-    const run = { ...own, to }
-    assert.ok(!ok([own], [run]))
-    assert.ok(!ok([run], [own]))
-  }
-})

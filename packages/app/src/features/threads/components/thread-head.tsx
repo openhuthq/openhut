@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { Clock01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import type { IconSvgElement } from '@hugeicons/react'
 import { CODER_LOOK, type Bot } from '@openhut/common/bots/bot.ts'
 import { CoderMark } from '@/components/coder-mark'
 import { Button, Press } from '@/components/ui/button'
@@ -17,11 +18,18 @@ import { PLATFORM_WORD, placeName, sourceOf, type SourcedThread } from '@/lib/pl
 import { PlaceIcon } from '@/components/place-icon'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
-import { namesLine, useBotPose } from '@/db/presence'
+import { running, settlementTarget } from '@/db/settle'
+import { busyNow, namesLine, useBotPose } from '@/db/presence'
 import { coderOf, leadAsked } from '@/features/threads/rows'
 import type { PanelToggle } from '@/features/threads/components/chat'
 
-export function ThreadHead({ thread, phone }: { thread: ThreadWithMessages; phone: boolean }) {
+export function HeadIcon({ icon, label, active, badge, onClick, ref }: { ref?: Ref<HTMLButtonElement>; icon: IconSvgElement; label: string; active: boolean; badge?: ReactNode; onClick: () => void }) {
+  return <Tooltip label={label}><Button size="icon" variant="ghost" ref={ref} aria-label={label} title={label} aria-pressed={active} onClick={onClick} className="phone:[&_svg]:size-5">
+    <I icon={icon} size={15} />{badge}
+  </Button></Tooltip>
+}
+
+export function ThreadHead({ thread, phone, compact = false }: { thread: ThreadWithMessages; phone: boolean; compact?: boolean }) {
   const renameButton = useRef<HTMLButtonElement>(null)
   const [renaming, setRenaming] = useState(false)
   const rename = useRenameThread(thread)
@@ -52,6 +60,10 @@ export function ThreadHead({ thread, phone }: { thread: ThreadWithMessages; phon
     else rename.reset()
   }
   const title = rename.isPending ? rename.variables : shownTitle(thread.title)
+  if (compact) return <span className="flex min-w-0 flex-1 items-center gap-2 text-caption text-mute">
+    {faces(24)}<span className="min-w-0 truncate">{crew}</span>
+    <ThreadAction thread={thread} /><SourceChip thread={thread} />
+  </span>
   return <span className="absolute top-3 left-1/2 flex w-[min(560px,60%)] -translate-x-1/2 flex-col items-center gap-1 phone:static phone:max-w-full phone:w-auto phone:min-w-0 phone:translate-x-0">
     {phone && <Press ref={renameButton} title="Rename" onClick={() => setRenaming(true)} className="hidden h-11 max-w-full min-w-0 items-center gap-2 rounded-md px-2 text-base font-semibold text-ink hover:bg-hover phone:flex phone:justify-center">{faces(24)}<span className="truncate">{title}</span></Press>}
     <span className="contents phone:hidden">{faces(40)}</span>
@@ -60,7 +72,7 @@ export function ThreadHead({ thread, phone }: { thread: ThreadWithMessages; phon
       : !phone && <Press ref={renameButton} title="Rename" onClick={() => setRenaming(true)} className="h-8 max-w-full rounded-md px-2 text-base font-semibold text-ink hover:bg-hover phone:hidden"><span className="min-w-0 truncate">{title}</span></Press>}
     <span className="flex max-w-full min-w-0 items-center gap-1.5 text-caption text-mute phone:hidden">
       <span className="truncate">{[crew, starter && `started by ${starter}`].filter(Boolean).join(' · ')}</span>
-      {!phone && <Reopen thread={thread} compact />}
+      {!phone && <ThreadAction thread={thread} />}
       <SourceChip thread={thread} />
     </span>
   </span>
@@ -68,7 +80,7 @@ export function ThreadHead({ thread, phone }: { thread: ThreadWithMessages; phon
 
 export const SOURCE_ICON = { webhook: WebhookIcon, routine: Clock01Icon }
 
-export function SourceChip({ thread }: { thread: SourcedThread }) {
+function SourceChip({ thread }: { thread: SourcedThread }) {
   const source = sourceOf(thread)
   if (source.platform === 'app') return null
   const text = source.label === source.word ? source.word : `${source.word} · ${source.label}`
@@ -77,33 +89,24 @@ export function SourceChip({ thread }: { thread: SourcedThread }) {
   return thread.origin?.url ? <a href={thread.origin.url} target="_blank" rel="noreferrer" className={cn(chip, 'hover:bg-mid')}>{body}</a> : <span className={chip}>{body}</span>
 }
 
-export function Reopen({ thread, compact }: { thread: ThreadWithMessages; compact?: boolean }) {
+export function ThreadAction({ thread }: { thread: ThreadWithMessages }) {
   const settle = useSettle('chat:' + thread.id)
   const issue = useSettlementProblems().find(item => item.thread.id === thread.id)
   const [pending, setPending] = useState(false)
-  const state = pending ? 'pending' : issue?.unknown ? 'unknown' : issue && !issue.settled ? 'failed' : undefined
-  const heading = useRef<HTMLElement | null>(null)
-  // The button disappears before background list refreshes finish.
-  useLayoutEffect(() => {
-    if (thread.archived) return
-    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true })
-    heading.current = null
-  }, [thread.archived])
-  const reopen = async (button: HTMLButtonElement) => {
-    if (state === 'pending') return
-    heading.current = button.closest('[data-thread-view]')?.querySelector<HTMLElement>('[data-thread-title]') ?? null
+  if (!settlementTarget(thread) || coderOf(thread.messages) || thread.readOnly) return null
+  const blocked = !thread.archived && (running(thread, busyNow(thread.id)) || thread.waiting || thread.status === 'needs')
+  const change = async () => {
+    if (pending || (blocked && !issue?.unknown)) return
     setPending(true)
     try {
-      const result = await settle({ threads: [thread], settled: issue?.unknown ? issue.settled : false, retry: issue?.operation, checkOnly: !!issue?.unknown })
-      if (!result.confirmed.length) heading.current = null
+      await settle({ threads: [thread], settled: issue?.unknown ? issue.settled : !thread.archived, retry: issue?.operation, checkOnly: !!issue?.unknown })
     } finally { setPending(false) }
   }
-  if (!thread.archived && !issue?.unknown) return null
-  return <span className={cn('flex flex-wrap items-center gap-2 text-caption text-mute', !compact && 'mx-auto w-full max-w-[840px] px-4 py-1')}>
-    <span>{issue?.unknown ? 'Status unknown' : 'Settled'}</span>
-    <Button variant="link" aria-disabled={state === 'pending'} onClick={(event) => void reopen(event.currentTarget)} className="text-caption">{state === 'unknown' ? 'Check status' : 'Reopen'}</Button>
-    <Feedback error={state === 'failed'} message="Couldn’t reopen this thread. Try again." />
-    <Feedback error={state === 'unknown'} message="Couldn’t check the thread status. Check again." />
+  const label = issue?.unknown ? 'Check status' : thread.archived ? 'Reopen' : 'Settle'
+  return <span className="ml-auto flex shrink-0 items-center gap-2 text-caption text-mute">
+    {thread.archived && <span className="phone:hidden">Settled</span>}
+    <Button variant="secondary" size="xs" disabled={pending || (blocked && !issue?.unknown)} title={blocked ? 'Finish the work and answer open questions first' : label} onClick={() => void change()} className="h-7 px-3 phone:h-10 phone:text-sm">{pending ? 'Saving…' : label}</Button>
+    {issue && <Feedback error message={issue.unknown ? 'Check status.' : 'Couldn’t save. Try again.'} />}
   </span>
 }
 

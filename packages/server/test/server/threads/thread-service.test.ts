@@ -119,6 +119,13 @@ const say = async (threadId: string, text: string) => replyOf({ threadId, res: a
   payload: { trigger: 'submit-message', message: { id: `m${Date.now()}`, role: 'user', parts: [{ type: 'text', text }] } },
 }) })
 
+const OWNER = { id: 'usr_chatownr', email: 'owner@example.com', role: 'owner' as const }
+const started = async ({ botId, text }: { botId: string; text: string }) => {
+  const id = await threadService.begin({ actor: OWNER, botId, text })
+  await chat.flush(id)
+  return threadService.view({ actor: OWNER, id })
+}
+
 test.after(() => app.close())
 
 let wakes = 0
@@ -516,7 +523,7 @@ test('a webhook thread placed in Discord is read only on the web; its saved repl
   assert.deepEqual((await messagesOf(id)).map((message) => [message.role, message.parts.filter((part) => part.type === 'text').map((part) => part.text).join('')]), [['user', 'Webhook called: cpu 99%'], ['assistant', 'Let me check.214 orders.']])
   assert.deepEqual(posted.mock.calls.map((call) => call.arguments[0]), [{ botId: 'ag_chathook', place, text: '214 orders.' }])
   const listed = (await app.inject({ method: 'GET', url: '/api/threads', headers: as() })).json().data as { id: string; agentId: string; origin: { platform: string }; readOnly: boolean }[]
-  assert.deepEqual(listed.filter((thread) => thread.agentId === 'ag_chathook').map((thread) => [thread.id, thread.origin.platform, thread.readOnly]), [[id, 'webhook', true]])
+  assert.deepEqual(listed.filter((thread) => thread.agentId === 'ag_chathook' && thread.id !== 'ag_chathook').map((thread) => [thread.id, thread.origin.platform, thread.readOnly]), [[id, 'webhook', true]])
   assert.equal(await threadService.bySession({ botId: 'ag_chathook', session: id }), id, 'a routine set in this thread runs here again')
   const refused = await say(id, 'is it still high?')
   assert.deepEqual([refused.statusCode, refused.json().error.message], [409, 'This thread is in Discord. Reply there.'])
@@ -773,9 +780,9 @@ test('a queued answer for a bot with nothing left to answer starts no turn, so t
 
 test('a thread starts on its first message: named from it, listed as mine with who started it, and done once the bot answers until it is seen', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatnewt', name: 'Newt', owner_id: 'usr_chatownr', shared: true, instructions: '# Newt', model: 'sonnet', net: 64, channel_key: seal('k'.repeat(48)), awake: true }).execute()
-  const made = await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: 'Hey @Newt why did SMB churn jump in October? Thanks' } })
-  assert.equal(made.statusCode, 200, made.body)
-  const thread = made.json()
+  const thread = await started({ botId: 'ag_chatnewt', text: 'Hey @Newt why did SMB churn jump in October? Thanks' })
+  const open = (root: string) => app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { root } })
+  assert.equal((await open(thread.root!)).json().id, thread.id, 'opening its message again gives the same thread')
   assert.match(thread.id, /^th_/)
   assert.deepEqual([thread.title, thread.titleBy, thread.source, thread.startedBy, thread.status, thread.readOnly], ['SMB churn jump', 'auto', 'app', 'owner@example.com', 'done', false])
   assert.match(named.at(-1) ?? '', /Name this conversation in 2–5 words[\s\S]*why did SMB churn jump in October\?/, 'named from the first message while the bot replies')
@@ -791,23 +798,26 @@ test('a thread starts on its first message: named from it, listed as mine with w
   assert.deepEqual((await threadService.list({ actor: { id: 'usr_chatmate', email: 'mate@example.com', role: 'member' }, mine: true })).map((each) => each.id), [], 'a teammate\'s mine leaves it out')
   const renamed = await app.inject({ method: 'PATCH', url: `/api/threads/${thread.id}`, headers: as(), payload: { title: 'October churn' } })
   assert.deepEqual([renamed.json().title, renamed.json().titleBy], ['October churn', 'person'])
+  await say('ag_chatnewt', 'Hello')
+  const said = (await messagesOf('ag_chatnewt')).findLast((each) => each.role === 'assistant')!
+  assert.equal((await open(said.id)).json().replies, 0, 'a thread on the bot\'s own message has no replies yet')
   assert.equal(await threadService.autoName({ threadId: thread.id }), undefined)
   assert.equal((await mine())[0].title, 'October churn', 'a name a person gave is never replaced')
   assert.equal((await app.inject({ method: 'PATCH', url: '/api/threads/ag_chatnewt', headers: as(), payload: { title: 'x' } })).statusCode, 400)
-  assert.equal((await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_nobody'], text: 'hi' } })).statusCode, 404)
-  assert.equal((await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: '  ' } })).statusCode, 400)
+  assert.equal((await open('msg_nobody')).statusCode, 404)
+  assert.equal((await open((await messagesOf(thread.id))[0]!.id)).statusCode, 404, 'a thread hangs on a DM message, never on a reply in a thread')
 })
 
 test('a new thread is named by its lead', async () => {
   const before = named.length
-  const made = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: '@Newt let us plan the launch' } })).json()
+  const made = await started({ botId: 'ag_chatnewt', text: '@Newt let us plan the launch' })
   assert.equal(made.titleBy, 'auto')
   assert.ok(named.length > before, 'its lead is asked for a name')
 })
 
 test('a teammate tagged by name gets the thread in their list as needing them until they open it, and a waiting ask needs its bot\'s owner', async () => {
   const mate = { id: 'usr_chatmate', email: 'mate@example.com', role: 'member' as const }
-  const made = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatnewt'], text: '@Mattie can you check the deploy' } })).json()
+  const made = await started({ botId: 'ag_chatnewt', text: '@Mattie can you check the deploy' })
   const theirs = async () => (await threadService.list({ actor: mate, mine: true })).find((each) => each.id === made.id)
   assert.equal((await theirs())?.status, 'needs')
   await threadService.seen({ actor: mate, id: made.id })
@@ -819,17 +829,15 @@ test('a teammate tagged by name gets the thread in their list as needing them un
   await db.deleteFrom('ask').where('agent_id', '=', 'ag_chatnewt').execute()
 })
 
-test('a message in a main chat that tags another bot moves to a new thread with both, and the main chat keeps a note', async () => {
+test('a DM message that tags another bot stays in the DM and both bots\' work goes in a thread on it', async () => {
   const res = await say('ag_chatrunn', '@Carder can you look at the deploy card')
-  const movedTo = String(res.headers['x-moved-to'])
   assert.equal(res.statusCode, 200, res.body)
-  assert.match(movedTo, /^th_/)
-  const main = await messagesOf('ag_chatrunn')
-  assert.deepEqual([main.at(-1)?.parts[0].text, (main.at(-1)?.metadata as { moved?: string }).moved], ['Moved to Look at the deploy card', movedTo])
-  assert.ok(!main.some((each) => each.parts.some((part) => part.text === '@Carder can you look at the deploy card')), 'the message itself leaves the main chat')
-  const moved = await threadService.get({ id: movedTo })
-  assert.deepEqual([moved.lead, moved.members.sort(), moved.messages.map((each) => each.role)], ['ag_chatrunn', ['ag_chatcard', 'ag_chatrunn'], ['user', 'assistant']])
-  assert.deepEqual((await threadService.get({ id: 'ag_chatrunn' })).members, ['ag_chatrunn'], 'a main chat only ever has its own bot')
+  const root = (await messagesOf('ag_chatrunn')).at(-1)!
+  assert.equal(root.parts[0]!.text, '@Carder can you look at the deploy card')
+  const [thread] = (await threadService.list({ actor: OWNER, mine: true })).filter((each) => each.root === root.id)
+  const { lead, members, messages } = await threadService.get({ id: thread!.id })
+  assert.deepEqual([lead, members.sort(), messages.map((each) => each.role)], ['ag_chatrunn', ['ag_chatcard', 'ag_chatrunn'], ['user', 'assistant']])
+  assert.deepEqual((await threadService.get({ id: 'ag_chatrunn' })).members, ['ag_chatrunn'], 'a DM only ever has its own bot')
 })
 
 test('a thread read with messages=false carries its row and no messages', async () => {
@@ -919,7 +927,7 @@ test('clearing a chat also deletes the uploads still waiting in the composer, an
 
 test('clearing a chat deletes the files uploaded to it from the bot\'s home, and nothing else', async () => {
   const thread = { id: 'ag_chatrunn' }
-  const other = (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: ['ag_chatrunn'], text: 'Elsewhere' } })).json()
+  const other = await started({ botId: 'ag_chatrunn', text: 'Elsewhere' })
   const elsewhere = (await upload({ threadId: other.id, name: 'other.txt', body: Buffer.from('x') })).json()
   const sent = (await upload({ threadId: thread.id, name: 'sent.txt', body: Buffer.from('x') })).json()
   await sendParts({ threadId: thread.id, parts: [{ type: 'file', mediaType: 'text/plain', filename: sent.name, url: sent.path }, { type: 'text', text: 'read it' }] })
@@ -932,16 +940,27 @@ test('clearing a chat deletes the files uploaded to it from the bot\'s home, and
   assert.equal(saved.has('report.csv'), true)
 })
 
-test('clearing a chat deletes its messages', async () => {
+test('clearing a chat keeps the files of a message a thread hangs on', async () => {
+  const sent = (await upload({ threadId: 'ag_chatrunn', name: 'hung.txt', body: Buffer.from('x') })).json()
+  await sendParts({ threadId: 'ag_chatrunn', parts: [{ type: 'file', mediaType: 'text/plain', filename: sent.name, url: sent.path }, { type: 'text', text: 'keep it' }] })
+  const root = (await messagesOf('ag_chatrunn')).findLast((message) => message.role === 'user')!
+  await threadService.startOn({ botId: 'ag_chatrunn', messageId: root.id, to: [] })
+  assert.equal((await app.inject({ method: 'DELETE', url: '/api/threads/ag_chatrunn', headers: as() })).statusCode, 200)
+  assert.equal((await app.inject({ method: 'GET', url: `/api/threads/ag_chatrunn/files?path=${encodeURIComponent(sent.path)}`, headers: as() })).statusCode, 200)
+  assert.deepEqual((await threadService.outstanding('ag_chatrunn')).agents, [], 'the message left behind is never answered again')
+})
+
+test('clearing a chat deletes its messages, but for those a thread hangs on', async () => {
+  const kept = (await messagesOf('ag_chatrunn')).map((message) => message.id)
   await say('ag_chatrunn', 'One')
   await say('ag_chatrunn', 'Two')
-  const before = (await messagesOf('ag_chatrunn')).map((message) => message.id)
+  const before = (await messagesOf('ag_chatrunn')).map((message) => message.id).filter((id) => !kept.includes(id))
   assert.equal(before.length, 4)
   assert.equal((await app.inject({ method: 'DELETE', url: '/api/threads/ag_chatrunn', headers: as() })).statusCode, 200)
-  assert.deepEqual(await messagesOf('ag_chatrunn'), [])
+  assert.deepEqual((await messagesOf('ag_chatrunn')).map((message) => message.id), kept)
   assert.equal((await db.selectFrom('message').select('id').where('id', 'in', before).execute()).length, 0)
   await say('ag_chatrunn', 'Fresh start')
-  assert.notEqual((await messagesOf('ag_chatrunn'))[0].id, before[0])
+  assert.equal((await messagesOf('ag_chatrunn')).length, kept.length + 2)
 })
 
 test('the bot\'s own model calls through the broker are not shown as tools', () => {

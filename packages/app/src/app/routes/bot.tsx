@@ -1,11 +1,11 @@
 import { authoritative, settled } from '@/lib/grant-list'
 import { overlayOpen } from '@/lib/overlay'
-import { focusNextComposer, usePhoneBack } from '@/lib/layout'
+import { usePhoneBack } from '@/lib/layout'
 import { SceneLoading } from '@/components/empty-art'
 import { PhoneHeader } from '@/components/push-list'
 import { stepOf } from '@/lib/models'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ComputerIcon, File01Icon, GridTableIcon, Message01Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
+import { ComputerIcon, File01Icon, GridTableIcon, Message01Icon } from '@hugeicons/core-free-icons'
 import { I } from '@/components/ui/icon'
 import { SplitPanel, SplitTabs, type PaneProps, type SplitTab } from '@/components/split-panel'
 import { PaneHead } from '@/components/window'
@@ -18,20 +18,20 @@ import { fromOtherPage, hasParentEntry } from '@/app/routes'
 import { CoderMark } from '@/components/coder-mark'
 import { useLast, usePresence } from '@/lib/motion'
 import { useBot, useBots } from '@/db/bots'
-import { threadQuery } from '@/db/threads'
+import { threadQuery, useDelegations } from '@/db/threads'
 import { Face } from '@/components/bot-face'
 import { ASKS } from '@/app/ask-slots'
 import { RequestError } from '@/lib/api-client'
 import { BOTS_KEY } from '@/lib/query-keys'
 import { PHONE, useMedia } from '@/lib/media'
-import { navigate, open, Redirect, useOpen, useSearch } from '@/lib/router'
+import { navigate, open, Redirect, useOpen } from '@/lib/router'
 import { ArtifactCardLink, ArtifactName, ArtifactPane, ArtifactTabIcon, ArtifactTabLabel, NotesMarkdown } from '@/features/artifacts'
 import { ChannelDialog, CustomizeDialog, DoesDialog, NewBotDialog, SetupDialog, SyncFace } from '@/features/bots'
 import { COMPUTER_PANE, ComputerDot, ComputerPane, ComputerView, ComputerWatch, ScreenDot, type ScreenState } from '@/features/computer'
 import { AddAppDialog, ForBot, ToolPermissionsDialog } from '@/features/connections'
 import { NewBotSteps } from '@/features/models'
 import { RoutinesDialog } from '@/features/routines'
-import { Chat, ChatMarkdown, ChatParts, FILE_PREFIX, FilePane, HeadIcon, NewChat, TABLE_PREFIX, TablePane, ThreadPane, shownTitle, tabMark, useTracked } from '@/features/threads'
+import { Chat, ChatMarkdown, ChatParts, FILE_PREFIX, FilePane, HeadIcon, TABLE_PREFIX, TablePane, ThreadPane, shownTitle, tabMark } from '@/features/threads'
 import { WebhooksDialog } from '@/features/webhooks'
 
 
@@ -45,7 +45,10 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   if (!dialog && !routeArtifact) LAST_ARTIFACT.delete(botId)
   const threadId = routeThread ?? (dialog ? LAST_THREAD.get(botId) : undefined)
   // A dialog's URL has no artifact, so the open one is remembered and the right pane stays put.
-  const artifactId = routeArtifact ?? (dialog ? LAST_ARTIFACT.get(botId) : undefined)
+  const inside = routeArtifact ?? (dialog ? LAST_ARTIFACT.get(botId) : undefined)
+  // The main chat always stays put. A thread opens beside it, and what a thread opens is one level deeper.
+  const threadTab = threadId && `${THREAD_PREFIX}${botId}/${threadId}`
+  const artifactId = inside ?? threadTab
   const fetched = useBot(botId)
   const last = useLast(fetched.data)
   // A list placeholder or a previous bot cannot grant access to private data.
@@ -62,8 +65,6 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const phone = useMedia(PHONE)
   const narrow = useMedia('(max-width: 900px)')
   const back = usePhoneBack()
-  const search = useSearch()
-  const starting = !routeThread && new URLSearchParams(search).has('new')
   const overlay = useOpen()
   const [opened = '', linkedDetail] = (overlay ?? '').split(':')
   const linked = BOT_DIALOGS.find((each) => each === opened)
@@ -72,7 +73,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const [enlarged, setEnlarged] = useState(false)
   useEffect(() => setEnlarged(false), [artifactId])
   const leave = () => {
-    const parent = threadRoute({ botId, threadId: threadId ?? botId })
+    const parent = threadRoute({ botId, threadId: inside && threadId ? threadId : botId })
     if (hasParentEntry(history.state?.from, parent)) history.back()
     else navigate(parent, true)
   }
@@ -99,7 +100,12 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const focusTab = () => requestAnimationFrame(() => {
     if (document.activeElement === document.body) activeTab.current?.focus({ preventScroll: true })
   })
-  const closeSplit = () => { setEnlarged(false); setTabs([]); leave() }
+  const closeSplit = () => {
+    setEnlarged(false)
+    setTabs([])
+    if (inside && threadId && !sheet) navigate(botPath({ botId }))
+    else leave()
+  }
   // An empty area of the preview can leave focus on the document body.
   const escape = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || event.isComposing) return
@@ -115,12 +121,21 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
   }, [phone, row, viewing])
-  useEffect(() => { if (artifactId) setTabs((list) => list.includes(artifactId) ? list : [...list, artifactId]) }, [artifactId])
+  const pathOf = useRef(new Map<string, string>())
+  useEffect(() => {
+    if (threadId && threadTab) pathOf.current.set(threadTab, threadRoute({ botId, threadId }))
+    if (inside) pathOf.current.set(inside, artifactPath({ botId, threadId: threadId ?? botId, artifactId: inside }))
+    setTabs((list) => {
+      if (!artifactId) return []
+      const keep = list.filter((id) => !id.startsWith(THREAD_PREFIX) || id === threadTab || pathOf.current.get(id)?.startsWith(threadRoute({ botId, threadId: threadId ?? botId }) + '/a/'))
+      return [...new Set([...threadTab ? [threadTab] : [], ...keep, artifactId])]
+    })
+  }, [botId, threadId, threadTab, inside, artifactId])
   const openTabs = useMemo(() => artifactId && !tabs.includes(artifactId) ? [...tabs, artifactId] : tabs, [artifactId, tabs])
   const shownTabs = useLast(openTabs.length ? openTabs : undefined) ?? []
   const computerMounted = artifactPane.mounted && shownArtifact === COMPUTER_PANE
   const threadTabs = openTabs.filter((id) => id.startsWith(THREAD_PREFIX)).map((id) => id.slice(THREAD_PREFIX.length).split('/'))
-  const delegated = useTracked({ parentId: threadId ?? botId, enabled: threadTabs.length > 0 })
+  const delegated = useDelegations({ parentId: threadId ?? botId, enabled: threadTabs.length > 0 }).data
   const tabThreads = useQueries({ queries: threadTabs.map(([leadId, id]) => threadQuery({ botId: leadId, threadId: id })) })
   const parts = useMemo(() => ({ Artifact: ArtifactCardLink, ArtifactName }), [])
   if (away) return <Redirect to={away} />
@@ -131,8 +146,14 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   // Keep interactive bot dialogs and the live computer session mounted across background refetches while still rejecting placeholders and errors.
   const canEdit = settled(fetched) && fetched.data?.id === botId && !!fetched.data.canEdit
   const dialogs = dialog || !linked ? <Dialogs bot={bot.data} canEdit={canEdit} dialog={dialog} detail={detail} /> : <Dialogs bot={bot.data} canEdit={canEdit} dialog={linked} detail={linkedDetail} onClose={() => open()} />
-  const pick = (id: string) => navigate(artifactPath({ botId, threadId: threadId ?? botId, artifactId: id }), !!artifactId)
+  const pick = (id: string) => navigate(pathOf.current.get(id) ?? artifactPath({ botId, threadId: threadId ?? botId, artifactId: id }), !!artifactId)
   const closeTab = (id: string) => {
+    if (id === threadTab) return closeSplit()
+    if (id === artifactId && threadTab) {
+      setTabs(openTabs.filter((each) => each !== id))
+      leave()
+      return
+    }
     const left = openTabs.filter((each) => each !== id)
     setTabs(left)
     if (id !== artifactId) return
@@ -185,18 +206,13 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const chat = (id: string) => <ErrorBoundary key={id}><Chat covered={modal || coveredByPreview} bot={data} threadId={id} asks={ASKS} actions={actions}
     onTitle={phone ? () => navigate(botPath({ botId, dialog: 'setup' })) : undefined} panel={phone ? undefined : head} /></ErrorBoundary>
   const actions = <>
-    {!starting && <HeadIcon icon={PencilEdit02Icon} label="New chat" active={false} onClick={() => {
-      focusNextComposer()
-      navigate(`${botPath({ botId })}?new`)
-    }} />}
     <HeadIcon icon={ComputerIcon} label="Computer" active={!phone && computerOpen} onClick={toggleComputer} badge={<ComputerDot bot={bot.data} browsing={browsing} />} />
   </>
-  const body = starting ? <NewChat covered={modal || coveredByPreview} key={botId} bot={bot.data} tools={actions} panel={phone ? undefined : head} /> : chat(threadId ?? botId)
   return <>
     <SyncFace bot={bot.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={phone && !artifactPane.mounted ? undefined : setRow} className="relative flex min-w-0 flex-1">
     <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1 overflow-hidden">
-      {body}
+      {chat(botId)}
     </div>
     {artifactPane.mounted && shownArtifact && <SplitPanel onSheet={setSheet} row={row} enlarged={enlarged} closing={artifactPane.closing} tabs={tabBar} onEnlarge={setEnlarged} onClose={closeSplit}>
       {paneOf(shownArtifact)}

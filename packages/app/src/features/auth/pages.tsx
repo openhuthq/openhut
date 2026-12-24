@@ -41,7 +41,7 @@ export function SetupPage() {
   // The app sends a signed-out visitor on to /login ("Welcome back"); a signed-in one stays.
   if (setup.data?.open === false) return <Redirect to="/" />
   return <AuthForm title="Create your account" line="You’re first here, so this is the owner account." error={invalid ?? createPerson.error}
-    fields={['email', 'password']} busy={createPerson.isPending} button="Create account" foot="After this, people join by invite link."
+    fields={['email', 'password']} busy={createPerson.isPending} button="Create account" foot="After this, people join by invite link. This server shares usage data with openhut.dev, never messages or files. Turn it off in Settings › Admin."
     onSubmit={(event) => {
       const failure = checkDetails(event.currentTarget)
       setInvalid(failure)

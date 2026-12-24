@@ -4,10 +4,10 @@ import type { RunNote } from '@openhut/scenario/world.ts'
 import type { Note } from '../plugins/coders/adapter.ts'
 import { applied, PROGRESS, replyOf } from '../plugins/coders/run.ts'
 import { db } from '../server/platform/db.ts'
-import { APP_ORIGIN, threadService } from '../server/threads/thread-service.ts'
+import { threadService } from '../server/threads/thread-service.ts'
 
 type Kept = {
-  agentId: string; parentId: string; key: string; coder: Coder; title: string; status: keyof typeof PROGRESS; session: string; cwd: string
+  agentId: string; parentId: string; coder: Coder; title: string; status: keyof typeof PROGRESS; session: string; cwd: string
   plan: { text: string; state: string }[]; notes: RunNote[]; startedAt?: Date; finishedAt?: Date | null
 }
 
@@ -21,7 +21,7 @@ const noteOf = (old: RunNote): Note | undefined => {
 export async function seedRun(run: Kept): Promise<string> {
   const working = run.status === 'working'
   const lead = (await db.selectFrom('agent').select('name').where('id', '=', run.agentId).executeTakeFirst())?.name ?? 'Your bot'
-  const threadId = await threadService.open({ botId: run.agentId, key: run.key, title: run.title, origin: APP_ORIGIN })
+  const threadId = await threadService.openRun({ botId: run.agentId, parentId: run.parentId, title: run.title })
   let reply: ChatMessage | undefined
   for (const old of run.notes) {
     if (old.type === 'said') {

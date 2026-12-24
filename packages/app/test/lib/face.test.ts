@@ -1,31 +1,26 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { TEMPLATES } from '../../src/features/templates/catalog.ts'
-import { livePose, lookFor, PICKABLE_HEADS, poseOf, parseLook, randomLook, templateLook } from '../../src/lib/face.ts'
+import { livePose, lookFor, poseOf, parseLook, randomLook, templateLook } from '../../src/lib/face.ts'
 import { HEADS } from '@openhut/common/brand/avatars.js'
 
-test('legacy bots keep a stable face and palette without adopting Hut', () => {
+test('legacy bots keep a stable face and palette', () => {
   const face = { seed: 'a-custom-agent', body: 2, hat: 'crown' }
   const look = parseLook(face)
   assert.equal(look?.color, '#ff635e')
   assert.equal(look?.head, randomLook(face).head)
-  assert.notEqual(look?.head, 'hut')
   assert.deepEqual(parseLook(look), look)
-  for (const seed of ['egghead', 'chief', 'ag_eggchief']) {
-    assert.deepEqual(parseLook({ seed, body: 1 }), lookFor(seed, 'hut'))
-  }
 })
 
 test('the template catalog and saved template bots use the same creatures', () => {
   for (const { id, face } of TEMPLATES) {
     const expected = templateLook(id)
-    assert.notEqual(expected.head, 'hut', id)
     assert.deepEqual(parseLook(JSON.parse(face)), expected)
     assert.deepEqual(parseLook({ seed: 'template_' + id, body: 0 }), expected)
   }
 })
 
-test('every picker choice survives serialization including a recolored Hut', () => {
+test('every picker choice survives serialization', () => {
   for (const { id } of HEADS) {
     const look = lookFor('egghead', id, '#52caff')
     assert.deepEqual(parseLook(JSON.parse(JSON.stringify(look))), look)
@@ -47,8 +42,8 @@ test('a face shows the bot live: a turn beats sleep, idle after replying, asleep
   assert.equal(poseOf({ status: 'running', board: undefined, waiting: true }).pose, 'waiting')
 })
 
-test('the face picker offers every head but Hut’s house, six to a row', () => {
-  assert.deepEqual(PICKABLE_HEADS.map(({ id }) => id), HEADS.filter(({ id }) => id !== 'hut').map(({ id }) => id))
-  assert.equal(PICKABLE_HEADS.length % 6, 0)
-  assert.equal(parseLook(lookFor('ag_x', 'hut'))?.head, 'hut')
+test('every bot keeps the face it had, and one saved with the retired hut gets a normal one', () => {
+  assert.deepEqual(['ag_1', 'ag_2', 'ag_3', 'ag_ops', 'ag_growth'].map((seed) => randomLook({ seed }).head), ['dune', 'mimo', 'pogo', 'pip', 'fig'])
+  assert.deepEqual(parseLook({ seed: 'ag_1', head: 'hut', color: '#ffc436' }), randomLook({ seed: 'ag_1' }))
+  assert.equal(HEADS.length % 6, 0, 'the picker shows six to a row')
 })

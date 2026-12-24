@@ -267,10 +267,11 @@ function SidebarFace({ bot, size, pose }: { bot: Bot; size: keyof typeof faceSlo
 }
 
 function stateOf({ contact, board }: { contact: Contact; board: LiveBotBoard | undefined }) {
-  const waiting = board?.activity === 'waiting' || contact.threads.some((each) => each.waiting)
+  const waiting = contact.threads.some((each) => each.waiting || each.status === 'needs')
+  const running = contact.threads.some((each) => each.activeWork || each.status === 'working')
   const { pose, step } = poseOf({ status: contact.agent.status, board, waiting })
   const line = step || statusLabel(contact.agent, pose) || contact.preview
-  return { pose, unread: waiting || (!!contact.main && unread(contact.main)), line }
+  return { pose: waiting ? 'waiting' as const : running && pose === 'idle' ? 'working' as const : pose, unread: waiting || contact.threads.some(unread), line }
 }
 
 function Tile({ contact, board, active }: { contact: Contact; board: LiveBotBoard | undefined; active: boolean }) {

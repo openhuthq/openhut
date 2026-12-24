@@ -115,6 +115,19 @@ test('a quiet run says nothing, and the next run is shown the last post', async 
   await routineService.cancel({ botId: 'ag_rtnfirst', id, reason: 'done' })
 })
 
+test('a routine handed to another bot runs in a thread of that bot, never in the first bot\'s', async () => {
+  const id = idOf(await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Weekly numbers', plan: 'Count.', cron: '0 9 * * *', origin: app } }))
+  const leadNow = async () => {
+    const { origin } = await db.selectFrom('routine').select('origin').where('id', '=', id).executeTakeFirstOrThrow()
+    return (await db.selectFrom('thread').select('agent_id').where('id', '=', (JSON.parse(origin) as { chat_id: string }).chat_id).executeTakeFirstOrThrow()).agent_id
+  }
+  assert.equal(await leadNow(), 'ag_rtnfirst')
+  await routineService.move({ id, to: 'ag_rtnother' })
+  await routineService.move({ id, to: 'ag_rtnother' })
+  assert.equal(await leadNow(), 'ag_rtnother')
+  await routineService.cancel({ botId: 'ag_rtnother', id, reason: 'done' })
+})
+
 test('until passing ends a routine', async () => {
   const id = idOf(await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Post in #finance', plan: 'Post.', cron: '0 8 * * *', until: minutes(60 * 24 * 3).toISOString(), origin: slack } }))
   await inboxService.tick({ now: minutes(60 * 24 * 4) })

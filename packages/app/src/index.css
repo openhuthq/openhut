@@ -253,6 +253,7 @@
   &.doc h2 { font-size: 17px }
   &.doc :is(h3, h4, h5, h6) { font-size: 15px }
   & a { color: inherit; text-decoration: underline; text-decoration-color: var(--mid); text-decoration-thickness: 1px; text-underline-offset: 3px }
+  & a[data-chip] { text-decoration: none }
   @media (hover: hover) and (pointer: fine) { & a:hover { text-decoration-color: currentColor } }
   & a.link-chip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -5px; max-width: 100%; padding: 2px 8px 2px 6px; border-radius: 6px; background: var(--soft); font-size: .875em; line-height: 1.6; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   @media (hover: hover) and (pointer: fine) { & a.link-chip:hover { background: var(--mid) } }
@@ -394,9 +395,6 @@ html[data-desktop='mac'] :is(a, button, input, select, textarea, [role=button], 
 }
 
 ::view-transition-group(first-bot) { animation-duration: 550ms; animation-timing-function: var(--ease-nav) }
-::view-transition-group(new-thread-composer) { animation-duration: 300ms; animation-timing-function: cubic-bezier(.4, 0, .2, 1) }
-::view-transition-old(new-thread-title) { animation: new-thread-title-out 200ms cubic-bezier(.4, 0, 1, 1) both }
-@keyframes new-thread-title-out { to { opacity: 0; transform: translateY(-6px) } }
 
 /* Move snapshots so the chat only lays out once. Keep text at its natural size. */
 :root:active-view-transition-type(sidebar-open, sidebar-close) {

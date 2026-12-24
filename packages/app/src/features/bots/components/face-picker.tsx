@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { I } from '@/components/ui/icon'
 import { Face, lookOf } from '@/components/bot-face'
-import { lookFor, PICKABLE_HEADS } from '@/lib/face'
+import { lookFor } from '@/lib/face'
 import { COLORS, HEADS } from '@openhut/common/brand/avatars.js'
 import { Creature } from '@/components/creature'
 import { cn } from '@/lib/utils'
@@ -19,7 +19,7 @@ const tileClass = (on: boolean) => cn('grid size-10 place-items-center rounded-l
 const shown = (face: string) => ({ id: '', instructions: '', face })
 
 export function FacePicker({ initial, compact = false, children, onFaceChange }: { onFaceChange?: (face: string) => void; initial: string | null; compact?: boolean; children?: (head: string) => ReactNode }) {
-  const [look, setLook] = useState(() => initial ? lookOf(shown(initial)) : lookFor('new', HEADS[1 + Math.floor(Math.random() * (HEADS.length - 1))].id))
+  const [look, setLook] = useState(() => initial ? lookOf(shown(initial)) : lookFor('new', HEADS[Math.floor(Math.random() * HEADS.length)].id))
   const phone = useMedia(PHONE)
   const [original, setOriginal] = useState<typeof look>()
   const cancel = () => {
@@ -34,12 +34,12 @@ export function FacePicker({ initial, compact = false, children, onFaceChange }:
     setSpin((n) => n + 1)
   }
   const shuffle = () => {
-    const choices = PICKABLE_HEADS.filter((head) => head.id !== look.head)
+    const choices = HEADS.filter((head) => head.id !== look.head)
     choose(choices[Math.floor(Math.random() * choices.length)].id)
   }
   const tiles = <div className="grid w-[min(270px,100%)] gap-3 phone:w-[min(284px,100%)] phone:gap-1">
     <div className="grid grid-cols-6 gap-1.5 phone:gap-1" role="group" aria-label="Creature">
-      {PICKABLE_HEADS.map(({ id, name }) => {
+      {HEADS.map(({ id, name }) => {
         const on = look.head === id
         return <Press key={id} aria-pressed={on} aria-label={name} title={name} className={tileClass(on)} onClick={() => choose(id)}>
           <Creature look={on ? look : lookFor(id, id)} size={32} />

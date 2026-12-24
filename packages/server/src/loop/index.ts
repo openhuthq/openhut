@@ -215,10 +215,8 @@ export async function unstick({ conversation, submission, live }: { conversation
   return conversation.submit({ type: 'continue' }, ctx).then(() => true, () => false)
 }
 
-function reasonOf(settled: { status: string; reason?: unknown }): string {
-  const reason = settled.reason as { reason?: string; detail?: string } | string | undefined
-  if (typeof reason === 'string') return `The bot couldn't answer: ${reason}.`
-  return `The bot couldn't answer: ${[reason?.reason, reason?.detail].filter(Boolean).join(', ') || 'unknown error'}.`
+export function reasonOf({ reason, detail }: { reason?: string; detail?: unknown }): string {
+  return typeof detail === 'string' && detail ? detail : `The bot couldn't answer: ${reason ?? 'unknown error'}.`
 }
 
 export const thinkingOf = ({ slots, effort }: { slots: Slots; effort?: string }): Effort | 'off' => reasons(slots.primary.provider) ? Effort.safeParse(effort).data ?? DEFAULT_EFFORT : 'off'

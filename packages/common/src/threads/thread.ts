@@ -11,7 +11,7 @@ export const ChatMessage = z.looseObject({
 export type ChatMessage = z.infer<typeof ChatMessage>
 
 export type OldPart = 'data-tool' | 'data-calls' | 'data-changes' | 'data-step'
-export type ReplyPart = 'data-work' | 'data-spec' | 'data-asks' | 'data-artifact' | 'data-asked' | 'data-runs' | 'data-notified' | 'data-webhook-setup'
+export type ReplyPart = 'data-work' | 'data-spec' | 'data-asks' | 'data-artifact' | 'data-runs' | 'data-notified' | 'data-webhook-setup'
 export type PartKind = 'text' | 'reasoning' | 'file' | ReplyPart | OldPart
 
 export const ThreadSource = z.enum(['app', 'routine', 'webhook', 'discord', 'slack', 'telegram'])
@@ -46,6 +46,8 @@ export const Thread = z.object({
   object: z.literal('thread'),
   activeWork: z.optional(z.boolean()),
   mine: z.optional(z.boolean()),
+  root: z.optional(z.nullable(z.string())),
+  replies: z.optional(z.number()),
   agentId: z.string(),
   lead: z.string(),
   members: z.array(z.string()),
@@ -59,6 +61,7 @@ export const Thread = z.object({
   turns: z.array(BotTurn),
   ends: z.array(BotEnd),
   preview: z.string(),
+  previewBy: z.optional(z.nullable(z.string())),
   archivedAt: z.nullable(Timestamp),
   archived: z.boolean(),
   snoozedUntil: z.optional(z.nullable(Timestamp)),
@@ -178,21 +181,15 @@ export function fileInHome(path: string): string | undefined {
   return segments.length <= MAX_HOME_DEPTH && segments.every((segment) => segment && segment !== '.' && segment !== '..' && !segment.includes('\0')) ? segments.join('/') : undefined
 }
 
-export const ThreadFile = z.object({ path: z.string().check(z.minLength(1), z.maxLength(1024)), name: z.optional(z.string().check(z.maxLength(255))), mediaType: z.string().check(z.maxLength(100)) })
-export type ThreadFile = z.infer<typeof ThreadFile>
 
 export const CreateThread = z.object({
-  agentIds: z.array(z.string().check(z.maxLength(64))).check(z.minLength(1), z.maxLength(10)),
-  text: z.string().check(z.maxLength(100_000)),
-  files: z.optional(z.array(ThreadFile).check(z.maxLength(MAX_FILES))),
-  people: z.optional(People),
+  root: z.string().check(z.minLength(1), z.maxLength(120)),
 })
 export type CreateThread = z.infer<typeof CreateThread>
 
 export const UpdateThread = z.object({ title: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(THREAD_TITLE_MAX))), progress: z.optional(z.enum(['working', 'done'])), archived: z.optional(z.boolean()), snoozedUntil: z.optional(z.nullable(Timestamp)), seen: z.optional(z.literal(true)) })
 export type UpdateThread = z.infer<typeof UpdateThread>
 
-export const MOVED = 'x-moved-to'
 export const TURN = 'x-openhut-turn'
 
 export const TurnParams = z.object({ id: z.string(), turnId: z.string() })
@@ -202,7 +199,7 @@ export type ReadTurn = z.infer<typeof ReadTurn>
 export const GetThread = z.object({ messages: z.optional(z.enum(['true', 'false'])) })
 export type GetThread = z.infer<typeof GetThread>
 
-export const ListThreads = z.object({ archived: z.optional(z.enum(['true', 'false'])), mine: z.optional(z.enum(['1', 'true'])), progress: z.optional(z.enum(['1', 'true'])) })
+export const ListThreads = z.object({ agentId: z.optional(z.string()), archived: z.optional(z.enum(['true', 'false'])), mine: z.optional(z.enum(['1', 'true'])), progress: z.optional(z.enum(['1', 'true'])) })
 export type ListThreads = z.infer<typeof ListThreads>
 
 

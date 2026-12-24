@@ -28,41 +28,6 @@ test('under an organization path, links inside it stay in the page without the p
   assert.equal(based('/acme/api/export'), undefined)
 })
 
-test('choosing sibling threads leaves one child above the original parent, without a transient picker', t => {
-  const parent = '/bots/bot'
-  const first = parent + '/threads/one'
-  const second = parent + '/threads/two'
-  const stack: { path: string; state: unknown }[] = [{ path: parent + '?new', state: null }]
-  const current = () => stack.at(-1)!
-  const location = new URL('http://localhost' + current().path)
-  const sync = () => { location.href = 'http://localhost' + current().path }
-  const history = {
-    get state() { return current().state },
-    replaceState(state: unknown, _: string, path: string) { stack.pop(); stack.push({ state, path }); sync() },
-    pushState(state: unknown, _: string, path: string) { stack.push({ state, path }); sync() },
-    back() { stack.pop(); sync() },
-  }
-  const globals = { location, history, dispatchEvent: () => true }
-  for (const [key, value] of Object.entries(globals)) {
-    const original = Object.getOwnPropertyDescriptor(globalThis, key)
-    Object.defineProperty(globalThis, key, { value, configurable: true })
-    t.after(() => { if (original) Object.defineProperty(globalThis, key, original); else Reflect.deleteProperty(globalThis, key) })
-  }
-  navigate(parent + '?new&open=threads:bot', true)
-  navigate(first)
-  navigate(first + '?open=threads:bot', true)
-  navigate(second)
-  assert.deepEqual(stack.map(item => item.path), [parent + '?new=', second])
-  navigate(second + '/a/preview')
-  assert.deepEqual(history.state, { from: second })
-  history.back()
-  assert.equal(location.pathname, second)
-  history.back()
-  assert.equal(location.pathname, parent)
-  assert.ok(location.searchParams.has('new'))
-  assert.ok(!location.searchParams.has('open'))
-})
-
 test('an old /agents link lands on the same /bots page, keeping the rest of the path', () => {
   assert.equal(botsPath('/agents'), '/bots')
   assert.equal(botsPath('/agents/ag_1'), '/bots/ag_1')

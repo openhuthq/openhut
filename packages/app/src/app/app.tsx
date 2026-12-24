@@ -38,7 +38,7 @@ export function App() {
 function SignedIn({ path }: { path: string }) {
   const route = routeOf(path)
   const background = useRef<Background>({ path: '/', route: { page: 'home', adding: false } })
-  const inShell = route.page === 'home' || route.page === 'bot' || route.page === 'inbox' || route.page === 'work' || route.page === 'new-thread'
+  const inShell = route.page === 'home' || route.page === 'bot' || route.page === 'inbox' || route.page === 'work'
   if (inShell) background.current = { path, route }
   const me = useMe()
   const setup = useSetup()

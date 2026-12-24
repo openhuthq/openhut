@@ -69,7 +69,11 @@ test('an MCP app lists the bots, gives one a task and reads the answer', async (
   const client = new Client({ name: 't3', version: '1' })
   await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: 'Bearer test-key' } } }))
   const call = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args }) as { content: { text: string }[] }).content[0]!.text
-  assert.deepEqual((await client.listTools()).tools.map((tool) => tool.name), ['list_bots', 'read_bot', 'create_bot', 'update_bot', 'list_apps', 'connect_app', 'list_computers', 'connect_computer', 'start_thread', 'reply_thread', 'read_thread', 'list_tools', 'describe_tool', 'call_tool', 'read_request'])
+  const { tools } = await client.listTools()
+  assert.match(client.getInstructions() ?? '', /distinct job title/)
+  const create = tools.find((tool) => tool.name === 'create_bot')!
+  assert.match(JSON.stringify(create.inputSchema.properties?.name), /name the person gave you.*job title/)
+  assert.deepEqual(tools.map((tool) => tool.name), ['list_bots', 'read_bot', 'create_bot', 'update_bot', 'list_apps', 'connect_app', 'list_computers', 'connect_computer', 'start_thread', 'reply_thread', 'read_thread', 'list_tools', 'describe_tool', 'call_tool', 'read_request'])
   assert.match(await call('list_bots', {}), /"name":"Growth"/)
   const first = await call('start_thread', { bot: 'ag_growthbt', message: 'Ship the page' })
   assert.match(first, /^thread: th_\w+\nstate: answered\nopen: http\S+\/bots\/ag_growthbt\/threads\/th_\w+\n\nperson:\nShip the page\n\nGrowth:\nECHO: Ship the page$/)
@@ -126,7 +130,7 @@ test('a bot is built, read back whole and changed', async () => {
     return JSON.parse(text)
   }
   const made = await json('create_bot', { name: 'Billing', apps: ['cn_remoteapp'], job: 'Chase invoices', instructions: 'Be polite.', soul: 'Dry wit.', code: false })
-  assert.deepEqual([made.job, made.soul, made.code], ['Chase invoices', 'Dry wit.', false])
+  assert.deepEqual([made.name, made.job, made.soul, made.code], ['Billing', 'Chase invoices', 'Dry wit.', false])
   const bot = made.id
   assert.equal((await json('update_bot', { bot, job: 'Collect invoices' })).instructions, 'Be polite.')
   await apiFor({ app, access })({ method: 'POST', path: '/api/webhooks', body: { agentId: made.id, name: 'CI' } })
@@ -136,7 +140,7 @@ test('a bot is built, read back whole and changed', async () => {
   assert.doesNotMatch(text, /whsec/, 'the secret never reaches the AI app')
   const whole = JSON.parse(text)
   assert.match(whole.webhooks[0].open, new RegExp(`/bots/${made.id}/webhooks/${whole.webhooks[0].id}$`))
-  assert.deepEqual([whole.job, whole.apps.map((each: { name: string }) => each.name), whole.skills, whole.schedules, whole.webhooks[0].name, whole.threads.map((each: { bot: string }) => each.bot)], ['Collect invoices', ['Linear'], [], [], 'CI', [bot]])
+  assert.deepEqual([whole.job, whole.apps.map((each: { name: string }) => each.name), whole.skills, whole.schedules, whole.webhooks[0].name, whole.threads.map((each: { bot: string }) => each.bot)], ['Collect invoices', ['Linear'], [], [], 'CI', [bot, bot]], 'its thread and the DM it hangs in')
   const everyone = await json('list_bots', {})
   assert.equal(everyone.you, owner.email)
   assert.ok(everyone.requests && everyone.models && 'cost' in everyone.bots[0])

@@ -1,7 +1,7 @@
 import { PageHeader } from '@/components/ui/page-header'
 import type { ComponentProps } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Mark } from '@/components/hut'
+import { Mark } from '@/components/mark'
 import { SceneLoading } from '@/components/empty-art'
 import { LoadError } from '@/components/error-note'
 import { KindTile, retryUnlessGone } from '@/features/artifacts/artifact-card'

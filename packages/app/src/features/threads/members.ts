@@ -3,20 +3,6 @@ import { MessageMention } from '@openhut/common/threads/thread.ts'
 
 export const Addressed = z.object({ agentId: z.optional(z.string()), to: z.optional(z.array(z.string())), mentions: z.optional(z.array(MessageMention)) })
 
-type Said = { role: string; metadata?: unknown }
-
-type Joined = { before: string[]; after: string[] }
-
-export function joinsOf({ messages, lead }: { messages: Said[]; lead: string }): Joined[] {
-  const seen = new Set([lead])
-  const fresh = (ids: string[]) => ids.filter((id) => !seen.has(id) && seen.add(id))
-  return messages.map((message) => {
-    const meta = message.metadata == null ? undefined : z.safeParse(Addressed, message.metadata).data
-    const before = message.role === 'assistant' && meta?.agentId ? fresh([meta.agentId]) : []
-    return { before, after: fresh(meta?.to ?? []) }
-  })
-}
-
 export function mentionAt({ text, caret }: { text: string; caret: number }): { query: string; start: number } | null {
   const match = /(^|\s)@([^\s@]{0,40})$/.exec(text.slice(0, caret))
   return match ? { query: match[2], start: caret - match[2].length - 1 } : null
@@ -110,8 +96,4 @@ export function mentionParts({ text, bots, mentions = [], typed = false }: { tex
 
 export function withMentions({ text, bots, mentions }: { text: string; bots: Mentionable[]; mentions?: MessageMention[] }): string {
   return mentionParts({ text, bots, mentions }).map((part) => typeof part === 'string' ? part : `[${part.chip}](#@${part.agentId ?? ''})`).join('')
-}
-
-export function taggedBots({ text, bots }: { text: string; bots: Mentionable[] }): string[] {
-  return [...new Set(mentionParts({ text, bots }).flatMap((part) => typeof part === 'string' || !part.agentId ? [] : [part.agentId]))]
 }

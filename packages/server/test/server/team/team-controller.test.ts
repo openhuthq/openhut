@@ -45,6 +45,15 @@ test('while there is no owner, the first visitor becomes it; two racing visitors
   assert.equal((await call({ url: '/api/me' })).status, 401)
 })
 
+test('a new server shares usage data, without its hostname, until an admin turns it off; one with no saved choice doesn\'t', async () => {
+  const { body } = await call({ url: '/api/settings', cookie: owner })
+  assert.deepEqual([body.usageData, body.shareHostname], [true, false])
+  assert.equal((await call({ method: 'PATCH', url: '/api/settings', body: { usageData: false }, cookie: owner })).body.usageData, false)
+  await db.deleteFrom('setting').where('name', '=', 'share_events').execute()
+  await settings.reload()
+  assert.equal(settings.sharing(), false)
+})
+
 test('sign-in is rate limited per address and per email, until an owner reset clears it', async () => {
   const email = (await call({ url: '/api/me', cookie: owner })).body.user.email
   const tries = []

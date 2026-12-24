@@ -119,24 +119,6 @@ test('a delegated report pushes the person who asked', async () => {
   assert.deepEqual(await pushes({ threadId: id, email: ASKER.email }), { first: [ASK_DEVICE], afterSeen: [] })
 })
 
-test('only the parent alerts for a delegated result unless the child needs attention or answers a person', async () => {
-  sent.length = 0
-  const report = { returned: 'done', reportsTo: { threadId: 'th_parent', agentId: 'ag_pushone1' } }
-  for (const returned of ['pending', 'done']) {
-    const id = await thread({ id: `th_child_${returned}`, origin: 'app', messages: [said('assistant', { ...report, returned })] })
-    await pushService.unseen(id)
-  }
-  assert.deepEqual(sent, [])
-  const parent = await thread({ id: 'th_parent', origin: 'app', messages: [said('user', { personId: ASKER.id }), said('assistant', { wake: true })] })
-  await pushService.unseen(parent)
-  assert.deepEqual(sent, [ASK_DEVICE])
-  sent.length = 0
-  const approval = { ...said('assistant', report), parts: [{ type: 'data-asks', data: ['ask_1'] }] }
-  await pushService.unseen(await thread({ id: 'th_approve', origin: 'app', messages: [approval] }))
-  await pushService.unseen(await thread({ id: 'th_failed', origin: 'app', messages: [said('assistant', { ...report, failed: true })] }))
-  await pushService.unseen(await thread({ id: 'th_direct', origin: 'app', messages: [said('assistant', { ...report, personId: ASKER.id })] }))
-  assert.deepEqual(sent, [OWN_DEVICE, OWN_DEVICE, ASK_DEVICE])
-})
 
 test('a running coder stays quiet at launch, but a failed start or an approval still alerts', async () => {
   sent.length = 0

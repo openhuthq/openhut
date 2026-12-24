@@ -10,12 +10,12 @@ const show = (rows: ThreadRow<Said>[]) => rows.slice(1).map((row) => row.kind ==
 
 const CASES: { name: string; input: Parameters<typeof threadRows<Said>>[0]; rows: string[] }[] = [
   { name: 'both bots start: one starting row each, in the order the message tagged them', input: { stored: [ask], optimistic: [], lead: 'chief', turns: [{ agentId: 'ops', state: 'running' }, { agentId: 'chief', state: 'running' }], busy: true }, rows: ['chief:starting', 'ops:starting'] },
-  { name: 'stop Ops while starting: Ops stopped row, Chief still starting, order kept', input: { stored: [ask, ops('m2')], optimistic: [], lead: 'chief', turns: [{ agentId: 'chief', state: 'running' }], busy: true }, rows: ['chief:starting', 'ops:m2'] },
+  { name: 'stop Ops while starting: Ops stopped row, Chief still starting, order kept', input: { stored: [ask, ops('m2')], optimistic: [], lead: 'chief', turns: [{ agentId: 'chief', state: 'running' }], busy: true }, rows: ['ops:m2', 'chief:starting'] },
   { name: 'retry Ops while Chief still starts: Ops shows queued at once in its own place, no duplicate', input: { stored: [ask], optimistic: [], lead: 'chief', turns: [{ agentId: 'chief', state: 'running' }, { agentId: 'ops', state: 'queued' }], busy: true }, rows: ['chief:starting', 'ops:queued'] },
-  { name: 'stop all: one stopped row per bot, nothing pending', input: { stored: [ask, ops('m2'), chief('m3')], optimistic: [], lead: 'chief', turns: [], busy: false }, rows: ['chief:m3', 'ops:m2'] },
+  { name: 'stop all: one stopped row per bot, nothing pending', input: { stored: [ask, ops('m2'), chief('m3')], optimistic: [], lead: 'chief', turns: [], busy: false }, rows: ['ops:m2', 'chief:m3'] },
   { name: 'retry Ops with a stopped Chief: Chief once, Ops pending in its place', input: { stored: [ask, chief('m3')], optimistic: [], lead: 'chief', turns: [{ agentId: 'ops', state: 'running' }], busy: true }, rows: ['chief:m3', 'ops:starting'] },
-  { name: 'a streamed reply takes its bot row; the other bot keeps its pending row', input: { stored: [ask], live: ops('t9'), optimistic: [], lead: 'chief', turns: [{ agentId: 'ops', state: 'running' }, { agentId: 'chief', state: 'queued' }], busy: true }, rows: ['chief:queued', 'ops:live'] },
-  { name: 'a stream for a bot that already replied never adds a second row', input: { stored: [ask, ops('m2')], live: ops('m2b'), optimistic: [], lead: 'chief', turns: [], busy: true }, rows: ['chief:starting', 'ops:m2'] },
+  { name: 'a streamed reply takes its bot row; the other bot keeps its pending row', input: { stored: [ask], live: ops('t9'), optimistic: [], lead: 'chief', turns: [{ agentId: 'ops', state: 'running' }, { agentId: 'chief', state: 'queued' }], busy: true }, rows: ['ops:live', 'chief:queued'] },
+  { name: 'a stream for a bot that already replied never adds a second row', input: { stored: [ask, ops('m2')], live: ops('m2b'), optimistic: [], lead: 'chief', turns: [], busy: true }, rows: ['ops:m2', 'chief:starting'] },
   { name: 'idle with nobody turning: no pending rows', input: { stored: [ask], optimistic: [], lead: 'chief', turns: [], busy: false }, rows: [] },
 ]
 
@@ -26,13 +26,13 @@ test('a message just sent shows at once with its bot starting', () => {
   assert.deepEqual(threadRows({ stored: [], optimistic: [sent], lead: 'chief', turns: [], busy: true }).map((row) => row.kind === 'pending' ? row.agentId : row.message.id), ['local1', 'chief'])
 })
 
-test('replies to an earlier message keep the order it addressed them in, even after a retry saved one later', () => {
+test('replies to an earlier message keep their sent order across later turns', () => {
   const ask = { id: 'm1', role: 'user', metadata: { to: ['ag_chief', 'ag_ops'] } }
   const ops = { id: 'm2', role: 'assistant', metadata: { agentId: 'ag_ops' } }
   const chief = { id: 'm3', role: 'assistant', metadata: {} }
   const next = { id: 'm4', role: 'user', metadata: { to: ['ag_chief'] } }
   const rows = threadRows({ stored: [ask, ops, chief, next], optimistic: [], lead: 'ag_chief', turns: [], busy: false })
-  assert.deepEqual(rows.map((row) => row.kind === 'message' ? row.message.id : row.agentId), ['m1', 'm3', 'm2', 'm4'])
+  assert.deepEqual(rows.map((row) => row.kind === 'message' ? row.message.id : row.agentId), ['m1', 'm2', 'm3', 'm4'])
 })
 
 test('a thread says its lead leads only once the lead was asked or has answered', () => {
@@ -83,7 +83,7 @@ test('a thread tab wears the coder, the other bot leading it, or the thread icon
   const run: Said = { id: 'm2', role: 'assistant', metadata: { coder: 'claude' } }
   assert.equal(tabMark({ said: [ask, run], lead: 'chief', viewer: 'chief' }), 'claude')
   assert.equal(tabMark({ ran: 'codex', lead: 'chief', viewer: 'chief' }), 'codex')
-  assert.equal(tabMark({ said: [ask], ran: 'thread', lead: 'chief', viewer: 'chief' }), 'thread')
+  assert.equal(tabMark({ said: [ask], lead: 'chief', viewer: 'chief' }), 'thread')
   assert.equal(tabMark({ said: [ask], lead: 'ops', viewer: 'chief' }), 'face')
 })
 

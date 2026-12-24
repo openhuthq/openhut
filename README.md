@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://openhut.dev/"><img src="packages/common/src/brand/art/mimo.svg" width="32" alt=""><img src="packages/common/src/brand/art/sagu.svg" width="38" alt=""><img src="packages/common/src/brand/art/hut.svg" width="46" alt="OpenHut"><img src="packages/common/src/brand/art/dune.svg" width="38" alt=""><img src="packages/common/src/brand/art/tutti.svg" width="32" alt=""></a>
+  <a href="https://openhut.dev/"><img src="packages/common/src/brand/art/mimo.svg" width="32" alt=""><img src="packages/common/src/brand/art/sagu.svg" width="38" alt=""><img src="packages/site/public/hut.svg" width="46" alt="OpenHut"><img src="packages/common/src/brand/art/dune.svg" width="38" alt=""><img src="packages/common/src/brand/art/tutti.svg" width="32" alt=""></a>
 </p>
 
 <h1 align="center">OpenHut · Self-hosted AI bots for your team</h1>
@@ -28,12 +28,16 @@ Copy this prompt into Claude Code, Codex or another coder with access to your se
 
 ```text
 Install OpenHut on my dedicated Linux server using https://openhut.dev/docs/install.txt.
-Ask me for the SSH username and host if you need them.
-Let me create the owner account privately before making the site public.
-Verify the HTTPS address and send it to me.
+Ask for the SSH username and host if needed.
+Preserve existing services.
+Send a private setup link and wait for me to enter my own email and password.
+Verify my sign-in link and show me how to reconnect and choose a model.
+Leave agent creation to me.
+Ask who needs access.
+Check for Tailscale and Cloudflare, explain the options and wait for my choice before exposing anything.
 ```
 
-[See what the coder does](https://openhut.dev/docs/install-with-a-bot/#the-prompt)
+[Choose Tailscale, Cloudflare or another setup](https://openhut.dev/docs/install-with-a-bot/#the-prompt)
 
 ### Install manually
 
@@ -52,7 +56,7 @@ Verify the HTTPS address and send it to me.
    ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 you@server
    ```
 
-3. Open `http://127.0.0.1:8787` and create your owner account. In **Settings › Models**, connect your plan or API key. Open **Hut** and send your first message.
+3. Open `http://127.0.0.1:8787` and create your owner account. In **Settings › Models**, connect your plan or API key. Open **Vesper** and send your first message.
 4. Before inviting your team, [set up HTTPS](https://openhut.dev/docs/install/#private-setup).
 
 <p align="center">

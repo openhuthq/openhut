@@ -63,20 +63,32 @@ async function addPeople(world: World): Promise<Caller> {
   return owner
 }
 
-async function addRun({ said, botId, threadId, index, now }: { said: Said; botId: string; threadId: string; index: number; now: number }): Promise<string | undefined> {
+async function addRun({ said, botId, threadId, now }: { said: Said; botId: string; threadId: string; now: number }): Promise<string | undefined> {
   if (!said.run) return undefined
   const { coder, title, status, plan, notes } = said.run
   const at = new Date(timeOf({ at: said.at, now }))
-  return seedRun({ agentId: botId, parentId: threadId, key: `scenario:${threadId}:run${index}`, coder, title, status, session: 'demo', cwd: '~', plan, notes, startedAt: at, finishedAt: at })
+  return seedRun({ agentId: botId, parentId: threadId, coder, title, status, session: 'demo', cwd: '~', plan, notes, startedAt: at, finishedAt: at })
+}
+
+async function startThread({ thread, botId, now }: { thread: WorldThread; botId: string; now: number }): Promise<string> {
+  const [first] = thread.said
+  if (!first) throw new HttpError(500, `The thread ${thread.key} needs a first message.`)
+  const origin = { platform: thread.origin ?? 'app', label: thread.label ?? 'OpenHut' } as const
+  const title = thread.title ?? thread.key
+  const messageId = threadService.inboundId({ threadId: botId, at: new Date(timeOf({ at: first.at, now })), ref: thread.key.replace(/\W/g, '') })
+  const from = first.from.includes('@') ? { author: first.from } : { via: threadService.viaOf({ ...origin, title }) }
+  await threadService.add({ threadId: botId, messages: [{ id: messageId, role: 'user', parts: [{ type: 'text', text: 'author' in from ? first.text : title }], metadata: { ...from, to: [], overheard: true } }] })
+  const id = await threadService.startOn({ botId, messageId })
+  await db.updateTable('thread').set({ title, title_by: 'person', origin: JSON.stringify(origin) }).where('id', '=', id).execute()
+  return id
 }
 
 async function addThread({ thread, ids: botIds, now }: { thread: WorldThread; ids: Record<string, string>; now: number }): Promise<void> {
   const botId = botIds[thread.agent]!
-  const threadId = thread.key === 'main' ? botId : await threadService.open({ botId, key: `scenario:${thread.key}`, title: thread.title ?? thread.key, origin: { platform: thread.origin ?? 'app', label: thread.label ?? 'OpenHut' } })
-  if (thread.assigned) await db.insertInto('delegation').values({ thread_id: threadId, parent_id: FIRST_BOT.id, lead_id: botId }).onConflict((conflict) => conflict.column('thread_id').doNothing()).execute()
+  const threadId = thread.key === 'main' ? botId : await startThread({ thread, botId, now })
   let asked: string | undefined
   const runs: (string | undefined)[] = []
-  for (const [index, said] of thread.said.entries()) runs.push(await addRun({ said, botId: botIds[said.from] ?? botId, threadId, index, now }))
+  for (const said of thread.said) runs.push(await addRun({ said, botId: botIds[said.from] ?? botId, threadId, now }))
   const ids = thread.said.map((said, index) => threadService.inboundId({ threadId, at: new Date(timeOf({ at: said.at, now }) + index), ref: `scenario${index}` }))
   const messages: ChatMessage[] = thread.said.map((said, index) => {
     const id = ids[index]!

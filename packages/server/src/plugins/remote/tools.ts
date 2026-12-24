@@ -24,6 +24,7 @@ import { config } from '../../server/platform/config.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import { cardIn, cardText } from '../cards/card-service.ts'
+import { chat } from '../chat/flush.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { connectionService } from '../connections/connection-service.ts'
 import { toolList } from '../connections/index.ts'
@@ -42,7 +43,7 @@ const HOME = 'home'
 const Text = z.string().max(20_000)
 const Message = Text.min(1).describe('What to say. To set it up, ask in plain words: save a skill, remember something, or add a schedule or webhook.')
 const FIELDS = {
-  soul: Text.optional().describe('How it talks and behaves. Empty is the usual one.'), model: z.string().max(200).optional().describe('From list_bots, like claude:sonnet.'), effort: z.enum(EFFORTS).optional(),
+  soul: Text.optional().describe('How it talks and behaves. Empty is the usual one.'), model: z.string().max(200).optional().describe('Choose a connected model from list_bots.'), effort: z.enum(EFFORTS).optional(),
   browser: z.boolean().optional(), code: z.boolean().optional().describe('May run code.'), shared: z.boolean().optional().describe('Everyone on the team can use it.'),
   people: z.array(z.email()).max(50).optional().describe('Who else can use it: the whole list.'), apps: z.array(Id).max(50).optional().describe('Ids of the apps it can use, from list_apps: the whole list.'),
   computer: Id.optional().describe('Where it runs, from list_computers. Its files stay on the old one.'),
@@ -59,7 +60,8 @@ type Listed<T> = { data: T[]; hasMore: boolean }
 type Actor = McpAccess['caller']
 const tool = <S extends z.ZodRawShape>(made: Omit<Tool, 'input' | 'run' | 'scope'> & { scope?: McpScope; input: S; run: (input: z.infer<z.ZodObject<S>>) => ReturnType<Tool['run']> }): Tool => ({ scope: 'read', annotations: { destructiveHint: true, openWorldHint: false }, ...made }) as unknown as Tool
 
-export function remoteTools({ access: { caller: actor, scopes }, api, waitMs = WAIT_MS }: { access: McpAccess; api: Api; waitMs?: number }): Record<string, McpTool> {
+export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAccess; api: Api; waitMs?: number }): Record<string, McpTool> {
+  const { caller: actor, scopes } = access
   const list = async <T>(path: string, query?: Record<string, string | undefined>): Promise<T[]> => (await api<Listed<T>>({ path, query })).data
   const bots = () => list<Bot>('/api/bots')
   const nameOf = async (): Promise<(id: string) => string> => {
@@ -125,7 +127,12 @@ export function remoteTools({ access: { caller: actor, scopes }, api, waitMs = W
     create_bot: tool({
       scope: 'manage',
       description: 'Create a bot. Teach it skills and set up its schedules afterwards with start_thread.',
-      input: { name: NAME, job: JOB, instructions: INSTRUCTIONS, ...FIELDS },
+      input: {
+        name: NAME.describe('Use the name the person gave you. Otherwise use a short, distinct job title like Code Reviewer or Billing Analyst.'),
+        job: JOB.describe('In one sentence, say what this bot does.'),
+        instructions: INSTRUCTIONS,
+        ...FIELDS,
+      },
       run: async ({ name, job, instructions, model, effort, ...rest }) => {
         const made = await api<Bot>({ method: 'POST', path: '/api/bots', body: { name, instructions, model, effort, summary: job } })
         try {
@@ -186,7 +193,7 @@ export function remoteTools({ access: { caller: actor, scopes }, api, waitMs = W
       scope: 'chat', annotations: TALKS,
       description: `Start a chat with a bot: give it work, or have it set itself up. ${WAITS}`,
       input: { bot: BotId, message: Message },
-      run: async ({ bot, message }) => answered({ api, id: (await api<Thread>({ method: 'POST', path: '/api/threads', scope: 'chat', body: { agentIds: [bot], text: message } })).id, name: await nameOf(), waitMs }),
+      run: async ({ bot, message }) => answered({ api, id: await started({ access, bot, message }), name: await nameOf(), waitMs }),
     }),
 
     reply_thread: tool({
@@ -255,9 +262,15 @@ const threadLine = (thread: Thread) => ({ id: thread.id, bot: thread.agentId, ti
 async function replied({ actor, thread, message }: { actor: Actor; thread: string; message: string }): Promise<string> {
   await botService.requireUse({ actor, id: await threadService.botIdOf(thread) })
   const sent = await threadService.chat({ actor, id: thread, body: { trigger: 'submit-message', message: { id: randomUUID(), role: 'user', parts: [{ type: 'text', text: message }] } } })
-  const where = sent.movedTo ?? thread
-  if (sent.said) await inbox.receive({ botId: sent.agentId, where, said: [sent.said] })
-  return where
+  if (sent.said) await inbox.receive({ botId: sent.agentId, where: thread, said: [sent.said] })
+  if (sent.startedIn) await chat.flush(sent.startedIn)
+  return sent.startedIn ?? thread
+}
+
+async function started({ access: { caller: actor, app }, bot, message }: { access: McpAccess; bot: string; message: string }): Promise<string> {
+  const id = await threadService.begin({ actor, botId: bot, text: message, via: app })
+  await chat.flush(id)
+  return id
 }
 
 async function answered({ api, id, name, waitMs }: { api: Api; id: string; name: (id: string) => string; waitMs: number }): Promise<string> {

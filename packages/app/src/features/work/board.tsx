@@ -169,7 +169,7 @@ function Card({ thread, bot, state }: { thread: Work; bot: Bot; state: Column['s
   const name = person?.name ?? handle.charAt(0).toUpperCase() + handle.slice(1)
   const done = steps.filter((step) => step.done).length
   const { shown, more } = shownLinks(links)
-  return <a href={threadRoute({ botId: thread.agentId, threadId: thread.id })} target="_blank" rel="noopener"
+  return <a href={threadRoute({ botId: thread.agentId, threadId: thread.id })}
     title={waitingOn ? `Waiting on: ${waitingOn}` : undefined}
     className="group flex h-[120px] shrink-0 gap-3 rounded-lg border-[0.5px] border-hair bg-card p-3 no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">
     <span className="relative flex size-9 shrink-0">

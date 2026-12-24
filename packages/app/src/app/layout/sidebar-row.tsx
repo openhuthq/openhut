@@ -12,7 +12,7 @@ export function ConvoRow({ face, name, unread = false, active = false, className
   return <a {...props} aria-current={active ? 'page' : undefined} data-unread={unread || undefined}
     className={cn('relative flex min-h-[50px] min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2 text-left text-sm phone:min-h-[68px] phone:gap-3.5 phone:py-3 phone:text-[18px] text-ink no-underline focus-visible:underline focus-visible:underline-offset-4', className)}>
     <span className="grid size-8 shrink-0 place-items-center phone:size-10">{face}</span>
-    <span className="min-w-0 truncate pt-0.5 leading-none">{name}</span>
+    <span className="min-w-0 truncate leading-snug">{name}</span>
     {unread && <UnreadDot className="ml-auto" />}
   </a>
 }

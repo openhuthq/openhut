@@ -7,7 +7,6 @@ export type Route =
   | { page: 'connections' }
   | { page: 'inbox' }
   | { page: 'work' }
-  | { page: 'new-thread' }
   | { page: 'settings'; tab: string }
   | { page: 'missing' }
 
@@ -27,7 +26,6 @@ export function routeOf(path: string): Route {
   let parts: string[]
   try { parts = path.split('/').slice(1).map(decodeURIComponent) } catch { return MISSING }
   const [section = '', id = '', dialog = '', detail = '', ...rest] = parts
-  if (section === 'threads' && id === 'new' && !dialog) return { page: 'new-thread' }
   if ((section === 'inbox' || section === 'home') && !id) return { page: 'inbox' }
   if ((section === 'work' || section === 'tasks') && !id) return { page: 'work' }
   if (section === 'settings') return { page: 'settings', tab: id }

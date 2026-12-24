@@ -11,7 +11,7 @@ import type { Database } from '../../server/platform/db-schema.ts'
 import { emit, log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
 import { chatFiles } from '../../server/threads/chat-files.ts'
-import { APP_ORIGIN, threadService } from '../../server/threads/thread-service.ts'
+import { threadService } from '../../server/threads/thread-service.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { NOTE_CHARS, quoted, type Note, type Status } from './adapter.ts'
 import { adapters, nameOf } from './adapters.ts'
@@ -225,7 +225,7 @@ async function followRun(threadId: string): Promise<boolean> {
 
 export const runs = {
   async start({ botId, parentId, coder, brief, title, cwd, flags }: { botId: string; parentId: string; coder: Coder; brief: string; title: string; cwd: string; flags: string[] }): Promise<string> {
-    const threadId = await threadService.open({ botId, key: `run:${parentId}:${Date.now()}`, title, origin: APP_ORIGIN })
+    const threadId = await threadService.openRun({ botId, parentId, title })
     await db.insertInto('delegation').values({ thread_id: threadId, parent_id: parentId, lead_id: botId, coder, cwd, flags: JSON.stringify(flags), status: 'paused' }).execute()
     return threadId
   },

@@ -4,7 +4,6 @@ import type { Checks, Link, PrState, Progress, ProgressState } from '@openhut/co
 import { Glyph } from '@/components/glyph'
 import { I } from '@/components/ui/icon'
 import { StatusMark } from '@/components/status-mark'
-import { useThreads } from '@/db/threads'
 import { cn } from '@/lib/utils'
 
 const MARK = { needs_you: 'needs', working: 'working', in_review: 'review', done: 'done' } as const
@@ -17,8 +16,7 @@ const PR_ICON: Record<PrState, { icon: IconSvgElement; tone: string }> = {
 }
 const CHECKS: Record<Exclude<Checks, null>, { word: string; tone: string }> = { passing: { word: 'Checks pass', tone: 'text-[#1f9d5c]' }, failing: { word: 'Checks fail', tone: 'text-fail' }, pending: { word: 'Checks running', tone: 'text-mute' } }
 
-export function PlanCard({ threadId }: { threadId: string }) {
-  const progress = useThreads().data?.find((thread) => thread.id === threadId)?.progress
+export function PlanCard({ progress }: { progress: Progress }) {
   if (!progress?.steps.length) return null
   const now = progress.steps.findIndex((step) => !step.done)
   const done = progress.steps.filter((step) => step.done).length

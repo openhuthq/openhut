@@ -1,25 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { joinsOf, matching, mentionAt, mentionAfter, mentionBefore, plainText, ROOM_AFTER, ROOM_BEFORE, taggedPeople, mentionParts, taggedBots, withMentions } from '../../../src/features/threads/members.ts'
-
-test('a bot joins once, where it is first tagged or first replies', () => {
-  const joins = joinsOf({ lead: 'egg', messages: [
-    { role: 'user', metadata: { author: 'mo@x.dev' } },
-    { role: 'assistant', metadata: { answered: 'm1' } },
-    { role: 'user', metadata: { to: ['ci', 'egg'] } },
-    { role: 'assistant', metadata: { agentId: 'ci' } },
-    { role: 'assistant', metadata: { agentId: 'db' } },
-    { role: 'assistant', metadata: { agentId: 'db' } },
-  ] })
-  assert.deepEqual(joins, [
-    { before: [], after: [] },
-    { before: [], after: [] },
-    { before: [], after: ['ci'] },
-    { before: [], after: [] },
-    { before: ['db'], after: [] },
-    { before: [], after: [] },
-  ])
-})
+import { matching, mentionAt, mentionAfter, mentionBefore, plainText, ROOM_AFTER, ROOM_BEFORE, taggedPeople, mentionParts, withMentions } from '../../../src/features/threads/members.ts'
 
 test('the @ picker opens on a word that starts with @ right before the caret', () => {
   assert.deepEqual(mentionAt({ text: 'hey @ci', caret: 7 }), { query: 'ci', start: 4 })
@@ -50,12 +31,6 @@ test('mentions the server resolved chip whole: people, roles and channels', () =
   const mentions = [{ id: '1', kind: 'person' as const, name: 'Mo Abu' }, { id: '2', kind: 'role' as const, name: 'on-call' }, { id: '3', kind: 'channel' as const, name: 'eng-ops' }]
   assert.deepEqual(mentionParts({ text: '@Mo Abu pings <@&2> in <#3>, cc @Mo, mail mo@Mo Abu', bots: [], mentions }),
     [{ chip: '@Mo Abu' }, ' pings ', { chip: '@on-call' }, ' in ', { chip: '#eng-ops' }, ', cc @Mo, mail mo@Mo Abu'])
-})
-
-test('a new thread gets the bots tagged in its first message, first tagged leads', () => {
-  const bots = [{ id: 'ag_ops', name: 'Ops', discordUserId: null }, { id: 'ag_growth', name: 'Growth', discordUserId: null }, { id: 'ag_cos', name: 'Release Report', discordUserId: null }]
-  assert.deepEqual(taggedBots({ text: '@Growth and @Release Report, ask @Growth again', bots }), ['ag_growth', 'ag_cos'])
-  assert.deepEqual(taggedBots({ text: 'mail me@Ops.com about @Sara', bots }), [])
 })
 
 test('Backspace right after a whole @mention takes the whole mention, with the space after it', () => {

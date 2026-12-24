@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { Delegation } from '@openhut/common/threads/delegation.ts'
 import type { SourcedThread } from '@/lib/places'
-import { DELEGATIONS_KEY, THREAD_KEY, THREADS_KEY, THREAD_RECOVERY_KEY, threadKey } from '../lib/query-keys.ts'
+import { WORK_KEY, DELEGATIONS_KEY, THREAD_KEY, THREADS_KEY, THREAD_RECOVERY_KEY, threadKey } from '../lib/query-keys.ts'
 import { changeThreads, EMPTY, recover, SETTLED_MS, type Change, type Failure, type Outcome, type ReadOrWrite, type Recovery, type Writes } from './settle.ts'
 
 export const PROBLEMS = ['settlement-problems']
@@ -84,12 +84,13 @@ function publish(client: QueryClient, known: SourcedThread[], reopened: Set<stri
     client.setQueryData<SourcedThread>(threadKey(thread.id), shown => shown && { ...shown, ...thread })
   }
   const current = (thread: SourcedThread) => byId.get(thread.id) ?? thread
-  for (const archived of [false, true]) {
-    client.setQueryData<SourcedThread[]>([...THREADS_KEY, archived ? 'archived' : 'open'], list => {
+  for (const [key, list] of client.getQueriesData<SourcedThread[]>({ queryKey: THREADS_KEY })) {
+    const archived = key[1] !== 'open'
+    client.setQueryData<SourcedThread[]>(key, () => {
       if (!list) return
       const rows = list.map(current).filter(thread => thread.archived === archived)
       const present = new Set(rows.map(thread => thread.id))
-      return [...known.filter(thread => thread.archived === archived && (archived || reopened.has(thread.id)) && !present.has(thread.id)), ...rows]
+      return [...known.filter(thread => thread.archived === archived && (!archived || key[1] === `archived:${thread.agentId}`) && (archived || reopened.has(thread.id)) && !present.has(thread.id)), ...rows]
     })
   }
   client.setQueriesData<Delegation[]>({ queryKey: DELEGATIONS_KEY }, list => list?.filter(row => !byId.get(row.id)?.archived))
@@ -147,6 +148,7 @@ export async function commitSettlement(client: QueryClient, scope: string, actio
     owner.checking.delete(id)
   }
   void client.invalidateQueries({ queryKey: THREADS_KEY })
+  void client.invalidateQueries({ queryKey: WORK_KEY })
   void client.invalidateQueries({ queryKey: DELEGATIONS_KEY })
   for (const { id } of current) void client.invalidateQueries({ queryKey: threadKey(id) })
   return outcome

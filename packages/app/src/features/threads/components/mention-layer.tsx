@@ -42,16 +42,22 @@ export function MentionLayer({ box, className }: { box: RefObject<HTMLTextAreaEl
   </div>
 }
 
-export function Mention({ text, botId, before = true, after = true }: { text: string; botId?: string; before?: boolean; after?: boolean }) {
+function Mention({ text, botId, before, after }: { text: string; botId?: string; before?: boolean; after?: boolean }) {
   const bot = useBots().data?.find((each) => each.id === botId)
   const person = usePeople().data?.find((each) => !bot && each.name.toLowerCase() === text.slice(1).toLowerCase())
   const face = before && (bot ? <Face bot={bot} size={18} snug /> : person && <PersonFace name={person.name} email={person.email} size={18} />)
-  const body = <>
-    <span aria-hidden className={cn('absolute -inset-y-[3px] rounded-[7px] bg-[color-mix(in_oklch,var(--ink)_9%,transparent)] transition-colors group-hover/mention:bg-[color-mix(in_oklch,var(--ink)_14%,transparent)]', before ? 'left-[3px]' : '-left-[3px]', after ? 'right-[3px]' : '-right-[3px]')} />
+  return <span className="relative whitespace-nowrap">
+    <span aria-hidden className={cn('absolute -inset-y-[3px] rounded-[7px] bg-[color-mix(in_oklch,var(--ink)_9%,transparent)]', before ? 'left-[3px]' : '-left-[3px]', after ? 'right-[3px]' : '-right-[3px]')} />
     <span className="relative">{before && ROOM_BEFORE}{face ? <><span className="invisible">@</span><span className="absolute top-1/2 left-[9px] flex -translate-y-1/2">{face}</span></> : '@'}</span>
     <span className="relative">{text.slice(1)}</span>{after && ROOM_AFTER}
-  </>
-  const className = 'group/mention relative whitespace-nowrap text-ink no-underline'
-  if (botId) return <a data-chip href={botPath({ botId })} className={className}>{body}</a>
-  return <span data-chip className={className}>{body}</span>
+  </span>
+}
+
+export function MentionChip({ text, botId }: { text: string; botId?: string }) {
+  const bot = useBots().data?.find((each) => each.id === botId)
+  const person = usePeople().data?.find((each) => !bot && each.name.toLowerCase() === text.slice(1).toLowerCase())
+  const face = bot ? <Face bot={bot} size={16} snug /> : person && <PersonFace name={person.name} email={person.email} size={16} />
+  const body = <>{face && <span className="flex shrink-0 self-center">{face}</span>}{face ? text.slice(1) : text}</>
+  const className = 'inline-flex max-w-full items-baseline gap-1 rounded-md bg-current/10 px-1.5 font-medium whitespace-nowrap transition-colors'
+  return botId ? <a data-chip href={botPath({ botId })} className={cn(className, 'hover:bg-current/16')}>{body}</a> : <span data-chip className={className}>{body}</span>
 }

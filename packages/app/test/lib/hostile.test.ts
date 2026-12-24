@@ -39,5 +39,5 @@ test('raw HTML is set only from art built into the app, never from data', () => 
   const root = new URL('../../src/', import.meta.url)
   const users = readdirSync(root, { recursive: true, encoding: 'utf8' })
     .filter((file) => /\.tsx?$/.test(file) && !file.startsWith('proto') && readFileSync(new URL(file, root), 'utf8').includes('dangerouslySetInnerHTML'))
-  assert.deepEqual(users.sort(), ['components/glyph.tsx', 'components/hut.tsx'])
+  assert.deepEqual(users.sort(), ['components/glyph.tsx', 'components/mark.tsx'])
 })

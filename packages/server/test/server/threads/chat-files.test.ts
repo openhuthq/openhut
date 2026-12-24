@@ -4,11 +4,13 @@ import Fastify from 'fastify'
 import { sql } from 'kysely'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { agentd } from '../../../src/computers/runtime.ts'
-import { chatFilesToThreads, db, migrate } from '../../../src/server/platform/db.ts'
+import { chatFilesToThreads } from '../../../src/db/migrations/chat-files-to-threads.ts'
+import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { chatFiles } from '../../../src/server/threads/chat-files.ts'
 import { removal } from '../../../src/server/bots/removal.ts'
+import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
 import { addPeople } from '../people.ts'
 import { fakeLoop } from '../../helpers/fake-loop.ts'
@@ -48,7 +50,7 @@ const upload = ({ threadId, name, body }: { threadId: string; name: string; body
 })
 const view = (threadId: string, path: string) => app.inject({ method: 'GET', url: `/api/threads/${threadId}/files?path=${encodeURIComponent(path)}`, headers: as() })
 const lookUp = async (threadId: string, paths: string[]) => (await app.inject({ method: 'POST', url: `/api/threads/${threadId}/files/lookups`, headers: as(), payload: { paths } })).json().data as { path: string; size: number }[]
-const newThread = async (botId: string) => (await app.inject({ method: 'POST', url: '/api/threads', headers: as(), payload: { agentIds: [botId], text: 'Files please' } })).json() as { id: string }
+const newThread = async (botId: string) => ({ id: await threadService.open({ botId, title: 'Files please', origin: { platform: 'app', label: 'OpenHut' } }) })
 const sleepy = (awake: boolean) => db.updateTable('agent').set({ awake }).where('id', '=', 'ag_filesawk').execute()
 const rows = (threadId: string) => db.selectFrom('chat_file').select(['name', 'kind', 'path', 'message_id']).where('thread_id', '=', threadId).orderBy('created_at').execute()
 

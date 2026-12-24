@@ -206,6 +206,7 @@ async function claimOwner({ address, email, password }: { address?: string; emai
     throw await claimedOwner() ? new HttpError(409, HAS_OWNER) : new HttpError(409, 'Someone already uses that email. Use another one.', { param: 'email' })
   })
   if (origin) await saveAddress(origin)
+  await settings.setSharing(true)
   const owner = personOf(await peopleQuery().where('m.id', '=', id).executeTakeFirstOrThrow())
   emit({ name: 'setup.completed', actor: owner, target: { type: 'person', id } })
   return owner

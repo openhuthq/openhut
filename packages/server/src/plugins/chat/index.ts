@@ -14,10 +14,6 @@ export const chat = definePlugin({
   name: 'chat',
   migrate: async (db) => { await createTables(db); await createIdentityTable(db) },
   routes: () => ({ '/api/threads': threadController, '/api/chat-identities': identityController }),
-  afterTurn: async ({ botId, threadId }) => {
-    const asked = (await threadService.unanswered({ threadId, botId })).flatMap((each) => { const answer = (each.message.metadata as { answer?: unknown } | undefined)?.answer; return answer ? [answer] : [] })
-    return asked.length ? { type: 'data-asked', data: asked } : undefined
-  },
   bot: ({ channelKey }) => ({
     secrets: {
       API_SERVER_KEY: channelKey,

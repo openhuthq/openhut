@@ -6,7 +6,7 @@ export const Delegation = z.object({
   id: z.string(),
   object: z.literal('delegation'),
   activeWork: z.optional(z.boolean()),
-  to: z.enum(['thread', ...CODERS]),
+  to: z.enum(CODERS),
   title: z.string(),
   lead: z.string(),
   state: z.enum(['needs', 'working', 'review', 'done']),

@@ -39,7 +39,6 @@ test('a thread from another channel has its own path, and the bot\'s own chat st
   assert.equal(threadRoute({ botId: 'ag_1', threadId: 'ag_1' }), '/bots/ag_1')
   assert.deepEqual(routeOf(threadRoute({ botId: 'ag_1', threadId: 'th 2' })), { page: 'bot', botId: 'ag_1', dialog: undefined, detail: undefined, threadId: 'th 2' })
   assert.deepEqual(routeOf('/bots/ag_1/threads'), { page: 'missing' })
-  assert.deepEqual(routeOf('/threads/new'), { page: 'new-thread' })
 })
 
 test('an open artifact lives in the path, beside the thread it was opened from', () => {

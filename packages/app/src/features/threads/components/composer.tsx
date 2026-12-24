@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { takeComposerFocus } from '@/lib/layout'
 import { CornerDownLeftIcon, Attachment01Icon, Cancel01Icon, EraserIcon, Mic01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -50,7 +49,6 @@ export function Composer({ covered = false, bot, threadId, draftKey = threadId, 
       grow(box.current)
       box.current.dispatchEvent(new Event('input'))
     }
-    if (!covered && !box.current?.closest('[inert]') && takeComposerFocus()) box.current?.focus({ preventScroll: true })
     const save = () => { if (box.current) keepDraft({ threadId: draftKey, text: box.current.value }) }
     addEventListener('pagehide', save)
     return () => { removeEventListener('pagehide', save); save() }
@@ -178,11 +176,11 @@ function VoiceProblem({ problem, onRetry }: { problem: Problem; onRetry?: () => 
 const drafts = new Map<string, string>()
 const DRAFT = 'openhut.draft.'
 
-export function draftOf(threadId: string): string {
+function draftOf(threadId: string): string {
   try { return drafts.get(threadId) ?? localStorage.getItem(DRAFT + threadId) ?? '' } catch { return drafts.get(threadId) ?? '' }
 }
 
-export function keepDraft({ threadId, text }: { threadId: string; text: string }) {
+function keepDraft({ threadId, text }: { threadId: string; text: string }) {
   if (text) drafts.set(threadId, text)
   else drafts.delete(threadId)
   try { if (text) localStorage.setItem(DRAFT + threadId, text); else localStorage.removeItem(DRAFT + threadId) } catch { return }

@@ -23,7 +23,6 @@ const COLORS = [
   ['Coral', '#ff635e', '#db3b56'],
 ].map(([name, value, accent]) => ({ name, value, accent }))
 const HEADS = [
-  ['hut', 2, 587],
   ['mimo', 7, 525],
   ['kiko', 4, 665],
   ['pip', 2, 745],
@@ -480,36 +479,6 @@ function mount(host, options) {
       ctx.restore()
     }
     switch (id) {
-      case 'hut': {
-        const age = time - me.poked
-        const hop = frozen() ? 0 : Math.sin(Math.PI * clamp((age - 0.08) / 0.45))
-        const cheer = Math.max(hop, perk)
-        ctx.translate(0, -8 * hop)
-        const honey = me.o.color === '#ffc436'
-        shape('M17 46 L50 22 L83 46 V75 Q83 88 70 88 H30 Q17 88 17 75Z', 3.8)
-        pivot(50, 44, -1 + beat * 0.9 + tx * 1.6 + p.zzz * 4 - cheer * 4, () => {
-          ctx.fillStyle = honey ? '#f98622' : me.accent
-          shape('M67 36 V20 Q67 17 70 17 H77 Q80 17 80 20 V43Z', 2)
-          ctx.fillStyle = honey ? '#ff9826' : me.accent
-          shape(
-            'M9 42 L44 13 Q50 8 56 13 L91 42 Q96 46 92 51 L89 54 Q86 57 81 54 L53 31 Q50 28.5 47 31 L19 54 Q14 57 11 54 L8 51 Q4 46 9 42Z',
-            3.4,
-          )
-          if (age > 0 && age < 1.15 && !frozen()) {
-            const u = age / 1.15
-            ctx.save()
-            ctx.translate(74 + u * 13 + Math.sin(6 * u) * 3, 16 - 27 * (1 - (1 - u) ** 2))
-            ctx.rotate(0.32 - 0.35 * Math.sin(5 * u))
-            const h = smooth(u / 0.2) * smooth((1 - u) / 0.35)
-            ctx.scale(h, h)
-            ctx.fillStyle = '#ff6550'
-            shape('M0 5 C-2 3 -8 0 -7 -4 C-6 -8 -2 -8 0 -5 C2 -8 6 -8 7 -4 C8 0 2 3 0 5Z', 1)
-            ctx.restore()
-          }
-        })
-        eyes(50, 61.5, 10.8, 4.8)
-        break
-      }
       case 'mimo':
         pair((s) =>
           pivot(38, 38, wiggle - s * tx * 8 + beat * s * 3 - p.zzz * 18, () => {

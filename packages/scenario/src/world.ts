@@ -25,7 +25,6 @@ export type WorldThread = {
   said: Said[]
   card?: Card
   work?: Work
-  assigned?: boolean
 }
 
 export type World = { people: Person[]; agents: WorldBot[]; threads: WorldThread[] }

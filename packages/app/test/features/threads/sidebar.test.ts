@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { clusterSpots, groupsOf, repliedAt, shownTitle, rowStatus, sideThreads, unread, type Row, type RowStatus } from '../../../src/features/threads/thread-row.ts'
+import { clusterSpots, shownTitle, rowStatus, unread, type Row, type RowStatus } from '../../../src/features/threads/thread-row.ts'
 import type { SourcedThread } from '../../../src/lib/places.ts'
 
 const thread = (id: string, minutes: number, extra: Partial<SourcedThread> = {}): SourcedThread => ({
@@ -17,30 +17,6 @@ test('a status is needs you first, then working, then done', () => {
   assert.equal(rowStatus({ thread: { waiting: false, status: 'working' }, working: false }), 'working')
   assert.equal(rowStatus({ thread: { waiting: false, status: 'done' }, working: false }), 'done')
   assert.equal(rowStatus({ thread: { waiting: false, status: null }, working: false }), null)
-})
-
-test('main threads stay out of the sidebar', () => {
-  assert.deepEqual(sideThreads([thread('ag_1', 0), thread('th_1', 1)]).map((each) => each.id), ['th_1'])
-})
-
-test('show all groups by needs you, in review, working and finished, so it matches the badge', () => {
-  const progress = (state: 'needs_you' | 'working' | 'in_review' | 'done') => ({ state, waitingOn: null, owner: null, steps: [], links: [] })
-  const rows: Row[] = [
-    { thread: thread('later', 6, { snoozedUntil: '2099-01-01T09:00:00Z' }), status: 'working' },
-    row('ask', 0, 'needs'), row('busy', 1, 'working'), row('done', 2, 'done'), row('quiet', 3),
-    { thread: thread('paused', 4, { progress: progress('needs_you') }), status: null },
-    { thread: thread('review', 5, { progress: progress('in_review') }), status: null },
-    { thread: thread('merged', 6, { progress: progress('done') }), status: null },
-  ]
-  assert.deepEqual(groupsOf({ rows }).map((group) => [group.label, group.rows.map((each) => each.thread.id)]), [['Needs you', ['ask', 'paused']], ['In review', ['review']], ['Working', ['busy']], ['Finished', ['merged', 'quiet', 'done']]])
-  assert.deepEqual(groupsOf({ rows: [row('quiet', 3)] }).map((group) => group.label), ['Finished'])
-})
-
-test('failed and stopped threads stay out of Settle all finished', () => {
-  const rows = [row('failed', 1, 'failed'), row('stopped', 2, 'stopped'), row('done', 3, 'done')]
-  assert.deepEqual(groupsOf({ rows }).map(({ label, rows }) => [label, rows.map(({ thread }) => thread.id)]), [
-    ['Needs you', ['stopped', 'failed']], ['Finished', ['done']],
-  ])
 })
 
 test('several bots share one square: one face fills it, two sit on the diagonal, three or more pack into the corners', () => {
@@ -65,12 +41,6 @@ test('unread is news after you last looked, or anything that finished or waits o
   assert.equal(unread(seen('ask', 1, { waiting: true })), true)
   assert.equal(rowStatus({ thread: { status: 'failed', waiting: false }, working: false }), 'failed')
   assert.equal(rowStatus({ thread: { waiting: false, status: 'stopped' }, working: false }), 'stopped')
-})
-
-test('a thread sorts by its newest bot reply, not by your own message', () => {
-  const end = (at: string) => ({ agentId: 'ag_1', outcome: 'answered' as const, at, failedInARow: 0 })
-  assert.equal(repliedAt({ createdAt: '2026-12-01T08:00:00Z', ends: [] }), '2026-12-01T08:00:00Z')
-  assert.equal(repliedAt({ createdAt: '2026-12-01T08:00:00Z', ends: [end('2026-12-01T09:00:00Z'), end('2026-12-01T08:30:00Z')] }), '2026-12-01T09:00:00Z')
 })
 
 test('a bot row puts its unread dot at the right edge, clear of the working arc on the face', () => {

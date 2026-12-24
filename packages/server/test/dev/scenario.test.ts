@@ -39,6 +39,6 @@ test('acme loads its team (renaming the dev owner), bots, threads, an Inbox card
   for (const bot of bots) assert.deepEqual((await threadService.outstanding(bot.id)).agents, [], `${bot.name} has nothing left to answer`)
   const ops = bots.find((bot) => bot.name === 'Ops')!
   const said = (await threadService.get({ id: ops.id })).messages
-  assert.equal(said.length, 5)
+  assert.equal(said.length, 7, 'its two threads hang on messages here')
   assert.ok(said.every((message, index) => index === 0 || message.id > said[index - 1]!.id), 'messages keep their order')
 })

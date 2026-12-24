@@ -16,7 +16,6 @@ import { discordBots } from './discord-bots.ts'
 import { orgScope } from '../../server/platform/org-scope.ts'
 import { roster } from '../../server/team/people.ts'
 import { inbox } from '../inbox/inbox.ts'
-import { DELEGATED } from '../delegations/service.ts'
 import { runs } from '../coders/run.ts'
 import { asks } from '../../core/asks.ts'
 import { notesOf, replyCards } from '../../server/reply/cards.ts'
@@ -105,25 +104,11 @@ const handoff = durable<{ threadId: string; messageId: string }>('chat-handoff',
   const to = stopped || halted ? [] : (await Promise.all(tagged.map(async (botId) => await mayReach({ by: metadata.by, from, place: where.place, botId }) ? [botId] : []))).flat()
   const unreached = stopped || halted ? [] : tagged.filter((id) => !to.includes(id))
   if (unreached.length) await threadService.note({ threadId, id: `${messageId}-unreached`, text: unreachedNote(unreached.map((id) => team.get(id) ?? id)) })
-  const movedTo = to.length && threadId === where.agentId ? await threadService.moveReply({ threadId, messageId }) : undefined
-  await threadService.updateMetadata({ threadId, messageId, change: (each) => ({ ...each, handoff: 'done', ...movedTo ? { moved: movedTo } : to.length && { to } }) })
-  log.info({ event: 'chat.handoff', thread: threadId, from, to, unreached, stopped, halted, movedTo })
-  await chat.flush(movedTo ?? threadId)
-})
-
-const returned = durable<{ threadId: string; messageId: string }>('chat-return', 'each', async ({ threadId, messageId }) => {
-  const message = await threadService.message({ threadId, messageId })
-  const metadata = message ? metadataOf(message) : {}
-  if (!message || metadata.returned !== 'pending') return
-  const question = await threadService.message({ threadId, messageId: String(metadata.answered) })
-  const asked = (metadata.reportsTo ?? (question && metadataOf(question).asked)) as { agentId: string; threadId: string } | undefined
-  if (asked) {
-    const helper = (await threadService.whereOf(threadId)).agentId
-    const name = (await db.selectFrom('agent').select('name').where('id', '=', helper).executeTakeFirst())?.name ?? 'The bot'
-    const text = textOf(message).trim() || 'Nothing to add.'
-    await inbox.receive({ botId: asked.agentId, where: asked.threadId, said: [{ ref: `${threadId}:${messageId}`, at: new Date(), author: name, text: `${name} answered (thread ${threadId}):\n\n${text}`, meta: { wake: true, silent: true, answer: { agentId: helper, threadId, question: question ? textOf(question).replace(`\n\n${DELEGATED}`, '') : '' } } }] })
-  }
-  await threadService.updateMetadata({ threadId, messageId, change: (each) => ({ ...each, returned: 'done' }) })
+  const startedIn = to.length && threadId === where.agentId ? await threadService.handReply({ threadId, messageId }) : undefined
+  if (!startedIn) await threadService.updateMetadata({ threadId, messageId, change: (each) => ({ ...each, handoff: 'done', ...to.length && { to } }) })
+  log.info({ event: 'chat.handoff', thread: threadId, from, to, unreached, stopped, halted, startedIn })
+  if (startedIn) await naming.send(startedIn, { threadId: startedIn })
+  await chat.flush(startedIn ?? threadId)
 })
 
 export const chat = {
@@ -164,7 +149,6 @@ export const chat = {
     const outstanding = await threadService.outstanding(threadId)
     for (const messageId of outstanding.deliver) await deliver.send(threadId, { threadId, messageId })
     for (const messageId of outstanding.handoff) await handoff.send(threadId, { threadId, messageId })
-    for (const messageId of outstanding.returned) await returned.send(threadId, { threadId, messageId })
     if (!outstanding.agents.length || await runs.answer(threadId)) return
     const known = await db.selectFrom('agent').select('id').where('id', 'in', outstanding.agents).execute()
     for (const { id } of known) await turn.send(`${threadId}:${id}`, { threadId, agentId: id })

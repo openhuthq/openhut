@@ -12,19 +12,7 @@ export function navigate(next: string, replace = false) {
   const at = withBase(to)
   if (isStale()) return location.assign(at)
   const path = withoutBase(location.pathname)
-  const params = new URLSearchParams(location.search)
-  const picker = params.get('open')?.split(':')[0] === 'threads'
-  if (picker && !replace) {
-    // Remove only the transient chooser before saving a browser history entry.
-    params.delete('open')
-    history.replaceState(history.state, '', withBase(path + (params.size ? '?' + params : '')))
-    const child = path.match(/^(\/bots\/[^/]+)\/threads\/[^/]+$/)
-    if (child && to.startsWith(child[1] + '/threads/')) replace = true
-    const from = history.state?.from
-    if (child && to === child[1] && typeof from === 'string' && from.split('?')[0] === to) return history.back()
-    if (child && to === child[1]) replace = true
-  }
-  if (replace || (picker && to === path)) history.replaceState(history.state, '', at)
+  if (replace) history.replaceState(history.state, '', at)
   else history.pushState({ from: path + location.search }, '', at)
   dispatchEvent(new Event(MOVED))
 }
@@ -49,8 +37,7 @@ export function useOpen() {
 
 export function open(name?: string) {
   const path = withoutBase(location.pathname)
-  const start = new URLSearchParams(location.search).has('new') ? '?new' : ''
-  navigate(name ? `${path}${start ? '?new&' : '?'}open=${encodeURIComponent(name)}` : path + start, true)
+  navigate(name ? `${path}?open=${encodeURIComponent(name)}` : path, true)
 }
 
 export function Redirect({ to }: { to: string }) {

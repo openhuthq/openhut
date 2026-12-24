@@ -34,8 +34,9 @@ export function UserMessage({ message, seen, delivery, entering, onSendNow }: { 
   const people = usePeople().data
   const author = senderOf({ message, people: [...user ? [user] : [], ...people ?? []] })
   const named = (email: string) => people?.find((person) => person.email === email)?.name || personName(email)
-  const other = author && me && author !== me ? author : undefined
   const steerer = bots.find((each) => each.id === askerOf(message))
+  // A bot's brief to a coder is the bot's message, even when you own the bot.
+  const other = steerer ? author ?? steerer.id : author && me && author !== me ? author : undefined
   if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-caption text-mute">{named(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
   const sent = (list: typeof files) => list.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)
   const images = files.filter((file) => RASTER.includes(file.mediaType))

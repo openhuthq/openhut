@@ -8,8 +8,8 @@ test('a blank bot takes its suggested name from the selected avatar', () => {
 })
 
 test('suggest the first free number when an avatar name is in use', () => {
-  const bots = [' mimo ', 'MIMO 2', 'Mimo 4', 'Hut'].map((name) => ({ name }))
+  const bots = [' mimo ', 'MIMO 2', 'Mimo 4', 'Vesper'].map((name) => ({ name }))
   assert.equal(suggestedBotName('mimo', bots), 'Mimo 3')
-  assert.equal(suggestedBotName('hut', bots), 'Hut 2')
+  assert.equal(suggestedBotName('vesper', bots), 'Vesper 2')
   assert.equal(suggestedBotName('pip', bots), 'Pip')
 })

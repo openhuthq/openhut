@@ -11,7 +11,7 @@ const offline = async (): Promise<SourcedThread> => { throw Error('offline') }
 const pill = 'tracked:parent'
 const list = 'list:owner'
 const open = ['threads', 'open']
-const archived = ['threads', 'archived']
+const archived = ['threads', 'archived:owner']
 function fixture() {
   const client = new QueryClient()
   client.setQueryData(open, [row('a'), row('b')])

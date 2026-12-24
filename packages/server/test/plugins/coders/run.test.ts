@@ -165,7 +165,7 @@ test('stop pauses a run, and a message carries on in the same thread and session
   assert.match(await delegations.stop({ botId: PARENT, id }), /Stopped Claude Code/)
   assert.equal((await row(id)).status, 'paused')
   assert.equal(woken.length, 0, 'stopping is the bot\'s own doing, so no wake')
-  assert.match(await delegations.steer({ botId: PARENT, parentId: PARENT, id, message: 'Go on' }), /Sent to/)
+  assert.match(await delegations.steer({ botId: PARENT, id, message: 'Go on' }), /Sent to/)
   await settle(id)
   assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.', 'resumed in its session')
   assert.deepEqual((await thread(id)).messages.filter((message) => message.role === 'user').map((message) => textOf(message)), ['Fix the button', 'Go on'])
@@ -193,7 +193,7 @@ test('a resume refused because the old process still holds the session says so p
 test('a message sent while it works is answered once it finishes, with one wake at the end', async () => {
   woken.length = 0
   const { id } = await start('later')
-  await delegations.steer({ botId: PARENT, parentId: PARENT, id, message: 'Also check the footer' })
+  await delegations.steer({ botId: PARENT, id, message: 'Also check the footer' })
   await settle(id)
   assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.')
   assert.equal((await replies(id)).length, 2)
@@ -208,7 +208,7 @@ test('a run that ends with only a message with no words waiting reads as finishe
   await settle(id)
   assert.equal((await row(id)).status, 'done')
   assert.equal((await thread(id)).progress?.state, 'done', 'its thread no longer reads working')
-  assert.doesNotMatch(await delegations.steer({ botId: PARENT, parentId: PARENT, id }), /working/)
+  assert.doesNotMatch(await delegations.steer({ botId: PARENT, id }), /working/)
   const owner = { id: 'usr_coderown', email: 'coderown@example.com', role: 'owner' } as never
   assert.equal((await delegations.list({ actor: owner, parentId: PARENT })).find((each) => each.id === id)?.state, 'done')
   assert.equal(woken.length, 1, 'the chat that started it hears it finished')
@@ -219,7 +219,7 @@ test('a new brief from the same thread carries on its last run, in the same sess
   await settle(id)
   const later = new Date()
   assert.equal(await delegations.startedSince({ parentId: PARENT, since: later }), undefined)
-  await delegations.steer({ botId: PARENT, parentId: PARENT, id })
+  await delegations.steer({ botId: PARENT, id })
   assert.equal(await delegations.startedSince({ parentId: PARENT, since: later }), undefined, 'only checking it adds no card')
   assert.match(await delegations.carryOn({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Now the footer' }) ?? '', /Sent to/)
   assert.deepEqual((await delegations.startedSince({ parentId: PARENT, since: later }))?.data, [{ id, coder: 'claude', title: 'Fix the button' }], 'the reply that carried it on carries its card')

@@ -36,27 +36,3 @@ export function sourceOf(thread: SourcedThread): { platform: Origin['platform'];
   const label = origin.platform === 'discord' ? `#${origin.label.replace(/^#/, '')}` : origin.label
   return { platform: origin.platform, word: SOURCE_WORD[origin.platform], label: origin.platform === 'app' ? 'Web' : label || SOURCE_WORD[origin.platform] }
 }
-
-export function startedIn(thread: SourcedThread): string {
-  const source = sourceOf(thread)
-  return source.platform === 'discord' ? `Discord ${source.label}` : source.label
-}
-
-export function threadsOf({ threads, bot }: { threads: SourcedThread[]; bot: { id: string; createdAt: string } }): SourcedThread[] {
-  const mine = threads.filter((thread) => memberOf({ thread, botId: bot.id }))
-  const newest = mine.filter((thread) => thread.id !== bot.id).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
-  const main = mine.find((thread) => thread.id === bot.id) ?? {
-    id: bot.id, object: 'thread', agentId: bot.id, members: [bot.id], lead: bot.id, title: '', origin: { platform: 'app', label: '' }, place: null, readOnly: false, continueUrl: null,
-    waiting: false, activeTurn: null, turns: [], ends: [], preview: '', archivedAt: null, archived: false, startedBy: null, status: null, seenAt: null, source: 'app', titleBy: 'auto', progress: null, createdAt: bot.createdAt, updatedAt: bot.createdAt,
-  }
-  return [main, ...newest]
-}
-
-export function memberOf({ thread, botId }: { thread: Pick<SourcedThread, 'agentId' | 'members'>; botId: string }): boolean {
-  return thread.agentId === botId || thread.members.includes(botId)
-}
-
-export function byDay({ threads, now = new Date() }: { threads: SourcedThread[]; now?: Date }): { today: SourcedThread[]; earlier: SourcedThread[] } {
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  return { today: threads.filter((thread) => Date.parse(thread.updatedAt) >= midnight), earlier: threads.filter((thread) => Date.parse(thread.updatedAt) < midnight) }
-}

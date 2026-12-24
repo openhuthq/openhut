@@ -104,8 +104,6 @@ export const pushService = {
 
 async function backgroundUpdate(threadId: string, { metadata, parts }: Said): Promise<boolean> {
   if (metadata?.failed || parts.some((part) => part.type === 'data-asks')) return false
-  // The parent chat reports the result. A person can also write directly in the child thread.
-  if (metadata?.returned && !metadata.personId) return true
   const started = parts.find((part) => part.type === 'data-runs')
   if (!started) return false
   const runs = z.safeParse(z.array(StartedRun), started.data).data

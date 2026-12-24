@@ -156,7 +156,8 @@ export function modelFailure({ name, message }: { name: string; message: string 
 }
 
 export function shortReason(message: string): string {
-  const plain = message.replace(/^(HTTP\s*)?\d{3}\s*[:\-]\s*/i, '').trim()
+  const told = /"message"\s*:\s*"((?:[^"\\]|\\.)+)"/.exec(message)?.[1]?.replace(/\\n/g, ' ').replace(/\\(.)/g, '$1')
+  const plain = (told ?? message).replace(/^(HTTP\s*)?\d{3}\s*[:\-]\s*/i, '').trim()
   const first = plain.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? plain
   return first.length > 140 ? `${first.slice(0, 139).trimEnd()}…` : first
 }

@@ -15,7 +15,7 @@ export const acme = defineWorld({
   ],
   threads: [
     {
-      key: 'main', agent: 'hut', said: [
+      key: 'enterprise-link', agent: 'hut', title: 'Fix the Enterprise link', said: [
         { at: '-20m', from: 'maya@acme.example', text: 'The Enterprise button on the pricing page goes to a 404. Can you fix it?' },
         { at: '-19m', from: 'hut', text: 'Claude Code is on it. I\'ll open the pull request when it\'s done.', run: {
           coder: 'claude', title: 'Fix the Enterprise link on the pricing page', status: 'working',
@@ -45,7 +45,7 @@ export const acme = defineWorld({
       ],
     },
     {
-      key: 'refund-4471', assigned: true, agent: 'support', title: 'Refund over $200 for order #4471', origin: 'webhook', label: 'Stripe',
+      key: 'refund-4471', agent: 'support', title: 'Refund over $200 for order #4471', origin: 'webhook', label: 'Stripe',
       said: [{ at: '-3h', from: 'support', text: 'Stripe says order #4471 asked for a $260 refund. That\'s over your $200 limit, so I left it for you.' }],
       card: {
         title: 'Send the $260 refund for order #4471?',
@@ -58,12 +58,12 @@ export const acme = defineWorld({
       work: { state: 'needs_you', waitingOn: 'Maya to approve the $260 refund', owner: 'Maya', steps: [['Check the order in Stripe', true], ['Get Maya\'s OK', false], ['Send the refund and tell the customer', false]] },
     },
     {
-      key: 'northwind', assigned: true, agent: 'ops', title: 'Payment failed for Northwind', origin: 'webhook', label: 'Stripe',
+      key: 'northwind', agent: 'ops', title: 'Payment failed for Northwind', origin: 'webhook', label: 'Stripe',
       said: [{ at: '-3h', from: 'ops', text: 'Stripe says the Northwind card was declined. I emailed their billing contact and will check again tomorrow.' }],
       work: { state: 'working', owner: 'Pablo', steps: [['Read the decline reason', true], ['Email their billing contact', true], ['Retry the charge tomorrow', false]] },
     },
     {
-      key: 'pricing', assigned: true, agent: 'growth', title: 'Pricing page with $29 and $39 plans',
+      key: 'pricing', agent: 'growth', title: 'Pricing page with $29 and $39 plans',
       said: [
         { at: '-70m', from: 'david@acme.example', text: '@Growth try $29 vs $39 on the pricing page for two weeks' },
         { at: '-40m', from: 'growth', text: 'The pricing page now shows both plans, split 50/50. The pull request is ready for review.', run: {
@@ -88,7 +88,7 @@ export const acme = defineWorld({
       work: { state: 'working', owner: 'David', steps: [['Pick the split', true], ['Build both plans', true], ['Open the pull request', true], ['Track signups for two weeks', false]], pr: 'https://github.com/acme/web/pull/318' },
     },
     {
-      key: 'screenshots', assigned: true, agent: 'growth', title: 'Real screenshots for the changelog',
+      key: 'screenshots', agent: 'growth', title: 'Real screenshots for the changelog',
       said: [
         { at: '-6m', from: 'maya@acme.example', text: '@Growth swap the mock pictures on the changelog for real screenshots of the app' },
         { at: '-5m', from: 'growth', text: 'Claude Code is on it. I\'ll open the pull request when it\'s done.', run: {
@@ -111,7 +111,7 @@ export const acme = defineWorld({
       work: { state: 'working', owner: 'Maya', steps: [['Take real screenshots', false], ['Open the pull request', false]] },
     },
     {
-      key: 'safari', assigned: true, agent: 'support', title: 'Checkout fails on Safari 18',
+      key: 'safari', agent: 'support', title: 'Checkout fails on Safari 18',
       said: [
         { at: '-5h', from: 'lena@acme.example', text: 'Two customers say checkout hangs on Safari. Can you look?' },
         { at: '-5h', from: 'support', text: 'I can make it hang on Safari 18 with a saved card. I filed it in Linear with the steps.' },

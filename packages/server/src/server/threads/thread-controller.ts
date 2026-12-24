@@ -1,5 +1,5 @@
 import { STARTERS } from '@openhut/common/bots/first-bot.ts'
-import { CreateThread, DeleteThread, GetThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, MOVED, ReadFile, ReadTurn, TurnParams, UpdateThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
+import { CreateThread, DeleteThread, GetThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, ReadFile, ReadTurn, TurnParams, UpdateThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
 import { botService } from '../bots/bot-service.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
 import { defineController, securityAccess } from '../platform/security-access.ts'
@@ -20,14 +20,9 @@ export const threadController = defineController(async (app) => {
   app.addHook('onRequest', async (req) => { arrived.set(req, threadService.tick()) })
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_req, body, done) => done(null, body))
 
-  app.get('/', ListRequest, async (req) => listOf({ req, data: await threadService.list({ actor: req.actor, archived: req.query.archived === 'true', mine: !!req.query.mine, progress: !!req.query.progress }) }))
+  app.get('/', ListRequest, async (req) => listOf({ req, data: await threadService.list({ actor: req.actor, agentId: req.query.agentId, archived: req.query.archived === 'true', mine: !!req.query.mine, progress: !!req.query.progress }) }))
 
-  app.post('/', CreateRequest, async (req) => {
-    const made = await threadService.create({ actor: req.actor, body: req.body })
-    asked(made.said.text)
-    await inbox.receive({ botId: made.agentId, where: made.id, said: [made.said] }).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: made.id, error: messageOf(err) }))
-    return threadService.view({ actor: req.actor, id: made.id })
-  })
+  app.post('/', CreateRequest, async (req) => threadService.create({ actor: req.actor, body: req.body }))
 
   app.get('/:id', GetRequest, async (req) => req.query.messages === 'false' ? threadService.view({ id: req.params.id, actor: req.actor }) : threadService.get({ id: req.params.id, actor: req.actor }))
 
@@ -46,9 +41,9 @@ export const threadController = defineController(async (app) => {
   app.post('/:id/messages', ChatRequest, async (req, reply) => {
     const sent = await threadService.chat({ actor: req.actor, id: req.params.id, body: req.body })
     if (sent.said) asked(sent.said.text)
-    if (sent.movedTo && sent.said) {
-      await inbox.receive({ botId: sent.agentId, where: sent.movedTo, said: [sent.said] }).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: sent.movedTo, error: messageOf(err) }))
-      return reply.header(MOVED, sent.movedTo).send()
+    if (sent.startedIn) {
+      await chat.flush(sent.startedIn).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: sent.startedIn, error: messageOf(err) }))
+      return reply.send()
     }
     if (sent.duplicate) return threadService.follow({ after: Promise.resolve(threadService.currentTurn(req.params.id)), reply })
     const after = threadService.nextTurn(req.params.id)

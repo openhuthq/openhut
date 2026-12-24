@@ -23,11 +23,13 @@ export function sidebarOrder<T extends { agent: SidebarBot }>(created: T[]): T[]
 }
 
 type Replied = { agent: SidebarBot & { id: string; createdAt?: string }; main?: Ended; threads: Ended[] }
-type Ended = { ends: { agentId: string; at: string }[] }
+type Ended = { agentId?: string; createdAt?: string; ends: { agentId: string; at: string }[] }
 
 function lastReply({ agent: bot, main, threads }: Replied) {
   const ends = [main, ...threads].flatMap((thread) => thread?.ends ?? [])
-  return Math.max(0, ...ends.filter((end) => end.agentId === bot.id).map((end) => Date.parse(end.at)))
+  // A new job lifts its bot at once, before the bot's first reply.
+  const started = threads.flatMap((thread) => thread.agentId === bot.id && thread.createdAt ? [Date.parse(thread.createdAt)] : [])
+  return Math.max(0, ...started, ...ends.filter((end) => end.agentId === bot.id).map((end) => Date.parse(end.at)))
 }
 
 export function replyOrder<T extends Replied>(contacts: T[]): T[] {

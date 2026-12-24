@@ -8,7 +8,7 @@ export type Said = { ref: string; at: Date; author: string; text: string; parts?
 
 export const inbox = {
   async receive({ botId, where, title, said }: { botId: string; where: string | ThreadPlace; title?: string; said: Said[] }): Promise<string> {
-    const threadId = typeof where === 'string' ? where : await threadService.placeThread({ botId, place: where, title })
+    const threadId = typeof where === 'string' ? where : await threadService.placeThread({ botId, place: where, title, text: said.at(-1)?.text, author: said.at(-1)?.author })
     const messages: ChatMessage[] = said.filter((each) => each.text.trim() || each.parts?.length).map((each) => {
       const given = Array.isArray(each.meta?.to) ? each.meta.to.filter((id): id is string => typeof id === 'string') : []
       return {

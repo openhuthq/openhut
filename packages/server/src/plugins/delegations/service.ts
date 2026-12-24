@@ -9,7 +9,7 @@ import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import type { Caller } from '../../server/team/identity.ts'
-import { APP_ORIGIN, threadService, titleOf } from '../../server/threads/thread-service.ts'
+import { threadService } from '../../server/threads/thread-service.ts'
 
 export async function migrate(db: Kysely<Database>): Promise<void> {
   await sql`create table if not exists delegation (thread_id text primary key, parent_id text not null, lead_id text not null references agent(id) on delete cascade,
@@ -30,8 +30,6 @@ const stepsOf = (thread: Thread): Delegation['steps'] => {
   return { done: steps.filter((step) => step.done).length, total: steps.length, now: thread.progress?.waitingOn ?? steps.find((step) => !step.done)?.text ?? null }
 }
 
-export const DELEGATED = '_From the parent chat. Call update_thread first with your steps, and tick each one off as you finish it. Screenshots, mocks and reports go in a page with publish_artifact, never only in a branch or a file path, so the person can see them. Your last reply is the result in at most five lines, with the page linked._'
-
 async function tell({ botId, parentId, id, text }: { botId: string; parentId: string; id: string; text: string }): Promise<void> {
   const [asker, row] = await Promise.all([
     db.selectFrom('agent').select('name').where('id', '=', botId).executeTakeFirst(),
@@ -41,13 +39,6 @@ async function tell({ botId, parentId, id, text }: { botId: string; parentId: st
 }
 
 export const delegations = {
-  async start({ botId, parentId, leadId, brief, title = titleOf({ text: brief, names: [] }) }: { botId: string; parentId: string; leadId: string; brief: string; title?: string }): Promise<{ id: string; title: string }> {
-    const id = await threadService.open({ botId: leadId, key: `subagent:${parentId}:${Date.now()}`, title, origin: APP_ORIGIN })
-    await db.insertInto('delegation').values({ thread_id: id, parent_id: parentId, lead_id: leadId }).onConflict((conflict) => conflict.column('thread_id').doNothing()).execute()
-    await tell({ botId, parentId, id, text: `${brief}\n\n${DELEGATED}` })
-    return { id, title }
-  },
-
   async run({ botId, parentId, coder, brief, title, cwd, flags }: { botId: string; parentId: string; coder: Coder; brief: string; title: string; cwd: string; flags: string[] }): Promise<string> {
     const id = await runs.start({ botId, parentId, coder, brief, title, cwd, flags })
     await tell({ botId, parentId, id, text: brief })
@@ -56,27 +47,21 @@ export const delegations = {
     return `It's working in thread ${id}, which shows as a card under your reply and updates by itself. You'll get a message here when it finishes. Don't wait, sleep or poll: tell the person it's started and end your turn.`
   },
 
-  async matchingThread({ parentId, leadId, title }: { parentId: string; leadId: string; title: string }): Promise<string[]> {
-    const matches = await db.selectFrom('delegation').innerJoin('thread', 'thread.id', 'delegation.thread_id').select('thread.id')
-      .where('delegation.parent_id', '=', parentId).where('delegation.lead_id', '=', leadId).where('delegation.coder', 'is', null)
-      .where('thread.title', '=', title).where('thread.archived_at', 'is', null).limit(2).execute()
-    return matches.map(({ id }) => id)
-  },
-
   async carryOn({ botId, parentId, coder, brief }: { botId: string; parentId: string; coder: Coder; brief: string }): Promise<string | undefined> {
     const last = await db.selectFrom('delegation').innerJoin('thread', 'thread.id', 'delegation.thread_id').select('delegation.thread_id')
       .where('delegation.parent_id', '=', parentId).where('delegation.coder', '=', coder).where('thread.archived_at', 'is', null)
       .orderBy('delegation.created_at', 'desc').executeTakeFirst()
-    return last && delegations.steer({ botId, parentId, id: last.thread_id, message: brief })
+    return last && delegations.steer({ botId, id: last.thread_id, message: brief })
   },
 
-  async steer({ botId, parentId, id, message }: { botId: string; parentId: string; id: string; message?: string }): Promise<string> {
-    const row = await db.selectFrom('delegation').innerJoin('thread', 'thread.id', 'delegation.thread_id').select(['thread.title', 'thread.progress_state', 'thread.waiting_on', 'thread.steps'])
-      .where('delegation.thread_id', '=', id).where('delegation.parent_id', '=', parentId).executeTakeFirst()
-    if (!row) return `There's nothing ${id} you delegated from this chat.`
+  async steer({ botId, id, message, from }: { botId: string; id: string; message?: string; from?: { personId?: string; by?: string } }): Promise<string> {
+    const row = await db.selectFrom('thread').leftJoin('delegation', 'delegation.thread_id', 'thread.id').select(['thread.title', 'thread.progress_state', 'thread.waiting_on', 'thread.steps', 'delegation.parent_id'])
+      .where('thread.id', '=', id).where('thread.agent_id', '=', botId).executeTakeFirst()
+    if (!row) return `You have no thread ${id}.`
     if (message) {
-      await tell({ botId, parentId, id, text: message })
-      return `Sent to "${row.title}". Its reply comes here. Don't wait or poll: end your turn.`
+      if (row.parent_id) await tell({ botId, parentId: row.parent_id, id, text: message })
+      else await inbox.receive({ botId, where: id, said: [{ ref: `${id}:${Date.now()}`, at: new Date(), author: from?.by ?? 'OpenHut', text: message, meta: from?.by ? { silent: true, personId: from.personId } : { wake: true, silent: true } }] })
+      return `Sent to "${row.title}". It answers in that thread. Don't wait or poll: end your turn.`
     }
     const steps = (row.steps as { text: string; done: boolean }[] | null) ?? []
     return [`"${row.title}": ${row.progress_state ?? 'no progress yet'}${row.waiting_on ? `, waiting on ${row.waiting_on}` : ''}`, ...steps.map((step) => `${step.done ? '[x]' : '[ ]'} ${step.text}`)].join('\n')
@@ -100,13 +85,13 @@ export const delegations = {
 
   async list({ actor, parentId }: { actor: Caller; parentId: string }): Promise<Delegation[]> {
     await botService.get({ actor, id: (await threadService.whereOf(parentId)).agentId })
-    const rows = await db.selectFrom('delegation').select(['thread_id', 'coder']).where('parent_id', '=', parentId).execute()
+    const rows = await db.selectFrom('delegation').select(['thread_id', 'coder']).where('parent_id', '=', parentId).where('coder', 'is not', null).execute()
     if (!rows.length) return []
     const byId = new Map(rows.map((row) => [row.thread_id, row]))
     return (await threadService.list({ actor, runs: true })).flatMap((thread): Delegation[] => {
       const row = byId.get(thread.id)
       if (!row) return []
-      return [{ id: thread.id, object: 'delegation', activeWork: thread.activeWork, to: (row.coder as Coder | null) ?? 'thread', title: thread.title, lead: thread.lead, state: stateOf(thread), steps: stepsOf(thread), updatedAt: thread.updatedAt }]
+      return [{ id: thread.id, object: 'delegation', activeWork: thread.activeWork, to: row.coder as Coder, title: thread.title, lead: thread.lead, state: stateOf(thread), steps: stepsOf(thread), updatedAt: thread.updatedAt }]
     })
   },
 }

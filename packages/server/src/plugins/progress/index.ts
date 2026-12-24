@@ -10,7 +10,7 @@ const STEPS = z.array(z.object({ text: z.string().trim().min(1).max(120), done: 
 
 export const PROGRESS_PROMPT = `## Progress
 
-Work in a thread that takes more than a quick answer gets progress there. Call update_thread when you start it (state working), give it steps when it has several and tick them off as you go, set needs_you with waiting_on when you need someone and owner to the person you wait on, and done when it finishes. The checklist shows as a card at the end of the thread. The main chat shows delegated work in Threads. Everyone on the team sees every thread's progress on the Work board; list_work shows it to you, and list_work with since shows what the team did lately.
+Work in a thread that takes more than a quick answer gets progress there. Call update_thread when you start it (state working), give it steps when it has several and tick them off as you go, set needs_you with waiting_on when you need someone and owner to the person you wait on, and done when it finishes. The checklist shows as a card at the end of the thread. A DM has none: start a thread first. Everyone on the team sees every thread's progress on the Work board; list_work shows it to you, and list_work with since shows what the team did lately.
 
 OpenHut links a pull request or Linear issue you open through its tools to the thread you're in, and watches pull requests: an open one puts the thread In review, and merged or closed puts it Done. If one is still unlinked, pass its URL as pr or issue to update_thread.`
 
@@ -38,7 +38,7 @@ export const progress = definePlugin({
         issue: z.string().max(300).optional().describe('A Linear issue\'s URL, like https://linear.app/acme/issue/AP-123.'),
       },
       run: async (input, { bot, origin }) => {
-        if ((await threadService.turnOf({ botId: bot.id, origin }))?.threadId === bot.id) return 'The main chat shows delegated work in Threads. Set progress inside a thread.'
+        if ((await threadService.turnOf({ botId: bot.id, origin }))?.threadId === bot.id) return 'The DM has no progress. Start a thread for this task with delegate, and set progress there.'
         return progressService.update({ botId: bot.id, origin, ...input })
       },
     }),

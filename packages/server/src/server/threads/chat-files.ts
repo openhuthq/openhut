@@ -79,8 +79,8 @@ export const chatFiles = {
     return (await db.selectFrom('chat_file').select('name').where('agent_id', '=', botId).where('thread_id', '=', threadId).where('kind', '=', 'upload').execute()).map((row) => row.name)
   },
 
-  async dropThread({ botId, threadId }: { botId: string; threadId: string }): Promise<void> {
-    const gone = await db.deleteFrom('chat_file').where('agent_id', '=', botId).where('thread_id', '=', threadId).returning('name').execute()
+  async dropThread({ botId, threadId, keep }: { botId: string; threadId: string; keep: Set<string> }): Promise<void> {
+    const gone = await db.deleteFrom('chat_file').where('agent_id', '=', botId).where('thread_id', '=', threadId).$if(!!keep.size, (query) => query.where('name', 'not in', [...keep])).returning('name').execute()
     await forget({ botId, names: gone.map((row) => row.name) })
   },
 

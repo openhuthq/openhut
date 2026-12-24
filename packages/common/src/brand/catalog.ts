@@ -36,13 +36,3 @@ export const roles = {
   growth: 'sagu', support: templateHeads.support, ops: 'dune', sales: 'tutti', finance: 'pip',
   scout: 'kiko', recruit: templateHeads['recruiting-coordinator'], release: 'fig', party: 'rolo', sprout: 'bloop',
 }
-
-export const docHeads: Record<string, string> = {
-  ...roles, recruiter: roles.recruit,
-  artifacts: 'pogo', browser: 'kiko', chat: 'mimo', 'first-bot': 'hut',
-  harness: 'vesper', hermes: 'rolo', hut: 'hut', memory: 'nori',
-  notifications: 'bloop', permissions: 'vesper', routines: 'rolo',
-  'run-code': 'fig', security: 'vesper', skills: 'pip', 'sub-agents': 'fig',
-  tasks: 'pip', templates: 'kiko', threads: 'bloop', troubleshooting: 'dune',
-  uninstall: 'pogo', updates: 'hut', vault: 'nori', webhooks: 'mimo',
-}

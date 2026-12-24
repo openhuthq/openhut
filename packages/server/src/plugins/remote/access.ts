@@ -6,7 +6,7 @@ import { auth } from '../../server/team/auth.ts'
 import { devCaller, headersOf, type Caller } from '../../server/team/identity.ts'
 import { mcpAddress, mcpApps } from './apps-service.ts'
 
-export type McpAccess = { caller: Caller; scopes: ReadonlySet<McpScope> }
+export type McpAccess = { caller: Caller; app?: string; scopes: ReadonlySet<McpScope> }
 
 export const ASKED_SCOPES = [...McpScope.options, 'offline_access']
 

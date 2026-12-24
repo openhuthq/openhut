@@ -64,7 +64,7 @@ export const routineService = {
     if (!given.success) throw new HttpError(400, 'You can only set up routines from a chat you\'re in.')
     if (!old && await openRun(botId)) throw new HttpError(409, 'A routine can\'t set up another routine. Tell the person instead.')
     const id = old?.id ?? newId('rt')
-    const here = !(await elsewhere(given.data))
+    const here = !(await elsewhere(given.data)) && (!!input.at || given.data.chat_id.startsWith('th_'))
     const origin = here ? given.data : await ownThread({ botId, id, name })
     const place = await placeOf(origin)
     const once = !!input.at
@@ -131,6 +131,7 @@ export const routineService = {
   // Hands a routine to another bot; it runs in a thread of its new bot.
   async move({ id, to }: { id: string; to: string }): Promise<void> {
     const row = await db.selectFrom('routine').select('name').where('id', '=', id).executeTakeFirstOrThrow()
+    await db.updateTable('thread').set({ key: null }).where('key', '=', `routine:${id}`).where('agent_id', '!=', to).execute()
     const origin = await ownThread({ botId: to, id, name: row.name })
     await db.updateTable('routine').set({ agent_id: to, origin: JSON.stringify({ ...origin, place: await placeOf(origin) }) }).where('id', '=', id).execute()
   },

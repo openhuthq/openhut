@@ -79,14 +79,6 @@ const COMPACT_META = '@max-[540px]/work:group-not-data-panel-open/work:hidden'
 const STEP_FOCUS = 'focus-visible:bg-hover'
 const STEP_LINE = '-ml-1 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent py-[3px] pr-2 pl-1 text-left text-inherit hover:bg-tint phone:min-h-11 pointer-coarse:min-h-11'
 
-export function StepLink({ href, icon, children }: { href: string; icon: ReactNode; children: ReactNode }) {
-  return <a href={href} className={cn(STEP_LINE, 'text-sm text-body no-underline')}>
-    <span className={cn(SQUARE, 'bg-canvas')}>{icon}</span>
-    {children}
-    <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute-2" />
-  </a>
-}
-
 function Stack({ live, calls, max, className }: { live: boolean; calls: ToolCall[]; max: number; className: string }) {
   const { hidden, squares } = stackOf(calls, max)
   return <span aria-hidden className={cn('flex shrink-0 items-center pl-1.5', className)}>

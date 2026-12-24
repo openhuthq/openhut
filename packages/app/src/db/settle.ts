@@ -23,16 +23,7 @@ export function running(thread: Target, busy = false) {
 // Membership makes a thread visible. Only its owning bot can settle it in a bot-scoped list.
 export function settlementTarget(thread: Target, botId?: string) {
   return thread.id !== thread.agentId && (botId === undefined || thread.agentId === botId)
-    && (thread.lead === undefined || thread.lead === thread.agentId) && (thread.to === undefined || thread.to === 'thread')
-}
-
-export function canSettle(threads: Target[], open: Target[] | undefined, busy: (id: string) => boolean, botId?: string) {
-  const byId = new Map(open?.map(row => [row.id, row]))
-  return threads.every(thread => {
-    const current = byId.get(thread.id)
-    return current && current.agentId === thread.agentId && settlementTarget(current, botId) && settlementTarget(thread, botId)
-      && !running(current, busy(thread.id))
-  })
+    && (thread.lead === undefined || thread.lead === thread.agentId) && thread.to === undefined
 }
 
 export type ReadOrWrite = (thread: Target) => Promise<SourcedThread>
@@ -93,17 +84,6 @@ export type Recovery = {
 
 export const EMPTY: Recovery = { sequence: 0, recent: [], batch: [], failures: [] }
 
-export function failureGroups(failures: Failure[]) {
-  const groups = new Map<string, Failure[]>()
-  for (const item of failures) {
-    const key = `${item.operation}-${item.unknown}-${!!item.absent}`
-    const group = groups.get(key)
-    if (group) group.push(item)
-    else groups.set(key, [item])
-  }
-  return [...groups.values()]
-}
-
 export function recover({ before, outcome, settled, bulk, retry }: {
   before: Recovery; outcome: Outcome; settled: boolean; bulk: boolean; retry?: number; tracked: boolean
 }): Recovery {
@@ -129,24 +109,4 @@ export function recover({ before, outcome, settled, bulk, retry }: {
   }
 }
 
-export function keepSettled<T>({ rows, idOf, last, settled }: { rows: T[]; idOf: (row: T) => string; last: Map<string, { row: T; at: number }>; settled: Set<string> }): T[] {
-  const live = new Set(rows.map(idOf))
-  const shown = [...rows]
-  for (const { row, at } of [...last.values()].sort((a, b) => a.at - b.at)) if (settled.has(idOf(row)) && !live.has(idOf(row))) shown.splice(at, 0, row)
-  return shown
-}
 export const SETTLED_MS = 2500
-export function pendingChange(action: Change) {
-  const changing = [...new Set(action.threads.map(thread => thread.id))]
-  return { settling: action.settled !== false && !action.checkOnly ? changing : [] }
-}
-
-export function settlementAction(action: Change & { bulk?: boolean }) {
-  return action.checkOnly ? 'check' : 'save'
-}
-export function recoveryProblems({ failures, scope, visible, eligible }: {
-  failures: Failure[]; scope: string; visible: Set<string>; eligible: Set<string>
-}) {
-  return failures.filter(item => item.scope === scope || visible.has(item.thread.id))
-    .map(item => ({ ...item, absent: item.settled && !eligible.has(item.thread.id) }))
-}

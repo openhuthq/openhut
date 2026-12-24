@@ -82,15 +82,6 @@ test('exit copies have no active identifiers or field values, Work errors stay i
   const root = new URL('../../', import.meta.url).pathname
   const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
   try {
-    const { visibleControl } = await vite.ssrLoadModule('/src/features/threads/components/settle-actions.tsx')
-    const control = (top: number, inert = false, shown = true) => ({
-      closest: (selector: string) => selector === '.overflow-y-auto' ? { getBoundingClientRect: () => ({ top: 100, bottom: 300 }) } : inert,
-      checkVisibility: () => shown,
-      getBoundingClientRect: () => ({ top, bottom: top + 44 }),
-    })
-    assert.deepEqual([55, 56, 57, 260, 300].map(top => visibleControl(control(top))), [false, false, true, true, false])
-    assert.equal(visibleControl(control(150, true)), false)
-    assert.equal(visibleControl(control(150, false, false)), false)
     const { prepareExit } = await vite.ssrLoadModule('/src/components/ui/dialog.tsx')
     const node = (names: string[], field = false) => {
       const attrs = new Map(names.map(name => [name, 'fixture']))

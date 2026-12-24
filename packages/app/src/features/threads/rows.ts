@@ -39,25 +39,23 @@ export function threadRows<T extends Said>({ stored, live, optimistic, queued = 
 
 function answering<T extends Said>({ base, live, lead, turns, busy }: { base: T[]; live?: T; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
   const asked = base.map((message) => message.role).lastIndexOf('user')
-  const head: ThreadRow<T>[] = inOrder({ said: base.slice(0, asked + 1), lead }).map((message) => ({ kind: 'message', message, live: false }))
+  const head: ThreadRow<T>[] = base.slice(0, asked + 1).map((message) => ({ kind: 'message', message, live: false }))
   const replies = base.slice(asked + 1)
   if (asked < 0) return [...head, ...replies.map((message) => ({ kind: 'message' as const, message, live: false })), ...live ? [{ kind: 'message' as const, message: live, live: true }] : []]
   const addressed = addressedBy(base[asked], lead)
-  const rank = rankIn(addressed)
   const answered = new Set(replies.map((message) => authorOf(message, lead)))
   const working = new Set(turns.map((turn) => turn.agentId))
   const streamed = live && (!answered.has(authorOf(live, lead)) || working.has(authorOf(live, lead))) ? live : undefined
-  const tail: { agentId: string; at: number; row: ThreadRow<T> }[] = replies.map((message, at) => ({ agentId: authorOf(message, lead), at, row: { kind: 'message', message, live: false } }))
-  if (streamed) tail.push({ agentId: authorOf(streamed, lead), at: tail.length, row: { kind: 'message', message: streamed, live: true } })
+  const tail: ThreadRow<T>[] = replies.map((message) => ({ kind: 'message', message, live: false }))
+  if (streamed) tail.push({ kind: 'message', message: streamed, live: true })
   for (const botId of new Set([...addressed, ...working])) {
     if ((answered.has(botId) && !working.has(botId)) || (streamed && authorOf(streamed, lead) === botId)) continue
     const mine = turns.filter((turn) => turn.agentId === botId)
     if (!busy && !mine.length) continue
     const state = mine.length && mine.every((turn) => turn.state === 'queued') ? 'queued' : 'starting'
-    tail.push({ agentId: botId, at: tail.length, row: { kind: 'pending', agentId: botId, state } })
+    tail.push({ kind: 'pending', agentId: botId, state })
   }
-  tail.sort((a, b) => rank(a.agentId) - rank(b.agentId) || a.at - b.at)
-  return [...head, ...tail.map((each) => each.row)]
+  return [...head, ...tail]
 }
 
 export const coderOf = (said: Said[]): Coder | undefined => said.map((message) => (message.metadata as { coder?: unknown } | undefined)?.coder).find(isCoder)
@@ -70,8 +68,8 @@ export function senderOf({ message, people }: { message: Said; people: { id: str
 
 export const asCoder = <T extends Said>(message: T, coder?: Coder): T => coder && message.role === 'assistant' ? { ...message, metadata: { ...(message.metadata ?? {}), coder } } : message
 
-export function tabMark({ said = [], ran, lead, viewer }: { said?: Said[]; ran?: Coder | 'thread'; lead: string; viewer: string }): Coder | 'face' | 'thread' {
-  const coder = coderOf(said) ?? (ran === 'thread' ? undefined : ran)
+export function tabMark({ said = [], ran, lead, viewer }: { said?: Said[]; ran?: Coder; lead: string; viewer: string }): Coder | 'face' | 'thread' {
+  const coder = coderOf(said) ?? ran
   if (coder) return coder
   return lead === viewer ? 'thread' : 'face'
 }
@@ -83,21 +81,4 @@ export function leadAsked({ said, lead }: { said: Said[]; lead: string }): boole
 function addressedBy(message: Said, lead: string): string[] {
   const to = metaOf(message).to
   return Array.isArray(to) && to.length ? to.filter((id): id is string => typeof id === 'string') : [lead]
-}
-
-const rankIn = (addressed: string[]) => (botId: string) => addressed.includes(botId) ? addressed.indexOf(botId) : addressed.length
-
-function inOrder<T extends Said>({ said, lead }: { said: T[]; lead: string }): T[] {
-  const out: T[] = []
-  let group: T[] = []
-  let rank = rankIn([lead])
-  const flush = () => { out.push(...group.map((message, at) => ({ message, at })).sort((a, b) => rank(authorOf(a.message, lead)) - rank(authorOf(b.message, lead)) || a.at - b.at).map((each) => each.message)); group = [] }
-  for (const message of said) {
-    if (message.role !== 'user') { group.push(message); continue }
-    flush()
-    out.push(message)
-    rank = rankIn(addressedBy(message, lead))
-  }
-  flush()
-  return out
 }
