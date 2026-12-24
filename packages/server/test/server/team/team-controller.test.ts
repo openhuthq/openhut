@@ -114,7 +114,7 @@ test('admins see pending invite links and revoke them; a member can\'t; a remove
 test('sharing identifies a named server on enable and update, without replaying activity or restoring hostname sharing', async (t) => {
   const email = (await call({ url: '/api/me', cookie: owner })).body.user.email
   const before = config.eventsUrl
-  const posts: { teamName?: string; label?: string; instance: string; events: { name: string }[] }[] = []
+  const posts: { teamName?: string; ownerDomain?: string; label?: string; instance: string; events: { name: string }[] }[] = []
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
     posts.push(JSON.parse(String(init.body)))
     return new Response(null, { status: 202 })
@@ -158,6 +158,24 @@ test('sharing identifies a named server on enable and update, without replaying 
   assert.deepEqual([posts[3].teamName, posts[3].label], ['New team', undefined])
   await save({ name: '' })
   assert.equal(posts[4].teamName, undefined)
+  assert.equal(posts[4].ownerDomain, undefined)
+  await save({ usageData: false })
+  const workEmail = 'private-owner@company.co.uk'
+  await db.updateTable('account').set({ email: workEmail }).where('email', '=', email).execute()
+  try {
+    await track.identify({ startup: true })
+    await track.flush()
+    assert.equal(posts.length, 5)
+    await save({ usageData: true })
+    assert.equal(posts[5].ownerDomain, 'company.co.uk')
+    assert.equal(posts[5].label, undefined)
+    assert.doesNotMatch(JSON.stringify(posts), /private-owner/)
+    await save({ name: 'Acme' })
+    assert.equal(posts[6].teamName, 'Acme')
+    assert.equal(posts[6].ownerDomain, undefined)
+  } finally {
+    await db.updateTable('account').set({ email }).where('email', '=', workEmail).execute()
+  }
   assert.equal(new Set(posts.map(post => post.instance)).size, 1)
   assert.ok(!JSON.stringify(posts).includes(email))
 })

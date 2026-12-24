@@ -30,7 +30,7 @@ export const INSTALL_KINDS = ['cloud', 'server'] as const
 export type TelemetryName = keyof typeof TELEMETRY_EVENTS
 export type TelemetryEvent = { id?: string; name: TelemetryName; properties: Record<string, string | number>; at: number }
 export type InstallKind = typeof INSTALL_KINDS[number]
-export type TelemetryBatch = { instance?: string; version?: string; kind?: InstallKind; label?: string; teamName?: string; country?: string; events: TelemetryEvent[] }
+export type TelemetryBatch = { instance?: string; version?: string; kind?: InstallKind; label?: string; teamName?: string; ownerDomain?: string; country?: string; events: TelemetryEvent[] }
 
 const VALUE = /^[A-Za-z0-9][\w.+-]{0,31}$/
 const MAX_NUMBER = 1_000_000_000
@@ -64,7 +64,7 @@ export function telemetryEvent({ id, name, properties = {}, at = Date.now() }: {
 export function telemetryTeamName(value: unknown): string | undefined {
   if (typeof value !== 'string') return
   const text = value.trim()
-  if (text && text.length <= 80 && !text.includes('://') && !/[@<>\p{Cc}\p{Bidi_Control}]/u.test(text)) return text
+  if (text && !/^team\s*#?\d+$/i.test(text) && text.length <= 80 && !text.includes('://') && !/[@<>\p{Cc}\p{Bidi_Control}]/u.test(text)) return text
 }
 
 // Batch labels are optional. Never treat browser text or a full URL as an install label.
@@ -75,6 +75,17 @@ export function telemetryLabel(kind: unknown, value: unknown): string | undefine
   if (kind !== 'server' || text.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(text)) return
   if (/\.(?:local|localhost|internal|lan|home|arpa|invalid|test|example|onion|ts\.net)$/i.test(text)) return
   return text.toLowerCase()
+}
+
+const PERSONAL_MAIL = new Set([
+  'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'icloud.com', 'me.com', 'mac.com',
+  'aol.com', 'proton.me', 'protonmail.com', 'pm.me', 'hey.com', 'fastmail.com', 'gmx.com', 'mail.com', 'yandex.com', 'qq.com',
+  'privaterelay.appleid.com', 'example.com', 'example.org', 'example.net',
+])
+
+export function telemetryOwnerDomain(value: unknown): string | undefined {
+  const domain = telemetryLabel('server', value)
+  if (domain && !PERSONAL_MAIL.has(domain) && !/^(?:yahoo|hotmail|outlook|live|gmx|yandex)\.(?:com?\.)?[a-z]{2}$/.test(domain)) return domain
 }
 
 export function telemetryHostname(address?: string | null): string | undefined {
@@ -91,12 +102,13 @@ export function telemetryBatch(value: unknown): TelemetryBatch | undefined {
   const kind = INSTALL_KINDS.find((each) => each === value.kind)
   const label = anonymous ? undefined : telemetryLabel(kind, value.label)
   const teamName = !anonymous && kind === 'server' ? telemetryTeamName(value.teamName) : undefined
+  const ownerDomain = !anonymous && kind === 'server' && !teamName ? telemetryOwnerDomain(value.ownerDomain) : undefined
   const events = value.events.flatMap((each) => {
     if (!isRecord(each) || typeof each.name !== 'string') return []
     const event = telemetryEvent({ id: typeof each.id === 'string' ? each.id : undefined, name: each.name, properties: isRecord(each.properties) ? each.properties : {}, at: typeof each.at === 'number' ? each.at : undefined })
     return event ? [event] : []
   })
-  return { ...!anonymous && { instance, version }, ...kind && { kind }, ...label && { label }, ...teamName && { teamName }, ...!anonymous && isCountry(country) && { country }, events }
+  return { ...!anonymous && { instance, version }, ...kind && { kind }, ...label && { label }, ...teamName && { teamName }, ...ownerDomain && { ownerDomain }, ...!anonymous && isCountry(country) && { country }, events }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

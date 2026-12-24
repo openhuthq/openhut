@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { useCreatePerson, useCreateSession, useFinishReset, useInviteLink, useJoin, useStartReset } from '@/features/auth/api'
+import { setupName } from '@/features/auth/setup-name'
 import { signInError } from '@/features/auth/sign-in-error'
 import { useSetup } from '@/db/setup'
 import { useMe } from '@/db/people'
@@ -41,7 +42,7 @@ export function SetupPage() {
   // The app sends a signed-out visitor on to /login ("Welcome back"); a signed-in one stays.
   if (setup.data?.open === false) return <Redirect to="/" />
   return <AuthForm title="Create your account" line="You’re first here, so this is the owner account." error={invalid ?? createPerson.error}
-    fields={['teamName', 'email', 'password']} busy={createPerson.isPending} button="Create account" foot="Your server shares your team name and usage data with openhut.dev. Turn sharing off in Settings › Admin."
+    fields={['teamName', 'email', 'password']} busy={createPerson.isPending} button="Create account" foot="Usage data shared with openhut.dev includes your team name or, if blank, your work email domain. Turn sharing off in Settings › Admin."
     onSubmit={(event) => {
       const failure = checkDetails(event.currentTarget)
       setInvalid(failure)
@@ -49,7 +50,7 @@ export function SetupPage() {
       const field = formValues(event)
       createPerson.mutate({ teamName: field('teamName').trim() || undefined, email: field('email').trim(), password: field('password') })
     }}>
-    <Field strong label="Team name" error={fieldError(createPerson.error, 'teamName')}>{(control) => <Input {...control} name="teamName" autoComplete="organization" maxLength={80} placeholder="Acme" />}</Field>
+    <Field strong label="Team name (optional)" error={fieldError(createPerson.error, 'teamName')}>{(control) => <Input {...control} name="teamName" defaultValue={setupName(location.hash)} autoComplete="off" maxLength={80} placeholder="Your team, company or project" />}</Field>
     <CredentialFields error={invalid ?? createPerson.error} />
   </AuthForm>
 }

@@ -11,7 +11,7 @@ await migrate()
 await db.deleteFrom('setting').where('name', '=', 'model_seen').execute()
 await settings.reload()
 
-type Sent = { instance: string; version: string; kind: string; label?: string; country?: string; events: { id: string; name: string; properties: Record<string, unknown>; at: number }[] }
+type Sent = { instance: string; version: string; kind: string; label?: string; teamName?: string; country?: string; events: { id: string; name: string; properties: Record<string, unknown>; at: number }[] }
 
 const until = async (done: () => boolean | Promise<boolean>) => {
   for (let tries = 0; tries < 200 && !await done(); tries++) await new Promise((resolve) => setTimeout(resolve, 10))
@@ -122,4 +122,38 @@ test('self-hosted events include just the configured hostname after a separate o
   await settings.setSharing(true)
   assert.equal(await send(), undefined)
   assert.equal(posts.length, 4)
+})
+
+test('unnamed installs identify once per build, retry failed sends and never send private hostnames', async (t) => {
+  const posts: Sent[] = []
+  const before = { eventsUrl: config.eventsUrl, build: config.build }
+  t.after(() => { Object.assign(config, before) })
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    posts.push(JSON.parse(String(init.body)) as Sent)
+    return new Response(null, { status: posts.length === 1 ? 503 : 202 })
+  })
+  Object.assign(config, { eventsUrl: 'https://events.invalid', build: '0.6.1' })
+  const start = async () => {
+    await track.identify({ startup: true })
+    await track.flush()
+  }
+  await settings.setSharing(false)
+  await settings.setAddress('https://private.example.com')
+  await start()
+  assert.equal(posts.length, 0)
+  await settings.setSharing(true)
+  await start()
+  await start()
+  await start()
+  assert.equal(posts.length, 2)
+  assert.equal(posts[0].events[0].id, posts[1].events[0].id)
+  assert.deepEqual(posts[1].events.map(event => event.name), ['server_identified'])
+  assert.equal(posts[1].teamName, undefined)
+  assert.doesNotMatch(JSON.stringify(posts), /private.example.com/)
+  Object.assign(config, { build: '0.6.2' })
+  await settings.setTeamName('North Star')
+  await start()
+  assert.equal(posts[2].instance, posts[0].instance)
+  assert.equal(posts[2].teamName, 'North Star')
+  assert.notEqual(posts[2].events[0].id, posts[1].events[0].id)
 })

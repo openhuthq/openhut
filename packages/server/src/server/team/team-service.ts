@@ -209,7 +209,7 @@ async function claimOwner({ address, teamName, email, password }: { address?: st
   if (origin) await saveAddress(origin)
   if (teamName) await settings.setTeamName(teamName)
   await settings.setSharing(true)
-  if (teamName) await track.identify()
+  await track.identify({ startup: true })
   const owner = personOf(await peopleQuery().where('m.id', '=', id).executeTakeFirstOrThrow())
   emit({ name: 'setup.completed', actor: owner, target: { type: 'person', id } })
   return owner

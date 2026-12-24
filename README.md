@@ -30,7 +30,8 @@ Copy this prompt into Claude Code, Codex or another coder with access to your se
 Install OpenHut on my dedicated Linux server using https://openhut.dev/docs/install.txt.
 Ask for the SSH username and host if needed.
 Preserve existing services.
-Send a private setup link and wait for me to enter my own email and password.
+Prefill my team name if it’s clear from context. Otherwise leave it blank.
+Send a private setup link and wait for me to enter my email and password.
 Verify my sign-in link and show me how to reconnect and choose a model.
 Leave agent creation to me.
 Ask who needs access.

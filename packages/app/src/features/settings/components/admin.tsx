@@ -31,7 +31,7 @@ const SETUP_BONES = [
   { icon: <I icon={SquareLock02Icon} size={20} className="text-hue-violet" />, title: 'Sign-in', note: 'Any email domain', action: 'button' },
   { icon: <I icon={Globe02Icon} size={20} className="text-hue-slate" />, title: 'Address', note: 'https://bots.example.com', action: 'button' },
   { icon: <I icon={Mail01Icon} size={20} className="text-hue-blue" />, title: 'Email', note: 'smtp.example.com:587', action: 'button' },
-  { icon: <I icon={Analytics01Icon} size={20} className="text-hue-green" />, title: 'Share usage data', note: 'Shares your team name and usage events with openhut.dev', action: 'button' },
+  { icon: <I icon={Analytics01Icon} size={20} className="text-hue-green" />, title: 'Share usage data', note: 'Includes your team name or work email domain', action: 'button' },
 ] as const
 
 export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNode; githubDialog: (extra: ReactNode) => ReactNode }) {
@@ -59,7 +59,7 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
     <Row icon={<I icon={SquareLock02Icon} size={20} className="text-hue-violet" />} title="Sign-in" note={<Line>{`${data.allowedDomains.length === 0 ? 'Any email domain' : data.allowedDomains.length === 1 ? data.allowedDomains[0] : `${data.allowedDomains.length} email domains`} · Passwords ${data.passwordSignIn ? 'on' : 'off'}`}</Line>}>{edit('sign-in', 'Edit')}</Row>
     <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-slate" />} title="Address" note={data.address.url ? <Line>{`${data.address.url} · ${data.address.proxy ? 'HTTPS by your proxy' : https}`}</Line> : 'Not set'}>{edit('address', 'Edit')}</Row>
     <Row icon={<I icon={Mail01Icon} size={20} className="text-hue-blue" />} title="Email" note={data.smtp.set ? <Line>{`${data.smtp.host}:${data.smtp.port} · from ${data.smtp.from}`}</Line> : 'Not set up'}>{edit('email', data.smtp.set ? 'Edit' : 'Set up')}</Row>
-    <Row icon={<I icon={Analytics01Icon} size={20} className="text-hue-green" />} title="Share usage data" note={data.usageData ? 'Shares your team name and usage events with openhut.dev' : 'Off'}>
+    <Row icon={<I icon={Analytics01Icon} size={20} className="text-hue-green" />} title="Share usage data" note={data.usageData ? 'Includes your team name or work email domain' : 'Off'}>
       <Switch className={PHONE_SWITCH} disabled={update.isPending} checked={data.usageData} aria-label="Share usage data" onCheckedChange={(on) => on ? setAsking(true) : update.mutate({ usageData: false })} />
     </Row>
     {data.usageData && hostname && <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-slate" />} title="Include server hostname" note={`Send ${hostname} to openhut.dev now and with usage events`}>
@@ -82,8 +82,9 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
 }
 
 function ShareDialog({ busy, onClose, onShare }: { busy: boolean; onClose: () => void; onShare: () => void }) {
-  return <DialogCard phoneTitle="Share your team name and usage data?" onClose={onClose} className="w-[440px] gap-4 p-6 whitespace-normal phone:px-4">
-    <DialogTitle className="text-base font-medium phone:hidden">Share your team name and usage data?</DialogTitle>
+  return <DialogCard phoneTitle="Share usage data with openhut.dev?" onClose={onClose} className="w-[440px] gap-4 p-6 whitespace-normal phone:px-4">
+    <DialogTitle className="text-base font-medium phone:hidden">Share usage data with openhut.dev?</DialogTitle>
+    <p>Includes your team name or, if blank, the owner’s work email domain.</p>
     <div className="flex justify-end gap-2"><Button variant="secondary" disabled={busy} onClick={onClose}>Keep it off</Button><Button disabled={busy} onClick={onShare}>Share</Button></div>
   </DialogCard>
 }

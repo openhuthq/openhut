@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { telemetryEvent, telemetryLabel, telemetryTeamName, TELEMETRY_MAX_BATCH, type TelemetryName } from '@openhut/common/telemetry.ts'
+import { sql } from 'kysely'
+import { telemetryEvent, telemetryLabel, telemetryOwnerDomain, telemetryTeamName, TELEMETRY_MAX_BATCH, type TelemetryName } from '@openhut/common/telemetry.ts'
 import { config } from './config.ts'
 import { db } from './db.ts'
 import { log } from './events.ts'
@@ -16,7 +17,6 @@ export const track = {
 
   async identify({ startup = false } = {}): Promise<void> {
     if (config.cloud || !settings.sharing()) return
-    if (startup && !telemetryTeamName(settings.teamName()) && !settings.sharedHostname()) return
     // Queue only the event. The sender reads current permissions even on retries.
     const key = startup ? `identify:${await settings.installId()}:${config.build}` : undefined
     await track.event({ name: 'server_identified', key })
@@ -28,7 +28,8 @@ export const track = {
     if (!event?.id) return
     const saved = await db.insertInto('event').values({ id: event.id, name, properties: JSON.stringify(event.properties), created_at: new Date(event.at) })
       .onConflict((oc) => oc.column('id').doNothing()).returning('id').executeTakeFirst()
-    if (saved) void track.flush()
+    // An update may have queued an identification just before a failed send.
+    if (saved || name === 'server_identified') void track.flush()
   },
 
   flush(): Promise<void> {
@@ -49,6 +50,8 @@ async function send(): Promise<void> {
     const rows = await db.selectFrom('event').select(['id', 'name', 'properties', 'created_at']).where('sent_at', 'is', null).orderBy('created_at').limit(TELEMETRY_MAX_BATCH).execute()
     if (!rows.length) return
     const instance = await settings.installId()
+    const domain = !config.cloud && !telemetryTeamName(settings.teamName()) ? await workDomain() : undefined
+    const teamName = config.cloud ? undefined : telemetryTeamName(settings.teamName())
     const label = config.cloud
       ? telemetryLabel('cloud', settings.teamName() ?? (await db.selectFrom('org').select('name').where('id', '=', orgScope.current()).executeTakeFirst())?.name)
       : settings.sharedHostname()
@@ -56,7 +59,7 @@ async function send(): Promise<void> {
     const res = await fetch(config.eventsUrl, {
       method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS),
       body: JSON.stringify({
-        instance, label, teamName: config.cloud ? undefined : telemetryTeamName(settings.teamName()), version: config.build, kind: config.cloud ? 'cloud' : 'server', ...config.cloud && { country: settings.country() },
+        instance, label, teamName, ownerDomain: teamName ? undefined : domain, version: config.build, kind: config.cloud ? 'cloud' : 'server', ...config.cloud && { country: settings.country() },
         events: rows.map(({ id, name, properties, created_at }) => ({ id, name, properties, at: new Date(created_at).getTime() })),
       }),
     })
@@ -64,6 +67,13 @@ async function send(): Promise<void> {
     if (!res.ok) log.warn({ event: 'track.refused', status: res.status, events: rows.length })
     await db.updateTable('event').set({ sent_at: new Date() }).where('id', 'in', rows.map((row) => row.id)).execute()
   }
+}
+
+async function workDomain(): Promise<string | undefined> {
+  const owner = await db.selectFrom('member as m').innerJoin('account as a', 'a.id', 'm.account_id')
+    .select(sql<string>`split_part(a.email, '@', 2)`.as('domain'))
+    .where('m.role', '=', 'owner').where('m.removed_at', 'is', null).executeTakeFirst()
+  return telemetryOwnerDomain(owner?.domain)
 }
 
 function idOf(key: string): string {
