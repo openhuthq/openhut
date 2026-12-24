@@ -2,7 +2,7 @@ import { grantList } from '@/lib/grant-list'
 import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
-import { SparklesIcon, AiMagicIcon, AiBrain01Icon, CheckListIcon, TaskEdit01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Globe02Icon, CloudIcon, StarIcon, UserMultipleIcon, PinIcon, PinOffIcon, Delete02Icon, HistoryIcon, Key01Icon, Notification01Icon, NotificationOff01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { SparklesIcon, AiMagicIcon, CheckListIcon, TaskEdit01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Globe02Icon, CloudIcon, StarIcon, UserMultipleIcon, PinIcon, PinOffIcon, Delete02Icon, HistoryIcon, Key01Icon, Notification01Icon, NotificationOff01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { Bot, Coder } from '@openhut/common/bots/bot.ts'
 import type { BotPush } from '@openhut/common/team/push.ts'
 import { usePushSettings, useUpdatePushSettings } from '@/db/push'
@@ -27,7 +27,6 @@ import { botPath } from '@/config/paths'
 import { AccessPicker } from '@/features/bots/components/access'
 import { Face } from '@/components/bot-face'
 import { afterPageChange, PhoneHeader, PushBack, PushList, PushPage, SheetClose } from '@/components/push-list'
-import { MemoryEditor } from '@/features/bots/components/memory-dialog'
 import { EmptyState } from '@/components/empty-state'
 import { KeysList } from '@/features/bots/components/secrets'
 import { ActivityList } from '@/features/bots/components/activity-dialog'
@@ -57,7 +56,6 @@ const SETUP_TABS = [
   { slug: 'general', name: 'General', icon: Settings02Icon, hue: 'text-hue-slate' },
   { slug: 'connections', name: 'Access', icon: SecurityLockIcon, hue: 'text-hue-red' },
   { slug: 'channels', name: 'Channels', icon: Notification01Icon, hue: 'text-hue-blue' },
-  { slug: 'memory', name: 'Memory', icon: AiBrain01Icon, hue: 'text-hue-violet' },
   { slug: 'skills', name: 'Skills', icon: BookOpen01Icon, hue: 'text-hue-amber' },
   { slug: 'routines', name: 'Routines', icon: HistoryIcon, hue: 'text-hue-green' },
   { slug: 'webhooks', name: 'Webhooks', icon: WebhookIcon, hue: 'text-hue-sky' },
@@ -107,7 +105,6 @@ function Pane({ bot, tab, skill }: { skill?: SkillSelection; bot: Bot; tab: type
   switch (tab) {
     case 'connections': return <ConnectionsPane bot={bot} />
     case 'channels': return <ChannelsPane bot={bot} />
-    case 'memory': return <MemoryPane bot={bot} />
     case 'skills': return <SkillsPane bot={bot} skill={skill} />
     case 'routines': return <RoutinesPane bot={bot} />
     case 'webhooks': return <WebhooksPane bot={bot} />
@@ -335,7 +332,7 @@ function DeleteBot({ bot }: { bot: Bot }) {
   const [confirming, setConfirming] = useState(false)
   return <>
     <Button size="icon" variant="ghost" aria-label={`Delete ${bot.name}`} title="Delete" onClick={() => setConfirming(true)}><I icon={Delete02Icon} size={16} className="text-fail" /></Button>
-    <ConfirmDialog open={confirming} onOpenChange={setConfirming} question={`Delete ${bot.name}?`} detail="Its chats, memory and skills go with it." action="Delete" failure="Couldn’t delete this bot. Check the bot list and try again." onConfirm={() => deleteBot.mutateAsync()} />
+    <ConfirmDialog open={confirming} onOpenChange={setConfirming} question={`Delete ${bot.name}?`} detail="Its chats and skills go with it." action="Delete" failure="Couldn’t delete this bot. Check the bot list and try again." onConfirm={() => deleteBot.mutateAsync()} />
   </>
 }
 
@@ -394,10 +391,6 @@ function ChannelsPane({ bot }: { bot: Bot }) {
     <ConfirmDialog open={!!gone} onOpenChange={(on) => !on && setLeaving(undefined)} question={`Disconnect ${leaving ? KINDS[leaving] : ''}?`} detail={`${bot.name} stops answering there. Connecting again takes new tokens.`} action="Disconnect"
       failure="Couldn’t disconnect this channel. Check the connection and try again." onConfirm={() => gone && deleteChannel.mutateAsync(gone)} />
   </>
-}
-
-function MemoryPane({ bot }: { bot: Bot }) {
-  return <div className="flex min-h-0 flex-1 flex-col"><MemoryEditor bot={bot} head={(crumb, action, count) => <Head count={count} action={action} title="Memory" subtitle={`What ${bot.name} remembers`} crumb={crumb} />} /></div>
 }
 
 function SkillsPane({ bot, skill }: { skill?: SkillSelection; bot: Bot }) {

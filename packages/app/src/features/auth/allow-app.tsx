@@ -19,7 +19,7 @@ export function AllowAppPage() {
   const asked = useQuery({ queryKey: ['mcp-request', query], retry: false, staleTime: Infinity, queryFn: () => request({ schema: McpRequest, path: `/api/mcp-requests?query=${encodeURIComponent(query)}` }) })
   const me = useMe()
   const signOut = useSignOut()
-  const [unticked, setUnticked] = useState<McpScope[]>([])
+  const [unticked, setUnticked] = useState<McpScope[]>(['memory_read', 'memory_write'])
   const [stuck, setStuck] = useState(false)
   const answer = useMutation({
     mutationFn: (body: { accept: boolean; scopes: McpScope[] }) => request({ schema: McpAnswer, path: '/api/mcp-requests', method: 'POST', body: { query, ...body } }),

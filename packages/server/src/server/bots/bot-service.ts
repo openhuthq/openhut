@@ -1,3 +1,4 @@
+import { plugins } from '../../core/plugins.ts'
 import { isStarter, starterInstructions } from '@openhut/common/asks/ask.ts'
 import { sql, type Kysely, type Selectable, type Transaction } from 'kysely'
 import { randomBytes } from 'node:crypto'
@@ -23,7 +24,6 @@ import { resolveSlots } from '../../plugins/models/model-slots.ts'
 import { providerService } from '../../plugins/models/provider-service.ts'
 import { discord, DiscordSecrets } from '../integrations/discord/discord.ts'
 import { apply } from './apply.ts'
-import { skillService } from './skill-service.ts'
 import { chatFiles } from '../threads/chat-files.ts'
 import { removal } from './removal.ts'
 import { seed } from './seed.ts'
@@ -651,6 +651,6 @@ export type BotFacts = { id: string; owner: string; personal: boolean; value: Bo
 apply.use(async (id) => {
   if (!await db.selectFrom('agent').select('id').where('id', '=', id).executeTakeFirst()) return
   await botService.reapply({ id })
-  await skillService.push(id)
+  for (const plugin of plugins()) await plugin.applied?.(id)
   await chatFiles.stage(id)
 })

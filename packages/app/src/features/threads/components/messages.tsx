@@ -195,12 +195,14 @@ export function BotReply({ bot, named = false, threadId: liveThread, startedAt, 
       {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
       {!live && error === 'Stopped.' && <span role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-body phone:-mt-1.5 phone:text-base/[20px] phone:min-h-[34px] phone:[&>button]:-my-[5px]"><span className="min-w-0 flex-1">{error}</span>{onRetry && <RetryButton onRetry={onRetry} />}</span>}
       {!live && !!error && error !== 'Stopped.' && <ErrorLines botId={bot.id} error={shownError} onRetry={onRetry} />}
+      {!live && z.safeParse(Notes, message.metadata).data?.notes.map((note) => <a key={note.path} href={note.path} className="flex items-center gap-1.5 text-caption text-mute no-underline hover:text-ink"><I icon={SparklesIcon} size={13} />{note.text}</a>)}
       {!live && <LearnedLines botId={bot.id} learned={z.safeParse(Learned, message.metadata).data?.learned} />}
     </div></CopyMenu>
     {working}
   </div>
 }
 
+const Notes = z.object({ notes: z.array(z.object({ text: z.string(), path: z.string().check(z.regex(/^\/(?:settings\/memory\?|bots\/\w+\/skills$)/)) })) })
 const Learned = z.object({ learned: z.object({ skills: z.array(z.string()), remembered: z.array(z.string()) }) })
 const skillName = (path: string) => (path.split('/').at(-2) ?? path).replace(/\.md$/, '').replace(/[-_]+/g, ' ')
 
@@ -208,7 +210,7 @@ function LearnedLines({ botId, learned }: { botId: string; learned?: z.infer<typ
   if (!learned) return null
   return <div className="flex flex-col gap-1 text-caption text-mute">
     {learned.skills.map((path) => <a key={path} href={botPath({ botId, dialog: 'skills' })} className="flex min-w-0 items-center gap-1.5 text-mute no-underline hover:text-ink"><I icon={SparklesIcon} size={13} className="shrink-0" /><span className="truncate">Learned a skill: <span className="font-medium text-ink">{skillName(path)}</span></span></a>)}
-    {learned.remembered.map((entry) => <a key={entry} href={botPath({ botId, dialog: 'memory' })} className="flex min-w-0 items-center gap-1.5 text-mute no-underline hover:text-ink"><I icon={SparklesIcon} size={13} className="shrink-0" /><span className="truncate">Remembered: {entry}</span></a>)}
+    {learned.remembered.map((entry) => <a key={entry} href="/settings/memory" className="flex min-w-0 items-center gap-1.5 text-mute no-underline hover:text-ink"><I icon={SparklesIcon} size={13} className="shrink-0" /><span className="truncate">Remembered: {entry}</span></a>)}
   </div>
 }
 

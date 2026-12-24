@@ -19,7 +19,9 @@ test('in local mode the server listens on a socket only its own user can open, s
     assert.ok(build && build !== 'undefined')
     assert.equal(await answered('/api/nothing-here'), build)
     const status = (path: string) => new Promise<number>((done) => get({ socketPath: socket, path }, (res) => done(res.resume() && res.statusCode || 0)).on('error', () => done(0)))
-    for (const [old, now] of [['/api/agents', '/api/bots'], ['/api/agents/ag_x/memory', '/api/bots/ag_x/memory'], ['/api/agent-keys?agentId=ag_x', '/api/bot-keys?agentId=ag_x']]) {
+    for (const path of ['/api/agents/ag_x/memory', '/api/bots/ag_x/memory']) assert.equal(await status(path), 404)
+    assert.notEqual(await status('/api/memory'), 404)
+    for (const [old, now] of [['/api/agents', '/api/bots'], ['/api/agent-keys?agentId=ag_x', '/api/bot-keys?agentId=ag_x']]) {
       assert.notEqual(await status(now), 404, now)
       assert.equal(await status(old), await status(now), old)
     }

@@ -769,7 +769,7 @@ test('a bot reviews what it learned only after 5 messages from people (or 10 ste
   assert.equal(await threadService.review({ threadId: 'ag_chatlern' }), true)
   assert.match(reviews.at(-1) ?? '', /save_skill[\s\S]*Person: write it simpler/)
   assert.match(reviews.at(-1) ?? '', /explicitly asked[\s\S]*Your saved skills:\n\(none\)/)
-  for (const rule of ['Nothing to save is the default', 'one-off task notes', 'another bot\'s work', 'goes in the skill for that work', 'replace or merge that line instead of adding a near-duplicate']) assert.ok(reviews.at(-1)?.includes(rule), rule)
+  for (const rule of ['Nothing to save is the default', 'one-off task notes', 'goes in the skill for that work', 'Use remember', 'visible to the entire organization', 'Keep bot roles in instructions']) assert.ok(reviews.at(-1)?.includes(rule), rule)
   assert.equal(await threadService.review({ threadId: 'ag_chatlern' }), false)
 })
 

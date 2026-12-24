@@ -15,9 +15,7 @@ import { permissionController } from '../../server/permissions/permission-contro
 import { labelOf } from '../../server/threads/work.ts'
 import { github } from '../github/broker.ts'
 import { createTables } from './tables.ts'
-import { callOwn, ownTools, readSkill, schemaOf, SKILL_PREFIX, skillIndex } from '../../core/skills.ts'
-import { skillService } from '../../server/bots/skill-service.ts'
-import { plugins } from '../../core/plugins.ts'
+import { skillService } from '../skills/skill-service.ts'
 import { ASK_PROMPT } from '@openhut/common/asks/ask.ts'
 
 const STATE = z.enum(['allow', 'ask', 'deny'])
@@ -46,32 +44,14 @@ export const connections = definePlugin({
     '/api/tool-rules': permissionController,
     '/api/connection-authorizations': connectionAuthorizationController,
   }),
-  bot: ({ agent: bot, connections: list }) => ({ instructions: [skillIndex(plugins()), connectedApps(list)].filter(Boolean).join('\n\n') }),
+  bot: ({ connections }) => ({ instructions: connectedApps(connections) }),
+  externalTools: {
+    list: async (bot, app) => [toolList({ granted: await connectionService.tools({ bot }), app }), ...await connectionService.unreachable({ bot })].join('\n'),
+    describe: async (bot) => (await connectionService.tools({ bot })).map(({ name, spec }) => ({ ...spec, name })),
+    call: (input) => connectionService.call(input),
+  },
   skill: { description: 'Get access to an app you can\'t reach yet: ask your owner to connect it. Never ask for a password, key or token in chat.', guide: `${ASK_PROMPT}\n\nWith connect and app, they connect it in OpenHut (sign in, a key or a connection they already have) and you get access with the permissions they pick. For an app with an official remote MCP server, send app mcp with its url, name and the token\'s label and guide. If they decline and chose the browser, do this one job in your browser and don\'t keep the login; if they\'ll set it up themselves, give them short numbered steps.` },
   tools: {
-    list_tools: defineTool({
-      description: 'List the tools you may call, one line each.',
-      input: { app: z.string().max(40).optional() },
-      run: async ({ app }, { bot }) => [toolList({ granted: await connectionService.tools({ bot }), app }), ...await connectionService.unreachable({ bot })].join('\n'),
-    }),
-    read_skill: defineTool({
-      description: 'Read a skill: one of your OpenHut skills, like openhut-artifacts (what it is for, how to use it, and its tools; run those with call_tool), or one you saved, by its name or path.',
-      input: { name: z.string().max(200).describe('The skill\'s name, like openhut-progress, or the name or path of one you saved.') },
-      run: async ({ name }, { bot }) => (!name.trim().toLowerCase().startsWith(SKILL_PREFIX) && await skillService.read({ botId: bot.id, name })) || readSkill({ name, list: plugins() }),
-    }),
-    describe_tool: defineTool({
-      description: 'Show the input schema of one or more tools.',
-      input: { names: z.array(z.string().max(100)).min(1).max(20) },
-      run: async ({ names }, { bot }) => {
-        const byName = new Map((await connectionService.tools({ bot })).map((each) => [each.name, each.spec]))
-        const own = ownTools(plugins())
-        return JSON.stringify(names.map((name) => {
-          const owned = own.get(name)
-          if (owned) return { name, schema: schemaOf(owned.tool), description: owned.tool.description }
-          return { name, schema: byName.get(name)?.schema ?? null, description: byName.get(name)?.description ?? 'Not available to this bot' }
-        }))
-      },
-    }),
     connect: defineTool({
       description: 'Ask your owner to connect an app you need (app), or to paste an API key for a service (secret): one call per app, then stop. You never see a key.',
       input: {
@@ -86,21 +66,7 @@ export const connections = definePlugin({
         return ask({ kind: 'connect_app', input: { app, ...rest }, description, bot, origin })
       },
     }),
-    call_tool: defineTool({
-      description: 'Run a tool from an openhut skill or from list_tools. Some tools wait for your owner\'s OK: then the call returns at once, and the result comes back to you as a message.',
-      input: {
-        description: AskDescription,
-        name: z.string().max(100),
-        arguments: z.record(z.string(), z.unknown()).default({}),
-        connectionId: z.string().max(100).optional(),
-      },
-      run: async ({ description, name, arguments: args, connectionId }, { bot, origin }) => {
-        const owned = ownTools(plugins()).get(name)
-        if (owned && !Object.keys(owned.tool.input).length && Object.keys(args).length) return { text: `${name} takes no arguments.`, isError: true }
-        if (owned) return callOwn({ owned, args: { description, ...args }, bot, origin })
-        return connectionService.call({ bot, name, args, connectionId, reason: description, origin })
-      },
-    }),
+
   },
   asks: {
     connect_app: defineAsk({

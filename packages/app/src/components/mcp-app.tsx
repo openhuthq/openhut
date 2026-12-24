@@ -14,6 +14,8 @@ export const MCP_SCOPES: Record<McpScope, { long: string; short: string }> = {
   read: { long: 'See your bots, chats, apps, costs and teammates', short: 'see' },
   chat: { long: 'Chat with your bots and give them work', short: 'chat' },
   manage: { long: 'Create and change bots, and connect apps', short: 'build' },
+  memory_read: { long: 'Search organization Memory', short: 'read Memory' },
+  memory_write: { long: 'Update organization Memory', short: 'edit Memory' },
   apps: { long: 'Use the apps your bots can use', short: 'use apps' },
   feedback: { long: 'Send product feedback to the OpenHut team', short: 'send feedback' },
 }

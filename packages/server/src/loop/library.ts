@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { BACKGROUND_CONTEXT as ctx, awaitWithContext } from '@earendil-works/chord/context'
-import { createModels, createProvider, type Model, type ProviderStreams } from '@earendil-works/pi-ai'
+import { normalizeContext, createModels, createProvider, type Model, type ProviderStreams } from '@earendil-works/pi-ai'
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { openAICodexResponsesApi } from '@earendil-works/pi-ai/api/openai-codex-responses.lazy'
@@ -81,22 +81,37 @@ export const library = {
   },
 
   model({ botId, token, slots }: { botId: string; token: string; slots: Slots }) {
-    const slot = slots.primary
-    const id = `openhut-${botId}`
-    const gateway = config.cloud ? `http://${SERVER_HOST}:${config.port}/gateway` : `http://127.0.0.1:${config.gatewayPort}`
-    const { api, baseUrl, model } = routeOf({ gateway, slot })
-    const key = api === 'anthropic' ? `${CLAUDE_SEAT}${token}` : api === 'codex' ? CODEX_STAND_IN : token
-    const spec = {
-      id: model, name: model, api: API[api], provider: id, baseUrl,
-      input: ['text', 'image'], cost: COST, reasoning: api !== 'openai', ...api === 'anthropic' && { compat: { forceAdaptiveThinking: true } }, thinkingLevelMap: { xhigh: 'xhigh' }, contextWindow: slot.contextLength ?? CONTEXT_WINDOW, maxTokens: MAX_TOKENS,
-    } as Model<string>
-    const streams = streamsOf({ api, token })
+    const { id, baseUrl, spec, streams, key } = modelParts(botId, token, slots)
     models.setProvider(createProvider({
       id, baseUrl, models: [spec], api: streams,
       auth: { apiKey: { name: 'OpenHut bot token', resolve: async () => ({ auth: { apiKey: key }, source: 'openhut' }) } },
     }))
-    return { provider: id, modelId: model }
+    return { provider: id, modelId: spec.id }
   },
+}
+
+function modelParts(botId: string, token: string, slots: Slots) {
+  const slot = slots.primary
+  const id = `openhut-${botId}`
+  const gateway = config.cloud ? `http://${SERVER_HOST}:${config.port}/gateway` : `http://127.0.0.1:${config.gatewayPort}`
+  const { api, baseUrl, model } = routeOf({ gateway, slot })
+  const key = api === 'anthropic' ? `${CLAUDE_SEAT}${token}` : api === 'codex' ? CODEX_STAND_IN : token
+  const spec = {
+    id: model, name: model, api: API[api], provider: id, baseUrl,
+    input: ['text', 'image'], cost: COST, reasoning: api !== 'openai', ...api === 'anthropic' && { compat: { forceAdaptiveThinking: true } }, thinkingLevelMap: { xhigh: 'xhigh' }, contextWindow: slot.contextLength ?? CONTEXT_WINDOW, maxTokens: MAX_TOKENS,
+  } as Model<string>
+  const streams = streamsOf({ api, token })
+  return { id, baseUrl, spec, streams, key }
+}
+
+// A single, tool-free completion. Never add private data to an agent session.
+export async function complete({ botId, token, slots, system, input }: { botId: string; token: string; slots: Slots; system: string; input: string }): Promise<string> {
+  const { spec, streams, key } = modelParts(botId, token, slots)
+  const answer = await streams.streamSimple(spec, normalizeContext({
+    systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: Date.now() }],
+  }), { apiKey: key, signal: AbortSignal.timeout(45_000) }).result()
+  if (answer.stopReason !== 'stop') throw new Error('Incomplete model response')
+  return answer.content.flatMap((part) => part.type === 'text' ? [part.text] : []).join('')
 }
 
 removal.on((botId) => library.forget(botId))
@@ -232,7 +247,7 @@ const terminal = defineTool({
     if (BY_HAND.test(command)) throw new Error('Start Claude Code, Codex and Gemini with delegate (through call_tool), not the terminal: only delegate puts the run\'s card in the chat and follows it with no time limit.')
     if (!background && longestSleep(command) >= LONG_SLEEP_S) throw new Error(NO_SLEEP)
     if (background) {
-      const { jobs } = await import('../plugins/coders/jobs.ts')
+      const { jobs } = await import('../plugins/computer/jobs.ts')
       const started = await orgScope.run(org, async () => {
         await sleep.awake(bot.id)
         return jobs.start({ botId: bot.id, origin: { platform: APP_PLATFORM, chat_id: session }, command, description: description || command.slice(0, 80) })

@@ -15,7 +15,7 @@ import { roster } from '../team/people.ts'
 
 const PUSHED = new Set(['credits', 'run', 'computer', 'agent', 'thread', 'channel', 'connection', 'grant', 'skill', 'memory', 'provider', 'admin', 'routine', 'ask', 'person', 'invite', 'webhook', 'template'])
 const ADMIN_EVENTS = new Set(['invite', 'admin', 'computer', 'provider', 'settings'])
-const BOT_EVENTS = new Set(['agent', 'thread', 'ask', 'channel', 'grant', 'skill', 'memory', 'routine', 'webhook', 'run'])
+const BOT_EVENTS = new Set(['agent', 'thread', 'ask', 'channel', 'grant', 'skill', 'routine', 'webhook', 'run'])
 const MAX_BUFFERED = 1 << 20
 const MAX_REASON = 120
 const CANT_SEE = 'That chat doesn\'t exist, or you can\'t see it.'

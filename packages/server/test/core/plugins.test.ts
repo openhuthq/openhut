@@ -19,13 +19,13 @@ test('migrate makes the core tables, then each plugin\'s, in list order', async 
   await migrate()
   await migrate()
   const tables = (await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = 'public'`.execute(db)).rows.map((row) => row.name)
-  for (const table of ['org', 'account', 'member', 'session', 'code', 'agent', 'agent_access', 'message', 'channel', 'connection', 'connection_access', 'tool_call', 'tool_rule', 'agent_key', 'ask', 'routine', 'webhook', 'delivery', 'webhook_thread', 'avatar', 'github_intro', 'artifact', 'artifact_file', 'thread_link', 'delegation']) assert.ok(tables.includes(table), table)
+  for (const table of ['org', 'account', 'member', 'session', 'code', 'agent', 'agent_access', 'message', 'channel', 'connection', 'connection_access', 'tool_call', 'tool_rule', 'agent_key', 'ask', 'routine', 'webhook', 'delivery', 'webhook_thread', 'avatar', 'github_intro', 'artifact', 'artifact_file', 'thread_link', 'delegation', 'push_device', 'mcp_app', 'agent_skill', 'memory_page', 'memory_change']) assert.ok(tables.includes(table), table)
   for (const old of ['subagent', 'coder_run', 'coder_note']) await sql`create table ${sql.table(old)} (id text)`.execute(db)
   await migrate()
   const left = (await sql<{ name: string }>`select table_name as name from information_schema.tables where table_schema = 'public'`.execute(db)).rows.map((row) => row.name)
   for (const old of ['subagent', 'coder_run', 'coder_note']) assert.ok(!left.includes(old), `${old} is dropped at boot`)
   const owners = plugins().filter((plugin) => plugin.migrate).map((plugin) => plugin.name)
-  assert.deepEqual(owners, ['chat', 'channels', 'delegations', 'connections', 'keys', 'asks', 'inbox', 'post', 'github', 'artifacts', 'push', 'remote'])
+  assert.deepEqual(owners, ['chat', 'channels', 'delegations', 'connections', 'keys', 'asks', 'inbox', 'post', 'github', 'artifacts', 'skills'])
 })
 
 test('the plugins serve their own API routes', () => {

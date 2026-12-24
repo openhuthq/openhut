@@ -167,9 +167,6 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
   await sql`create table if not exists template (
     id text primary key, agent_id text not null unique, name text not null, face text, summary text not null, instructions text not null,
     apps text[] not null default '{}', shared_by text not null, created_at timestamptz not null default now())`.execute(db)
-  await sql`create table if not exists agent_skill (
-    agent_id text not null references agent(id) on delete cascade, path text not null, body text not null,
-    built_in boolean not null default false, edited boolean not null default false, updated_at timestamptz not null default now(), primary key (agent_id, path))`.execute(db)
   await sql`create table if not exists memory (
     agent_id text primary key references agent(id) on delete cascade, entries text[] not null default '{}', updated_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists chat_file (
@@ -182,7 +179,13 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
     agent_id text not null references agent(id) on delete cascade, key text not null, session text not null,
     updated_at timestamptz not null default now(), primary key (agent_id, key))`.execute(db)
   const { plugins } = await import('../../core/plugins.ts')
+  const { remote } = await import('../remote/index.ts')
+  const { push } = await import('../push/index.ts')
   for (const plugin of plugins()) await plugin.migrate?.(db)
+  const { migrateMemory } = await import('../memory/store.ts')
+  await migrateMemory(db)
+  await push.migrate(db)
+  await remote.migrate(db)
   await addOrgIds()
   await dropRetired()
   await exec('alter table team_computer alter column address drop not null, add column if not exists key_hash text unique')

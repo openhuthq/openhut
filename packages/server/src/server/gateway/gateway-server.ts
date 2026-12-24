@@ -13,7 +13,7 @@ import { testAnthropic, testModel } from './test-model.ts'
 import { brokerService, upstreams } from './broker.ts'
 import { activity } from './activity.ts'
 import { sleep } from '../bots/sleep.ts'
-import { JOB_ID, jobs } from '../../plugins/coders/jobs.ts'
+import { JOB_ID, jobs } from '../../plugins/computer/jobs.ts'
 import { serveRun } from '../../plugins/coders/mcp.ts'
 import { runs } from '../../plugins/coders/run.ts'
 

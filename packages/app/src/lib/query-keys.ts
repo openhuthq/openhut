@@ -78,9 +78,6 @@ export function skillKey(skillId: string) {
 
 export const MEMORY_KEY = ['memory']
 
-export function memoryKey(botId: string) {
-  return [...MEMORY_KEY, botId]
-}
 
 export const SETUP_KEY = ['setup']
 

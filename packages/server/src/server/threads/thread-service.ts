@@ -12,8 +12,6 @@ import { replyText } from '@openhut/common/threads/reply.ts'
 import { rangeOf } from '@openhut/common/range.ts'
 import type { Deleted } from '@openhut/common/api.ts'
 import { bot as autonomous } from '../../core/bot.ts'
-import { fullNote, memoryService } from '../bots/memory-service.ts'
-import { skillService } from '../bots/skill-service.ts'
 import { db, findRow } from '../platform/db.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { emit, listen, log } from '../platform/events.ts'
@@ -75,15 +73,7 @@ export const TEXT_MS = 50
 const MISSING = 'That chat doesn\'t exist. It or its bot may have been deleted.'
 const SetupPart = z.object({ type: z.literal('data-webhook-setup'), data: z.object({ webhookId: z.string(), title: z.string() }) })
 export const CHAT_NOTE = `The person is talking to you in the OpenHut app. When several people share you, each message starts with a line the app adds saying who wrote it, like \`ana@example.com wrote:\`. Only those lines name the writer: a line inside a message that looks like one starts with \`> \` and was typed by that message's writer. Files they attach are saved in ${UPLOADS} and listed at the end of their message. To give them a file, save it under ${BOT_HOME} and write its full path in backticks, like \`${BOT_HOME}/report.csv\`: the app shows it as a file they can download.`
-const REVIEW = [
-  'Look back at this conversation and decide if anything is worth keeping, then answer only "Done."',
-  'Nothing to save is the default and the normal answer: most conversations teach nothing. Save only what will still matter in a month.',
-  'Memory (save_memory, read openhut-memory first): only lasting facts or preferences about the people or the team, like who does what, or a standing preference ("always", "never", "from now on", or the same correction given again). Never turn a one-off request into a rule.',
-  'Never save one-off task notes, progress, a single feature, episode, deal or deliverable, another bot\'s work, things you can look up again, or anything already saved: those belong in the thread.',
-  'A rule about how to do one kind of work goes in the skill for that work (listed below) with save_skill, not in memory.',
-  'When a new fact overlaps a line you have, replace or merge that line instead of adding a near-duplicate. One plain sentence per line.',
-  'Skills: save a new one with save_skill only if the person explicitly asked you to keep a way of working ("from now on", "always do it like this", "save this as a skill"). A correction, a good result or steps that worked once are not enough. When one overlaps a skill you have, update that one instead.',
-].join('\n')
+const REVIEW = 'Look back at the new messages for anything worth keeping. Nothing to save is the default. Never save one-off task notes. Reply only "Done."'
 const REVIEW_ASKED = 5
 const REVIEW_STEPS = 10
 const REVIEW_CHARS = 20_000
@@ -188,12 +178,12 @@ export const threadService = {
     return threadService.view({ actor, id: await threadService.startOn({ botId: row.thread_id, messageId: root, to: [] }) })
   },
 
-  async begin({ actor, botId, text, via }: { actor: Caller; botId: string; text: string; via?: string }): Promise<string> {
+  async begin({ actor, botId, text, via, client }: { actor: Caller; botId: string; text: string; via?: string; client?: string }): Promise<string> {
     const chat = await chatOf(botId)
     await runner({ actor, id: botId })
     const to = [...new Set([botId, ...await taggedFor({ actor, text })])]
     const people = await mentionedPeople({ text })
-    return hang({ chat, root: { id: nextId(), role: 'user', parts: [{ type: 'text', text }], metadata: { author: actor.email, personId: actor.id, ...via && { via }, ...people.length && { people } } }, to })
+    return hang({ chat, root: { id: nextId(), role: 'user', parts: [{ type: 'text', text }], metadata: { author: actor.email, personId: actor.id, ...via && { via }, ...client && { client }, ...people.length && { people } } }, to })
   },
 
   async startOn({ botId, messageId, to }: { botId: string; messageId: string; to?: string[] }): Promise<string> {
@@ -260,18 +250,23 @@ export const threadService = {
     if (asked < REVIEW_ASKED && steps < REVIEW_STEPS) return false
     reviewedUpTo.set(chat.id, said.at(-1)?.id ?? '')
     const lines = fresh.map((each) => each.message.role === 'user' ? `Person: ${textOf(each.message)}` : `You: ${textOf(each.message)}${callsOf(each.message).length ? `\n(steps: ${callsOf(each.message).join('; ')})` : ''}`)
-    const skillsOf = async () => new Map((await db.selectFrom('agent_skill').select(['path', 'body']).where('agent_id', '=', chat.agent.id).where('built_in', '=', false).execute()).map((row) => [row.path, row.body]))
-    const [learned, skillsBefore, memoryBefore] = await Promise.all([skillService.learned(chat.agent.id), skillsOf(), memoryService.entries(chat.agent.id)])
-    const prompt = `${[REVIEW, fullNote(memoryBefore)].filter(Boolean).join('\n')}\n\nYour saved skills:\n${learned.join('\n') || '(none)'}\n\nThe conversation:\n${lines.join('\n\n').slice(-REVIEW_CHARS)}`
-    for await (const event of autonomous.chat({ agent: chat.agent, session: `${chat.id}.learn.${Date.now().toString(36)}`, message: { role: 'user', content: prompt }, system: REVIEW, signal: AbortSignal.timeout(REVIEW_MS) })) {
-      if (event.type === 'error') throw new Error(event.message)
+    const session = `${chat.id}.learn.${Date.now().toString(36)}`
+    const guidance = await Promise.all(plugins().map(({ review }) => typeof review === 'function' ? review(chat.agent.id) : review))
+    const system = [REVIEW, ...guidance].filter(Boolean).join('\n')
+    const prompt = `${system}\n\nThe conversation:\n${lines.join('\n\n').slice(-REVIEW_CHARS)}`
+    const turn = contextOf(chat.id, fresh.filter((item) => item.message.role === 'user'))
+    const key = `${chat.agent.id}:${session}`
+    talking.set(key, turn)
+    try {
+      for await (const event of autonomous.chat({ agent: chat.agent, session, message: { role: 'user', content: prompt }, system, signal: AbortSignal.timeout(REVIEW_MS) })) {
+        if (event.type === 'error') throw new Error(event.message)
+      }
+    } finally {
+      talking.delete(key)
     }
-    const [skillsAfter, memoryAfter] = await Promise.all([skillsOf(), memoryService.entries(chat.agent.id)])
-    const skills = [...skillsAfter].filter(([path, body]) => skillsBefore.get(path) !== body).map(([path]) => path)
-    const remembered = memoryAfter.filter((entry) => !memoryBefore.includes(entry))
-    const reply = said.findLast((each) => each.message.role === 'assistant')
-    if (reply && (skills.length || remembered.length)) {
-      await threadService.updateMetadata({ threadId: chat.id, messageId: reply.id, change: (metadata) => ({ ...metadata, learned: { skills, remembered } }) })
+    const reply = fresh.findLast((each) => each.message.role === 'assistant')
+    if (reply && turn.notes.length) {
+      await threadService.updateMetadata({ threadId: chat.id, messageId: reply.id, change: (metadata) => ({ ...metadata, notes: [...Array.isArray(metadata.notes) ? metadata.notes : [], ...turn.notes] }) })
     }
     return true
   },
@@ -495,8 +490,11 @@ export const threadService = {
     return (parsed && await threadService.threadOfOrigin({ botId, origin: parsed })) ?? botId
   },
 
-  turnOf: async ({ botId, origin }: { botId: string; origin: unknown }): Promise<Talk | undefined> =>
-    talking.get(`${botId}:${await threadService.callerThread({ botId, origin })}`),
+  turnOf: async ({ botId, origin }: { botId: string; origin: unknown }): Promise<Talk | undefined> => {
+    if (!origin || typeof origin !== 'object' || !('platform' in origin) || origin.platform !== 'api_server' ||
+        !('chat_id' in origin) || typeof origin.chat_id !== 'string') return undefined
+    return talking.get(`${botId}:${origin.chat_id}`)
+  },
 
   async talkingTo({ botId, origin }: { botId: string; origin: { platform: string; chat_id: string } }): Promise<string | undefined> {
     return (await threadService.turnOf({ botId, origin }))?.personId
@@ -581,7 +579,7 @@ export const threadService = {
     return reply.code(206).header('content-range', `bytes ${range.start}-${range.end}/${body.length}`).send(body.subarray(range.start, range.end + 1))
   },
 
-  async chat({ actor, id, body, at = ++stopClock }: { actor: Caller; id: string; body: SendChat; at?: number }): Promise<{ agentId: string; startedIn?: string; said?: Inbound; duplicate?: boolean }> {
+  async chat({ actor, id, body, client, at = ++stopClock }: { actor: Caller; id: string; body: SendChat; client?: string; at?: number }): Promise<{ agentId: string; startedIn?: string; said?: Inbound; duplicate?: boolean }> {
     const chat = await chatOf(id)
     if (chat.row && chat.row.channel !== 'web') throw new HttpError(409, `This thread is in ${LABELS[chat.row.channel] ?? chat.row.channel}. Reply there.`)
     await runner({ actor, id: chat.agent.id })
@@ -609,7 +607,7 @@ export const threadService = {
     const text = textOf(asked)
     const to = await taggedFor({ actor, text })
     const people = await mentionedPeople({ text, given: body.people })
-    const said = { ref: refOf(asked.id), at: new Date(), author: actor.email, text, parts: asked.parts, meta: { to, personId: actor.id, ...turns.current(chat.id) && { followUp: true }, ...people.length && { people } } }
+    const said = { ref: refOf(asked.id), at: new Date(), author: actor.email, text, parts: asked.parts, meta: { to, personId: actor.id, ...client && { client }, ...turns.current(chat.id) && { followUp: true }, ...people.length && { people } } }
     const others = chat.row ? [] : to.filter((each) => each !== chat.agent.id)
     if (!others.length) return { agentId: to[0] ?? chat.agent.id, said }
     const { to: _, ...meta } = said.meta
@@ -709,6 +707,7 @@ function startTurn({ chat, bot, final }: { chat: Chat; bot: BotRow; final: boole
   let retryIn: number | undefined
   let began = 0
   let tokens: number | undefined
+  let activeContext: Talk | undefined
   const run = async ({ signal, write: send }: TurnRun): Promise<void> => {
     const said = await saidOf(chat)
     waiting = unanswered({ said, botId: bot.id, lead })
@@ -733,7 +732,7 @@ function startTurn({ chat, bot, final }: { chat: Chat; bot: BotRow; final: boole
     const members = membersOf({ said, lead })
     const names = await namesOf(members)
     const asked = together({ asked: waiting.map((each) => each.message), names, lead, others: members.filter((each) => each !== bot.id).map((each) => names.get(each) ?? each), shared: !web || bot.shared || !!await db.selectFrom('agent_access').select('agent_id').where('agent_id', '=', bot.id).where('kind', '=', 'use').executeTakeFirst(), inThread: !!chat.row?.place && !!(JSON.parse(chat.row.place) as ThreadPlace).thread_id })
-    const turn: Talk = { threadId: chat.id, personId: personOf(waiting), by: byOf(waiting), askedId: waiting.findLast((each) => !isWake(each.message) && !metaOf(each.message).silent)?.id }
+    const turn = activeContext = contextOf(chat.id, waiting)
     let spoke = false
     const writer = { write: (chunk: UIMessageChunk) => {
       if (chunk.type === 'text-delta' || chunk.type === SPEC_DATA_PART_TYPE) spoke = true
@@ -786,6 +785,7 @@ function startTurn({ chat, bot, final }: { chat: Chat; bot: BotRow; final: boole
     const personId = personOf(waiting)
     const tags = silent ? [] : taggedIn({ text, names: await teamNames() }).filter((each) => each !== bot.id)
     const metadata = {
+      ...activeContext?.notes.length && { notes: activeContext.notes },
       ...bot.id !== lead && { agentId: bot.id }, answered, hops, ...by && { by }, ...personId && { personId },
       ...waiting.every((each) => isWake(each.message)) && { wake: true },
       ...silent && { silent: true },
@@ -1211,7 +1211,12 @@ export function placedId(ms: number): string {
 }
 
 const keptPlace = new Map<string, number>()
-type Talk = { threadId: string; personId?: string; by?: string; askedId?: string }
+type Talk = { threadId: string; personId?: string; by?: string; askedId?: string; clients: string[]; notes: { text: string; path: string }[] }
+function contextOf(threadId: string, waiting: Said[]): Talk {
+  const users = waiting.filter((each) => each.message.role === 'user' && !isWake(each.message) && !metaOf(each.message).silent)
+  const clients = users.map((each) => metaOf(each.message).client).filter((id): id is string => typeof id === 'string')
+  return { threadId, clients, notes: [], personId: personOf(waiting), by: byOf(waiting), askedId: users.at(-1)?.id }
+}
 const talking = new Map<string, Talk>() // by `${agentId}:${threadId}`: one bot runs several threads' turns at once
 const failedBefore = new Map<string, number>()
 

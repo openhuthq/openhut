@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { AppsSettings, AppsSheet, GitHubDialogs, GitHubRow } from '@/features/connections'
 import { ClaudeLimits, ModelsSettings, ModelsStep } from '@/features/models'
 import { PeopleSettings } from '@/features/people'
-import { AdminSettings, ComputersSettings, ConnectButton, ConnectedApps, GeneralSettings, NotificationSettings, PhoneSettings, ProfileSettings, SecuritySettings, UpdatesSettings, UsageReport, VoiceSettings, tabsFor, useUpdatesHere } from '@/features/settings'
+import { MemorySettings, AdminSettings, ComputersSettings, ConnectButton, ConnectedApps, GeneralSettings, NotificationSettings, PhoneSettings, ProfileSettings, SecuritySettings, UpdatesSettings, UsageReport, VoiceSettings, tabsFor, useUpdatesHere } from '@/features/settings'
 
 export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: () => void }) {
   const phone = useMedia(PHONE)
@@ -67,6 +67,9 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
         className={cn('flex min-h-10 shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-ink no-underline hover:bg-hover', slug === tab && 'bg-picked font-medium hover:bg-picked')}><I icon={icon} size={18} className={hue} /><span className="truncate">{name}</span>{external && <span className="ml-auto text-xs text-mute">↗</span>}</a>
     </Fragment>)}
   </nav>
+  if (tab === 'memory') return <AppWindow label="Settings" nav={phone ? undefined : nav} onClose={onClose}>
+    <MemorySettings />
+  </AppWindow>
   const step = tab === 'models' ? stepOf(opened) : undefined
   const apps = section === 'connections' && Boolean(sheet)
   if (phone && !current) return <AppWindow label="Settings" onClose={onClose}>

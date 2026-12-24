@@ -48,6 +48,15 @@ export type Plugin = {
   bot?: (ctx: BotCtx) => BotPart
   tools?: Record<string, Tool>
   skill?: { description: string; guide?: string; files?: Record<string, string> }
+  externalTools?: {
+    list(bot: GatewayBot, app?: string): Promise<string>
+    describe(bot: GatewayBot): Promise<{ name: string; schema: unknown; description: string }[]>
+    call(input: { bot: GatewayBot; name: string; args: Record<string, unknown>; connectionId?: string; reason: string; origin: unknown }): Promise<ToolResult>
+  }
+  readSkill?: (input: { botId: string; name: string }) => Promise<string | undefined>
+  instructions?: (botId: string) => Promise<string>
+  applied?: (botId: string) => Promise<void>
+  review?: string | ((botId: string) => Promise<string>)
   start?: () => void
   migrate?: (db: Kysely<Database>) => Promise<void>
   routes?: () => Record<string, FastifyPluginAsyncZod>

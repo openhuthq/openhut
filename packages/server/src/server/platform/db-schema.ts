@@ -46,6 +46,8 @@ export interface Database {
   turn: { org_id: Generated<string>; id: string; thread_id: string; agent_id: string | null; created_at: Generated<Date> }
   turn_chunk: { org_id: Generated<string>; turn_id: string; seq: number; chunk: ColumnType<unknown, string, string> }
   agent_skill: { org_id: Generated<string>; agent_id: string; path: string; body: string; built_in: Generated<boolean>; edited: Generated<boolean>; updated_at: Generated<Date> }
+  memory_page: { org_id: string; id: string; topic: string; title: string; body: string; links: string[]; revision: number; redirect: string | null; question: string | null }
+  memory_change: { org_id: string; revision: number; author: string; actor_id: string; source: string; event_id: string | null; summary: string; changes: string; created_at: Generated<Date> }
   memory: { org_id: Generated<string>; agent_id: string; entries: string[]; updated_at: Generated<Date> }
   chat_file: { org_id: Generated<string>; agent_id: string; name: string; media_type: string; body: ColumnType<Buffer | null, Buffer | null | undefined, Buffer | null>; size: number | null; md5: string | null; staged: Generated<boolean>; thread_id: Optional; kind: Generated<'upload' | 'file'>; path: Optional; message_id: Optional; created_at: Generated<Date> }
   loop_session: { org_id: Generated<string>; agent_id: string; key: string; session: string; updated_at: Generated<Date> }

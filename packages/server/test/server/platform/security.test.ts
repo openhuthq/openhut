@@ -14,8 +14,7 @@ import { seal, sha } from '../../../src/server/platform/secrets.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { adminController, backupController, healthController, updateController } from '../../../src/server/admin/admin-controller.ts'
 import { botController, grantController } from '../../../src/server/bots/bot-controller.ts'
-import { memoryController } from '../../../src/server/bots/memory-controller.ts'
-import { skillController } from '../../../src/server/bots/skill-controller.ts'
+import { memoryController } from '../../../src/server/memory/routes.ts'
 import { eventsController } from '../../../src/server/platform/events-controller.ts'
 import { authController } from '../../../src/server/team/auth-controller.ts'
 import { addressController, installSettingsController, inviteController, meController, ownerResetController, passwordResetController, peopleController, sessionController, setupController } from '../../../src/server/team/team-controller.ts'
@@ -95,8 +94,7 @@ test('every core and plugin controller registers routes with valid config.securi
   await app.register(installSettingsController, { prefix: '/api/settings' })
   await app.register(botController, { prefix: '/api/bots' })
   await app.register(grantController, { prefix: '/api/grants' })
-  await app.register(skillController, { prefix: '/api/skills' })
-  await app.register(memoryController, { prefix: '/api/bots' })
+  await app.register(memoryController, { prefix: '/api/memory' })
   await app.register(templateController, { prefix: '/api/templates' })
   for (const plugin of plugins()) {
     for (const [prefix, routes] of Object.entries(plugin.routes?.() ?? {})) await app.register(routes, { prefix })

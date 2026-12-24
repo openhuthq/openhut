@@ -8,18 +8,17 @@ import { cardIn } from '../cards/card-service.ts'
 import { channelService } from '../channels/channel-service.ts'
 import { gone } from '../../server/integrations/discord/discord.ts'
 import { db } from '../../server/platform/db.ts'
-import { listen, log } from '../../server/platform/events.ts'
+import { emit, listen, log } from '../../server/platform/events.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import type { Caller } from '../../server/team/identity.ts'
 import { taggedIn, threadService, type ThreadPlace } from '../../server/threads/thread-service.ts'
-import { discordBots } from './discord-bots.ts'
+import { discordBots } from '../channels/discord-bots.ts'
 import { orgScope } from '../../server/platform/org-scope.ts'
 import { roster } from '../../server/team/people.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { runs } from '../coders/run.ts'
 import { asks } from '../../core/asks.ts'
 import { notesOf, replyCards } from '../../server/reply/cards.ts'
-import { pushService } from '../push/push-service.ts'
 import { repost } from '../../server/reply/actions.ts'
 
 const MAX_HOPS = 3
@@ -44,7 +43,7 @@ const turn = durable<{ threadId: string; agentId?: string }>('chat-turn', 'lates
   if (retryIn) setTimeout(() => void chat.flush(threadId).catch((err: unknown) => log.warn({ event: 'chat.retry_failed', thread: threadId, error: messageOf(err) })), retryIn).unref()
   if (saved && !early && await threadService.replies({ threadId }) === 1) await naming.send(threadId, { threadId })
   if (saved) await learning.send(threadId, { threadId }, { afterMs: LEARN_AFTER_MS })
-  if (saved) await pushService.replied(threadId)
+  if (saved) emit({ name: 'reply.saved', target: { type: 'thread', id: threadId } })
   if (saved) await chat.flush(threadId)
 })
 
@@ -132,7 +131,7 @@ export const chat = {
   async send({ botId, place, text, card }: { botId: string; place: ThreadPlace; text: string; card?: CardSpec }): Promise<string> {
     const threadId = await threadService.placeThread({ botId, place })
     const messageId = await threadService.post({ threadId, botId, text, card })
-    await pushService.replied(threadId)
+    emit({ name: 'reply.saved', target: { type: 'thread', id: threadId } })
     await chat.flush(threadId)
     return messageId
   },

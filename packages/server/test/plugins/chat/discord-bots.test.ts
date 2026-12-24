@@ -1,7 +1,7 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { startPlugins } from '../../../src/core/plugins.ts'
-import { discordBots, named, progressLine } from '../../../src/plugins/chat/discord-bots.ts'
+import { discordBots, named, progressLine } from '../../../src/plugins/channels/discord-bots.ts'
 import { workFeed } from '../../../src/server/threads/work.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { channelService } from '../../../src/plugins/channels/channel-service.ts'
@@ -198,7 +198,7 @@ test('mentions reach the bot and the thread title as names, its own included so 
 })
 
 test('a message\'s mentions are saved with their names: bots by their bot, people, roles and channels, each once', async () => {
-  const { mentionsOf } = await import('../../../src/plugins/chat/discord-bots.ts')
+  const { mentionsOf } = await import('../../../src/plugins/channels/discord-bots.ts')
   const names: Record<string, string> = { u1: 'Mo Abu', r1: 'oncall', c1: 'eng' }
   const lookUp = (prefix: string) => async (id: string) => names[`${prefix}${id}`]
   const mentions = await mentionsOf({

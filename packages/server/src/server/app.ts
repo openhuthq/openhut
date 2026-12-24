@@ -14,10 +14,11 @@ import { publicAddress, writeCaddyfile } from './platform/address.ts'
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod'
 import { adminController, backupController, healthController, updateController } from './admin/admin-controller.ts'
 import { botController } from './bots/bot-controller.ts'
-import { memoryController } from './bots/memory-controller.ts'
+import { memoryController } from './memory/routes.ts'
 import { templateController } from './templates/template-controller.ts'
 import { eventsController } from './platform/events-controller.ts'
-import { skillController } from './bots/skill-controller.ts'
+import { remote } from './remote/index.ts'
+import { push } from './push/index.ts'
 import { botService } from './bots/bot-service.ts'
 import { threadService } from './threads/thread-service.ts'
 import { gatewayServer } from './gateway/gateway-server.ts'
@@ -70,10 +71,9 @@ await app.register(phoneSignInController, { prefix: '/api/phone-codes' })
 await app.register(phoneController, { prefix: '/api/sessions' })
 await app.register(installSettingsController, { prefix: '/api/settings' })
 await app.register(botController, { prefix: '/api/bots' })
-await app.register(skillController, { prefix: '/api/skills' })
-await app.register(memoryController, { prefix: '/api/bots' })
+await app.register(memoryController, { prefix: '/api/memory' })
 await app.register(templateController, { prefix: '/api/templates' })
-for (const plugin of plugins()) {
+for (const plugin of [...plugins(), push, remote]) {
   for (const [prefix, routes] of Object.entries(plugin.routes?.() ?? {})) await app.register(routes, { prefix })
 }
 await app.register(adminController, { prefix: '/api/admin' })
@@ -102,5 +102,6 @@ await startDurable()
 await botService.boot()
 if (config.scenario) await (await import('../dev/scenario.ts')).scenario.load(config.scenario)
 threadService.startArchiving()
+push.start()
 startPlugins()
 await rawEvents.start()

@@ -1,7 +1,7 @@
 import * as z from 'zod/mini'
 import { Timestamp } from '../api.ts'
 
-export const McpScope = z.enum(['read', 'chat', 'manage', 'apps', 'feedback'])
+export const McpScope = z.enum(['read', 'chat', 'manage', 'apps', 'feedback', 'memory_read', 'memory_write'])
 export type McpScope = z.infer<typeof McpScope>
 
 export const McpRequest = z.object({

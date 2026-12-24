@@ -228,12 +228,12 @@ function Dialogs({ bot, canEdit, dialog, detail, onClose }: { bot: Bot; canEdit:
   const artifactId = LAST_ARTIFACT.get(bot.id)
   const close = onClose ?? (() => fromOtherPage() ? history.back() : navigate(artifactId ? artifactPath({ botId: bot.id, threadId, artifactId }) : threadRoute({ botId: bot.id, threadId })))
   switch (dialog) {
-    case 'setup': return <SetupDialog bot={bot} tab={detail} onClose={close}><SetupChild bot={bot} canEdit={canEdit} /></SetupDialog>
+    case 'setup': return detail === 'memory' ? <Redirect to="/settings/memory" /> : <SetupDialog bot={bot} tab={detail} onClose={close}><SetupChild bot={bot} canEdit={canEdit} /></SetupDialog>
     case 'new': return <NewBotDialog onClose={close} modelSteps={NewBotSteps} />
     case 'does': return <DoesDialog bot={bot} tab={detail === 'soul' ? 'soul' : 'instructions'} onClose={close} />
     case 'customize': return canEdit ? <CustomizeDialog bot={bot} draft={detail === 'draft'} onClose={close} /> : null
     case 'routines': return <RoutinesDialog bot={bot} open={detail} onClose={close} />
-    case 'memory': return <SetupDialog bot={bot} tab="memory" onClose={close} />
+    case 'memory': return <Redirect to="/settings/memory" />
     case 'skills': return <SetupDialog bot={bot} tab="skills" onClose={close} skill={{
       id: detail,
       select: (id) => onClose ? open(id ? `skills:${id}` : 'skills') : navigate(botPath({ botId: bot.id, dialog, detail: id }), true),

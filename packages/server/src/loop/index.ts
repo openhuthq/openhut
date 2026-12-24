@@ -7,8 +7,6 @@ import { plugins } from '../core/plugins.ts'
 import { botContext } from '../server/bots/bot-service.ts'
 import { agentd, forgetStates } from '../computers/runtime.ts'
 import { db } from '../server/platform/db.ts'
-import { memoryService } from '../server/bots/memory-service.ts'
-import { skillService } from '../server/bots/skill-service.ts'
 import { CA_GUEST } from '@openhut/runtime/contract.ts'
 import { vaultCa } from '../server/gateway/vault-ca.ts'
 import { library } from './library.ts'
@@ -17,8 +15,6 @@ import { sessions } from './sessions.ts'
 const ctx = library.ctx
 const SETTLED = new Set(['done', 'unanswered'])
 const DESCRIBE = 'Give every terminal call and codemode script a description: one short sentence for your owner, starting with a verb, like "Run the runtime tests". It is the line they see for that step.'
-const MEMORY = 'Your memory, which you keep with save_memory (openhut-memory skill):'
-const SKILLS = 'Skills you saved (read one with read_skill; update, add or delete them with openhut-skills):'
 
 type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
 type Block = { type: string; text?: string; thinking?: string; id?: string; name?: string; arguments?: Record<string, unknown> }
@@ -141,8 +137,8 @@ function quoted(value: string): string {
 
 async function promptOf({ ctx: full, system }: { ctx: Parameters<NonNullable<ReturnType<typeof plugins>[number]['bot']>>[0]; system: string }): Promise<string> {
   const prompts = plugins().flatMap((plugin) => plugin.bot?.(full).instructions?.trim() || [])
-  const [remembered, learned] = await Promise.all([memoryService.entries(full.agent.id), skillService.learned(full.agent.id)])
-  return [...prompts, DESCRIBE, ...remembered.length ? [`${MEMORY}\n${remembered.map((entry) => `- ${entry}`).join('\n')}`] : [], ...learned.length ? [`${SKILLS}\n${learned.join('\n')}`] : [], system.trim()].filter(Boolean).join('\n\n')
+  const extra = await Promise.all(plugins().map((plugin) => plugin.instructions?.(full.agent.id)))
+  return [...prompts, DESCRIBE, ...extra, system.trim()].filter(Boolean).join('\n\n')
 }
 
 export function eventsOf({ live, entries, seen, shown, tools }: { live: LiveState | undefined; entries: ConversationView['entries']; seen: Set<number>; shown: { text: number; thinking: number }; tools: Map<string, string> }): ChatEvent[] {

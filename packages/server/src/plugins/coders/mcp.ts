@@ -3,12 +3,12 @@ import { ownTools } from '../../core/skills.ts'
 import type { GatewayBot } from '../../server/bots/bot-service.ts'
 import { serveMcp, type McpTool } from '../../server/mcp/serve.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
-import { connections } from '../connections/index.ts'
+import { dispatch } from '../../core/tools.ts'
 import { runOf } from './run.ts'
 
 const INSTRUCTIONS = 'The apps your owner connected. Find a tool with list_tools, read its inputs with describe_tool, then run it with call_tool. When a call waits for approval, do what you can without it, say what is waiting and end your turn: the answer reaches you as a message. Never retry the call meanwhile.'
 
-const { list_tools, describe_tool, call_tool } = connections.tools
+const { list_tools, describe_tool, call_tool } = dispatch.tools
 const TOOLS = Object.entries({ list_tools, describe_tool, call_tool } as unknown as Record<string, Tool>)
 
 export async function serveRun({ bot, threadId, headers, body }: { bot: GatewayBot; threadId: string; headers: Headers; body: unknown }): Promise<Response> {
