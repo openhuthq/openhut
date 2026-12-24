@@ -62,7 +62,7 @@ export function ThreadHead({ thread, phone, compact = false }: { thread: ThreadW
   const title = rename.isPending ? rename.variables : shownTitle(thread.title)
   if (compact) return <span className="flex min-w-0 flex-1 items-center gap-2 text-caption text-mute">
     {faces(24)}<span className="min-w-0 truncate">{crew}</span>
-    <ThreadAction thread={thread} /><SourceChip thread={thread} />
+    <SourceChip thread={thread} /><ThreadAction thread={thread} />
   </span>
   return <span className="absolute top-3 left-1/2 flex w-[min(560px,60%)] -translate-x-1/2 flex-col items-center gap-1 phone:static phone:max-w-full phone:w-auto phone:min-w-0 phone:translate-x-0">
     {phone && <Press ref={renameButton} title="Rename" onClick={() => setRenaming(true)} className="hidden h-11 max-w-full min-w-0 items-center gap-2 rounded-md px-2 text-base font-semibold text-ink hover:bg-hover phone:flex phone:justify-center">{faces(24)}<span className="truncate">{title}</span></Press>}
@@ -94,27 +94,32 @@ export function ThreadAction({ thread }: { thread: ThreadWithMessages }) {
   const issue = useSettlementProblems().find(item => item.thread.id === thread.id)
   const [pending, setPending] = useState(false)
   if (!settlementTarget(thread) || coderOf(thread.messages) || thread.readOnly) return null
-  const blocked = !thread.archived && (running(thread, busyNow(thread.id)) || thread.waiting || thread.status === 'needs')
+  const working = running(thread, busyNow(thread.id))
+  const blocked = !thread.archived && !issue?.unknown && (working || thread.waiting || thread.status === 'needs')
   const change = async () => {
-    if (pending || (blocked && !issue?.unknown)) return
+    if (pending || blocked) return
     setPending(true)
     try {
       await settle({ threads: [thread], settled: issue?.unknown ? issue.settled : !thread.archived, retry: issue?.operation, checkOnly: !!issue?.unknown })
     } finally { setPending(false) }
   }
-  const label = pending ? 'Saving…' : issue?.unknown ? 'Check status' : thread.archived ? 'Reopen' : 'Settle'
-  const disabled = blocked && !issue?.unknown
-  const hint = disabled ? 'Finish the work and answer open questions first' : label
+  const label = pending ? 'Saving…' : issue?.unknown ? 'Check status' : thread.archived ? 'Reopen' : 'Mark as done'
+  const hint = blocked ? working ? 'Wait for the bot to finish first' : 'Answer the open question first'
+    : pending ? label
+    : issue?.unknown ? 'Check whether the change was saved'
+    : thread.archived ? 'Show this thread in your lists again'
+    : 'Hide this thread from your lists. A new reply brings it back.'
   const icon = pending ? Loading03Icon : issue?.unknown ? RefreshIcon : thread.archived ? Undo02Icon : CheckmarkCircle02Icon
   return <span className="ml-auto flex shrink-0 items-center gap-2 text-caption text-mute">
-    {thread.archived && <span className="phone:hidden">Settled</span>}
+    {thread.archived && !issue?.unknown && <span className="flex items-center gap-1 phone:hidden"><I icon={CheckmarkCircle02Icon} className="text-pass" />Settled</span>}
     <Tooltip label={hint}>
-      <Button variant="ghost" size="icon" aria-label={label} aria-description={disabled ? hint : undefined} aria-disabled={disabled || pending} aria-busy={pending} onClick={() => void change()}
-        className={cn('text-mute phone:size-11', disabled ? 'cursor-default opacity-60 hover:bg-transparent' : !thread.archived && !issue?.unknown && 'hover:bg-pass/10 hover:text-pass')}>
-        <I icon={icon} size={19} className={cn('size-[19px] phone:size-[22px]', pending && 'motion-safe:animate-spin')} />
+      <Button variant="secondary" size="sm" aria-description={hint} aria-disabled={blocked || pending} aria-busy={pending} onClick={() => void change()}
+        className={cn('rounded-full phone:px-2.5', blocked && 'cursor-default text-mute hover:bg-soft')}>
+        <I icon={icon} className={cn(pending && 'motion-safe:animate-spin', !pending && !blocked && !thread.archived && !issue?.unknown && 'text-pass')} />
+        {label}
       </Button>
     </Tooltip>
-    {issue && <Feedback error message={issue.unknown ? 'Check status.' : 'Couldn’t save. Try again.'} />}
+    {issue && !issue.unknown && <Feedback error message="Couldn’t save. Try again." />}
   </span>
 }
 

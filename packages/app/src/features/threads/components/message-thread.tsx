@@ -44,10 +44,10 @@ export function MessageThread({ bot, message, children }: { bot: Bot; message: B
     {via && <span className={cn('-mb-1 text-xs text-mute', mine ? 'self-end' : 'ml-[38px]')}>from {via}</span>}
     {prompt && shown && children}
     <Feedback error={start.error} message="Couldn’t open the thread. Try again." />
-    <div className={cn('group/msg relative -mx-3 flex min-w-0 flex-col gap-1 rounded-lg px-3 py-2', prompt && shown ? 'mt-2 -mb-2 phone:mt-0' : '-my-2', (!prompt || shown) && 'pointer-fine:hover:bg-soft phone:hover:bg-transparent')}>
+    <div className={cn('group/msg relative -mx-3 flex min-w-0 flex-col gap-1 px-3 py-2', prompt && shown ? 'mt-2 -mb-2 phone:mt-0' : '-my-2')}>
       {!(prompt && shown) && children}
       {shown && <ThreadLine thread={thread} answers={prompt} />}
-      <div role="group" aria-label="Message actions" className="pointer-events-none absolute -top-2 right-2 z-10 flex items-center gap-0.5 rounded-lg border border-hair bg-card p-0.5 opacity-0 shadow-lift transition-opacity group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 pointer-coarse:hidden phone:hidden">
+      <div role="group" aria-label="Message actions" className="pointer-events-none absolute -top-6 right-2 z-10 flex items-center gap-0.5 rounded-lg border border-hair bg-card p-0.5 opacity-0 shadow-lift transition-opacity group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 pointer-coarse:hidden phone:hidden">
         {reply && <Tooltip label="Reply in thread"><Button variant="ghost" size="icon-tight" aria-label="Reply in thread" onClick={reply}><I icon={Message01Icon} size={16} /></Button></Tooltip>}
         {text && <Tooltip label={copied ? 'Copied' : 'Copy message'}><Button variant="ghost" size="icon-tight" aria-label="Copy message" onClick={() => void copy(text)}><I icon={copied ? Tick02Icon : Copy01Icon} size={16} /></Button></Tooltip>}
       </div>
