@@ -41,14 +41,15 @@ export function SetupPage() {
   // The app sends a signed-out visitor on to /login ("Welcome back"); a signed-in one stays.
   if (setup.data?.open === false) return <Redirect to="/" />
   return <AuthForm title="Create your account" line="You’re first here, so this is the owner account." error={invalid ?? createPerson.error}
-    fields={['email', 'password']} busy={createPerson.isPending} button="Create account" foot="After this, people join by invite link. This server shares usage data with openhut.dev, never messages or files. Turn it off in Settings › Admin."
+    fields={['teamName', 'email', 'password']} busy={createPerson.isPending} button="Create account" foot="Your server shares your team name and usage data with openhut.dev. Turn sharing off in Settings › Admin."
     onSubmit={(event) => {
       const failure = checkDetails(event.currentTarget)
       setInvalid(failure)
       if (failure) return
       const field = formValues(event)
-      createPerson.mutate({ email: field('email').trim(), password: field('password') })
+      createPerson.mutate({ teamName: field('teamName').trim() || undefined, email: field('email').trim(), password: field('password') })
     }}>
+    <Field strong label="Team name" error={fieldError(createPerson.error, 'teamName')}>{(control) => <Input {...control} name="teamName" autoComplete="organization" maxLength={80} placeholder="Acme" />}</Field>
     <CredentialFields error={invalid ?? createPerson.error} />
   </AuthForm>
 }

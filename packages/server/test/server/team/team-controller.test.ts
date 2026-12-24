@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import Fastify from 'fastify'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { db, migrate } from '../../../src/server/platform/db.ts'
+import { config } from '../../../src/server/platform/config.ts'
+import { track } from '../../../src/server/platform/track.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { clearLimits } from '../../../src/server/platform/rate-limit.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
@@ -32,7 +34,7 @@ const call = async ({ method = 'GET', url, body, cookie, from = `10.0.0.${++ip}`
 let owner = ''
 
 test('while there is no owner, the first visitor becomes it; two racing visitors make one owner, and owner sign-up then closes', async () => {
-  const body = (email: string) => ({ email, password: PASSWORD })
+  const body = (email: string) => ({ email, password: PASSWORD, teamName: 'Acme Labs' })
   const race = await Promise.all(['a@example.com', 'b@example.com'].map((email) => call({ method: 'POST', url: '/api/members', body: body(email) })))
   assert.deepEqual(race.map((each) => each.status).sort(), [200, 409])
   const winner = race.find((each) => each.status === 200)
@@ -47,7 +49,8 @@ test('while there is no owner, the first visitor becomes it; two racing visitors
 
 test('a new server shares usage data, without its hostname, until an admin turns it off; one with no saved choice doesn\'t', async () => {
   const { body } = await call({ url: '/api/settings', cookie: owner })
-  assert.deepEqual([body.usageData, body.shareHostname], [true, false])
+  assert.deepEqual([body.name, body.usageData, body.shareHostname], ['Acme Labs', true, false])
+  assert.equal((await db.selectFrom('event').select('id').where('name', '=', 'server_identified').execute()).length, 1)
   assert.equal((await call({ method: 'PATCH', url: '/api/settings', body: { usageData: false }, cookie: owner })).body.usageData, false)
   await db.deleteFrom('setting').where('name', '=', 'share_events').execute()
   await settings.reload()
@@ -108,18 +111,55 @@ test('admins see pending invite links and revoke them; a member can\'t; a remove
   assert.deepEqual([back.status, back.body.email], [200, 'mia@example.com'])
 })
 
-test('hostname sharing requires usage sharing and resets when sharing stops', async (t) => {
+test('sharing identifies a named server on enable and update, without replaying activity or restoring hostname sharing', async (t) => {
   const email = (await call({ url: '/api/me', cookie: owner })).body.user.email
+  const before = config.eventsUrl
+  const posts: { teamName?: string; label?: string; instance: string; events: { name: string }[] }[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    posts.push(JSON.parse(String(init.body)))
+    return new Response(null, { status: 202 })
+  })
+  config.eventsUrl = 'https://events.invalid'
+  t.after(async () => {
+    config.eventsUrl = before
+    await settings.setSharing(false)
+    await settings.setTeamName('')
+    await settings.setAddress('')
+  })
   await settings.setAddress('https://hut.example.com:8443')
-  t.after(() => settings.setAddress(''))
   const { cookie } = await call({ method: 'POST', url: '/api/auth/sign-in/email', body: { email, password: PASSWORD } })
-  const save = (body: object) => call({ method: 'PATCH', url: '/api/settings', body, cookie })
+  const save = async (body: object) => {
+    const result = await call({ method: 'PATCH', url: '/api/settings', body, cookie })
+    await track.flush()
+    return result
+  }
+  assert.equal((await save({ name: 'Acme Labs', usageData: false })).body.name, 'Acme Labs')
   assert.equal((await save({ shareHostname: 'hut.example.com' })).status, 400)
+  await track.identify({ startup: true })
+  await track.event({ name: 'member_joined' })
+  assert.equal(posts.length, 0)
+
   assert.equal((await save({ usageData: true })).body.shareHostname, false)
+  assert.deepEqual(posts.flatMap(post => post.events.map(event => event.name)), ['server_identified'])
+  assert.equal(posts[0].teamName, 'Acme Labs')
+  assert.equal(posts[0].label, undefined)
+  await track.identify({ startup: true })
+  await track.identify({ startup: true })
+  await track.flush()
+  assert.equal(posts.length, 2)
+  assert.equal(posts[1].teamName, 'Acme Labs')
   assert.equal((await save({ shareHostname: 'stale.example.com' })).status, 400)
   assert.equal((await save({ shareHostname: 'hut.example.com' })).body.shareHostname, true)
-  assert.equal(settings.sharedHostname(), 'hut.example.com')
+  assert.equal(posts[2].label, 'hut.example.com')
   assert.equal((await save({ usageData: false })).body.shareHostname, false)
+  await save({ name: 'New team' })
+  assert.equal(posts.length, 3)
+  assert.equal((await save({ usageData: true })).body.shareHostname, false)
+  assert.deepEqual([posts[3].teamName, posts[3].label], ['New team', undefined])
+  await save({ name: '' })
+  assert.equal(posts[4].teamName, undefined)
+  assert.equal(new Set(posts.map(post => post.instance)).size, 1)
+  assert.ok(!JSON.stringify(posts).includes(email))
 })
 
 test('an admin sets the team website as its origin; everyone signed in reads it on /api/me; empty clears it', async () => {

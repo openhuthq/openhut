@@ -8,6 +8,7 @@ import { emit } from '../platform/events.ts'
 import { HttpError } from '../platform/http-error.ts'
 import { deleted } from '../platform/responses.ts'
 import { checkPassword, hashPassword, newId, newToken, sha } from '../platform/secrets.ts'
+import { track } from '../platform/track.ts'
 import { settings } from '../platform/settings.ts'
 import { orgScope, updatable } from '../platform/org-scope.ts'
 import { smtp } from '../integrations/smtp/smtp.ts'
@@ -192,7 +193,7 @@ async function claimedOwner(): Promise<boolean> {
   return !!(await db.selectFrom('member').select('id').where('role', '=', 'owner').executeTakeFirst())
 }
 
-async function claimOwner({ address, email, password }: { address?: string; email: string; password: string }): Promise<Person> {
+async function claimOwner({ address, teamName, email, password }: { address?: string; teamName?: string; email: string; password: string }): Promise<Person> {
   if (config.cloud) throw new HttpError(409, HAS_OWNER)
   const origin = address ? checkAddress(address) : undefined
   const pass = await hashPassword(password)
@@ -206,7 +207,9 @@ async function claimOwner({ address, email, password }: { address?: string; emai
     throw await claimedOwner() ? new HttpError(409, HAS_OWNER) : new HttpError(409, 'Someone already uses that email. Use another one.', { param: 'email' })
   })
   if (origin) await saveAddress(origin)
+  if (teamName) await settings.setTeamName(teamName)
   await settings.setSharing(true)
+  if (teamName) await track.identify()
   const owner = personOf(await peopleQuery().where('m.id', '=', id).executeTakeFirstOrThrow())
   emit({ name: 'setup.completed', actor: owner, target: { type: 'person', id } })
   return owner

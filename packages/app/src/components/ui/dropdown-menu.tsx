@@ -85,18 +85,24 @@ export function DropdownMenuSubTrigger({ className, size, ...props }: ComponentP
 
 type Opened = { x: number; y: number; touch: boolean }
 
-export function LongPressMenu(props: { menu: ReactNode; children: ReactElement; cancelOnDrag?: boolean }) {
+export function LongPressMenu(props: { openOnTap?: boolean; menu: ReactNode; children: ReactElement; cancelOnDrag?: boolean }) {
   const press = useMemo(() => props.cancelOnDrag ? menuPress() : null, [props.cancelOnDrag])
   const [opened, setOpened] = useState<Opened>()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const start = useRef<{ x: number; y: number }>(undefined)
-  if (opened) return <ArmedLongPressMenu {...props} opened={opened} />
+  if (opened) return <ArmedLongPressMenu {...props} opened={opened} onDismiss={props.openOnTap ? () => setOpened(undefined) : undefined} />
   const cancel = () => { clearTimeout(timer.current); start.current = undefined }
   const child = props.children as ReactElement<HTMLAttributes<HTMLElement>>
   const own = child.props
   return cloneElement(child, {
     ...press?.handlers,
     style: { ...own.style, WebkitTouchCallout: 'none' },
+    onClick: (event) => {
+      own.onClick?.(event)
+      if (!props.openOnTap || event.defaultPrevented || press?.dragged() || !window.getSelection()?.isCollapsed) return
+      if ((event.target as Element).closest('a,button,input,textarea,select,summary,video,audio,[role="button"]')) return
+      setOpened({ x: event.clientX, y: event.clientY, touch: true })
+    },
     onContextMenu: (event) => {
       own.onContextMenu?.(event)
       if (event.defaultPrevented) return
@@ -127,11 +133,12 @@ export function LongPressMenu(props: { menu: ReactNode; children: ReactElement; 
 
 const LONG_PRESS = 500
 
-function ArmedLongPressMenu({ menu, children, cancelOnDrag, opened }: { menu: ReactNode; children: ReactElement; cancelOnDrag?: boolean; opened: Opened }) {
+function ArmedLongPressMenu({ menu, children, cancelOnDrag, opened, onDismiss }: { onDismiss?: () => void; menu: ReactNode; children: ReactElement; cancelOnDrag?: boolean; opened: Opened }) {
   const press = useMemo(() => cancelOnDrag ? menuPress() : null, [cancelOnDrag])
   const trigger = useRef<HTMLDivElement>(null)
   const [hole, setHole] = useState<DOMRect>()
-  const touch = useMedia(TOUCH)
+  const coarse = useMedia(TOUCH)
+  const touch = opened.touch || coarse
   const path = usePath()
   const [open, setOpen] = useState(true)
   const [point] = useState(() => opened.touch ? undefined : { getBoundingClientRect: () => DOMRect.fromRect({ x: opened.x, y: opened.y, width: 0, height: 0 }) })
@@ -154,7 +161,7 @@ function ArmedLongPressMenu({ menu, children, cancelOnDrag, opened }: { menu: Re
     setOpen(next)
     setHole(next && rect ? inside(rect) : undefined)
   }
-  return <ContextMenu.Root open={open} onOpenChange={change}>
+  return <ContextMenu.Root open={open} onOpenChange={change} onOpenChangeComplete={(next) => { if (!next) onDismiss?.() }}>
     <ContextMenu.Trigger ref={trigger} render={children} {...press?.handlers}
       onTouchEndCapture={press && open ? (event) => event.preventDefault() : undefined} />
     <ContextMenu.Portal>

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { telemetryEvent, telemetryLabel, TELEMETRY_MAX_BATCH, type TelemetryName } from '@openhut/common/telemetry.ts'
+import { telemetryEvent, telemetryLabel, telemetryTeamName, TELEMETRY_MAX_BATCH, type TelemetryName } from '@openhut/common/telemetry.ts'
 import { config } from './config.ts'
 import { db } from './db.ts'
 import { log } from './events.ts'
@@ -13,6 +13,14 @@ const sending = new Map<string, Promise<void>>()
 
 export const track = {
   on: (): boolean => !!config.cloud || settings.sharing(),
+
+  async identify({ startup = false } = {}): Promise<void> {
+    if (config.cloud || !settings.sharing()) return
+    if (startup && !telemetryTeamName(settings.teamName()) && !settings.sharedHostname()) return
+    // Queue only the event. The sender reads current permissions even on retries.
+    const key = startup ? `identify:${await settings.installId()}:${config.build}` : undefined
+    await track.event({ name: 'server_identified', key })
+  },
 
   async event({ name, properties, key }: { name: TelemetryName; properties?: Record<string, unknown>; key?: string }): Promise<void> {
     if (!track.on()) return
@@ -48,7 +56,7 @@ async function send(): Promise<void> {
     const res = await fetch(config.eventsUrl, {
       method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS),
       body: JSON.stringify({
-        instance, label, version: config.build, kind: config.cloud ? 'cloud' : 'server', ...config.cloud && { country: settings.country() },
+        instance, label, teamName: config.cloud ? undefined : telemetryTeamName(settings.teamName()), version: config.build, kind: config.cloud ? 'cloud' : 'server', ...config.cloud && { country: settings.country() },
         events: rows.map(({ id, name, properties, created_at }) => ({ id, name, properties, at: new Date(created_at).getTime() })),
       }),
     })

@@ -57,7 +57,7 @@ export type Invite = z.infer<typeof Invite>
 
 export const CreatePerson = z.union([
   z.object({ inviteToken: z.string().check(z.maxLength(200)), name: Name, email: Email, password: z.optional(Password) }),
-  z.strictObject({ address: z.optional(z.string().check(z.maxLength(300))), email: Email, password: Password }),
+  z.strictObject({ teamName: z.optional(z.string().check(z.trim(), z.maxLength(80))), address: z.optional(z.string().check(z.maxLength(300))), email: Email, password: Password }),
 ])
 export type CreatePerson = z.infer<typeof CreatePerson>
 

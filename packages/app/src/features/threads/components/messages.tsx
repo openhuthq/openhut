@@ -30,7 +30,7 @@ import { Orb } from '@/features/threads/components/orb'
 import { MessageCard } from '@/features/threads/components/card'
 import { bullets, media, settled } from '@/lib/markdown'
 import { useCopy } from '@/components/copy-button'
-import { TOUCH, useMedia } from '@/lib/media'
+import { PHONE, TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { CODER_LOOK, CODERS } from '@openhut/common/bots/bot.ts'
 import { CoderMark } from '@/components/coder-mark'
@@ -235,8 +235,9 @@ export function CopyMenu({ text, children }: { text: string; children: ReactElem
   const touch = useMedia(TOUCH)
   const { copy, feedback } = useCopy()
   const reply = useContext(ReplyInThread)
-  if (!touch || !text) return children
-  return <><LongPressMenu cancelOnDrag menu={<>{reply && <DropdownMenuItem onClick={reply}><I icon={Comment01Icon} size={16} />Reply in thread</DropdownMenuItem>}<DropdownMenuItem onClick={() => void copy(text)}><I icon={Copy01Icon} size={16} />Copy</DropdownMenuItem></>}>{children}</LongPressMenu>{feedback}</>
+  const phone = useMedia(PHONE)
+  if (!(touch || phone) || !text) return children
+  return <><LongPressMenu cancelOnDrag openOnTap={!!reply} menu={<>{reply && <DropdownMenuItem onClick={reply}><I icon={Comment01Icon} size={16} />Reply in thread</DropdownMenuItem>}<DropdownMenuItem onClick={() => void copy(text)}><I icon={Copy01Icon} size={16} />Copy</DropdownMenuItem></>}>{children}</LongPressMenu>{feedback}</>
 }
 
 type Block = { type: 'text'; text: string; at: number } | { type: 'card' }

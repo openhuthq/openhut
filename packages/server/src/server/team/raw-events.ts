@@ -32,6 +32,7 @@ const HEARD: Record<string, (event: AppEvent) => Promise<void> | void> = {
 export const rawEvents = {
   async start(): Promise<void> {
     await orgScope.each(async () => {
+      await track.identify({ startup: true })
       if (hasModel()) await settings.setModelSeen()
       if (!settings.messageSeen() && await hasMessage()) await settings.setMessageSeen()
     })

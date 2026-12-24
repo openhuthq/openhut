@@ -19,7 +19,7 @@ function useSignedIn<T>(mutationFn: (body: T) => Promise<unknown>) {
   return useMutation({ mutationFn, onSuccess: () => { client.clear(); navigate('/', true) } })
 }
 
-export const useCreatePerson = () => useSignedIn((body: { email: string; password: string }) => request({ schema: Person, path: '/api/members', method: 'POST', body }))
+export const useCreatePerson = () => useSignedIn((body: { teamName?: string; email: string; password: string }) => request({ schema: Person, path: '/api/members', method: 'POST', body }))
 
 export function useJoin() {
   const client = useQueryClient()

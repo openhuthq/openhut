@@ -1,4 +1,5 @@
 import * as z from 'zod/mini'
+import { Coders } from '../bots/bot.ts'
 import { Progress } from './progress.ts'
 import { Timestamp } from '../api.ts'
 import { Place } from '../channels/channel.ts'
@@ -48,6 +49,8 @@ export const Thread = z.object({
   mine: z.optional(z.boolean()),
   root: z.optional(z.nullable(z.string())),
   replies: z.optional(z.number()),
+  replyCoders: z.optional(Coders),
+  lastReplyAt: z.optional(Timestamp),
   agentId: z.string(),
   lead: z.string(),
   members: z.array(z.string()),

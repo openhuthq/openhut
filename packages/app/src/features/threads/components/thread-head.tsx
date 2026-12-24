@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
-import { Clock01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { CheckmarkCircle02Icon, Clock01Icon, Loading03Icon, RefreshIcon, Undo02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { CODER_LOOK, type Bot } from '@openhut/common/bots/bot.ts'
 import { CoderMark } from '@/components/coder-mark'
@@ -102,10 +102,18 @@ export function ThreadAction({ thread }: { thread: ThreadWithMessages }) {
       await settle({ threads: [thread], settled: issue?.unknown ? issue.settled : !thread.archived, retry: issue?.operation, checkOnly: !!issue?.unknown })
     } finally { setPending(false) }
   }
-  const label = issue?.unknown ? 'Check status' : thread.archived ? 'Reopen' : 'Settle'
+  const label = pending ? 'Saving…' : issue?.unknown ? 'Check status' : thread.archived ? 'Reopen' : 'Settle'
+  const disabled = blocked && !issue?.unknown
+  const hint = disabled ? 'Finish the work and answer open questions first' : label
+  const icon = pending ? Loading03Icon : issue?.unknown ? RefreshIcon : thread.archived ? Undo02Icon : CheckmarkCircle02Icon
   return <span className="ml-auto flex shrink-0 items-center gap-2 text-caption text-mute">
     {thread.archived && <span className="phone:hidden">Settled</span>}
-    <Button variant="secondary" size="xs" disabled={pending || (blocked && !issue?.unknown)} title={blocked ? 'Finish the work and answer open questions first' : label} onClick={() => void change()} className="h-7 px-3 phone:h-10 phone:text-sm">{pending ? 'Saving…' : label}</Button>
+    <Tooltip label={hint}>
+      <Button variant="ghost" size="icon" aria-label={label} aria-description={disabled ? hint : undefined} aria-disabled={disabled || pending} aria-busy={pending} onClick={() => void change()}
+        className={cn('text-mute phone:size-11', disabled ? 'cursor-default opacity-60 hover:bg-transparent' : !thread.archived && !issue?.unknown && 'hover:bg-pass/10 hover:text-pass')}>
+        <I icon={icon} size={19} className={cn('size-[19px] phone:size-[22px]', pending && 'motion-safe:animate-spin')} />
+      </Button>
+    </Tooltip>
     {issue && <Feedback error message={issue.unknown ? 'Check status.' : 'Couldn’t save. Try again.'} />}
   </span>
 }

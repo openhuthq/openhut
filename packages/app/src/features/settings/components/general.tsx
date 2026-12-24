@@ -114,7 +114,7 @@ function TeamNameRow() {
   const name = (admin ? settings.data?.name : me?.teamName) ?? ''
   const icon = <I icon={Building03Icon} size={20} className="text-hue-slate" />
   if (!admin) return <Row icon={icon} title="Name" note={name || 'Not set'} />
-  return <Row icon={icon} title="Name" note="Shown to everyone on the team" wide>
+  return <Row icon={icon} title="Name" note={settings.data?.usageData ? 'Shown to your team and shared with openhut.dev' : 'Shown to everyone on the team'} wide>
     <SaveField failed={update.isError} pending={update.isPending || !settings.data} reset={update.reset} key={name} name="name" label="Team name" value={name} placeholder={settings.data ? 'Acme' : ''} onSave={(value) => update.mutate({ name: value })} />
   </Row>
 }

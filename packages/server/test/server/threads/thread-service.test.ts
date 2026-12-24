@@ -1099,6 +1099,11 @@ test('serialized Needs you parent and coder protect queued and running work with
   }
   const parentId = await make('parent')
   const child = await make('coder')
+  const at = new Date()
+  await putMessage({ id: threadService.inboundId({ threadId: parentId, at, ref: 'reply' }), thread: parentId, message: { role: 'assistant', parts: [
+    { type: 'text', text: 'On it' },
+    { type: 'data-runs', data: [{ coder: 'claude' }, { coder: 'codex' }, { coder: 'claude' }] },
+  ] } })
   await asks.create({ botId, kind: 'update_self', input: { name: 'Changed' }, description: 'Check', origin: { platform: 'api_server', chat_id: parentId } })
   await db.insertInto('delegation').values({ thread_id: child, parent_id: parentId, lead_id: botId, coder: 'claude', status: 'working' }).execute()
   let release!: () => void
@@ -1124,6 +1129,9 @@ test('serialized Needs you parent and coder protect queued and running work with
     const parent = z.parse(Thread, list.find((row: { id: string }) => row.id === parentId))
     const coder = z.parse(Delegation, JSON.parse(JSON.stringify((await delegations.list({ actor, parentId }))[0])))
     assert.deepEqual([parent.status, parent.progress?.state, parent.turns, coder.state], ['needs', 'needs_you', [], 'needs'])
+    assert.deepEqual(parent.replyCoders, ['claude', 'codex'])
+    assert.equal(parent.replies, 1)
+    assert.equal(parent.lastReplyAt, at.toISOString())
     assert.equal(parent.activeWork, phase !== 'idle')
     assert.equal(coder.activeWork, phase !== 'idle')
     for (const id of [child, parentId]) {

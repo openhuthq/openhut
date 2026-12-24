@@ -8,6 +8,7 @@ import type { CardSpec } from '@openhut/common/cards/card.ts'
 import * as z from 'zod/mini'
 import { BOT_HOME, ChatMessage, TURN, type ReadTurn, fileInHome, PLAYABLE, THREAD_TITLE_MAX, UPLOADS, uploadName, Work, type BotEnd, type ChatFile, type CreateThread, type HomeFile, type SendChat, type Thread, type ThreadOrigin, type ThreadSource, type ThreadStatus, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
+import { isCoder, type Coder } from '@openhut/common/bots/coder.ts'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import { rangeOf } from '@openhut/common/range.ts'
 import type { Deleted } from '@openhut/common/api.ts'
@@ -1011,7 +1012,7 @@ function factsOf({ said, lead, main }: { said: Said[]; lead: string; main: boole
   const first = said.find((each) => each.message.role === 'user' && !isWake(each.message))
   const woke = (message: ChatMessage) => isWake(message) && (main || message.role === 'user' || metaOf(message).silent === true)
   const found: Facts = {
-    lead, members: membersOf({ said, lead }), ends: endsOf({ said, lead }), ...previewOf({ said, lead }), author: first && metaOf(first.message).author,
+    lead, ...repliesIn(said), members: membersOf({ said, lead }), ends: endsOf({ said, lead }), ...previewOf({ said, lead }), author: first && metaOf(first.message).author,
     last: said.findLast((each) => !metaOf(each.message).silent && !woke(each.message)), activeId: said.findLast((each) => !woke(each.message))?.id,
     setups: said.flatMap((each, index) => each.message.parts.flatMap((part) => {
       const card = z.safeParse(SetupPart, part).data
@@ -1271,10 +1272,10 @@ function threadOf({ chat: { id, agent: bot, row }, said, view }: { chat: Chat; s
   const at = (each: string | undefined) => new Date(each ? timeOf(each) : row?.created_at ?? bot.created_at).toISOString()
   const member = view.members.get(id)
   const origin = row ? JSON.parse(row.origin) as ThreadOrigin : APP_ORIGIN
-  const { members, ends, preview, previewBy, author, last, activeId, setups } = factsOf({ said, lead: bot.id, main: !row })
+  const { members, ends, preview, previewBy, author, last, activeId, setups, replies, replyCoders, lastReplyAt } = factsOf({ said, lead: bot.id, main: !row })
   const source = origin.platform as ThreadSource
   return {
-    id, object: 'thread', root: row?.root_id ?? null, replies: repliesIn(said), mine: mineFor({ thread: { id, agentId: bot.id, source }, view }), agentId: bot.id, lead: bot.id, members, title: row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, setups, view }), activeTurn: turns.current(id), turns: turns.states(id), ends, preview, previewBy, archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
+    id, object: 'thread', root: row?.root_id ?? null, replies, replyCoders, lastReplyAt, mine: mineFor({ thread: { id, agentId: bot.id, source }, view }), agentId: bot.id, lead: bot.id, members, title: row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, setups, view }), activeTurn: turns.current(id), turns: turns.states(id), ends, preview, previewBy, archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
     activeWork: !!turns.current(id) || view.busy.has(id),
     archived: !!row && !!(row.archived_at || member?.archived_at), startedBy: typeof author === 'string' && view.people.has(author) ? author : null, status: statusOf({ id, last, view, member }),
     snoozedUntil: member?.snoozed_until && new Date(member.snoozed_until).getTime() > Date.now() ? new Date(member.snoozed_until).toISOString() : null,
@@ -1283,11 +1284,21 @@ function threadOf({ chat: { id, agent: bot, row }, said, view }: { chat: Chat; s
   }
 }
 
-function repliesIn(said: Said[]): number {
+function repliesIn(said: Said[]) {
   const shown = said.filter(({ message }) => !metaOf(message).silent && !metaOf(message).notice && !(message.role === 'user' && isWake(message)))
   const [first] = shown
   const { overheard, handoff, answered } = first ? metaOf(first.message) : {}
-  return shown.length - (first && (first.message.role === 'user' || overheard || (handoff && !answered)) ? 1 : 0)
+  const start = first && (first.message.role === 'user' || overheard || (handoff && !answered)) ? 1 : 0
+  const coders = new Set<Coder>()
+  for (const { message } of shown.slice(start)) {
+    if (message.role !== 'assistant') continue
+    for (const part of message.parts) if (part.type === 'data-runs' && Array.isArray(part.data)) {
+      for (const run of part.data) if (isCoder(run?.coder)) coders.add(run.coder)
+    }
+  }
+  const replies = shown.length - start
+  const last = replies && timeOf(shown.at(-1)!.id)
+  return { replies, replyCoders: [...coders], lastReplyAt: last ? new Date(last).toISOString() : undefined }
 }
 
 function progressOf({ row, links, working }: { row?: Selectable<Database['thread']>; links: Link[]; working: boolean }): Progress | null {
@@ -1333,7 +1344,7 @@ const scheduled = ({ waiting, said }: { waiting: Said[]; said: Said[] }): boolea
   || said.every((each) => each.message.role !== 'user' || isWake(each.message))
 const isWake = (message: ChatMessage): boolean => z.safeParse(Woken, message).success
 
-type Facts = { lead: string; members: string[]; ends: BotEnd[]; preview: string; previewBy: string | null; author: unknown; last?: Said; activeId?: string; setups: { webhookId: string; at: number }[] }
+type Facts = ReturnType<typeof repliesIn> & { lead: string; members: string[]; ends: BotEnd[]; preview: string; previewBy: string | null; author: unknown; last?: Said; activeId?: string; setups: { webhookId: string; at: number }[] }
 type Said = { id: string; by: string; message: ChatMessage; session?: string }
 type Inbound = { ref: string; at: Date; author: string; text: string; parts: ChatMessage['parts']; meta: Record<string, unknown> }
 type Waiting = { asks: Map<string, { agentId: string; anyone: boolean; personId: string | null }[]>; calledAt: Map<string, number> }

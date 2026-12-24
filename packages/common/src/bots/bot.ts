@@ -1,17 +1,10 @@
 import * as z from 'zod/mini'
 import { Timestamp, atLeastOneField } from '../api.ts'
 import { DEFAULT_EFFORT, Effort, ModelKey } from '../models/provider.ts'
+import { CODERS } from './coder.ts'
 
-// The coding bots a bot may steer, preferred first.
-export const CODERS = ['claude', 'codex', 'gemini'] as const
+export { CODERS, CODER_LOOK, isCoder, type Coder } from './coder.ts'
 export const Coders = z.array(z.enum(CODERS)).check(z.maxLength(CODERS.length))
-export type Coder = (typeof CODERS)[number]
-export const CODER_LOOK: Record<Coder, { name: string; glyph: 'anthropic' | 'openai' | 'gemini'; tint?: string }> = {
-  claude: { name: 'Claude Code', glyph: 'anthropic', tint: '#d97757' },
-  codex: { name: 'Codex', glyph: 'openai' },
-  gemini: { name: 'Gemini', glyph: 'gemini' },
-}
-export const isCoder = (value: unknown): value is Coder => CODERS.includes(value as Coder)
 
 export const HIDDEN_CHARACTERS = /[\p{Cc}\p{Cf}]/gu
 

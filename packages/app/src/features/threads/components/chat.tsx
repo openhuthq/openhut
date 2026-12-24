@@ -66,7 +66,7 @@ export function Chat({ covered = false, bot, threadId, asks, actions, tools: aft
 }
 
 function ThreadSkeleton() {
-  return <div aria-hidden className="mx-auto mt-auto flex w-full max-w-[840px] flex-col gap-7 pb-2 phone:gap-5">
+  return <div aria-hidden className="mx-auto mt-auto flex w-full max-w-[840px] flex-col gap-5 pb-2 phone:gap-4">
     <Skeleton className="ml-auto h-10 w-[42%] rounded-xl" />
     <div className="flex flex-col gap-2.5"><Skeleton className="h-3.5 w-[78%]" /><Skeleton className="h-3.5 w-[92%]" /><Skeleton className="h-3.5 w-[56%]" /></div>
     <Skeleton className="ml-auto h-10 w-[28%] rounded-xl" />
@@ -440,7 +440,7 @@ function ChatFrame({ live = false, covered = false, child = false, bot, thread, 
     <div ref={scrollRef} className={cn(!loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-5 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-1')} aria-live="polite" onScroll={({ currentTarget }) => {
         if (phone) pinned.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 2
       }}>
-      <div ref={contentRef} className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-7 phone:gap-5"><PauseFollow value={stopScroll}>{children}</PauseFollow></div>
+      <div ref={contentRef} className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-5 phone:gap-4"><PauseFollow value={stopScroll}>{children}</PauseFollow></div>
     </div>
     <div className="relative h-0 px-8 phone:px-3"><div className="relative mx-auto max-w-[840px]">
       <Button variant="float" size="icon" round aria-label="Scroll to the latest message" aria-hidden={!away} tabIndex={away ? 0 : -1} title="Scroll to bottom" className={cn('absolute -top-12 left-1/2 -translate-x-1/2 transition-[opacity,scale] duration-150', !away && 'pointer-events-none scale-90 opacity-0')}
@@ -510,7 +510,7 @@ function Rows({ id, entries, children }: { id: string; entries: Entry[]; childre
     getScrollElement: () => scroller,
     estimateSize: (at) => entries[at]!.size,
     getItemKey,
-    gap: phone ? 20 : 28,
+    gap: phone ? 16 : 20,
     overscan: phone ? 2 : 4,
     scrollMargin: margin,
     initialMeasurementsCache: was?.sizes,
@@ -545,7 +545,7 @@ function Rows({ id, entries, children }: { id: string; entries: Entry[]; childre
   }, [scroller])
   const items = rows.getVirtualItems()
   const total = rows.getTotalSize()
-  return <div ref={box} className="flex shrink-0 flex-col gap-7 phone:gap-5" style={{ paddingTop: (items[0]?.start ?? margin) - margin, paddingBottom: total - ((items.at(-1)?.end ?? margin) - margin) }}>
-    {items.map((item) => <div key={item.key} data-index={item.index} ref={rows.measureElement} className="flex flex-col gap-7 phone:gap-5"><RowContent at={entries[item.index]!.at} render={children} /></div>)}
+  return <div ref={box} className="flex shrink-0 flex-col gap-5 phone:gap-4" style={{ paddingTop: (items[0]?.start ?? margin) - margin, paddingBottom: total - ((items.at(-1)?.end ?? margin) - margin) }}>
+    {items.map((item) => <div key={item.key} data-index={item.index} ref={rows.measureElement} className="flex flex-col gap-5 phone:gap-4"><RowContent at={entries[item.index]!.at} render={children} /></div>)}
   </div>
 }

@@ -38,8 +38,11 @@ export const installSettingsService = {
 
   async update({ actor, patch }: { actor: Caller; patch: UpdateInstallSettings }): Promise<InstallSettings> {
     requireAdmin(actor)
+    const wasSharing = settings.sharing()
+    const previousName = settings.teamName()
+    const previousHost = settings.sharedHostname()
     const hostname = telemetryHostname(patch.address ?? settings.address())
-    if (patch.shareHostname && (config.cloud || hostname !== patch.shareHostname || !(patch.usageData ?? settings.sharing()))) {
+    if (patch.shareHostname && (config.cloud || hostname !== patch.shareHostname || !(patch.usageData ?? wasSharing))) {
       throw new HttpError(400, 'Check the current server address and turn on usage sharing first.', { param: 'shareHostname' })
     }
     if (patch.allowedDomains !== undefined || patch.passwordSignIn !== undefined) {
@@ -82,6 +85,9 @@ export const installSettingsService = {
     if (patch.githubFooter !== undefined) await settings.setGithubFooter(patch.githubFooter)
     if (patch.website !== undefined) await settings.setWebsite(patch.website ? websiteOf(patch.website) : null)
     if (patch.name !== undefined) await settings.setTeamName(patch.name)
+    if (!wasSharing || previousName !== settings.teamName() || previousHost !== settings.sharedHostname()) {
+      await track.identify()
+    }
     emit({ name: 'security.updated', actor, target: { type: 'settings', id: 'security', fields: Object.keys(patch) } })
     return installSettingsService.get({ actor })
   },
