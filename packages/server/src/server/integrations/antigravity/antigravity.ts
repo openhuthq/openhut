@@ -194,7 +194,7 @@ export const antigravitySignIn = {
 export const antigravity = {
   async accessToken(): Promise<string> {
     const stored = settings.antigravityTokens()
-    if (!stored) throw new HttpError(409, 'Antigravity isn\'t signed in on this computer. Sign in under Settings › Models.')
+    if (!stored) throw new HttpError(409, 'Antigravity isn\'t signed in on this computer. Sign in under Settings › AI Providers.')
     const key = orgScope.maybe() ?? 'local'
     const existing = refreshing.get(key)
     const remaining = Date.parse(stored.expiry) - Date.now()
@@ -286,7 +286,7 @@ async function refreshViaCli(rawToken: string): Promise<Omit<AntigravitySecret, 
     const parsed = parseAntigravityTokenFile(updated)
     if (parsed && Date.parse(parsed.expiry) > Date.now() + 60_000) return parsed
     if (/please sign in|unauthenticated|invalid_grant/i.test(result.stderr)) {
-      throw new HttpError(409, 'Google signed you out of Antigravity. Sign in again under Settings › Models.')
+      throw new HttpError(409, 'Google signed you out of Antigravity. Sign in again under Settings › AI Providers.')
     }
     throw new HttpError(502, 'Antigravity couldn\'t refresh your Google session. Try again in a minute.')
   } finally {

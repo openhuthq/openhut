@@ -29,6 +29,7 @@ import { Face } from '@/components/bot-face'
 import { afterPageChange, PhoneHeader, PushBack, PushList, PushPage, SheetClose } from '@/components/push-list'
 import { EmptyState } from '@/components/empty-state'
 import { KeysList } from '@/features/bots/components/secrets'
+import { BotUsagePanel } from './usage'
 import { ActivityList } from '@/features/bots/components/activity-dialog'
 import { SkillsBrowser, type Crumb, type SkillSelection } from '@/features/bots/components/skills-dialog'
 import { DEFAULT_SOUL, soulOf } from '@openhut/common/bots/soul.ts'
@@ -60,6 +61,7 @@ const SETUP_TABS = [
   { slug: 'routines', name: 'Routines', icon: HistoryIcon, hue: 'text-hue-green' },
   { slug: 'webhooks', name: 'Webhooks', icon: WebhookIcon, hue: 'text-hue-sky' },
   { slug: 'keys', name: 'Vault', icon: Key01Icon, hue: 'text-hue-amber' },
+  { slug: 'usage', name: 'Usage', icon: Analytics01Icon, hue: 'text-hue-sky' },
   { slug: 'activity', name: 'Activity', icon: Analytics01Icon, hue: 'text-hue-blue' },
 ] as const
 
@@ -109,6 +111,7 @@ function Pane({ bot, tab, skill }: { skill?: SkillSelection; bot: Bot; tab: type
     case 'routines': return <RoutinesPane bot={bot} />
     case 'webhooks': return <WebhooksPane bot={bot} />
     case 'keys': return <><Head title="Vault" subtitle={`Keys and secrets ${bot.name} uses`} /><Body><KeysList bot={bot} /></Body></>
+    case 'usage': return <><Head title="Usage" subtitle={`All-time usage for ${bot.name}`} /><Body><BotUsagePanel bot={bot} /></Body></>
     case 'activity': return <><Head title="Activity" subtitle={`What ${bot.name} did with your apps`} /><Body><ActivityList bot={bot} /></Body></>
     default: return <GeneralPane bot={bot} />
   }
@@ -264,7 +267,7 @@ function CoderRows({ bot, onChange }: { bot: Bot; onChange: (coders: Coder[]) =>
   return <>
     {CODER_ROWS.map((one) => {
       const missing = providers?.find(({ id }) => id === one.id)?.connected === false
-      return <label key={one.id} className={GROW}><Tile hue={one.tint}><Glyph name={one.glyph} size={16} /></Tile><Two title={one.name} note={missing ? `Connect ${one.plan} in Settings › Models to use it` : one.line} />
+      return <label key={one.id} className={GROW}><Tile hue={one.tint}><Glyph name={one.glyph} size={16} /></Tile><Two title={one.name} note={missing ? `Connect ${one.plan} in Settings › AI Providers to use it` : one.line} />
         <Switch className="ml-auto" checked={on.includes(one.id)} aria-label={one.name} disabled={!bot.canManage} onCheckedChange={() => toggle(one.id)} /></label>
     })}
     {on.length > 1 && preferred && <DropdownMenu>

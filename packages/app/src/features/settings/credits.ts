@@ -1,8 +1,3 @@
-export function dollars(value: number): string {
-  if (value > 0 && value < 0.01) return '<$0.01'
-  return `$${Math.max(0, value).toFixed(2)}`
-}
-
 export function pace({ left, weekUsd }: { left: number; weekUsd: number | null }): string | undefined {
   if (!weekUsd || left <= 0) return undefined
   const days = left / weekUsd * 7

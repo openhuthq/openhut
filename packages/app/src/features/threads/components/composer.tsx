@@ -157,9 +157,9 @@ function Listening({ levels, started }: { levels: number[]; started: number }) {
 const PROBLEMS: Record<Problem, ReactNode> = {
   'blocked': 'Microphone blocked. Allow it in the browser’s site settings.',
   'no-mic': 'No microphone found. Plug one in and try again.',
-  'no-key': <>Dictation needs an OpenRouter key. <a href="/settings/models">Add one in Models</a></>,
+  'no-key': <>Dictation needs an OpenRouter key. <a href="/settings/models">Add one in AI Providers</a></>,
   'no-credits': 'Your dictation provider is out of credits.',
-  'rejected-key': <>OpenRouter didn’t accept the key. <a href="/settings/models">Check it in Models</a></>,
+  'rejected-key': <>OpenRouter didn’t accept the key. <a href="/settings/models">Check it in AI Providers</a></>,
   'rate-limit': 'Too many recordings at once. Your recording was kept.',
   'failed': 'Couldn’t transcribe. Your recording was kept.',
   'empty': 'No words heard. Try again closer to the mic.',
@@ -205,7 +205,7 @@ function NotReady({ bot }: { bot: Bot }) {
     missing: 'It comes back by itself within 30 seconds.',
     running: '',
   }[state]
-  return <Alert variant="warning" className="mx-auto mb-2 max-w-[720px]" role="status" title={bot.healthDetail || undefined}><AlertDescription><b>{bot.name} isn’t ready.</b> {reason} {state === 'no_seat' && <a href="/settings/models">Open Settings › Models</a>}</AlertDescription></Alert>
+  return <Alert variant="warning" className="mx-auto mb-2 max-w-[720px]" role="status" title={bot.healthDetail || undefined}><AlertDescription><b>{bot.name} isn’t ready.</b> {reason} {state === 'no_seat' && <a href="/settings/models">Open Settings › AI Providers</a>}</AlertDescription></Alert>
 }
 
 export function ClearChat({ bot, threadId, attachments, disabled }: { bot: Bot; threadId: string; attachments: Attachments; disabled: boolean }) {

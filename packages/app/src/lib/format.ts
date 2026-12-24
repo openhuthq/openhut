@@ -39,3 +39,15 @@ export function resetLabel(iso: string, now = new Date()) {
   const day = at.toDateString() === now.toDateString() ? 'today' : resetDay.format(at).replace(',', '')
   return `Resets ${day}, ${resetTime.format(at)}`
 }
+
+export function dollars(value: number): string {
+  if (value > 0 && value < 0.01) return '<$0.01'
+  return `$${Math.max(0, value).toFixed(2)}`
+}
+
+export function runtime(seconds: number): string {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor(seconds / 60) % 60
+  const s = seconds % 60
+  return [h && `${h}h`, m && `${m}m`, !h && s && `${s}s`].filter(Boolean).join(' ') || '0s'
+}

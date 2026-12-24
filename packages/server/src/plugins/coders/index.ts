@@ -17,7 +17,7 @@ const turnOn = (coder: Coder): AskKind => defineAsk({
   input: z.object({}),
   title: () => `Turn on ${nameOf(coder)}`,
   run: async ({ actor, ask: { agentId: botId } }) => {
-    if (!adapters[coder].connected()) throw new HttpError(409, `Connect your ${adapters[coder].plan} in Settings › Models first.`)
+    if (!adapters[coder].connected()) throw new HttpError(409, `Connect your ${adapters[coder].plan} in Settings › AI Providers first.`)
     const { coders } = await db.selectFrom('agent').select('coders').where('id', '=', botId).executeTakeFirstOrThrow()
     await botService.update({ actor, id: botId, patch: { coders: [...coders as Coder[], coder] } })
     return `${nameOf(coder)} is on. Hand it work with delegate; read openhut-delegate first.`

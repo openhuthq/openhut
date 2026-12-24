@@ -29,7 +29,7 @@ const screens = new Map<Socket, string>()
 listen(({ name }) => {
   if (name !== 'credits.out') return
   const org = orgScope.current()
-  for (const [socket, team] of screens) if (org === team) socket.close(4402, 'Out of compute credits. See Usage for hosting options.')
+  for (const [socket, team] of screens) if (org === team) socket.close(4402, 'Out of compute credits. See Billing for hosting options.')
 })
 
 export const computerService = {

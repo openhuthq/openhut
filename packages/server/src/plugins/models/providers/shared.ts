@@ -34,7 +34,7 @@ export function keyed({ id, origin, listModels, starters }: { id: ProviderId; or
       origin,
       allow: ({ method, path }) => KEYED_PATHS.has(`${method} ${path}`),
       credential: async () => {
-        return settings.providerKey(id) || refuse(`${providerInfo(id).name} isn't connected on this computer. Add its key under Settings, Models.`)
+        return settings.providerKey(id) || refuse(`${providerInfo(id).name} isn't connected on this computer. Add its key under Settings, AI Providers.`)
       },
       apply: ({ out, secret }) => out.headers.set('authorization', `Bearer ${secret}`),
     },

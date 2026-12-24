@@ -56,7 +56,7 @@ export const adminService = {
   },
 
   async seatUsage(): Promise<SeatUsage> {
-    if (!settings.seatToken()) throw new HttpError(409, 'Sign in to Claude under Settings › Models to see usage.')
+    if (!settings.seatToken()) throw new HttpError(409, 'Sign in to Claude under Settings › AI Providers to see usage.')
     const windows = seatLimits.latest()
     const resetsAt = windows.find((window) => window.kind === 'seven_day')?.resetsAt
     const since = (resetsAt ? Date.parse(resetsAt) : Date.now()) - WEEK_MS

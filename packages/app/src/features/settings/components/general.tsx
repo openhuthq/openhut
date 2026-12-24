@@ -173,7 +173,7 @@ function DictationRow() {
   if (!voice) return query.error ? <LoadError of={query} /> : <SettingsSkeleton rows={[{ icon, title: 'Dictation', note: touch ? 'Tap the mic to dictate a message' : 'Use the mic or press ⌥Space', action: admin ? 'field' : undefined }]} />
   const current = voice.choices.find((choice) => choice.id === voice.provider)
   const none = voice.choices.length === 0
-  const note = none ? <>Needs ChatGPT, OpenRouter or OpenAI. <a href="/settings/models" className="text-mute underline">Connect one in Models</a></> : current ? (touch ? 'Tap the mic to dictate a message' : 'Use the mic or press ⌥Space') : 'Off for everyone'
+  const note = none ? <>Needs ChatGPT, OpenRouter or OpenAI. <a href="/settings/models" className="text-mute underline">Connect one in AI Providers</a></> : current ? (touch ? 'Tap the mic to dictate a message' : 'Use the mic or press ⌥Space') : 'Off for everyone'
   return <Row icon={icon} title="Dictation" note={<>{note}<Feedback error={setVoice.error} message={setVoice.variables === null ? 'Couldn’t turn off dictation. Try again.' : 'Couldn’t change dictation. Choose a provider again.'} /></>} wide={admin && !none}>
     {!none && (admin ? <SettingsPicker label="Dictation provider" value={current?.name ?? 'Off'} disabled={setVoice.isPending}
       icon={current ? <Glyph name={current.id} size={16} /> : <I icon={MicOff01Icon} className="text-mute" />}

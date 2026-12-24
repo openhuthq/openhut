@@ -57,7 +57,7 @@ Check for Tailscale and Cloudflare, explain the options and wait for my choice b
    ssh -N -L 127.0.0.1:8787:127.0.0.1:8787 you@server
    ```
 
-3. Open `http://127.0.0.1:8787` and create your owner account. In **Settings › Models**, connect your plan or API key. Open **Vesper** and send your first message.
+3. Open `http://127.0.0.1:8787` and create your owner account. In **Settings › AI Providers**, connect your plan or API key. Open **Vesper** and send your first message.
 4. Before inviting your team, [set up HTTPS](https://openhut.dev/docs/install/#private-setup).
 
 <p align="center">

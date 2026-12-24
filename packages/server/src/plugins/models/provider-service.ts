@@ -39,10 +39,10 @@ export const providerService = {
     const split = splitModelKey(key)
     if (!split) throw new HttpError(400, 'Use provider:model, like claude:sonnet.', { param })
     const provider = providerOf(split.provider)
-    if (!provider.connected) throw new HttpError(409, `${provider.name} isn't connected on this computer. Connect it under Settings › Models first.`, { param })
+    if (!provider.connected) throw new HttpError(409, `${provider.name} isn't connected on this computer. Connect it under Settings › AI Providers first.`, { param })
     const model = provider.models.find((each) => each.id === split.model)
-    if (!model) throw new HttpError(409, `${provider.name} doesn't list ${split.model}. Refresh its models under Settings › Models.`, { param })
-    if (!model.on) throw new HttpError(409, `${model.name} is switched off. Turn it on under Settings › Models first.`, { param })
+    if (!model) throw new HttpError(409, `${provider.name} doesn't list ${split.model}. Refresh its models under Settings › AI Providers.`, { param })
+    if (!model.on) throw new HttpError(409, `${model.name} is switched off. Turn it on under Settings › AI Providers first.`, { param })
   },
 
   async update({ actor, id, patch }: { actor: Caller; id: ProviderId; patch: UpdateProvider }): Promise<Provider> {

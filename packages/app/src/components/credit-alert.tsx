@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { ConfirmDialog } from '@/components/confirm-button'
 import { Coins01Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { I } from '@/components/ui/icon'
@@ -17,7 +19,7 @@ export function CreditAlert({ bot }: { bot: Bot }) {
       <I icon={Coins01Icon} size={20} />
       <div className="min-w-0 flex-1 basis-44">
         <strong className="font-medium">Out of compute credits</strong>
-        <p className="m-0 text-caption">{bot.name} is paused. <a href={withBase('/settings/usage')} className="underline underline-offset-2">View usage</a></p>
+        <p className="m-0 text-caption">{bot.name} is paused. <a href={withBase('/settings/billing')} className="underline underline-offset-2">View billing</a></p>
       </div>
       {admin ? <MoveButton /> : <span>Ask an admin to move it to your own computer.</span>}
     </Alert>
@@ -31,13 +33,14 @@ function MoveButton() {
 export function CreditActions({ move = true }: { move?: boolean }) {
   const admin = useIsAdmin()
   const interest = useTopUpInterest()
+  const [open, setOpen] = useState(false)
   return <div className="flex flex-wrap items-center gap-2">
     {move && admin && <MoveButton />}
     {interest.isSuccess
-      ? <p role="status" className="m-0 max-w-72 text-caption text-mute">Top-ups aren’t available yet. We recorded your interest. You weren’t charged.</p>
-      : <Button size="sm" variant="secondary" className="phone:w-full" disabled={interest.isPending} onClick={() => interest.mutate()}>
-        {interest.isPending ? 'Sending…' : 'Top up credits'} <span className="text-xs text-mute">Preview</span>
-      </Button>}
-    {interest.isError && <p role="alert" className="m-0 w-full text-caption text-fail">We couldn’t record your interest. Try again or email mo@openhut.dev.</p>}
+      ? <p role="status" className="m-0 max-w-72 text-caption text-mute">We recorded your interest. You weren’t charged.</p>
+      : <Button size="sm" className="phone:w-full" onClick={() => setOpen(true)}>Top up credits</Button>}
+    <ConfirmDialog safe open={open} onOpenChange={setOpen} question="Top up credits"
+      detail="Top-ups aren’t available yet. You can let us know you’re interested. You won’t be charged and your balance will stay the same."
+      action="I’m interested" failure="We couldn’t record your interest. Try again." onConfirm={() => interest.mutateAsync()} />
   </div>
 }

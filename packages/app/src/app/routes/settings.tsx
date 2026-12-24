@@ -11,9 +11,9 @@ import { navigate, open, Redirect, useOpen, usePath } from '@/lib/router'
 import { LoadError } from '@/components/error-note'
 import { cn } from '@/lib/utils'
 import { AppsSettings, AppsSheet, GitHubDialogs, GitHubRow } from '@/features/connections'
-import { ClaudeLimits, ModelsSettings, ModelsStep } from '@/features/models'
+import { ModelsSettings, ModelsStep } from '@/features/models'
 import { PeopleSettings } from '@/features/people'
-import { MemorySettings, AdminSettings, ComputersSettings, ConnectButton, ConnectedApps, GeneralSettings, NotificationSettings, PhoneSettings, ProfileSettings, SecuritySettings, UpdatesSettings, UsageReport, VoiceSettings, tabsFor, useUpdatesHere } from '@/features/settings'
+import { MemorySettings, AdminSettings, BillingSettings, ComputersSettings, ConnectButton, ConnectedApps, GeneralSettings, NotificationSettings, PhoneSettings, ProfileSettings, SecuritySettings, UpdatesSettings, UsageReport, VoiceSettings, tabsFor, useUpdatesHere } from '@/features/settings'
 
 export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: () => void }) {
   const phone = useMedia(PHONE)
@@ -58,7 +58,6 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
   if (tab === 'appearance') return <Redirect to="/settings/profile" />
   if (tab === 'subscriptions') return <Redirect to={`/settings/models${location.search}`} />
   if (tab === 'updates') return <Redirect to="/settings/admin" />
-  if (tab === 'billing') return <Redirect to="/settings/usage" />
   if (!current && tab) return <Redirect to="/settings" />
   const nav = <nav aria-label="Settings" className="no-scrollbar flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-hair bg-sidebar px-3 py-6 max-[840px]:w-[180px]">
     {tabs.map(({ slug, name, icon, hue, scope, external, href = `/settings/${slug}` }, index) => <Fragment key={slug}>
@@ -87,7 +86,7 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
     <PhoneHeader label="Apps" title="Apps" />
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-5"><Tab tab="apps" opened={opened} /></div>
   </AppWindow>
-  return <AppWindow label="Settings" back={step ? current?.name ?? 'Models' : new URLSearchParams(location.search).has('for') ? 'Add an app' : 'Apps'} nav={phone ? undefined : nav} onClose={onClose}>
+  return <AppWindow label="Settings" back={step ? current?.name ?? 'AI Providers' : new URLSearchParams(location.search).has('for') ? 'Add an app' : 'Apps'} nav={phone ? undefined : nav} onClose={onClose}>
     {step && <ModelsStep key={step} id={step} />}
     {!step && apps && <AppsSheet />}
     {!step && !apps && <>
@@ -124,7 +123,8 @@ function Tab({ tab, opened, phone }: { phone?: boolean; tab: string; opened: str
     case 'profile': return <ProfileSettings />
     case 'voice': return <VoiceSettings />
     case 'computers': return <ComputersSettings />
-    case 'usage': return <UsageReport phone={phone} claudeLimits={<ClaudeLimits />} />
+    case 'usage': return <UsageReport />
+    case 'billing': return <BillingSettings phone={phone} />
     case 'models': return <ModelsSettings />
     case 'apps': return <AppsSettings />
     case 'people': return <PeopleSettings />

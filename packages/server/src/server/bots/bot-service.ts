@@ -591,7 +591,7 @@ async function healthOf({ row, state }: { row: BotRow; state: string | undefined
   const failed = setupFailures.get(row.id)
   if (failed) return { health: 'setup_failed', detail: failed }
   const provider = splitModelKey(row.model)?.provider ?? 'claude'
-  if (config.modelMode === 'claude' && !providerService.connected(provider)) return { health: 'no_seat', detail: `${providerService.get({ id: provider }).name} isn't connected on this computer, so its model can't answer. Connect it under Settings › Models.` }
+  if (config.modelMode === 'claude' && !providerService.connected(provider)) return { health: 'no_seat', detail: `${providerService.get({ id: provider }).name} isn't connected on this computer, so its model can't answer. Connect it under Settings › AI Providers.` }
   const own = await computers.of(row.id)
   const trouble = own && computers.trouble(own)
   if (trouble) return { health: 'not_answering', detail: trouble }

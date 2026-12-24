@@ -3,7 +3,6 @@ import { PhoneNav } from '@/components/phone-nav'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ComputerIcon, ComputerRemoveIcon, Cursor01Icon, FullScreenIcon, KeyboardIcon, MinimizeScreenIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { CreditActions } from '@/components/credit-alert'
 import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
@@ -33,8 +32,7 @@ export function ComputerView(props: ComputerProps) {
   if (out) return children({ headerActions: null, actions: null, full: false, screen: <section role="alert" className="m-auto flex w-full max-w-md flex-col items-center gap-3 overflow-auto rounded-xl bg-card p-5 text-ink">
     <I icon={ComputerRemoveIcon} size={32} className="text-mute" />
     <strong className="text-base font-medium text-ink">Out of credits</strong>
-    <CreditActions />
-    <a href={withBase('/settings/usage')} className="text-sm font-medium text-ink underline underline-offset-2">View usage</a>
+    <a href={withBase('/settings/billing')} className="text-sm font-medium text-ink underline underline-offset-2">View billing</a>
   </section> })
   return <ConnectedComputer {...props} />
 }

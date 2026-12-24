@@ -1,6 +1,7 @@
 export { MemorySettings } from './components/memory'
 export { useUpdatesHere } from './api/admin'
 export { AdminSettings } from './components/admin'
+export { BillingSettings } from './components/billing'
 export { ComputersSettings, ConnectButton } from './components/computers'
 export { ConnectedApps } from './components/connected-apps'
 export { GeneralSettings, ProfileSettings, VoiceSettings } from './components/general'

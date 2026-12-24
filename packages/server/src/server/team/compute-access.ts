@@ -17,5 +17,5 @@ export async function usesCloudComputer(botId: string): Promise<boolean> {
 
 export async function requireComputer(botId?: string): Promise<void> {
   if (botId && !await usesCloudComputer(botId)) return
-  if ((await computeBalance()).left === 0) throw new HttpError(402, 'Out of compute credits. See Usage for hosting options.')
+  if ((await computeBalance()).left === 0) throw new HttpError(402, 'Out of compute credits. See Billing for hosting options.')
 }

@@ -97,11 +97,6 @@ export function firstModel(providers: Provider[] | undefined, only?: ProviderId)
   return found[0] ?? null
 }
 
-export function inUse(providers: Provider[] | undefined): ProviderId | undefined {
-  const picked = firstModel(providers)
-  return providers?.find((provider) => picked?.startsWith(`${provider.id}:`))?.id
-}
-
 export function stepOf(name: string | null): ProviderId | undefined {
   const parsed = ProviderId.safeParse(name)
   return parsed.success ? parsed.data : undefined

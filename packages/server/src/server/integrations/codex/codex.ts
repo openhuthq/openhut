@@ -38,7 +38,7 @@ export const codex = {
 
   async accessToken(): Promise<string> {
     const stored = settings.codexTokens()
-    if (!stored) throw new HttpError(409, 'ChatGPT isn\'t signed in on this computer. Sign in under Settings › Models.')
+    if (!stored) throw new HttpError(409, 'ChatGPT isn\'t signed in on this computer. Sign in under Settings › AI Providers.')
     if ((claimsOf(stored.accessToken).exp ?? 0) * 1000 - Date.now() > REFRESH_EARLY_MS) return stored.accessToken
     const org = orgScope.current()
     const task = refreshing.get(org) ?? refresh().finally(() => { refreshing.delete(org) })
@@ -63,7 +63,7 @@ async function refresh(): Promise<string> {
 
 async function tokenRequest(form: URLSearchParams): Promise<z.infer<typeof Tokens>> {
   const res = await call({ url: `${ISSUER}/oauth/token`, body: form.toString(), type: 'application/x-www-form-urlencoded' })
-  if (res.status === 400 || res.status === 401) throw new HttpError(409, 'ChatGPT signed you out. Sign in again under Settings › Models.')
+  if (res.status === 400 || res.status === 401) throw new HttpError(409, 'ChatGPT signed you out. Sign in again under Settings › AI Providers.')
   if (!res.ok) throw new HttpError(502, 'ChatGPT didn\'t finish the sign-in. Try again in a minute.')
   return z.parse(Tokens, await res.json())
 }
