@@ -38,6 +38,7 @@ import { useAsks } from '@/db/asks'
 import { BotFavicon } from '@/features/threads/components/bot-favicon'
 import { PauseFollow } from '@/features/threads/components/work'
 import { useStickToBottom } from 'use-stick-to-bottom'
+import { onceLoaded } from '@/lib/loaded'
 import { useBotPose, useJoinThread, usePresence } from '@/db/presence'
 import { doneText } from '@/features/threads/components/webhook-setup-card'
 import { webhookOf } from '@/features/threads/components/webhook-message'
@@ -400,6 +401,9 @@ function ChatFrame({ live = false, covered = false, child = false, bot, thread, 
       log.removeEventListener('scroll', remember)
     }
   }, [phone, scrollRef, contentRef])
+  const client = useQueryClient()
+  const [loaded, setLoaded] = useState(!thread)
+  useLayoutEffect(() => loaded ? undefined : onceLoaded({ client, images: () => [...contentRef.current?.querySelectorAll<HTMLImageElement>('img.h-auto') ?? []], done: () => setLoaded(true) }), [loaded, client, contentRef])
   const [away, setAway] = useState(false)
   useEffect(() => {
     if (isAtBottom) return setAway(false)
@@ -438,7 +442,8 @@ function ChatFrame({ live = false, covered = false, child = false, bot, thread, 
     </div>}
     <div className="flex min-h-0 flex-1 flex-col">
     <div className="relative flex min-h-0 flex-1 flex-col">
-    <div ref={scrollRef} className={cn(away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-5 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-1')} aria-live="polite" onScroll={({ currentTarget }) => {
+    {!loaded && <div className="absolute inset-0 flex flex-col overflow-hidden px-8 pt-5 pb-5 phone:px-4 phone:pt-1"><ThreadSkeleton /></div>}
+    <div ref={scrollRef} className={cn(!loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-5 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-1')} aria-live="polite" onScroll={({ currentTarget }) => {
         if (phone) pinned.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 2
       }}>
       <div ref={contentRef} className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-7 phone:gap-5"><PauseFollow value={stopScroll}>{children}</PauseFollow></div>
