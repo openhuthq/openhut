@@ -1012,7 +1012,7 @@ function factsOf({ said, lead, main }: { said: Said[]; lead: string; main: boole
   const first = said.find((each) => each.message.role === 'user' && !isWake(each.message))
   const woke = (message: ChatMessage) => isWake(message) && (main || message.role === 'user' || metaOf(message).silent === true)
   const found: Facts = {
-    lead, ...repliesIn(said), members: membersOf({ said, lead }), ends: endsOf({ said, lead }), ...previewOf({ said, lead }), author: first && metaOf(first.message).author,
+    lead, ...repliesIn({ said, lead, main }), members: membersOf({ said, lead }), ends: endsOf({ said, lead }), ...previewOf({ said, lead }), author: first && metaOf(first.message).author,
     last: said.findLast((each) => !metaOf(each.message).silent && !woke(each.message)), activeId: said.findLast((each) => !woke(each.message))?.id,
     setups: said.flatMap((each, index) => each.message.parts.flatMap((part) => {
       const card = z.safeParse(SetupPart, part).data
@@ -1192,9 +1192,10 @@ async function mentionedPeople({ text, given = [] }: { text: string; given?: str
   return [...new Set([...taggedIn({ text, names }), ...given])].filter((email) => known.has(email))
 }
 
-function previewOf({ said, lead }: { said: Said[]; lead: string }): { preview: string; previewBy: string | null } {
-  for (const [at, { message }] of [...said.entries()].reverse()) {
-    if (message.role === 'user' && isWake(message) || metaOf(message).silent || (metaOf(message).failed && at < said.length - 1)) continue
+function previewOf({ said, lead, replies }: { said: Said[]; lead: string; replies?: Said[] }): { preview: string; previewBy: string | null } {
+  for (const { message } of replies ?? said.toReversed()) {
+    if (replies && metaOf(message).hidden) continue
+    if (message.role === 'user' && isWake(message) || metaOf(message).silent || (metaOf(message).failed && message !== said.at(-1)?.message)) continue
     const preview = textOf(message).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^#+ |[*`~]/gm, '').replace(/\s+/g, ' ').trim().slice(0, 200)
     const { author } = metaOf(message)
     if (preview) return { preview, previewBy: replier({ message, lead }) ?? (typeof author === 'string' ? author : null) }
@@ -1272,10 +1273,10 @@ function threadOf({ chat: { id, agent: bot, row }, said, view }: { chat: Chat; s
   const at = (each: string | undefined) => new Date(each ? timeOf(each) : row?.created_at ?? bot.created_at).toISOString()
   const member = view.members.get(id)
   const origin = row ? JSON.parse(row.origin) as ThreadOrigin : APP_ORIGIN
-  const { members, ends, preview, previewBy, author, last, activeId, setups, replies, replyCoders, lastReplyAt } = factsOf({ said, lead: bot.id, main: !row })
+  const { members, ends, preview, previewBy, author, last, activeId, setups, replies, firstReply, replyCoders, lastReplyAt } = factsOf({ said, lead: bot.id, main: !row })
   const source = origin.platform as ThreadSource
   return {
-    id, object: 'thread', root: row?.root_id ?? null, replies, replyCoders, lastReplyAt, mine: mineFor({ thread: { id, agentId: bot.id, source }, view }), agentId: bot.id, lead: bot.id, members, title: row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, setups, view }), activeTurn: turns.current(id), turns: turns.states(id), ends, preview, previewBy, archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
+    id, object: 'thread', root: row?.root_id ?? null, replies, firstReply, replyCoders, lastReplyAt, mine: mineFor({ thread: { id, agentId: bot.id, source }, view }), agentId: bot.id, lead: bot.id, members, title: row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, setups, view }), activeTurn: turns.current(id), turns: turns.states(id), ends, preview, previewBy, archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
     activeWork: !!turns.current(id) || view.busy.has(id),
     archived: !!row && !!(row.archived_at || member?.archived_at), startedBy: typeof author === 'string' && view.people.has(author) ? author : null, status: statusOf({ id, last, view, member }),
     snoozedUntil: member?.snoozed_until && new Date(member.snoozed_until).getTime() > Date.now() ? new Date(member.snoozed_until).toISOString() : null,
@@ -1284,13 +1285,14 @@ function threadOf({ chat: { id, agent: bot, row }, said, view }: { chat: Chat; s
   }
 }
 
-function repliesIn(said: Said[]) {
+function repliesIn({ said, lead, main }: { said: Said[]; lead: string; main: boolean }) {
   const shown = said.filter(({ message }) => !metaOf(message).silent && !metaOf(message).notice && !(message.role === 'user' && isWake(message)))
   const [first] = shown
   const { overheard, handoff, answered } = first ? metaOf(first.message) : {}
   const start = first && (first.message.role === 'user' || overheard || (handoff && !answered)) ? 1 : 0
   const coders = new Set<Coder>()
-  for (const { message } of shown.slice(start)) {
+  const repliesShown = shown.slice(start)
+  for (const { message } of repliesShown) {
     if (message.role !== 'assistant') continue
     for (const part of message.parts) if (part.type === 'data-runs' && Array.isArray(part.data)) {
       for (const run of part.data) if (isCoder(run?.coder)) coders.add(run.coder)
@@ -1298,7 +1300,8 @@ function repliesIn(said: Said[]) {
   }
   const replies = shown.length - start
   const last = replies && timeOf(shown.at(-1)!.id)
-  return { replies, replyCoders: [...coders], lastReplyAt: last ? new Date(last).toISOString() : undefined }
+  const firstReply = main ? undefined : previewOf({ said, lead, replies: repliesShown })
+  return { replies, firstReply, replyCoders: [...coders], lastReplyAt: last ? new Date(last).toISOString() : undefined }
 }
 
 function progressOf({ row, links, working }: { row?: Selectable<Database['thread']>; links: Link[]; working: boolean }): Progress | null {

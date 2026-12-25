@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type Ref, type WheelEvent } from 'react'
-import { Cancel01Icon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, Cancel01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { Button, Press } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { visibleTabs } from '@/lib/visible-tabs'
 import { Dialog } from '@/components/ui/dialog'
 import { I } from '@/components/ui/icon'
 import { PHONE, useMedia } from '@/lib/media'
@@ -20,7 +22,7 @@ function paneWidth({ total, fraction }: { total: number; fraction: number }) {
 }
 
 export type PaneProps = { sheet?: boolean; still?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }
-export type SplitTab = { id: string; icon?: ReactNode; label?: ReactNode; badge?: ReactNode }
+export type SplitTab = { id: string; icon?: ReactNode; short?: string; label?: ReactNode; badge?: ReactNode }
 
 export function SplitPanel({ onSheet, row, label = 'Split panel', enlarged, closing = false, tabs, onEnlarge, onClose, children }: { onSheet?: (sheet: boolean) => void; row: HTMLElement | null; label?: string; enlarged: boolean; closing?: boolean; tabs?: ReactNode; onEnlarge: (enlarged: boolean) => void; onClose: () => void; children: (props: PaneProps) => ReactNode }) {
   const shown = (given: PaneProps) => children(given.sheet ? given : { ...given, tabs })
@@ -64,17 +66,57 @@ export function SplitPane({ split, label, full, closing, children }: { split: Re
 
 export function SplitTabs({ tabs, active, activeTab, onPick, onClose }: { tabs: SplitTab[]; active: string; activeTab: Ref<HTMLButtonElement>; onPick: (id: string) => void; onClose: (id: string) => void }) {
   const strip = useRef<HTMLDivElement>(null)
-  useEffect(() => { strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [active, tabs.length])
+  const adaptive = tabs.some(tab => tab.short)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (!adaptive) return
+    const el = strip.current
+    if (!el) return
+    const resize = new ResizeObserver(() => setWidth(el.clientWidth))
+    resize.observe(el)
+    setWidth(el.clientWidth)
+    return () => resize.disconnect()
+  }, [adaptive])
+  useEffect(() => {
+    if (!adaptive) strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [adaptive, active, tabs.length])
   const wheel = (event: WheelEvent<HTMLDivElement>) => { if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) event.currentTarget.scrollLeft += event.deltaY }
-  return <div ref={strip} role="tablist" aria-label="Open in the split" onWheel={wheel} className="no-scrollbar flex min-w-0 flex-1 basis-full items-center gap-0.5 overflow-x-auto overscroll-x-contain">
-    {tabs.map((tab) => <span key={tab.id} role="tab" aria-selected={tab.id === active} className="group/tab relative flex shrink-0">
-      <Press ref={tab.id === active ? activeTab : undefined} onClick={() => onPick(tab.id)} className={cn('flex h-7 w-max max-w-60 min-w-40 items-center gap-1.5 rounded-md border-[0.5px] border-transparent pr-7 pl-2 text-xs font-medium', tab.id === active ? 'bg-picked text-ink' : 'text-mute hover:bg-hover hover:text-ink')}>
-        <span className="flex shrink-0">{tab.icon}</span>
-        <span className="min-w-0 truncate">{tab.label}</span>
-        {tab.badge}
-      </Press>
-      <Button variant="ghost" size="icon-xs" aria-label="Close tab" title="Close tab" onClick={() => onClose(tab.id)} className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"><I icon={Cancel01Icon} size={12} /></Button>
-    </span>)}
+  const visible = adaptive ? visibleTabs(tabs, active, width) : tabs
+  const hidden = tabs.length - visible.length
+  const selected = tabs.find(tab => tab.id === active)
+  const close = (id: string) => <Button variant="ghost" size="icon-xs" aria-label="Close tab" title="Close tab" onClick={() => onClose(id)} className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"><I icon={Cancel01Icon} size={12} /></Button>
+  const caption = (tab: SplitTab) => {
+    if (tabs.length === 1 || !tab.short) return tab.label
+    const same = tabs.filter(each => each.short === tab.short)
+    return same.length === 1 ? tab.short : `${tab.short} ${same.indexOf(tab) + 1}`
+  }
+  return <div ref={strip} className="flex min-w-0 flex-1 basis-full items-center gap-1">
+    {visible.length > 0 && <div role="tablist" aria-label="Open in the split" onWheel={adaptive ? undefined : wheel} className={cn('flex min-w-0 gap-0.5', !adaptive && 'no-scrollbar overflow-x-auto overscroll-x-contain')}>
+      {visible.map(tab => <span key={tab.id} role="tab" aria-selected={tab.id === active} className={cn('group/tab relative flex min-w-0', !adaptive && 'shrink-0')}>
+        <Press ref={tab.id === active ? activeTab : undefined} onClick={() => onPick(tab.id)} title={typeof tab.label === 'string' ? tab.label : undefined}
+          className={cn('flex h-7 max-w-60 min-w-0 items-center gap-1.5 rounded-md border-[0.5px] border-transparent pr-7 pl-2 text-xs font-medium', !adaptive && 'w-max min-w-40', tab.id === active ? 'bg-picked text-ink' : 'text-mute hover:bg-hover hover:text-ink')}>
+          <span className="flex shrink-0">{tab.icon}</span>
+          <span className="min-w-0 truncate">{caption(tab)}</span>
+          {tab.badge}
+        </Press>
+        {close(tab.id)}
+      </span>)}
+    </div>}
+    {hidden > 0 && <span className="group/tab relative flex min-w-0">
+      <DropdownMenu>
+        <DropdownMenuTrigger ref={!visible.length ? activeTab : undefined} render={<Button variant="ghost" size="sm" />} aria-label="Switch tabs" className={cn('min-w-0 text-caption', !visible.length && 'h-7 rounded-md bg-picked pr-7 text-ink')}>
+          {visible.length ? `+${hidden}` : <>{selected?.icon}<span className="truncate">{selected && caption(selected)}</span><span className="text-mute">· {tabs.length}</span></>}
+          <I icon={ArrowDown01Icon} size={14} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="max-w-[min(var(--available-width),340px)]">
+          {tabs.map(tab => <DropdownMenuItem key={tab.id} onClick={() => onPick(tab.id)} className="h-auto min-h-8 gap-2 py-1.5">
+            {tab.icon}<span className="min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere]">{tab.label}</span>
+            {tab.id === active && <I icon={Tick02Icon} size={16} />}
+          </DropdownMenuItem>)}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {!visible.length && selected && close(active)}
+    </span>}
   </div>
 }
 

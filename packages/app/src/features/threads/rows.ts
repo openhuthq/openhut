@@ -8,6 +8,15 @@ export type ThreadRow<T extends Said> = { kind: 'message'; message: T; live: boo
 const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown }
 const authorOf = (message: Said, lead: string): string => typeof metaOf(message).agentId === 'string' ? String(metaOf(message).agentId) : lead
 
+export function continuesReply(previous: ThreadRow<Said> | undefined, current: Said, lead: string) {
+  if (previous?.kind !== 'message' || previous.message.role !== 'assistant' || current.role !== 'assistant') return false
+  const before = previous.message
+  const elapsed = sentAt(current.id) - sentAt(before.id)
+  return elapsed >= 0 && elapsed <= 10 * 60_000 && authorOf(before, lead) === authorOf(current, lead) && coderOf([before]) === coderOf([current])
+}
+
+export const sentAt = (id: string) => id.startsWith('msg_') ? parseInt(id.slice(4, 13), 36) : Infinity
+
 export type Delivery = 'queued' | 'steering' | 'steered' | 'read' | 'waiting'
 
 export function messageRef(message: Said): string {

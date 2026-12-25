@@ -1141,3 +1141,53 @@ test('serialized Needs you parent and coder protect queued and running work with
   }
   assert.deepEqual((await threadService.list({ actor, archived: true })).map(row => row.id).filter(id => id === child || id === parentId), [parentId], 'a settled coder run stays out of the settled threads')
 })
+
+test('the DM card keeps the first reply and speaker through a dictated thirteenth reply', async () => {
+  const botId = 'ag_chatrunn'
+  const id = await threadService.begin({ actor: OWNER, botId, text: 'Original prompt' })
+  const list = async () => Thread.parse((await threadService.list({ actor: OWNER })).find((thread) => thread.id === id))
+  const firstReply = { preview: 'The first answer', previewBy: 'ag_chatcard' }
+  const at = Date.now() + 1000
+  const messages = Array.from({ length: 12 }, (_, i) => ({
+    id: placedId(at + i), role: 'assistant' as const, parts: [{ type: 'text', text: i ? 'Later answer' : '## The **first** [answer](https://example.org)' }],
+    metadata: i ? {} : { agentId: 'ag_chatcard' },
+  }))
+  await threadService.add({ threadId: id, messages })
+  const before = await list()
+  assert.equal(before.replies, 12)
+  await threadService.seen({ actor: OWNER, id })
+  const dictated = { id: placedId(at + 12), role: 'user' as const, parts: [{ type: 'text', text: 'Dictated follow-up' }], metadata: { author: OWNER.email } }
+  await threadService.save({ threadId: id, message: dictated })
+  const after = await list()
+  assert.equal(after.replies, 13)
+  assert.equal(after.root, before.root)
+  assert.equal(after.lastReplyAt, new Date(at + 12).toISOString())
+  assert.ok(after.seenAt && after.updatedAt > after.seenAt)
+  assert.deepEqual([after.preview, after.previewBy], ['Dictated follow-up', OWNER.email])
+  const detail = await threadService.get({ id, actor: OWNER })
+  assert.deepEqual(detail.messages.slice(1).map(({ id }) => id), [...messages, dictated].map(({ id }) => id))
+  await threadService.save({ threadId: id, message: { id: placedId(at + 13), role: 'assistant', parts: [{ type: 'text', text: 'Follow-up answer' }] } })
+  const next = await list()
+  assert.deepEqual([next.replies, next.preview, next.previewBy, next.lastReplyAt], [14, 'Follow-up answer', botId, new Date(at + 13).toISOString()])
+  for (const thread of [before, after, detail, next]) assert.deepEqual(thread.firstReply, firstReply)
+})
+
+test('the card skips copied roots, notices, wakes, silent turns, work and superseded failures', async () => {
+  const botId = 'ag_chatrunn'
+  const messageId = await threadService.post({ threadId: botId, text: 'Bot root' })
+  const id = await threadService.startOn({ botId, messageId, to: [] })
+  const view = () => threadService.view({ id, actor: OWNER })
+  const at = Date.now() + 1000
+  await threadService.add({ threadId: id, messages: [
+    { id: placedId(at - 1), role: 'assistant', parts: [{ type: 'text', text: 'Hidden' }], metadata: { hidden: true } },
+    { id: placedId(at), role: 'assistant', parts: [{ type: 'text', text: 'Silent' }], metadata: { silent: true } },
+    { id: placedId(at + 1), role: 'assistant', parts: [{ type: 'text', text: 'Notice' }], metadata: { notice: true } },
+    { id: placedId(at + 2), role: 'user', parts: [{ type: 'text', text: 'Wake' }], metadata: { wake: true } },
+    { id: placedId(at + 3), role: 'assistant', parts: [{ type: 'text', text: 'Working' }, { type: 'data-step' }, { type: 'data-work' }] },
+  ] })
+  assert.deepEqual((await view()).firstReply, { preview: '', previewBy: null })
+  await threadService.save({ threadId: id, message: { id: placedId(at + 4), role: 'assistant', parts: [{ type: 'text', text: 'Failed' }], metadata: { failed: true } } })
+  assert.deepEqual((await view()).firstReply, { preview: 'Failed', previewBy: botId })
+  await threadService.save({ threadId: id, message: { id: placedId(at + 5), role: 'user', parts: [{ type: 'text', text: 'A teammate' }], metadata: { author: 'mate@example.com' } } })
+  assert.deepEqual((await view()).firstReply, { preview: 'A teammate', previewBy: 'mate@example.com' })
+})

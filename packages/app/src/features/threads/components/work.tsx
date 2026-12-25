@@ -23,7 +23,7 @@ import { durationOf, hintOf, inputShown, kindOf, orbOf, splitLive, stackOf, work
 
 export const PauseFollow = createContext<(() => void) | undefined>(undefined)
 
-export function WorkLine({ bot, work, notes = [], live, answered, onRetry, activity }: { bot: Bot; work: Work; activity?: { from: number; stop: ReactNode }; notes?: string[]; live: boolean; answered: boolean; onRetry?: () => unknown }) {
+export function WorkLine({ bot, compact, work, notes = [], live, answered, onRetry, activity }: { bot: Bot; compact?: boolean; work: Work; activity?: { from: number; stop: ReactNode }; notes?: string[]; live: boolean; answered: boolean; onRetry?: () => unknown }) {
   const pause = useContext(PauseFollow)
   const onExpand = live ? undefined : pause
   const [expanded, setExpanded] = useState<boolean>()
@@ -38,6 +38,7 @@ export function WorkLine({ bot, work, notes = [], live, answered, onRetry, activ
   </>
   const { title, count, duration, trouble, label } = workSummary(work, now)
   const open = expanded ?? (work.error !== undefined)
+  const summary = compact && work.calls.length > 1 && !live && !open && !trouble && !work.error
   const elapsed = activity && (!open || !duration)
   const compactCount = activity?.stop ? '@max-[360px]/work:sr-only' : '@max-[300px]/work:sr-only'
   const folded = unfolded || work.calls.length <= 8 ? 0 : work.calls.length - 5
@@ -47,14 +48,14 @@ export function WorkLine({ bot, work, notes = [], live, answered, onRetry, activ
         {activity && <span className="sr-only" role="status">{bot.name} is working · {title}</span>}
         <CollapsibleTrigger aria-label={elapsed ? undefined : label} title={label} className={cn(STEP_LINE, 'group/work', STEP_FOCUS)}>
           {activity && now && <Orb state={orbOf(now.tool)} size={20} />}
-          <Stack live={live} calls={work.calls} max={5} className="hidden @min-[420px]/work:flex" />
-          {!activity && (now ? <Square call={now} className="@min-[420px]/work:hidden" />
+          {!summary && <Stack live={live} calls={work.calls} max={5} className="hidden @min-[420px]/work:flex" />}
+          {!summary && !activity && (now ? <Square call={now} className="@min-[420px]/work:hidden" />
             : <Stack live={live} calls={work.calls} max={1} className="@min-[420px]/work:hidden" />)}
           <span className="flex min-w-0 items-center gap-x-2 gap-y-0.5 group-data-panel-open/work:flex-wrap">
             <span key={now?.id} role={now && !activity ? 'status' : undefined} className={cn('min-w-0 truncate group-data-panel-open/work:whitespace-normal group-data-panel-open/work:wrap-anywhere', now && 'animate-fade')}>
-              <span className={now && 'shimmer'}>{title}</span>
+              <span className={now && 'shimmer'}>{summary ? `${work.calls.length} steps` : title}</span>
             </span>
-            {count && <span className={cn('shrink-0 whitespace-nowrap text-mute-2 tabular-nums', trouble ? COMPACT_META : elapsed && !open && compactCount)}>· {count}</span>}
+            {!summary && count && <span className={cn('shrink-0 whitespace-nowrap text-mute-2 tabular-nums', trouble ? COMPACT_META : elapsed && !open && compactCount)}>· {count}</span>}
             {elapsed ? <ActivityTime from={activity.from} className={trouble ? COMPACT_META : undefined} />
               : duration && <span className={cn('shrink-0 whitespace-nowrap text-mute-2', trouble ? COMPACT_META : count && NARROW_META)}>· {duration}</span>}
             {trouble && <span className="max-w-[65%] shrink-0 truncate text-fail group-data-panel-open/work:max-w-full group-data-panel-open/work:whitespace-normal">· {trouble}</span>}

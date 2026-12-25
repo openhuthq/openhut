@@ -1,3 +1,5 @@
+import type { Thread } from './thread.ts'
+
 export const STEP = 'data-step'
 
 type Part = { type: string }
@@ -10,3 +12,8 @@ export function replyOf<P extends Part>(parts: P[]): { notes: string[]; reply: P
 }
 
 export const replyText = (parts: Part[]): string => replyOf(parts).reply.map(textIn).join('')
+
+export function cardPreview(thread: Pick<Thread, 'firstReply' | 'replies' | 'preview' | 'previewBy' | 'lead'>) {
+  const { preview, previewBy } = thread.firstReply ?? thread
+  return { text: thread.replies ? preview : '', by: thread.replies ? previewBy ?? thread.lead : thread.lead }
+}

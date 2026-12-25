@@ -9,7 +9,7 @@ import { ComputerIcon, File01Icon, GridTableIcon, Message01Icon } from '@hugeico
 import { I } from '@/components/ui/icon'
 import { SplitPanel, SplitTabs, type PaneProps, type SplitTab } from '@/components/split-panel'
 import { PaneHead } from '@/components/window'
-import type { Bot } from '@openhut/common/bots/bot.ts'
+import { CODER_LOOK, type Bot } from '@openhut/common/bots/bot.ts'
 import { LoadError } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
@@ -195,16 +195,18 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
       const lead = bots.data?.find((each) => each.id === leadId)
       const mark = tabMark({ said: thread?.messages, ran: run?.to, lead: leadId, viewer: botId })
       const icon = { thread: <I icon={Message01Icon} size={14} />, face: lead && <Face bot={lead} size={14} snug label={lead.name} />, claude: <CoderMark coder="claude" size={14} />, codex: <CoderMark coder="codex" size={14} />, gemini: <CoderMark coder="gemini" size={14} /> }[mark]
-      return { id, icon, label: run?.title ?? (thread ? shownTitle(thread.title) : 'Thread') }
+      const short = mark === 'thread' ? 'Thread' : mark === 'face' ? lead?.name : CODER_LOOK[mark].name
+      return { id, icon, short, label: run?.title ?? (thread ? shownTitle(thread.title) : 'Thread') }
     }
     return { id, icon: <ArtifactTabIcon id={id} />, label: <ArtifactTabLabel id={id} /> }
   }
-  const tabBar = shownArtifact && <SplitTabs tabs={(openTabs.length ? openTabs : shownTabs).map(tabOf)} active={shownArtifact} activeTab={activeTab}
+  const items = openTabs.length ? openTabs : shownTabs
+  const threadOpen = artifactId?.startsWith(THREAD_PREFIX)
+  const tabBar = shownArtifact && !(items.length === 1 && shownArtifact.startsWith(THREAD_PREFIX)) && <SplitTabs tabs={items.map(tabOf)} active={shownArtifact} activeTab={activeTab}
     onPick={(id) => { pick(id); focusTab() }}
     onClose={(id) => { closeTab(id); if (openTabs.length > 1) focusTab() }} />
-  const head = {}
   const chat = (id: string) => <ErrorBoundary key={id}><Chat covered={modal || coveredByPreview} bot={data} threadId={id} asks={ASKS} actions={actions}
-    onTitle={phone ? () => navigate(botPath({ botId, dialog: 'setup' })) : undefined} panel={phone ? undefined : head} /></ErrorBoundary>
+    onTitle={phone ? () => navigate(botPath({ botId, dialog: 'setup' })) : undefined} backToChat={threadOpen ? closeSplit : undefined} /></ErrorBoundary>
   const actions = <>
     <HeadIcon icon={ComputerIcon} label="Computer" active={!phone && computerOpen} onClick={toggleComputer} badge={<ComputerDot bot={bot.data} browsing={browsing} />} />
   </>

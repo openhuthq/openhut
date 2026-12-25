@@ -10,7 +10,6 @@ import { HoverCard } from '@/components/ui/hover-card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { StatusMark } from '@/components/status-mark'
 import { ConfirmDialog } from '@/components/confirm-button'
-import { Glyph } from '@/components/glyph'
 import { ConvoRow, SIDEBAR_WIDTH, UnreadDot } from '@/app/layout/sidebar-row'
 import { I } from '@/components/ui/icon'
 import { PersonFace } from '@/components/person-face'
@@ -40,8 +39,6 @@ import { useShareAsTemplate } from '@/features/templates'
 import { unread } from '@/features/threads'
 
 export type Contact = { agent: Bot; href: string; threads: SourcedThread[]; main?: SourcedThread; preview: string }
-
-const POPULAR = ['slack', 'github', 'linear', 'gmail'] as const
 
 type RowNote = { error: string } | { template: string }
 const RowFeedback = createContext<(id: string, note?: RowNote) => void>(() => {})
@@ -124,16 +121,16 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
       {retry && <Button variant="link" onClick={retry}>Retry</Button>}
       {ordered.map((contact) => <RailBot key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
     </nav>
-    <You />
+    <footer className="flex flex-col items-center gap-2">
+      <FooterLinks />
+      <You />
+    </footer>
   </aside>
   return <aside className={cn('relative shrink-0 overflow-hidden', SIDEBAR_WIDTH, contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', 'bg-sidebar phone:bg-canvas')}>
     <div className={cn('flex h-full flex-col phone:w-full', SIDEBAR_WIDTH)}>
     <div className="flex h-[60px] shrink-0 items-start gap-2 pt-4 pr-4 pl-14 phone:mb-2 phone:h-11 phone:items-center phone:px-4 phone:pt-0">
       <h1 className="m-0 hidden text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink phone:block">Bots</h1>
-      <span className="ml-auto flex gap-2">
-        <InboxButton /><HeadLink href="/work" label="Work" icon={KanbanIcon} />
-        <Tooltip label="New bot"><Button variant="float" size="icon" aria-label="New bot" onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip>
-      </span>
+      <Tooltip label="New bot"><Button variant="float" size="icon" className="ml-auto" aria-label="New bot" onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip>
     </div>
     <div className="max-h-[25%] overflow-y-auto">
       {all.map(({ agent: bot }) => {
@@ -170,14 +167,9 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
       </Press>}
     </div>
     </RowFeedback>
-    <footer className="flex shrink-0 flex-col gap-2 p-4 phone:pt-3">
-      <div className="flex w-full items-center gap-2.5">
-        <You />
-        <Button variant="float" href="/connections" className="@container min-w-0 flex-1">
-          <span aria-hidden className="hidden shrink-0 -space-x-1 @[10rem]:flex">{POPULAR.map((name) => <span key={name} className="grid size-[18px] place-items-center rounded-full bg-raised ring-[1.5px] ring-(--raised)"><Glyph name={name} size={12} /></span>)}</span>
-          Connect apps
-        </Button>
-      </div>
+    <footer className="flex shrink-0 items-center justify-between p-4 phone:pt-3">
+      <You />
+      <div className="flex gap-2"><FooterLinks /></div>
     </footer>
     </div>
   </aside>
@@ -228,12 +220,16 @@ function useEdges() {
   return { box, ref, ...edges }
 }
 
-function InboxButton() {
+function FooterLinks() {
   const count = useInboxCount()
-  return <HeadLink href={INBOX_PATH} label={count ? `Inbox · ${count}` : 'Inbox'} icon={InboxIcon} dot={count > 0} />
+  return <>
+    <FooterLink href={INBOX_PATH} label={count ? `Inbox · ${count}` : 'Inbox'} icon={InboxIcon} dot={count > 0} />
+    <FooterLink href="/work" label="Work" icon={KanbanIcon} />
+    <FooterLink href="/settings/general" label="Organization settings" icon={Settings02Icon} />
+  </>
 }
 
-function HeadLink({ href, label, icon, dot }: { href: string; label: string; icon: IconSvgElement; dot?: boolean }) {
+function FooterLink({ href, label, icon, dot }: { href: string; label: string; icon: IconSvgElement; dot?: boolean }) {
   const active = usePath().startsWith(href)
   return <Tooltip label={label}><Button variant="float" size="icon" href={href} aria-label={label} aria-current={active ? 'page' : undefined} className={active ? 'bg-picked' : undefined}>
     <I icon={icon} size={17} />
@@ -377,8 +373,6 @@ function You() {
       <div className="flex items-center gap-2 px-2 pt-1.5 pb-2"><span className="grid w-4 shrink-0 place-items-center"><PersonFace name={name} email={email} size={20} /></span><span className="grid min-w-0"><span className="truncate text-sm text-ink">{name}</span><span className="truncate text-xs text-mute">{email}</span></span></div>
       <DropdownMenuSeparator />
       <OrganizationsMenu />
-      <DropdownMenuItem onClick={() => navigate('/settings/profile')}><I icon={Settings02Icon} size={16} />Settings</DropdownMenuItem>
-      <DropdownMenuSeparator />
       <DropdownMenuItem disabled={signOut.isPending} onClick={() => signOut.mutate(undefined)}><I icon={Logout01Icon} size={16} />Sign out</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>

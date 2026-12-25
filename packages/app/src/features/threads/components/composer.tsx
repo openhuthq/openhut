@@ -33,7 +33,7 @@ export function ComposerSkeleton() {
   return <div className={DOCK}><div className={cn(BOX, 'h-[114.5px]')} /></div>
 }
 
-export function Composer({ covered = false, bot, threadId, draftKey = threadId, busy, quiet, attachments, clear, placeholder, members = [], onSend, onStop }: { covered?: boolean; bot: Bot; threadId: string; draftKey?: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; members?: string[]; onSend: (text: string, people: string[], typed: string) => void; onStop: () => void }) {
+export function Composer({ covered = false, bot, threadId, draftKey = threadId, busy, quiet, attachments, clear, placeholder, replyTo, members = [], onSend, onStop }: { covered?: boolean; bot: Bot; threadId: string; draftKey?: string; busy: boolean; quiet: boolean; attachments: Attachments; clear?: ReactNode; placeholder?: string; replyTo?: string; members?: string[]; onSend: (text: string, people: string[], typed: string) => void; onStop: () => void }) {
   const touch = useMedia(TOUCH)
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
@@ -125,7 +125,7 @@ export function Composer({ covered = false, bot, threadId, draftKey = threadId, 
       {opening ? <span role="status" aria-label="Starting microphone" className="visible absolute inset-x-1.5 top-0.5 truncate text-sm/6 text-mute">Starting mic…</span>
         : waveform && <Listening levels={voice.levels} started={voice.started} />}
       <MentionLayer box={box} className={textBox} />
-      <Textarea ref={box} variant="composer" name="text" rows={touch ? 1 : 2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(bot)} disabled={!ready} autoFocus={!touch && !covered}
+      <Textarea ref={box} variant="composer" name="text" rows={touch ? 1 : 2} aria-label={replyTo ? `Reply to ${replyTo}` : "Message"} placeholder={ready && placeholder ? placeholder : placeholderOf(bot)} disabled={!ready} autoFocus={!touch && !covered}
           className={cn(textBox, 'relative min-h-[48px] phone:min-h-0 w-full placeholder:truncate text-ellipsis text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]')} onKeyDown={enter} onPaste={paste} onBlur={(event) => { keepDraft({ threadId: draftKey, text: event.currentTarget.value }); typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
           onInput={(event) => { if (covered || !event.nativeEvent.bubbles) return; const box = event.currentTarget; keepDraft({ threadId: draftKey, text: box.value }); setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
       </div>

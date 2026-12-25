@@ -49,6 +49,7 @@ export const Thread = z.object({
   mine: z.optional(z.boolean()),
   root: z.optional(z.nullable(z.string())),
   replies: z.optional(z.number()),
+  firstReply: z.optional(z.object({ preview: z.string(), previewBy: z.nullable(z.string()) })),
   replyCoders: z.optional(Coders),
   lastReplyAt: z.optional(Timestamp),
   agentId: z.string(),

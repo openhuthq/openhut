@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import * as z from 'zod/mini'
 import { Clock01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
@@ -17,11 +17,16 @@ import { Md } from '@/components/markdown'
 import { SeenBy } from '@/features/threads/components/live'
 import { CallText } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
+import { SourceLine } from '@/features/threads/components/message-source'
+import { SourceMessage } from '@/features/threads/components/message-thread'
+import { messageSource } from '@/features/threads/message-source'
 import { CallCardMessage } from '@/components/call-card'
 import { SentFile, nameOf } from '@/features/threads/components/chat-files'
 import { type BotMessage, USER_EXTENSIONS, USER_PARTS, CopyMenu, textOf } from '@/features/threads/components/messages'
 
 export function UserMessage({ message, seen, delivery, entering, onSendNow }: { message: BotMessage; seen?: string; delivery?: Delivery; entering: boolean; onSendNow?: () => void }) {
+  const sourced = useContext(SourceMessage)
+  const source = !sourced && messageSource(message.metadata)
   const [rising] = useState(entering)
   const text = textOf(message)
   const mentioned = filesNamedIn(text).map((path) => ({ url: path, filename: nameOf(path), mediaType: mediaTypeOf(path) }))
@@ -41,23 +46,29 @@ export function UserMessage({ message, seen, delivery, entering, onSendNow }: { 
   const sent = (list: typeof files) => list.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)
   const images = files.filter((file) => RASTER.includes(file.mediaType))
   const docs = files.filter((file) => !RASTER.includes(file.mediaType))
-  const sentFiles = files.length > 0 && <div className={cn('flex max-w-[78%] flex-col gap-1.5', other ? 'items-start' : 'items-end')}>
-    {images.length > 0 && <div className={cn('flex flex-wrap gap-1.5', !other && 'justify-end', images.length > 1 && '[&_.thumb]:h-40')}>{sent(images)}</div>}
+  const sentFiles = files.length > 0 && <div className={cn('flex max-w-[78%] flex-col gap-1.5', other || sourced || source ? 'items-start' : 'items-end')}>
+    {images.length > 0 && <div className={cn('flex flex-wrap gap-1.5', !other && !sourced && !source && 'justify-end', images.length > 1 && '[&_.thumb]:h-40')}>{sent(images)}</div>}
     {sent(docs)}
   </div>
-  const bubble = (className: string) => text && <CopyMenu text={text}><div className={cn('max-w-[min(520px,78%)] rounded-xl px-3 py-1.5 text-base/[22px] [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', className)}><Folded>{body}</Folded></div></CopyMenu>
+  const plain = text && <CopyMenu text={text}><div className="min-w-0 max-w-full text-base text-ink [overflow-wrap:anywhere]"><Folded>{body}</Folded></div></CopyMenu>
+  if (sourced || source) return <div className="flex min-w-0 flex-col gap-1">
+    {source && <SourceLine source={source} />}
+    {other && <span className="text-caption font-medium">{named(other)}</span>}
+    {sentFiles}
+    {plain}
+  </div>
   if (other) return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
-    <Tooltip label={steerer?.name ?? named(other)} side="bottom"><span className="shrink-0">{steerer ? <Face bot={steerer} size={28} label={steerer.name} /> : <PersonFace name={named(other)} email={other} size={28} title="" />}</span></Tooltip>
+    <Tooltip label={steerer?.name ?? named(other)} side="bottom"><span className="-mt-1 shrink-0">{steerer ? <Face bot={steerer} size={28} label={steerer.name} /> : <PersonFace name={named(other)} email={other} size={28} title="" />}</span></Tooltip>
     <div className="flex min-w-0 flex-col items-start gap-1">
-      <span className="text-xs text-mute">{steerer?.name ?? named(other)}</span>
+      <b className="text-caption leading-snug font-medium">{steerer?.name ?? named(other)}</b>
       {sentFiles}
-      {bubble('rounded-tl-[4px] bg-[color-mix(in_oklch,var(--ink)_6%,transparent)] text-ink origin-top-left')}
+      {plain}
       {delivery ? <DeliveryLine state={delivery} onSteer={onSendNow} seen={seen} /> : seen && <SeenBy threadId={seen} />}
     </div>
   </div>
   return <div data-moves={rising || undefined} className={cn('flex min-w-0 flex-col items-end gap-1.5', rising && 'animate-bubble')}>
     {sentFiles}
-    {bubble('rounded-br-[4px] bg-primary text-primary-foreground dark:bg-[color-mix(in_oklch,var(--ink)_13%,var(--canvas))] dark:text-ink origin-bottom-right')}
+    {text && <CopyMenu text={text}><div className="max-w-[min(520px,78%)] origin-bottom-right rounded-xl rounded-br-[4px] bg-primary px-3 py-1.5 text-base/[22px] text-primary-foreground [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none dark:bg-[color-mix(in_oklch,var(--ink)_13%,var(--canvas))] dark:text-ink"><Folded>{body}</Folded></div></CopyMenu>}
     {delivery ? <DeliveryLine state={delivery} onSteer={onSendNow} seen={seen} /> : seen && <SeenBy threadId={seen} />}
   </div>
 }
