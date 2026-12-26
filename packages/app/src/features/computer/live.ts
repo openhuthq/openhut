@@ -92,9 +92,10 @@ export function useLive(botId: string, { open = false, onCreditsOut }: { open?: 
   }, [botId, open, retryNonce])
   const send = (message: object) => channel.current?.send(JSON.stringify(message))
   const input = () => {
-    if (Date.now() - beatAt.current < BEAT_MS) return
+    if (Date.now() - beatAt.current < BEAT_MS) return false
     beatAt.current = Date.now()
     send({ type: 'input' })
+    return true
   }
   const retry = () => setRetryNonce((count) => count + 1)
   return { liveUrl, busy, url, held, mine, actions, error, fatal, retry, hold: (on: boolean) => send({ type: 'hold', held: on }), input }

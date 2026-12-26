@@ -346,6 +346,28 @@
   html[data-keyboard], .rides-keyboard[data-keyboard] { --safe-bottom: 0px }
 }
 
+@media (max-width: 560px) {
+  [data-computer-sheet] > [data-page-header] {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px;
+    padding-inline: 12px 4px;
+    & > h2 { justify-content: flex-start; white-space: nowrap }
+  }
+}
+
+/* A landscape keyboard can leave less than two rows of space. Keep the
+   same browser frame mounted and put the controls beside it. */
+@container (width > 560px) and (height < 160px) {
+  [data-computer-sheet] {
+    flex-direction: row-reverse;
+    & > header { display: flex; margin: 0; padding-inline: 8px; gap: 4px }
+    & > header > [data-leading] { align-self: center }
+    & > header > h2 { display: none }
+    & > header > [data-actions] { max-width: none }
+  }
+  [data-computer-controls] { flex-direction: row }
+}
+
 @utility model-picker {
   @container (height < 400px) { &:has(input:focus) > footer { display: none } &:has(input:focus) > [data-compact-effort] { display: flex } }
   @container (height < 280px) { &:has(input:focus) > :is(h3, [data-compact-effort]) { display: none } }

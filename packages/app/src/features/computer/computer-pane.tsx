@@ -5,7 +5,7 @@ import { Dot, type Tone } from '@/components/status'
 import { Feedback } from '@/components/feedback'
 import { Button } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
-import { PaneBar, PaneHead } from '@/components/window'
+import { PaneHead } from '@/components/window'
 import { useUpdateBot } from '@/db/bots'
 import { cn } from '@/lib/utils'
 
@@ -36,10 +36,9 @@ export function ComputerEmpty({ bot }: { bot: Bot }) {
   </section>
 }
 
-export function ComputerPane({ preview, headerActions, actions, sheet, bare, enlarged, onEnlarge, onClose }: { preview?: ReactNode; headerActions?: ReactNode; actions?: ReactNode; sheet?: boolean; bare?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
-  return <div className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
-    {!bare && <PaneHead sheet={sheet} title={<span className={cn('min-w-0 truncate font-medium', sheet && 'text-[17px] font-semibold')}>Computer</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose}>{headerActions}</PaneHead>}
-    {!bare && actions && <PaneBar><span className="flex-1" />{actions}</PaneBar>}
+export function ComputerPane({ preview, headerActions, status, sheet, bare, enlarged, onEnlarge, onClose }: { preview?: ReactNode; headerActions?: ReactNode; status?: ReactNode; sheet?: boolean; bare?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+  return <div data-computer-sheet={sheet && !bare || undefined} className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
+    {!bare && <PaneHead sheet={sheet} title={status ?? <span className={cn('min-w-0 truncate font-medium', sheet && 'text-[17px] font-semibold')}>Computer</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose}>{headerActions}</PaneHead>}
     <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', bare ? 'bg-black' : sheet ? 'bg-[#0b0d10] p-1.5 [container-type:size]' : 'p-2')}>{preview}</div>
   </div>
 }

@@ -18,7 +18,7 @@ export function paneWidth({ total, fraction }: { total: number; fraction: number
 
 export type PaneProps = { sheet?: boolean; still?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }
 
-export function SplitPanel({ activity = false, onSheet, row, label = 'Split panel', enlarged, closing = false, onEnlarge, onClose, children }: { activity?: boolean; onSheet?: (sheet: boolean) => void; row: HTMLElement | null; label?: string; enlarged: boolean; closing?: boolean; onEnlarge: (enlarged: boolean) => void; onClose: () => void; children: (props: PaneProps) => ReactNode }) {
+export function SplitPanel({ activity = false, fitVisible, onSheet, row, label = 'Split panel', enlarged, closing = false, onEnlarge, onClose, children }: { activity?: boolean; fitVisible?: boolean; onSheet?: (sheet: boolean) => void; row: HTMLElement | null; label?: string; enlarged: boolean; closing?: boolean; onEnlarge: (enlarged: boolean) => void; onClose: () => void; children: (props: PaneProps) => ReactNode }) {
   const phone = useMedia(PHONE)
   const narrow = useMedia('(max-width: 900px)')
   const split = useSplit(row, closing || enlarged || phone || narrow, activity)
@@ -33,7 +33,7 @@ export function SplitPanel({ activity = false, onSheet, row, label = 'Split pane
   if (drawer) return <Dialog size="sheet" className="flex w-[min(62vw,34rem)] min-w-[340px] max-w-[92vw] flex-col overflow-hidden" label={label} onClose={onClose}>
     {children({ sheet: true, onClose })}
   </Dialog>
-  if (phone) return <Dialog size="full" className="phone:flex-col" label={label} onClose={onClose}>
+  if (phone) return <Dialog size="full" fitVisible={fitVisible} className={fitVisible ? 'phone:flex-col [container-type:size]' : 'phone:flex-col'} label={label} onClose={onClose}>
     {children({ sheet: true, onClose })}
   </Dialog>
   return <SplitPane split={split} label={label} full={enlarged} closing={closing}>{(still) => children({ still, enlarged, onEnlarge, onClose })}</SplitPane>

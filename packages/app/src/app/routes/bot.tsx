@@ -137,7 +137,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const coveredByPreview = viewing && (phone || narrow || sheet || enlarged)
   const paneOf = (id: string) => {
     if (id === COMPUTER_PANE) return (props: PaneProps) => watched
-      ? <ComputerView bot={data} control={watched} sheet={props.sheet} onFloat={() => { setFloating(true); close() }} onBrowsing={setBrowsing}>{({ screen, headerActions, actions, full }) => <ComputerPane preview={screen} headerActions={headerActions} actions={actions} sheet={props.sheet} bare={full} enlarged={props.enlarged} onEnlarge={props.onEnlarge} onClose={props.onClose} />}</ComputerView>
+      ? <ComputerView bot={data} control={watched} sheet={props.sheet} onFloat={() => { setFloating(true); close() }} onBrowsing={setBrowsing}>{({ screen, headerActions, status, full }) => <ComputerPane preview={screen} headerActions={headerActions} status={status} sheet={props.sheet} bare={full} enlarged={props.enlarged} onEnlarge={props.onEnlarge} onClose={props.onClose} />}</ComputerView>
       : <ComputerPane preview={<ComputerEmpty bot={data} />} {...props} />
     if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} botId={botId} botName={data.name} asleep={data.asleep} threadId={threadId ?? botId} path={id.slice(FILE_PREFIX.length)} {...props} />
     if (id.startsWith(TABLE_PREFIX)) return (props: PaneProps) => <TablePane key={id} opened={table} botId={botId} threadId={threadId ?? botId} id={id.slice(TABLE_PREFIX.length)} {...props} />
@@ -166,7 +166,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     <div className={cn('group/chat flex min-w-0 flex-1 overflow-hidden', enlarged ? 'invisible absolute inset-0' : 'relative')}>
       {chat(botId)}
     </div>
-    {artifactPane.mounted && shownArtifact && <SplitPanel activity={threadOpen} onSheet={setSheet} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={enlarge} onClose={close}>
+    {artifactPane.mounted && shownArtifact && <SplitPanel activity={threadOpen} fitVisible={computerMounted} onSheet={setSheet} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={enlarge} onClose={close}>
       {paneOf(shownArtifact)}
     </SplitPanel>}
     </div></ChatParts></NotesMarkdown>

@@ -6,6 +6,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { PHONE, TOUCH, useMedia } from '@/lib/media'
 import { sharing } from '@/lib/share'
 import { reducedMotion } from '@/lib/motion'
+import { fitViewport } from './fit-viewport'
 import { cn } from '@/lib/utils'
 
 const popupVariants = cva('group/dialog fixed inset-0 z-50 overflow-auto phone:overflow-x-hidden phone:overscroll-x-none border-0 bg-card p-0 text-ink transition-opacity duration-150 data-ending-style:opacity-0 phone:data-ending-style:opacity-100', {
@@ -30,7 +31,7 @@ export function backdropClass(size: DialogSize, nested = false) {
   return cn('sheet-backdrop fixed inset-0 z-50 transition-opacity duration-150 phone:duration-300 data-ending-style:opacity-0 data-ending-style:pointer-events-none', size === 'sheet' ? 'bg-[oklch(0%_0_0/.1)]' : 'bg-[oklch(0%_0_0/.32)] backdrop-blur-[3px]', nested && 'bg-[oklch(0%_0_0/.18)] backdrop-blur-none', 'phone:bg-[oklch(0%_0_0/.35)] phone:backdrop-blur-none')
 }
 
-export function usePopup(size: DialogSize, className?: string) {
+export function usePopup(size: DialogSize, className?: string, fitVisible = false) {
   const phone = useMedia(PHONE)
   const detent = phone && size === 'confirm'
   const framed = phone && size !== 'full' && !detent
@@ -45,6 +46,7 @@ export function usePopup(size: DialogSize, className?: string) {
   useLayoutEffect(() => {
     const viewport = window.visualViewport
     if (!phone || !element || !viewport) return
+    if (fitVisible) return fitViewport(element, viewport)
     const resize = () => {
       if (viewport.scale !== 1) {
         element.removeAttribute('data-keyboard')
@@ -73,7 +75,7 @@ export function usePopup(size: DialogSize, className?: string) {
       element.style.removeProperty('top')
       element.removeAttribute('data-keyboard')
     }
-  }, [phone, element])
+  }, [phone, element, fitVisible])
   let resolved = cn(popupVariants({ size }), className)
   if (detent) resolved = DETENT_SHEET
   else if (framed) resolved = cn(popupVariants({ size: 'full' }), 'flex-col')
@@ -101,8 +103,8 @@ export function firstFocusable(popup: HTMLElement | null) {
   return popup?.querySelector<HTMLElement>('[data-autofocus]') ?? found ?? popup ?? true
 }
 
-export function Dialog({ size = 'default', dismissable = true, nested = false, push = false, label, onClose, onEscape, className, children, phoneTitle, phoneAction }: PhoneHeading & { size?: DialogSize; dismissable?: boolean; nested?: boolean; push?: boolean; label?: string; onClose: () => void; onEscape?: () => void; className?: string; children: ReactNode }) {
-  const layout = usePopup(size, className)
+export function Dialog({ size = 'default', fitVisible, dismissable = true, nested = false, push = false, label, onClose, onEscape, className, children, phoneTitle, phoneAction }: PhoneHeading & { size?: DialogSize; fitVisible?: boolean; dismissable?: boolean; nested?: boolean; push?: boolean; label?: string; onClose: () => void; onEscape?: () => void; className?: string; children: ReactNode }) {
+  const layout = usePopup(size, className, fitVisible)
   const { popup } = layout
   const backdrop = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
