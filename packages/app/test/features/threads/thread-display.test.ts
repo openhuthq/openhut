@@ -2,17 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { messageSource } from '../../../src/features/threads/message-source.ts'
 import { continuesReply } from '../../../src/features/threads/rows.ts'
-import { visibleTabs } from '../../../src/lib/visible-tabs.ts'
-
-test('tab overflow keeps the active tab visible until the strip collapses', () => {
-  const tabs = ['root', 'run', 'file', 'computer', 'preview'].map(id => ({ id }))
-  const visible = (width: number) => visibleTabs(tabs, 'preview', width).map(tab => tab.id)
-  assert.deepEqual(visible(360), [])
-  assert.deepEqual(visible(410), ['root', 'preview'])
-  assert.deepEqual(visible(480), ['root', 'run', 'preview'])
-  assert.deepEqual(visible(630), ['root', 'run', 'file', 'preview'])
-  assert.deepEqual(visibleTabs(tabs.slice(0, 1), 'root', 280), [tabs[0]])
-})
 
 test('MCP clients, routines and webhooks have distinct source labels', () => {
   assert.deepEqual(messageSource({ via: 'Routine', client: 'client_1' }), { kind: 'MCP', name: 'Routine' })

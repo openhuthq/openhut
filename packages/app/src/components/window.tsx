@@ -13,22 +13,18 @@ import { cn } from '@/lib/utils'
 
 export const InWindow = createContext('')
 
-export function PaneHead({ sheet, tabs, title, enlarged, onEnlarge, onClose, children }: { sheet?: boolean; tabs?: ReactNode; title?: ReactNode; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void; children?: ReactNode }) {
+export function PaneHead({ sheet, title, enlarged, onEnlarge, onClose, children }: { sheet?: boolean; title?: ReactNode; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void; children?: ReactNode }) {
   const phone = useMedia(PHONE)
   const enlarge = onEnlarge && !(phone && sheet)
   const controls = <>
     {children}
     {enlarge && <Button variant="ghost" size="icon" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
   </>
-  const inlineTabs = !phone && !!tabs
-  return <>
-    <PageHeader as={inlineTabs ? 'div' : 'h2'} title={inlineTabs ? tabs : title}
-      leading={phone ? <PhoneNav onClick={onClose} /> : undefined}
-      trailing={!phone && <DesktopNav label={inlineTabs && !sheet ? 'Close the split' : 'Close'} onClick={onClose} />}
-      actions={children || enlarge ? controls : undefined}
-      className={phone ? undefined : 'mb-0 gap-1 border-b border-hair bg-canvas px-2 [&_[data-actions]>button]:size-7'} />
-    {phone && sheet && tabs && <div className="flex shrink-0 items-center border-b border-hair bg-canvas px-2 py-1">{tabs}</div>}
-  </>
+  return <PageHeader title={title}
+    leading={phone ? <PhoneNav onClick={onClose} /> : undefined}
+    trailing={!phone && <DesktopNav label="Close" onClick={onClose} />}
+    actions={children || enlarge ? controls : undefined}
+    className={phone ? undefined : 'mb-0 gap-1 border-b border-hair bg-canvas px-2 [&_[data-actions]>button]:size-7'} />
 }
 
 export function PaneBar({ children }: { children: ReactNode }) {

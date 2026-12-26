@@ -27,7 +27,7 @@ import { ago, personName, sizeOf } from '@/lib/format'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
 import { ACCESS_WORD, ArtifactView, keptSrc, titleParts, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
-import { ACCESS_ICON, artifactKey, fetchArtifact, KindTile, kindIcon, retryUnlessGone } from '@/features/artifacts/artifact-card'
+import { ACCESS_ICON, artifactKey, fetchArtifact, KindTile, retryUnlessGone } from '@/features/artifacts/artifact-card'
 import { withBase } from '@/lib/base'
 
 export const NotesMarkdown = createContext<ComponentType<{ text: string }>>(({ text }) => <p className="m-0 whitespace-pre-wrap">{text}</p>)
@@ -38,7 +38,7 @@ const NOTE: Record<ArtifactAccess, string> = {
   link: 'Anyone with the link can view it. No sign-in.',
 }
 
-export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, tabs, onEnlarge, onClose }: { bot: Bot; artifactId: string } & PaneProps) {
+export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, onEnlarge, onClose }: { bot: Bot; artifactId: string } & PaneProps) {
   const view = useQuery({ queryKey: artifactKey(artifactId), queryFn: () => fetchArtifact(artifactId), retry: retryUnlessGone, refetchInterval: (query) => query.state.data?.canManage && query.state.data.kind === 'page' ? 15_000 : false })
   const [picked, setPicked] = useState<number>()
   const { copy, feedback } = useCopy('Link copied')
@@ -62,7 +62,7 @@ export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, tabs, on
       {data && <MoreMenu key={`more:${data.id}`} view={data} onCopy={copy} onDelete={() => setConfirming(true)} />}
     </>
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
-    <PaneHead sheet={sheet} tabs={tabs} enlarged={enlarged} onEnlarge={data ? onEnlarge : undefined} onClose={onClose} title={<>{data && !sheet && <KindTile kind={data.kind} title={data.title} small />}
+    <PaneHead sheet={sheet} enlarged={enlarged} onEnlarge={data ? onEnlarge : undefined} onClose={onClose} title={<>{data && !sheet && <KindTile kind={data.kind} title={data.title} small />}
       <span className="min-w-0 text-caption font-medium phone:text-[16px]">
         {data && <CompactTitle title={data.title} />}
         {compact && <span className="block truncate text-xs font-normal text-mute">{ACCESS_WORD[data.access]}</span>}
@@ -210,19 +210,6 @@ function SharePopover({ bot, view, icon }: { bot: Bot; view: ArtifactView; icon?
     <PopoverTrigger render={<Button variant="ghost" size={icon ? 'icon' : 'default'} />} aria-label="Share" title={icon ? 'Share' : undefined}><I icon={Share03Icon} size={16} />{!icon && 'Share'}</PopoverTrigger>
     <PopoverContent className="w-80">{content}</PopoverContent>
   </Popover>
-}
-
-function useArtifactTab(id: string) {
-  return useQuery({ queryKey: artifactKey(id), queryFn: () => fetchArtifact(id), retry: retryUnlessGone }).data
-}
-
-export function ArtifactTabIcon({ id }: { id: string }) {
-  const data = useArtifactTab(id)
-  return data ? <I icon={kindIcon({ kind: data.kind, title: data.title })} size={14} /> : <span className="size-3.5" />
-}
-
-export function ArtifactTabLabel({ id }: { id: string }) {
-  return <CompactTitle title={useArtifactTab(id)?.title ?? 'Artifact'} />
 }
 
 function CompactTitle({ title }: { title: string }) {

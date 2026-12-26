@@ -10,8 +10,3 @@ test('the DM attaches threads to messages without a floating picker', () => {
   const card = readFileSync(new URL('../../../src/features/threads/components/message-thread.tsx', import.meta.url), 'utf8')
   assert.match(card, /<ThreadLine thread=\{thread\}/)
 })
-
-test('openTabs keeps a stable reference across renders before passing to useLast', () => {
-  const source = readFileSync(new URL('../../../src/app/routes/bot.tsx', import.meta.url), 'utf8')
-  assert.match(source, /const openTabs = useMemo\(\(\) => artifactId && !tabs\.includes\(artifactId\) \? \[\.\.\.tabs, artifactId\] : tabs, \[artifactId, tabs\]\)/)
-})

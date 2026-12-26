@@ -78,12 +78,6 @@ export function senderOf({ message, people }: { message: Said; people: { id: str
 
 export const asCoder = <T extends Said>(message: T, coder?: Coder): T => coder && message.role === 'assistant' ? { ...message, metadata: { ...(message.metadata ?? {}), coder } } : message
 
-export function tabMark({ said = [], ran, lead, viewer }: { said?: Said[]; ran?: Coder; lead: string; viewer: string }): Coder | 'face' | 'thread' {
-  const coder = coderOf(said) ?? ran
-  if (coder) return coder
-  return lead === viewer ? 'thread' : 'face'
-}
-
 export function leadAsked({ said, lead }: { said: Said[]; lead: string }): boolean {
   return said.some((message) => message.role === 'user' ? addressedBy(message, lead).includes(lead) : authorOf(message, lead) === lead)
 }

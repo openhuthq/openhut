@@ -36,9 +36,9 @@ export function ComputerEmpty({ bot }: { bot: Bot }) {
   </section>
 }
 
-export function ComputerPane({ preview, headerActions, actions, sheet, bare, enlarged, tabs, onEnlarge, onClose }: { preview?: ReactNode; headerActions?: ReactNode; actions?: ReactNode; sheet?: boolean; bare?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+export function ComputerPane({ preview, headerActions, actions, sheet, bare, enlarged, onEnlarge, onClose }: { preview?: ReactNode; headerActions?: ReactNode; actions?: ReactNode; sheet?: boolean; bare?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
-    {!bare && <PaneHead sheet={sheet} tabs={tabs} title={<span className={cn('min-w-0 truncate font-medium', sheet && 'text-[17px] font-semibold')}>Computer</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose}>{headerActions}</PaneHead>}
+    {!bare && <PaneHead sheet={sheet} title={<span className={cn('min-w-0 truncate font-medium', sheet && 'text-[17px] font-semibold')}>Computer</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose}>{headerActions}</PaneHead>}
     {!bare && actions && <PaneBar><span className="flex-1" />{actions}</PaneBar>}
     <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', bare ? 'bg-black' : sheet ? 'bg-[#0b0d10] p-1.5 [container-type:size]' : 'p-2')}>{preview}</div>
   </div>

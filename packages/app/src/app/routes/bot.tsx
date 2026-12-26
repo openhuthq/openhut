@@ -6,33 +6,30 @@ import { PhoneHeader } from '@/components/push-list'
 import { stepOf } from '@/lib/models'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WorkPopover } from '@/features/work'
-import { ComputerIcon, File01Icon, GridTableIcon, Message01Icon } from '@hugeicons/core-free-icons'
-import { I } from '@/components/ui/icon'
-import { SplitPanel, SplitTabs, type PaneProps, type SplitTab } from '@/components/split-panel'
+import { ComputerIcon } from '@hugeicons/core-free-icons'
+import { SplitPanel, type PaneProps } from '@/components/split-panel'
 import { PaneHead } from '@/components/window'
-import { CODER_LOOK, type Bot } from '@openhut/common/bots/bot.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import { LoadError } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
-import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { BOT_DIALOGS, botPath, artifactPath, goneBotPath, THREAD_PREFIX, threadRoute, type BotDialog } from '@/config/paths'
 import { fromOtherPage, hasParentEntry } from '@/app/routes'
-import { CoderMark } from '@/components/coder-mark'
 import { useLast, usePresence } from '@/lib/motion'
 import { useBot, useBots } from '@/db/bots'
-import { threadQuery, useDelegations } from '@/db/threads'
-import { Face } from '@/components/bot-face'
 import { ASKS } from '@/app/ask-slots'
 import { RequestError } from '@/lib/api-client'
 import { BOTS_KEY } from '@/lib/query-keys'
 import { PHONE, useMedia } from '@/lib/media'
+import { cn } from '@/lib/utils'
 import { navigate, open, Redirect, useOpen } from '@/lib/router'
-import { ArtifactCardLink, ArtifactName, ArtifactPane, ArtifactTabIcon, ArtifactTabLabel, NotesMarkdown } from '@/features/artifacts'
+import { ArtifactCardLink, ArtifactName, ArtifactPane, NotesMarkdown } from '@/features/artifacts'
 import { ChannelDialog, CustomizeDialog, DoesDialog, NewBotDialog, SetupDialog, SyncFace } from '@/features/bots'
-import { BrowserFloat, COMPUTER_PANE, ComputerDot, ComputerEmpty, ComputerPane, ComputerView, ScreenDot, type ScreenState } from '@/features/computer'
+import { BrowserFloat, COMPUTER_PANE, ComputerDot, ComputerEmpty, ComputerPane, ComputerView } from '@/features/computer'
 import { AddAppDialog, ForBot, ToolPermissionsDialog } from '@/features/connections'
 import { NewBotSteps } from '@/features/models'
 import { RoutinesDialog } from '@/features/routines'
-import { Chat, ChatMarkdown, ChatParts, FILE_PREFIX, FilePane, HeadIcon, TABLE_PREFIX, TablePane, ThreadPane, shownTitle, tabMark } from '@/features/threads'
+import { Chat, ChatMarkdown, ChatParts, FILE_PREFIX, FilePane, HeadIcon, TABLE_PREFIX, TablePane, ThreadPane } from '@/features/threads'
 import { WebhooksDialog } from '@/features/webhooks'
 
 
@@ -48,8 +45,8 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   // A dialog's URL has no artifact, so the open one is remembered and the right pane stays put.
   const inside = routeArtifact ?? (dialog ? LAST_ARTIFACT.get(botId) : undefined)
   // The main chat always stays put. A thread opens beside it, and what a thread opens is one level deeper.
-  const threadTab = threadId && `${THREAD_PREFIX}${botId}/${threadId}`
-  const artifactId = inside ?? threadTab
+  const threadPane = threadId && `${THREAD_PREFIX}${botId}/${threadId}`
+  const artifactId = inside ?? threadPane
   const fetched = useBot(botId)
   const last = useLast(fetched.data)
   // A list placeholder or a previous bot cannot grant access to private data.
@@ -71,8 +68,10 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const linked = BOT_DIALOGS.find((each) => each === opened)
   const [row, setRow] = useState<HTMLDivElement | null>(null)
   const [sheet, setSheet] = useState(false)
-  const [enlarged, setEnlarged] = useState(false)
-  useEffect(() => setEnlarged(false), [artifactId])
+  const [full, setFull] = useState<string>()
+  const enlarged = !!artifactId && full === artifactId
+  const enlarge = (on: boolean) => setFull(on ? artifactId : undefined)
+  useEffect(() => setFull((id) => id === artifactId ? id : undefined), [artifactId])
   const leave = () => {
     const parent = threadRoute({ botId, threadId: inside && threadId ? threadId : botId })
     if (hasParentEntry(history.state?.from, parent)) history.back()
@@ -82,7 +81,6 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const shownArtifact = useLast(artifactId)
   const [browsing, setBrowsing] = useState(false)
   const [floating, setFloating] = useState(false)
-  const [screenState, setScreenState] = useState<ScreenState>('load')
   const clearFloating = useCallback(() => setFloating(false), [])
   useEffect(() => { setFloating(false) }, [botId])
   useEffect(() => { if (artifactId === COMPUTER_PANE) setFloating(false) }, [artifactId])
@@ -99,25 +97,17 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
       opener.current = null
     }
   }, [phone, row, viewing, artifactPane.closing])
-  const [tabs, setTabs] = useState<string[]>([])
-  const activeTab = useRef<HTMLButtonElement>(null)
-  // Switching pane types remounts the tab strip, including the focused button.
-  const focusTab = () => requestAnimationFrame(() => {
-    if (document.activeElement === document.body) activeTab.current?.focus({ preventScroll: true })
-  })
-  const closeSplit = () => {
-    setEnlarged(false)
-    setTabs([])
-    if (inside && threadId && !sheet) navigate(botPath({ botId }))
-    else leave()
+  const close = () => {
+    enlarge(false)
+    leave()
   }
   // An empty area of the preview can leave focus on the document body.
   const escape = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || event.isComposing) return
     if (event.target !== document.body && !(event.target instanceof Node && row?.contains(event.target))) return
     if (overlayOpen()) return
-    if (enlarged) { setEnlarged(false); focusTab() }
-    else if (viewing) closeSplit()
+    if (enlarged) enlarge(false)
+    else if (viewing) close()
     else return
     event.preventDefault()
   })
@@ -126,22 +116,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
   }, [phone, row, viewing])
-  const pathOf = useRef(new Map<string, string>())
-  useEffect(() => {
-    if (threadId && threadTab) pathOf.current.set(threadTab, threadRoute({ botId, threadId }))
-    if (inside) pathOf.current.set(inside, artifactPath({ botId, threadId: threadId ?? botId, artifactId: inside }))
-    setTabs((list) => {
-      if (!artifactId) return []
-      const keep = list.filter((id) => !id.startsWith(THREAD_PREFIX) || id === threadTab || pathOf.current.get(id)?.startsWith(threadRoute({ botId, threadId: threadId ?? botId }) + '/a/'))
-      return [...new Set([...threadTab ? [threadTab] : [], ...keep, artifactId])]
-    })
-  }, [botId, threadId, threadTab, inside, artifactId])
-  const openTabs = useMemo(() => artifactId && !tabs.includes(artifactId) ? [...tabs, artifactId] : tabs, [artifactId, tabs])
-  const shownTabs = useLast(openTabs.length ? openTabs : undefined) ?? []
   const computerMounted = artifactPane.mounted && shownArtifact === COMPUTER_PANE
-  const threadTabs = openTabs.filter((id) => id.startsWith(THREAD_PREFIX)).map((id) => id.slice(THREAD_PREFIX.length).split('/'))
-  const delegated = useDelegations({ parentId: threadId ?? botId, enabled: threadTabs.length > 0 }).data
-  const tabThreads = useQueries({ queries: threadTabs.map(([leadId, id]) => threadQuery({ botId: leadId, threadId: id })) })
   const parts = useMemo(() => ({ Artifact: ArtifactCardLink, ArtifactName }), [])
   if (away) return <Redirect to={away} />
   if (!bot.data) return <div className="flex min-w-0 flex-1 phone:flex-col">
@@ -151,32 +126,17 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   // Keep interactive bot dialogs and the live computer session mounted across background refetches while still rejecting placeholders and errors.
   const canEdit = settled(fetched) && fetched.data?.id === botId && !!fetched.data.canEdit
   const dialogs = dialog || !linked ? <Dialogs bot={bot.data} canEdit={canEdit} dialog={dialog} detail={detail} /> : <Dialogs bot={bot.data} canEdit={canEdit} dialog={linked} detail={linkedDetail} onClose={() => open()} />
-  const pick = (id: string) => navigate(pathOf.current.get(id) ?? artifactPath({ botId, threadId: threadId ?? botId, artifactId: id }), !!artifactId)
-  const closeTab = (id: string) => {
-    if (id === threadTab) return closeSplit()
-    if (id === artifactId && threadTab) {
-      setTabs(openTabs.filter((each) => each !== id))
-      leave()
-      return
-    }
-    const left = openTabs.filter((each) => each !== id)
-    setTabs(left)
-    if (id !== artifactId) return
-    const next = left[Math.min(openTabs.indexOf(id), left.length - 1)]
-    if (next) pick(next)
-    else leave()
-  }
-  const computerOpen = viewing && openTabs.includes(COMPUTER_PANE)
-  const toggleComputer = () => computerOpen ? closeTab(COMPUTER_PANE) : pick(COMPUTER_PANE)
+  const pick = (id: string) => navigate(artifactPath({ botId, threadId: threadId ?? botId, artifactId: id }), !!artifactId)
+  const computerOpen = artifactId === COMPUTER_PANE
+  const toggleComputer = () => computerOpen ? close() : pick(COMPUTER_PANE)
   const data = bot.data
   const watched = canEdit && !!fetched.data?.browser
   const modal = !!dialog || !!overlay
-  const fullPane = enlarged || artifactId === COMPUTER_PANE
-  const coveredByPreview = viewing && (phone || narrow || sheet || fullPane)
+  const coveredByPreview = viewing && (phone || narrow || sheet || enlarged)
   const paneOf = (id: string) => {
     if (id === COMPUTER_PANE) return (props: PaneProps) => watched
-      ? <ComputerView bot={data} control={watched} sheet={props.sheet} onFloat={() => { setFloating(true); closeTab(COMPUTER_PANE) }} onState={setScreenState} onBrowsing={setBrowsing}>{({ screen, headerActions, actions, full }) => <ComputerPane preview={screen} headerActions={headerActions} actions={actions} sheet={props.sheet} bare={full} enlarged={props.enlarged} tabs={props.tabs} onClose={props.onClose} />}</ComputerView>
-      : <ComputerPane preview={<ComputerEmpty bot={data} />} sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onClose={props.onClose} />
+      ? <ComputerView bot={data} control={watched} sheet={props.sheet} onFloat={() => { setFloating(true); close() }} onBrowsing={setBrowsing}>{({ screen, headerActions, actions, full }) => <ComputerPane preview={screen} headerActions={headerActions} actions={actions} sheet={props.sheet} bare={full} enlarged={props.enlarged} onEnlarge={props.onEnlarge} onClose={props.onClose} />}</ComputerView>
+      : <ComputerPane preview={<ComputerEmpty bot={data} />} {...props} />
     if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} botId={botId} botName={data.name} asleep={data.asleep} threadId={threadId ?? botId} path={id.slice(FILE_PREFIX.length)} {...props} />
     if (id.startsWith(TABLE_PREFIX)) return (props: PaneProps) => <TablePane key={id} id={id.slice(TABLE_PREFIX.length)} {...props} />
     if (id.startsWith(THREAD_PREFIX)) {
@@ -190,28 +150,8 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     }
     return (props: PaneProps) => <ArtifactPane key={id} bot={data} artifactId={id} {...props} />
   }
-  const tabOf = (id: string): SplitTab => {
-    if (id === COMPUTER_PANE) return { id, icon: <I icon={ComputerIcon} size={14} />, label: `${data.name}’s computer`, badge: watched && <ScreenDot state={screenState} /> }
-    if (id.startsWith(FILE_PREFIX)) return { id, icon: <I icon={File01Icon} size={14} />, label: id.slice(FILE_PREFIX.length).split('/').at(-1) }
-    if (id.startsWith(TABLE_PREFIX)) return { id, icon: <I icon={GridTableIcon} size={14} />, label: 'Table' }
-    if (id.startsWith(THREAD_PREFIX)) {
-      const [leadId, tracked] = id.slice(THREAD_PREFIX.length).split('/')
-      const run = delegated?.find((each) => each.id === tracked)
-      const thread = tabThreads[threadTabs.findIndex((each) => each[1] === tracked)]?.data
-      const lead = bots.data?.find((each) => each.id === leadId)
-      const mark = tabMark({ said: thread?.messages, ran: run?.to, lead: leadId, viewer: botId })
-      const icon = { thread: <I icon={Message01Icon} size={14} />, face: lead && <Face bot={lead} size={14} snug label={lead.name} />, claude: <CoderMark coder="claude" size={14} />, codex: <CoderMark coder="codex" size={14} />, gemini: <CoderMark coder="gemini" size={14} /> }[mark]
-      const short = mark === 'thread' ? 'Thread' : mark === 'face' ? lead?.name : CODER_LOOK[mark].name
-      return { id, icon, short, label: run?.title ?? (thread ? shownTitle(thread.title) : 'Thread') }
-    }
-    return { id, icon: <ArtifactTabIcon id={id} />, label: <ArtifactTabLabel id={id} /> }
-  }
-  const items = openTabs.length ? openTabs : shownTabs
   const threadOpen = artifactId?.startsWith(THREAD_PREFIX)
-  const tabBar = shownArtifact && !(items.length === 1 && (phone || shownArtifact.startsWith(THREAD_PREFIX))) && <SplitTabs tabs={items.map(tabOf)} active={shownArtifact} activeTab={activeTab}
-    onPick={(id) => { pick(id); focusTab() }}
-    onClose={(id) => { closeTab(id); if (openTabs.length > 1) focusTab() }} />
-  const float = watched && !computerMounted && <BrowserFloat bot={data} forced={floating} onClearForced={clearFloating} onBrowsing={setBrowsing} onDock={() => { setFloating(false); pick(COMPUTER_PANE) }} />
+  const float = watched && !computerMounted && <BrowserFloat bot={data} forced={floating} onClearForced={clearFloating} onBrowsing={setBrowsing} onDock={() => pick(COMPUTER_PANE)} onFull={() => { setFull(COMPUTER_PANE); pick(COMPUTER_PANE) }} />
   const chat = (id: string) => <ErrorBoundary key={id}><Chat covered={modal || coveredByPreview} bot={data} threadId={id} asks={ASKS} actions={actions} float={float}
     onTitle={phone ? () => navigate(botPath({ botId, dialog: 'setup' })) : undefined} /></ErrorBoundary>
   const actions = <>
@@ -221,10 +161,10 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   return <>
     <SyncFace bot={bot.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={phone && !artifactPane.mounted ? undefined : setRow} className="relative flex min-w-0 flex-1">
-    <div hidden={!!artifactId && fullPane} className="group/chat relative flex min-w-0 flex-1 overflow-hidden">
+    <div className={cn('group/chat flex min-w-0 flex-1 overflow-hidden', enlarged ? 'invisible absolute inset-0' : 'relative')}>
       {chat(botId)}
     </div>
-    {artifactPane.mounted && shownArtifact && <SplitPanel activity={threadOpen} onSheet={setSheet} row={row} enlarged={fullPane} closing={artifactPane.closing} tabs={tabBar} onEnlarge={setEnlarged} onClose={closeSplit}>
+    {artifactPane.mounted && shownArtifact && <SplitPanel activity={threadOpen} onSheet={setSheet} row={row} enlarged={enlarged} closing={artifactPane.closing} onEnlarge={enlarge} onClose={close}>
       {paneOf(shownArtifact)}
     </SplitPanel>}
     </div></ChatParts></NotesMarkdown>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download01Icon, File01Icon, MusicNote01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
@@ -32,7 +32,7 @@ export function opensInPane(path: string): boolean {
   return Boolean(mediaTypeOf(path)) || TEXT.has(extOf(path))
 }
 
-export function FilePane({ botId, botName, asleep, threadId, path, sheet, still, enlarged, tabs, onEnlarge, onClose }: { botId: string; botName: string; asleep: boolean; threadId: string; path: string; sheet?: boolean; still?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+export function FilePane({ botId, botName, asleep, threadId, path, sheet, still, enlarged, onEnlarge, onClose }: { botId: string; botName: string; asleep: boolean; threadId: string; path: string; sheet?: boolean; still?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
   const phone = useMedia(PHONE)
   const ext = extOf(path)
   const type = mediaTypeOf(path)
@@ -67,7 +67,7 @@ export function FilePane({ botId, botName, asleep, threadId, path, sheet, still,
   useEffect(() => { if (waking) wakeUp() }, [waking, wakeUp])
   useEffect(() => setBroken(false), [asleep])
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
-    <PaneHead sheet={sheet} tabs={tabs} title={<span title={name} className="min-w-0 truncate font-medium">{name}</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose}>
+    <PaneHead sheet={sheet} title={<span title={name} className="min-w-0 truncate font-medium">{name}</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose}>
       <Button variant={phone ? 'float' : 'ghost'} size="icon" round={phone} aria-label="Download" title="Download" disabled={download.isPending} onClick={() => download.mutate()}><I icon={Download01Icon} size={16} className="phone:size-5" /></Button>
     </PaneHead>
     <Feedback className="px-4" error={download.error} message="Couldn’t download the file. Try Download again." />

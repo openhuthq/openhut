@@ -386,58 +386,64 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
 
 const STREAM_THROTTLE_MS = 50
 
+const READING_LINE_PX = 48
+const SETTLE_MS = 120
+
 function ChatFrame({ live = false, covered = false, child = false, bot, thread, composer, float, tools, onTitle, onFiles, sent, children }: { live?: boolean; covered?: boolean; child?: boolean; bot: Bot; thread?: ThreadWithMessages; composer?: ReactNode; float?: ReactNode; tools?: ReactNode; onTitle?: () => void; onFiles?: (files: File[]) => void; sent?: number; children: ReactNode }) {
   const phone = useMedia(PHONE)
   const back = usePhoneBack()
   const pose = useBotPose(bot)
-  const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll } = useStickToBottom({ initial: 'instant', resize: live && !phone && !instantMotion() ? 'smooth' : 'instant' })
+  const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll, state } = useStickToBottom({ initial: 'instant', resize: live && !phone && !instantMotion() ? 'smooth' : 'instant' })
   const pinned = useRef(true)
   // The stick-to-bottom hook observes messages, but the keyboard can resize the viewport.
   const followLatest = useCallback(() => {
-    if (pinned.current) void scrollToBottom({ animation: 'instant' })
-  }, [scrollToBottom])
+    if (phone ? pinned.current : state.isAtBottom) void scrollToBottom({ animation: 'instant' })
+  }, [phone, state, scrollToBottom])
   useLayoutEffect(() => {
     if (!scrollRef.current) return
     const resize = new ResizeObserver(followLatest)
     resize.observe(scrollRef.current)
     return () => resize.disconnect()
   }, [scrollRef, followLatest])
-  // Keep readers on the same visible message when the split changes the
-  // wrapping width. A pinned chat remains owned by useStickToBottom.
+  // Keep readers on the same line while the split changes the wrapping width.
+  // Rows are measured again a frame later, so the line is held until they settle.
+  // A pinned chat remains owned by useStickToBottom.
   useLayoutEffect(() => {
     const log = scrollRef.current
     const content = contentRef.current
     if (phone || !log || !content) return
     let width = log.clientWidth
     let anchor: { node: Element; top: number } | undefined
+    let frame = 0
+    let until = 0
+    const offset = (node: Element) => node.getBoundingClientRect().top - log.getBoundingClientRect().top
     const remember = () => {
-      if (log.clientWidth !== width) return
-      anchor = undefined
-      if (log.scrollHeight - log.clientHeight - log.scrollTop <= 2) return
-      const top = log.getBoundingClientRect().top
-      for (const node of content.children) {
-        const rect = node.getBoundingClientRect()
-        if (rect.bottom <= top) continue
-        anchor = { node, top: rect.top - top }
-        break
-      }
+      if (frame || log.clientWidth !== width || !log.checkVisibility({ visibilityProperty: true })) return
+      const box = log.getBoundingClientRect()
+      const node = document.elementsFromPoint(box.left + box.width / 2, box.top + READING_LINE_PX).find((each) => each !== content && content.contains(each))
+      anchor = node && { node, top: offset(node) }
+    }
+    const hold = () => {
+      if (anchor && !state.isAtBottom && content.contains(anchor.node)) log.scrollTop += offset(anchor.node) - anchor.top
+      frame = performance.now() < until ? requestAnimationFrame(hold) : 0
+      remember()
     }
     const resize = new ResizeObserver(() => {
       if (log.clientWidth === width) return
       width = log.clientWidth
-      if (anchor && content.contains(anchor.node)) {
-        log.scrollTop += anchor.node.getBoundingClientRect().top - log.getBoundingClientRect().top - anchor.top
-      }
-      remember()
+      until = performance.now() + SETTLE_MS
+      cancelAnimationFrame(frame)
+      hold()
     })
     resize.observe(log)
     log.addEventListener('scroll', remember, { passive: true })
     remember()
     return () => {
       resize.disconnect()
+      cancelAnimationFrame(frame)
       log.removeEventListener('scroll', remember)
     }
-  }, [phone, scrollRef, contentRef])
+  }, [phone, state, scrollRef, contentRef])
   const client = useQueryClient()
   const [loaded, setLoaded] = useState(!thread)
   useLayoutEffect(() => loaded ? undefined : onceLoaded({ client, images: () => [...contentRef.current?.querySelectorAll<HTMLImageElement>('img.h-auto') ?? []], done: () => {
@@ -469,19 +475,15 @@ function ChatFrame({ live = false, covered = false, child = false, bot, thread, 
         ? <Press className="flex h-11 min-w-0 items-center gap-2 rounded-lg px-1.5 text-ink" onClick={onTitle}><Face bot={bot} state={pose} size={28} /><span className="flex min-w-0 flex-col items-start"><span className="text-xs font-medium text-mute">Main chat</span><span className="max-w-full truncate text-base font-semibold">{bot.name}</span></span></Press>
         : retry || <span className="truncate">{bot.name}</span>}
       actions={head ? action : !pane && <span className="flex h-11 items-center [&>*]:size-11">{tools}</span>} />
-    : pane?.tabs ? <>
-      <PaneHead tabs={pane.tabs} onClose={pane.onClose} />
-      <PageHeader title={title} actions={<>{retry}{action}</>} className="mb-0 border-b border-hair px-2" />
-    </> : pane ? <PaneHead title={title} enlarged={pane.enlarged} onEnlarge={pane.onEnlarge} onClose={pane.onClose}>{retry}{action}</PaneHead> : <div className="still relative flex h-11 shrink-0 items-center gap-2 px-2">
+    : pane ? <PaneHead title={title} enlarged={pane.enlarged} onEnlarge={pane.onEnlarge} onClose={pane.onClose}>{retry}{action}</PaneHead> : <div className="still relative flex h-11 shrink-0 items-center gap-2 px-2">
       {retry}
       {head ? title : <PanelButton bot={bot} />}
       <span className="float ml-auto flex items-center gap-0.5">{tools}</span>
     </div>}
     <div className="@container flex min-h-0 flex-1 flex-col phone:[container-type:normal]">
-    <div className="flex min-h-0 flex-1 flex-col @min-[1100px]:has-[[data-float]]:[--float-room:336px] pr-(--float-room)">
     <div className="relative flex min-h-0 flex-1 flex-col">
     {!loaded && <div className="absolute inset-0 flex flex-col overflow-hidden px-8 pt-5 pb-5 phone:px-4 phone:pt-1"><ThreadSkeleton /></div>}
-    <div ref={scrollRef} className={cn(!loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-5 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-1')} aria-live="polite" onScroll={({ currentTarget }) => {
+    <div ref={scrollRef} className={cn(!loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-5 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-1')} aria-live="polite" onWheel={({ deltaY }) => { if (deltaY < 0) stopScroll() }} onScroll={({ currentTarget }) => {
         if (phone) pinned.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 2
       }}>
       <div ref={contentRef} className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-5 phone:gap-4">{source && <SourceLine source={source} title={thread.title} at={thread.createdAt} />}<PauseFollow value={stopScroll}>{children}</PauseFollow></div>
@@ -489,12 +491,12 @@ function ChatFrame({ live = false, covered = false, child = false, bot, thread, 
     <div className="relative h-0 px-8 phone:px-3"><div className="relative mx-auto max-w-[840px]">
       <Button variant="float" size="icon" round aria-label="Scroll to the latest message" aria-hidden={!away} tabIndex={away ? 0 : -1} title="Scroll to bottom" className={cn('absolute -top-12 left-1/2 -translate-x-1/2 transition-[opacity,scale] duration-150', !away && 'pointer-events-none scale-90 opacity-0')}
         onMouseDown={event => { if (phone) event.preventDefault() }} onClick={() => void scrollToBottom(instantMotion() ? 'instant' : undefined)}><I icon={ArrowDown02Icon} size={18} /></Button>
-    </div>{float}</div>
+    </div></div>
+    {float}
     </div>
     {thread?.id === bot.id && !pane && <StartFailure bot={bot} />}
     {!pane && <CreditAlert bot={bot} />}
     {composer}
-    </div>
     </div>
   </section>
 }

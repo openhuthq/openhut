@@ -21,13 +21,11 @@ const SLOW_MS = 5_000
 
 export const ACTION_WORDS: Record<string, string> = { open: 'Opened', navigate: 'Opened', click: 'Clicked', fill: 'Filled in', type: 'Typed', press: 'Pressed a key', scroll: 'Scrolled', snapshot: 'Read the page', get: 'Read the page', screenshot: 'Took a screenshot', back: 'Went back', forward: 'Went forward', reload: 'Reloaded' }
 
-type ComputerProps = { bot: Bot; control: boolean; sheet?: boolean; onFloat?: () => void; onState: (state: ScreenState) => void; onBrowsing: (browsing: boolean) => void; children: (parts: { screen: ReactNode; headerActions: ReactNode; actions: ReactNode; full: boolean }) => ReactNode }
+type ComputerProps = { bot: Bot; control: boolean; sheet?: boolean; onFloat?: () => void; onBrowsing: (browsing: boolean) => void; children: (parts: { screen: ReactNode; headerActions: ReactNode; actions: ReactNode; full: boolean }) => ReactNode }
 
 export function ComputerView(props: ComputerProps) {
   const out = useCredits().data?.left === 0
-  const { onState, children } = props
-  useEffect(() => { if (out) onState('fail') }, [out, onState])
-  if (out) return children({ headerActions: null, actions: null, full: false, screen: <section role="alert" className="m-auto flex w-full max-w-md flex-col items-center gap-3 overflow-auto rounded-xl bg-card p-5 text-ink">
+  if (out) return props.children({ headerActions: null, actions: null, full: false, screen: <section role="alert" className="m-auto flex w-full max-w-md flex-col items-center gap-3 overflow-auto rounded-xl bg-card p-5 text-ink">
     <I icon={ComputerRemoveIcon} size={32} className="text-mute" />
     <strong className="text-base font-medium text-ink">Out of credits</strong>
     <a href={withBase('/settings/billing')} className="text-sm font-medium text-ink underline underline-offset-2">View billing</a>
@@ -35,7 +33,7 @@ export function ComputerView(props: ComputerProps) {
   return <ConnectedComputer {...props} />
 }
 
-function ConnectedComputer({ bot, control, sheet, onFloat, onState, onBrowsing, children }: ComputerProps) {
+function ConnectedComputer({ bot, control, sheet, onFloat, onBrowsing, children }: ComputerProps) {
   const client = useQueryClient()
   const live = useLive(bot.id, { open: true, onCreditsOut: () => void client.invalidateQueries({ queryKey: CREDITS_KEY }) })
   const up = !!live.liveUrl
@@ -70,8 +68,6 @@ function ConnectedComputer({ bot, control, sheet, onFloat, onState, onBrowsing, 
   const name = bot.name
   useEffect(() => onBrowsing(live.busy), [live.busy, onBrowsing])
   useEffect(() => () => onBrowsing(false), [onBrowsing])
-  useEffect(() => onState(screenState), [screenState, onState])
-  useEffect(() => () => onState('load'), [onState])
   useEffect(() => {
     if (!mine) return
     setLastInput(Date.now())
@@ -145,20 +141,6 @@ function useFull(sheet?: boolean) {
     }
   }, [on])
   return [on, setFull] as const
-}
-
-export type { ScreenState }
-
-const PILL: Record<ScreenState, [string, string]> = {
-  wake: ['Starting', 'animate-blink bg-[#9AB7FF]'],
-  load: ['Loading', 'animate-blink bg-hue-amber'],
-  live: ['Live', 'bg-fail'],
-  fail: ['Offline', 'bg-mute-2'],
-}
-
-export function ScreenDot({ state, className }: { state: ScreenState; className?: string }) {
-  const [word, dot] = PILL[state]
-  return <i role="img" aria-label={word} title={word} className={cn('size-[6px] shrink-0 rounded-full', dot, className)} />
 }
 
 function ScreenWaiting({ state, reason, onRetry }: { state: ScreenState; reason?: string; onRetry: () => void }) {

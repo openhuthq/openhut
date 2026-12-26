@@ -16,10 +16,10 @@ export function keepTable({ text, table }: { text: string; table: ReactNode }): 
   return id
 }
 
-export function TablePane({ id, sheet, enlarged, tabs, onEnlarge, onClose }: { id: string; sheet?: boolean; enlarged?: boolean; tabs?: ReactNode; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+export function TablePane({ id, sheet, enlarged, onEnlarge, onClose }: { id: string; sheet?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
   const table = TABLES.get(id)
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
-    <PaneHead sheet={sheet} tabs={tabs} title={<span className="font-medium">Table</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} />
+    <PaneHead sheet={sheet} title={<span className="font-medium">Table</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} />
     <div className="relative min-h-0 flex-1 overflow-auto">
       {table
         ? <FullTable>{table}</FullTable>

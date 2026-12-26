@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { asCoder, askerOf, coderOf, deliveryOf, messageRef, queuedDelivery, leadAsked, senderOf, tabMark, threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
+import { asCoder, askerOf, coderOf, deliveryOf, messageRef, queuedDelivery, leadAsked, senderOf, threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
 
 type Said = { id: string; role: string; metadata?: unknown }
 const ask: Said = { id: 'm1', role: 'user', metadata: { to: ['chief', 'ops'] } }
@@ -77,14 +77,6 @@ test('a live row in a run wears the coder, other rows and plain threads stay as 
 test('a steer in a run is known by the bot that asked', () => {
   assert.equal(askerOf({ id: 'm1', role: 'user', metadata: { author: 'Video Production', asked: { agentId: 'ag_video', threadId: 'ag_video' } } }), 'ag_video')
   assert.equal(askerOf({ id: 'm1', role: 'user', metadata: { author: 'ann@acme.com' } }), undefined)
-})
-
-test('a thread tab wears the coder, the other bot leading it, or the thread icon', () => {
-  const run: Said = { id: 'm2', role: 'assistant', metadata: { coder: 'claude' } }
-  assert.equal(tabMark({ said: [ask, run], lead: 'chief', viewer: 'chief' }), 'claude')
-  assert.equal(tabMark({ ran: 'codex', lead: 'chief', viewer: 'chief' }), 'codex')
-  assert.equal(tabMark({ said: [ask], lead: 'chief', viewer: 'chief' }), 'thread')
-  assert.equal(tabMark({ said: [ask], lead: 'ops', viewer: 'chief' }), 'face')
 })
 
 test('a persisted follow-up replaces its queued copy in the same row', () => {
