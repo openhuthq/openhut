@@ -4,6 +4,7 @@ import { normalizeContext, createModels, createProvider, type Model, type Provid
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { openAICodexResponsesApi } from '@earendil-works/pi-ai/api/openai-codex-responses.lazy'
+import { AssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream'
 import { CodemodeSandbox, type CodemodeRunOptions } from '@earendil-works/pi-codemode'
 import { GenerationTask, Harness, createRegistry, defineExtension, defineTool, hook, type Conversation, type Extension, type ToolRegistration, type ConversationId } from '@earendil-works/pi-durable'
 import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode'
@@ -155,18 +156,52 @@ function streamsOf({ api, token }: { api: ModelApi; token: string }): ProviderSt
   if (api === 'anthropic') return anthropicMessagesApi()
   if (api === 'openai') return openAICompletionsApi()
   if (api === 'antigravity') return antigravityApi({ token })
+  return codexStreams(token)
+}
+
+const codexFailure = z.object({ error: z.object({ code: z.string().nullish(), type: z.string().nullish() }) })
+
+async function codexLimit(response: Response) {
+  const error = codexFailure.safeParse(await response.json().catch(() => null)).data?.error
+  switch (error?.code || error?.type) {
+    case 'usage_limit_reached': return undefined // Keep the SDK's plan and reset time.
+    case 'usage_not_included': return 'This request is not included in your ChatGPT plan.'
+    case 'rate_limit_exceeded': return 'ChatGPT rate limit reached. Try again later.'
+    default: return response.status === 429 ? 'ChatGPT rejected the request (HTTP 429). Try again later.' : undefined
+  }
+}
+
+export function codexStreams(token: string): ProviderStreams {
   const codex = openAICodexResponsesApi()
-  const fetchAs = (url: string | URL | Request, init?: RequestInit) => {
-    const headers = new Headers(init?.headers)
-    headers.set('authorization', `Agent ${token}`)
-    headers.delete('chatgpt-account-id')
-    return fetch(url, { ...init, headers })
+  // pi-ai uses the original response for retry decisions but collapses distinct
+  // errors into a quota message. Only replace the final error, per request.
+  const wrap = (stream: ProviderStreams['stream']): ProviderStreams['stream'] => (model, context, options) => {
+    let limit: Promise<string | undefined> | undefined
+    const fetchAs = async (url: string | URL | Request, init?: RequestInit) => {
+      limit = undefined
+      const headers = new Headers(init?.headers)
+      headers.set('authorization', `Agent ${token}`)
+      headers.delete('chatgpt-account-id')
+      const response = await fetch(url, { ...init, headers })
+      if (!response.ok) limit = codexLimit(response.clone())
+      return response
+    }
+    const output = new AssistantMessageEventStream()
+    const source = stream(model, context, { ...options, transport: 'sse', fetch: fetchAs, onPayload: verbose(options?.onPayload) })
+    async function forward() {
+      for await (const event of source) {
+        if (event.type === 'error' && event.reason === 'error' && limit) {
+          const message = await limit
+          if (message) event.error.errorMessage = message
+        }
+        output.push(event)
+      }
+      output.end()
+    }
+    void forward()
+    return output
   }
-  return {
-    ...codex,
-    stream: (model, context, options) => codex.stream(model, context, { ...options, transport: 'sse', fetch: fetchAs, onPayload: verbose(options?.onPayload) }),
-    streamSimple: (model, context, options) => codex.streamSimple(model, context, { ...options, transport: 'sse', fetch: fetchAs, onPayload: verbose(options?.onPayload) }),
-  }
+  return { ...codex, stream: wrap(codex.stream), streamSimple: wrap(codex.streamSimple) }
 }
 
 type OnPayload = (payload: unknown, model: Model<string>) => unknown

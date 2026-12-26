@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context'
 import { DatabaseSync } from 'node:sqlite'
 import { loop } from '../../src/loop/index.ts'
-import { codemode as described, library, longestSleep } from '../../src/loop/library.ts'
+import { normalizeContext, type Model } from '@earendil-works/pi-ai'
+import { codemode as described, codexStreams, library, longestSleep } from '../../src/loop/library.ts'
 import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode'
 import { sleep } from '../../src/server/bots/sleep.ts'
 import { gatewayServer } from '../../src/server/gateway/gateway-server.ts'
@@ -15,6 +16,32 @@ import { botService } from '../../src/server/bots/bot-service.ts'
 import { config } from '../../src/server/platform/config.ts'
 import { db, migrate } from '../../src/server/platform/db.ts'
 import { removal } from '../../src/server/bots/removal.ts'
+
+test('Codex distinguishes quota, plan access and throttling without leaking the response', async (t) => {
+  const model: Model<string> = {
+    id: 'gpt-6.2-sol', name: 'Codex', api: 'openai-codex-responses', provider: 'openhut-test',
+    baseUrl: 'https://gateway.invalid/u/codex', input: ['text'], reasoning: false,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 100000, maxTokens: 1000,
+  }
+  const context = normalizeContext({ messages: [{ role: 'user', content: 'Hello', timestamp: 1 }] })
+  const apiKey = `test.${Buffer.from(JSON.stringify({ 'https://api.openai.com/auth': { chatgpt_account_id: 'test' } })).toString('base64url')}.test`
+  const streams = codexStreams('test')
+  const request = t.mock.method(globalThis, 'fetch')
+  for (const [status, error, expected] of [
+    [429, { code: 'usage_limit_reached', plan_type: 'plus' }, /ChatGPT usage limit \(plus plan\)/],
+    [403, { type: 'usage_not_included' }, /not included in your ChatGPT plan/],
+    [429, { code: 'rate_limit_exceeded' }, /rate limit/i],
+    [429, { code: 'unknown' }, /HTTP 429/],
+    [400, { message: 'Invalid model' }, /Invalid model/],
+  ] as const) {
+    request.mock.mockImplementation(async () => Response.json({ error, private: 'secret' }, { status }))
+    for (const method of ['stream', 'streamSimple'] as const) {
+      const result = await streams[method](model, context, { apiKey, maxRetries: 0 }).result()
+      assert.match(result.errorMessage ?? '', expected)
+      assert.doesNotMatch(result.errorMessage ?? '', /secret/)
+    }
+  }
+})
 
 test('the terminal finds the longest sleep anywhere in a command', () => {
   assert.equal(longestSleep('sleep 170'), 170)
