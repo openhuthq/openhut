@@ -59,11 +59,12 @@ export const threadController = defineController(async (app) => {
   })
 
   app.post('/:id/retries', RetryRequest, async (req) => {
-    const started = threadService.nextTurn(req.params.id, RETRY_WAIT_MS)
-    await threadService.chat({ actor: req.actor, id: req.params.id, body: { trigger: 'regenerate-message', messageId: req.body.messageId }, at: arrived.get(req) })
-    await chat.flush(req.params.id).catch((err: unknown) => log.warn({ event: 'thread.retry_failed', thread: req.params.id, error: messageOf(err) }))
+    const id = await threadService.retryTarget({ actor: req.actor, id: req.params.id, messageId: req.body.messageId })
+    const started = threadService.nextTurn(id, RETRY_WAIT_MS)
+    await threadService.chat({ actor: req.actor, id, body: { trigger: 'regenerate-message', messageId: req.body.messageId }, at: arrived.get(req) })
+    await chat.flush(id).catch((err: unknown) => log.warn({ event: 'thread.retry_failed', thread: id, error: messageOf(err) }))
     await started
-    return threadService.get({ id: req.params.id, actor: req.actor })
+    return threadService.get({ id: req.params.id, actor: req.actor, includeTasks: true })
   })
 
   app.post('/:id/stops', StopRequest, async (req) => {

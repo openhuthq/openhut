@@ -10,7 +10,7 @@ import { BOT_HOME, ChatMessage, TURN, type ReadTurn, fileInHome, PLAYABLE, THREA
 import { WebhookCallMeta } from '@openhut/common/webhooks/webhook.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
 import { isCoder, type Coder } from '@openhut/common/bots/coder.ts'
-import { replyText } from '@openhut/common/threads/reply.ts'
+import { replyOf, replyText } from '@openhut/common/threads/reply.ts'
 import { rangeOf } from '@openhut/common/range.ts'
 import type { Deleted } from '@openhut/common/api.ts'
 import { bot as autonomous } from '../../core/bot.ts'
@@ -214,8 +214,26 @@ export const threadService = {
     if (includeTasks && actor && !chat.row) {
       const ids = new Set(messages.map(message => message.id))
       tasks = ids.size ? await threadService.list({ actor, agentId: id, anchors: { view, ids } }) : []
+      // list has already loaded these histories together.
+      const reports = (await Promise.all(tasks.map(async task => {
+        if (task.source !== 'app' || task.readOnly || task.place) return []
+        return coderReports(task.id, await saidOf({ id: task.id, agent: chat.agent }))
+      }))).flat()
+      if (reports.length) {
+        messages.push(...reports)
+        messages.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+      }
     }
     return { ...threadOf({ chat, said, view }), ...parent && { parentId: parent.parent_id }, ...sleep.starting(chat.agent.id, id) && { computerStarting: true }, messages, tasks }
+  },
+
+  async retryTarget({ actor, id, messageId }: { actor: Caller; id: string; messageId: string }): Promise<string> {
+    if (id.startsWith('th_') || await threadService.message({ threadId: id, messageId })) return id
+    // Only redirect retries for reports that this person can see in Main.
+    const main = await threadService.get({ id, actor, includeTasks: true })
+    const report = main.messages.find(message => message.id === messageId)
+    const taskId = report && metaOf(report).taskId
+    return typeof taskId === 'string' && main.tasks?.some(task => task.id === taskId) ? taskId : id
   },
 
   async view({ actor, id }: { actor: Caller; id: string }): Promise<Thread> {
@@ -1128,6 +1146,25 @@ function keepSaid({ id, rows }: { id: string; rows: Promise<{ id: string; body: 
   return found
 }
 
+// Only a delegation from Main has an overheard copy of the person's prompt.
+// Keep a single stored answer in the task. Copying it into Main's turn history
+// would advance cutOf() past unrelated requests that are still waiting.
+function coderReports(taskId: string, said: Said[]): ChatMessage[] {
+  const root = said[0]?.message
+  if (root?.role !== 'user' || !metaOf(root).overheard || !root.id.endsWith('root' + taskId)) return []
+  const completions = new Set<string>()
+  const reports: ChatMessage[] = []
+  for (const { message } of said) {
+    const { ref, answered, silent, notice, wake } = metaOf(message)
+    if (!wake) continue
+    if (message.role === 'user' && silent && typeof ref === 'string' && ref.startsWith('coder:')) completions.add(message.id)
+    if (message.role !== 'assistant' || silent || notice || typeof answered !== 'string' || !completions.has(answered)) continue
+    const parts = replyOf(withoutPlumbing(message).parts).reply.filter(part => part.type !== 'reasoning' && part.type !== 'data-work')
+    if (parts.length) reports.push({ ...message, parts, metadata: { ...metaOf(message), taskId } })
+  }
+  return reports
+}
+
 function factsOf({ said, lead, main }: { said: Said[]; lead: string; main: boolean }): Facts {
   const held = facts.get(said)
   if (held?.lead === lead) return held
@@ -1163,6 +1200,9 @@ async function write({ chat, message: given, session }: { chat: Chat; message: C
   if (chat.row) await db.updateTable('thread').set({ archived_at: null }).where('id', '=', chat.id).where('archived_at', 'is not', null).execute()
   if (chat.row) await threadMembers.revive(chat.id)
   emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
+  if (chat.row?.root_id && message.role === 'assistant' && isWake(message) && !metaOf(message).silent) {
+    emit({ name: 'thread.updated', target: { type: 'thread', id: chat.agent.id, agentId: chat.agent.id } })
+  }
 }
 
 // Each bot a message tags is kept by id, so the chip still names it after a rename.

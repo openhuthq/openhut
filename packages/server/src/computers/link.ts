@@ -16,7 +16,10 @@ const calls = new Map<string, { computerId: string; take: (socket: WebSocket) =>
 // The connections computers keep open to this server. Nothing here reaches out to them: a call asks the computer to dial back.
 export const link = {
   hello: (computerId: string): Hello | undefined => links.get(computerId)?.hello,
-  up: (computerId: string): boolean => links.has(computerId) && !links.get(computerId)!.hello?.leaving,
+  up(computerId: string): boolean {
+    const hello = links.get(computerId)?.hello
+    return !!hello && !hello.leaving
+  },
   updating: (computerId: string): boolean => Date.now() - (left.get(computerId) ?? 0) < UPDATING_MS,
   full: (computerId: string): boolean => (links.get(computerId)?.hello?.freeGb ?? FULL_GB) < FULL_GB,
 

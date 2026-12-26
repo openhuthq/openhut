@@ -1217,3 +1217,34 @@ test('the card skips copied roots, notices, wakes, silent turns, work and supers
   await threadService.save({ threadId: id, message: { id: placedId(at + 5), role: 'user', parts: [{ type: 'text', text: 'A teammate' }], metadata: { author: 'mate@example.com' } } })
   assert.deepEqual((await view()).firstReply, { preview: 'A teammate', previewBy: 'mate@example.com' })
 })
+
+test('a coder report appears in Main after the progress reply, without answering a newer request', async () => {
+  const botId = 'ag_reporter'
+  await db.insertInto('agent').values({ id: botId, name: 'Reporter', owner_id: OWNER.id, instructions: '# Reporter', model: 'sonnet', net: 196, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  const at = Date.now()
+  const root = placedId(at)
+  await threadService.add({ threadId: botId, messages: [{ id: root, role: 'user', parts: [{ type: 'text', text: 'Audit the keyboard' }] }] })
+  const task = await threadService.startOn({ botId, messageId: root, to: [] })
+  await threadService.add({ threadId: botId, messages: [
+    { id: placedId(at + 1), role: 'assistant', parts: [{ type: 'text', text: 'Checking' }], metadata: { taskId: task, answered: root } },
+    { id: placedId(at + 2), role: 'user', parts: [{ type: 'text', text: 'Another request' }] },
+  ] })
+  const ref = 'coder:th_audit:557177:done'
+  const answered = threadService.inboundId({ threadId: task, at: new Date(at + 3), ref })
+  const result = placedId(at + 4)
+  await threadService.add({ threadId: task, messages: [
+    { id: answered, role: 'user', parts: [{ type: 'text', text: 'Internal instructions' }], metadata: { wake: true, silent: true, ref } },
+    { id: result, role: 'assistant', parts: [{ type: 'text', text: 'Double keyboard inset' }], metadata: { wake: true, answered } },
+    { id: placedId(at + 5), role: 'assistant', parts: [{ type: 'text', text: 'Other activity' }], metadata: { wake: true, answered: 'unrelated' } },
+  ] })
+  const main = async () => (await messagesOf(botId)).map(m => replyText(m.parts))
+  assert.deepEqual(await main(), ['Audit the keyboard', 'Checking', 'Another request', 'Double keyboard inset'])
+  const retry = () => threadService.retryTarget({ actor: OWNER, id: botId, messageId: result })
+  assert.equal(await retry(), task)
+  assert.equal(await threadService.retryTarget({ actor: OWNER, id: 'ag_chatcard', messageId: result }), 'ag_chatcard')
+  assert.equal((await threadService.unanswered({ threadId: botId, botId })).length, 1)
+  assert.equal((await messagesOf(task)).filter(m => m.id === result).length, 1)
+  await threadService.delete({ actor: OWNER, id: botId, uploads: [] })
+  assert.deepEqual(await main(), [])
+  assert.equal(await retry(), botId)
+})
