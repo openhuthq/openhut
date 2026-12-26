@@ -37,7 +37,7 @@ export function useInboxAsks() {
 
 export function useAnswer(botId: string, { now = false }: { now?: boolean } = {}) {
   const hold = useContext(HoldAnswer)
-  const answer = useMutation({ mutationFn: (given: Answer) => sendAnswer({ botId, answer: given }) })
+  const answer = useMutation({ mutationKey: ['answer', botId], mutationFn: (given: Answer) => sendAnswer({ botId, answer: given }) })
   const mutate: typeof answer.mutate = hold && !now ? (given) => hold(given) : answer.mutate
   return { ...answer, mutate }
 }

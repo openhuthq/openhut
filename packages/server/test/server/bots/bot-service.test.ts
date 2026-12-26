@@ -101,9 +101,13 @@ test('a new bot can be shared with the team as it is made', async () => {
 })
 
 test('a new bot has Browser on when this computer can run one', async () => {
-  agentd.features.browser = true
-  assert.equal((await botService.create({ actor: owner, name: 'Scout' })).browser, true)
-  agentd.features.browser = false
+  const { createMemoryBrowsers, setBrowsers } = await import('../../../src/plugins/computer/browsers.ts')
+  setBrowsers(createMemoryBrowsers())
+  try {
+    assert.equal((await botService.create({ actor: owner, name: 'Scout' })).browser, true)
+  } finally {
+    setBrowsers({ available: () => false, open: async () => { throw new Error('off') }, liveUrl: ({ session }) => session.liveUrl, close: async () => ({ seconds: 0, usd: 0 }) })
+  }
 })
 
 test('a deleted bot leaves this computer', async () => {

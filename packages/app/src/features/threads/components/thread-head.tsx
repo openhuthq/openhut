@@ -28,9 +28,12 @@ export function HeadIcon({ icon, label, active, badge, onClick, ref }: { ref?: R
 export function ThreadHead({ thread, phone }: { thread: ThreadWithMessages; phone: boolean }) {
   const coder = coderOf(thread.messages)
   const title = shownTitle(thread.title)
-  return <span className="flex min-w-0 items-center gap-2 px-2 py-1 text-base font-semibold text-ink">
-    {coder && phone ? <CoderMark coder={coder} size={24} /> : phone && <ThreadFaces ids={membersOf(thread)} size={24} />}
-    <span title={title} className="line-clamp-2 select-text [overflow-wrap:anywhere]">{title}</span>
+  const icon = coder || thread.replyCoders?.[0]
+  const review = !thread.archived && !thread.activeWork && thread.progress?.state === 'in_review'
+  return <span className="flex min-w-0 items-center gap-2 px-2 py-1 text-sm font-medium text-ink">
+    {icon ? <CoderMark coder={icon} size={19} /> : phone && <ThreadFaces ids={membersOf(thread)} size={24} />}
+    <span title={title} className="truncate leading-5 select-text">{title}</span>
+    {review && <span className="shrink-0 text-caption text-hue-green">In review</span>}
   </span>
 }
 
@@ -88,6 +91,6 @@ export function ContinueBar({ thread }: { thread: SourcedThread }) {
 export function PanelButton({ bot }: { bot: Bot }) {
   const pose = useBotPose(bot)
   return <Tooltip label="Bot settings"><a href={botPath({ botId: bot.id, dialog: 'setup', detail: 'general' })} aria-label={`Open ${bot.name}’s settings`} className="absolute top-1.5 left-1/2 flex h-8 max-w-[50%] -translate-x-1/2 items-center gap-2 rounded-lg border-[0.5px] border-hair bg-card px-2.5 text-caption font-medium text-ink no-underline hover:bg-hover phone:hidden">
-    <Face bot={bot} state={pose} size={22} snug /><span className="truncate">{bot.name}</span>
+    <Face bot={bot} state={pose} size={22} snug /><span className="truncate">{bot.name}</span><span className="shrink-0 text-xs text-mute">Main chat</span>
   </a></Tooltip>
 }

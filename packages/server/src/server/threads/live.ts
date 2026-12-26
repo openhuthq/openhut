@@ -9,6 +9,7 @@ const typists = new Map<string, Map<string, NodeJS.Timeout>>()
 const bots = new Map<string, Map<string, BotLive>>()
 const turns = new Map<string, string>()
 const owners = new Map<string, string>()
+const tasks = new Map<string, string>()
 const watchers: (() => void)[] = []
 
 export const liveThreads = {
@@ -57,8 +58,15 @@ export const liveThreads = {
     }
   },
 
+  task(botId: string, taskId: string) {
+    if (!turns.has(botId + '\n' + botId)) return
+    tasks.set(botId, taskId)
+    changed()
+  },
+
   turn({ thread, botId, turnId, answering }: { thread: string; botId: string; turnId: string; answering: string[] }): LiveTurnHandle {
     const key = `${thread}\n${botId}`
+    if (thread === botId) tasks.delete(botId)
     turns.set(key, turnId)
     const mine = () => turns.get(key) === turnId
     const setBot = (bot: BotLive) => {
@@ -80,6 +88,7 @@ export const liveThreads = {
       between: () => setBot({ state: 'thinking', ...base }),
       end: () => {
         if (!mine()) return
+        if (thread === botId) tasks.delete(botId)
         turns.delete(key)
         bots.get(thread)?.delete(botId)
         if (!bots.get(thread)?.size) bots.delete(thread)
@@ -97,7 +106,7 @@ export const liveThreads = {
       board.set(botId, found)
       return found
     }
-    for (const [thread, running] of bots) for (const [botId, bot] of running) of(botId).threads.push({ id: thread, agent: bot, typing: botId === owners.get(thread) ? typingPeople(thread) : [] })
+    for (const [thread, running] of bots) for (const [botId, bot] of running) of(botId).threads.push({ id: thread, ...thread === botId && { taskId: tasks.get(botId) }, agent: bot, typing: botId === owners.get(thread) ? typingPeople(thread) : [] })
     for (const [thread, botId] of owners) {
       const typing = typingPeople(thread)
       if (typing.length && !bots.get(thread)?.has(botId)) of(botId).threads.push({ id: thread, agent: IDLE, typing })

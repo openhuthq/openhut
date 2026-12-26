@@ -1,3 +1,4 @@
+import { useIsMutating } from '@tanstack/react-query'
 import { createContext, useContext, type ReactNode } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { CancelCircleIcon, CheckmarkCircle02Icon, Clock01Icon, Undo02Icon } from '@hugeicons/core-free-icons'
@@ -33,7 +34,12 @@ export function RequestCard({ bot, change, action, title, description = change.d
   const Icon = useContext(ChatAskIcon)
   const pending = change.status === 'open'
   const why = typeof description === 'string' ? <Md text={description} compact /> : description
-  if (useContext(HoldAnswer)) return <div className="flex min-w-0 flex-col gap-3 text-base phone:text-[16px]">
+  const hold = useContext(HoldAnswer)
+  const sending = useIsMutating({ mutationKey: ['answer', bot.id], predicate: mutation => (mutation.state.variables as { id?: string } | undefined)?.id === change.id })
+  if (sending) return <div data-ask role="status" className="flex min-h-8 items-center gap-2 text-caption text-mute">
+    <span className="size-3 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" />Sending your answer…
+  </div>
+  if (hold) return <div className="flex min-w-0 flex-col gap-3 text-base phone:text-[16px]">
     {why && <span className="text-mute [overflow-wrap:anywhere]">{why}</span>}
     {children}
     <ErrorNote message={error} />

@@ -26,7 +26,7 @@ const ROOM = 50_000
 export const GO_ON = 'Your session was cut off, most likely because the computer restarted. Check where things stand, then carry on with the task and finish it.'
 
 export type Run = Selectable<Database['delegation']> & { coder: Coder }
-type Ended = { status: 'paused' | 'done' | 'failed'; text: string }
+type Ended = { reason?: string; status: 'paused' | 'done' | 'failed'; text: string }
 
 const READER = `const fs=require("fs");const [file,pidFile,from]=process.argv.slice(1);let alive=false;try{const p=Number(fs.readFileSync(pidFile,"utf8"));try{process.kill(-p,0)}catch{process.kill(p,0)}alive=!fs.existsSync(file+".exit")}catch{}
 let size=0;try{size=fs.statSync(file).size}catch{}const start=Number(from);const buf=Buffer.alloc(Math.max(0,Math.min(size-start,${READ_BYTES})));
@@ -48,7 +48,7 @@ cli.on("exit",(code)=>{watcher.close();clearTimeout(soon);clearInterval(beat);fs
 
 export const folder = (cwd: string): string => cwd === '~' || cwd.startsWith('~/') ? `"$HOME"${quoted(cwd.slice(1))}` : quoted(cwd)
 
-export const PROGRESS = { working: 'working', paused: 'needs_you', failed: 'needs_you', done: 'done' } as const
+export const PROGRESS = { working: 'working', paused: 'blocked', failed: 'blocked', done: 'done' } as const
 
 function launch({ row, prompt, resume, append = false, env = '' }: { row: Run; prompt: string; resume: boolean; append?: boolean; env?: string }) {
   const adapter = adapters[row.coder]
@@ -66,14 +66,15 @@ export const runOf = async ({ threadId, botId }: { threadId: string; botId?: str
   return (botId ? query.where('lead_id', '=', botId) : query).executeTakeFirst() as Promise<Run | undefined>
 }
 
-const waitingOn = (ended: { status: Status | 'paused'; text: string }): string | null => {
+const waitingOn = (ended: Ended): string | null => {
   if (ended.status === 'done') return null
-  if (ended.status === 'paused') return 'a message to carry on'
+  if (ended.reason) return ended.reason
+  if (ended.status === 'paused') return ended.text || 'Work paused.'
   return ended.text || 'a message to try again'
 }
 
-async function progress({ threadId, status, waiting = null, plan }: { threadId: string; status: keyof typeof PROGRESS; waiting?: string | null; plan?: Step[] }): Promise<void> {
-  const row = await db.updateTable('thread').set({ progress_state: PROGRESS[status], waiting_on: waiting, progress_at: new Date(), ...plan && { steps: JSON.stringify(plan) } }).where('id', '=', threadId).returning('agent_id').executeTakeFirst()
+async function progress({ threadId, status, waiting = null, plan }: { threadId: string; status: keyof typeof PROGRESS | 'approval'; waiting?: string | null; plan?: Step[] }): Promise<void> {
+  const row = await db.updateTable('thread').set({ progress_state: status === 'approval' ? 'needs_you' : PROGRESS[status], waiting_on: waiting, progress_at: new Date(), ...plan && { steps: JSON.stringify(plan) } }).where('id', '=', threadId).returning('agent_id').executeTakeFirst()
   if (row) emit({ name: 'thread.updated', target: { type: 'thread', id: threadId, agentId: row.agent_id } })
 }
 
@@ -136,7 +137,12 @@ async function carryOn({ row, prompt }: { row: Run; prompt: string }): Promise<v
   const session = row.session || adapters[row.coder].newSession?.() || ''
   if (session !== row.session) await db.updateTable('delegation').set({ session }).where('thread_id', '=', row.thread_id).execute()
   const next = { ...row, status: 'working' as const, reply_id: replyId, read_to: 0, session }
-  const ran = await sleep.awake(row.lead_id).then(() => launch({ row: next, prompt, resume: !!row.reply_id && !!row.session })).catch((err: unknown) => ({ code: -1, output: messageOf(err) }))
+  try {
+    await sleep.awake(row.lead_id, row.thread_id)
+  } catch (err) {
+    return end({ row: next, ended: { status: 'failed', reason: 'The workspace didn’t start.', text: `Didn't start: ${messageOf(err).slice(-500)}` }, wake: false })
+  }
+  const ran = await launch({ row: next, prompt, resume: !!row.reply_id && !!row.session }).catch((err: unknown) => ({ code: -1, output: messageOf(err) }))
   if (ran.code !== 0) return end({ row: next, ended: { status: 'failed', text: `Didn't start: ${ran.output.trim().slice(-500) || 'its computer gave no answer'}` }, wake: false })
   await checked.send(row.thread_id, { threadId: row.thread_id }, { afterMs: CHECK_MS })
   keepFiles({ row: next, text: prompt, at: `brief-${Date.now()}` })
@@ -207,7 +213,7 @@ async function end({ row, ended, wake = true }: { row: Run; ended: Ended; wake?:
     await inbox.receive({ botId: row.lead_id, where: row.parent_id, said: [{ ref: `coder:${row.thread_id}:${row.read_to}:${ended.status}`, at: new Date(), author: nameOf(row.coder), text: `${summary}\n${nextFor({ row, status: ended.status, held })}`, meta: { wake: true, silent: true } }] })
   }
   await db.updateTable('delegation').set({ status: ended.status, outcome: null, finished_at: new Date() }).where('thread_id', '=', row.thread_id).execute()
-  await progress({ threadId: row.thread_id, status: held ? 'paused' : ended.status, waiting: held ? `an approval: ${held}` : waitingOn(ended) })
+  await progress({ threadId: row.thread_id, status: held ? 'approval' : ended.status, waiting: held ? `an approval: ${held}` : waitingOn(ended) })
   keepFiles({ row, text: said, at: `end-${Date.now()}` })
 }
 
@@ -225,6 +231,7 @@ async function followRun(threadId: string): Promise<boolean> {
 
 export const runs = {
   async start({ botId, parentId, coder, brief, title, cwd, flags }: { botId: string; parentId: string; coder: Coder; brief: string; title: string; cwd: string; flags: string[] }): Promise<string> {
+    if (await runOf({ threadId: parentId })) throw new Error('A worker cannot start another worker.')
     const threadId = await threadService.openRun({ botId, parentId, title })
     await db.insertInto('delegation').values({ thread_id: threadId, parent_id: parentId, lead_id: botId, coder, cwd, flags: JSON.stringify(flags), status: 'paused' }).execute()
     return threadId

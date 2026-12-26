@@ -32,8 +32,9 @@ services:
     privileged: true
     read_only: true
     tmpfs: [/run:size=256m, /tmp:size=1g]
-    volumes: [openhut-docker:/var/lib/docker, openhut-data:/data, openhut-proxy:/data/proxy]
+    volumes: [openhut-docker:/var/lib/docker, openhut-data:/data, openhut-proxy:/data/proxy, openhut-browser:/data/browser-profiles]
     env_file: app.env
+    environment: { OPENHUT_STEEL_URL: "http://openhut-browser:3000", AGENT_BROWSER_SOCKET_DIR: /tmp/openhut-browser }
     stop_grace_period: 10s
     healthcheck:
       test: [CMD-SHELL, "curl -fsS http://127.0.0.1:8787/health | grep -q '\"ok\":true'"]
@@ -53,6 +54,28 @@ services:
     <<: *proxy
     profiles: [behind]
     ports: ["${BIND:-127.0.0.1}:${PROXY_PORT:-8787}:8787"]
+
+  # It starts through the fence up.sh copies from the app's image (packages/runtime/install/browser): root sets the rules in its own
+  # network, then drops to an account with none of these rights. Without the rules it doesn't start.
+  browser:
+    image: ghcr.io/steel-dev/steel-browser@sha256:024ff01ae9f92cd953a8d287ce5dee4bbd9bf5e3453f7e472bb581362cee713d
+    container_name: openhut-browser
+    hostname: openhut-browser
+    restart: unless-stopped
+    shm_size: 2gb
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, SETUID, SETGID, CHOWN]
+    security_opt: [no-new-privileges]
+    entrypoint: [/fence/start.sh]
+    # Its own volume: openhut-data holds the database and the install's secret, which a page must never reach.
+    volumes: [openhut-browser:/data/browser-profiles, openhut-fence:/fence:ro]
+    environment: { HOST_ADDRESSES: "${HOST_ADDRESSES:-}" }
+    healthcheck:
+      test: [CMD, curl, -fsS, -H, "x-openhut: 1", "http://127.0.0.1:3000/v1/health"]
+      interval: 30s
+      start_period: 2m
+      start_interval: 1s
+    logging: *logs
 
   updater:
     image: ${IMAGE:?}
@@ -74,3 +97,5 @@ volumes:
   openhut-data: { external: true }
   openhut-docker: { external: true }
   openhut-proxy: { external: true }
+  openhut-browser: { external: true }
+  openhut-fence: { external: true }

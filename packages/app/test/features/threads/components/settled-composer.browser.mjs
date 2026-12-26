@@ -137,7 +137,7 @@ try {
       assert.ok(await card.evaluate(node => node.scrollHeight > node.clientHeight && node.getBoundingClientRect().top >= 0))
       await page.evaluate(() => window.show(1, 'needs'))
       const settle = page.getByRole('button', { name: 'Settle Park permits' })
-      await card.getByRole('button', { name: 'Park permits: Needs you', exact: true }).waitFor()
+      await card.getByRole('button', { name: 'Park permits: Waiting for input', exact: true }).waitFor()
       const before = await settle.boundingBox()
       await settle.tap()
       assert.equal(await page.getByRole('alertdialog').count(), 0)

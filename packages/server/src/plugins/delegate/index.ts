@@ -9,12 +9,11 @@ import { askOf } from '../coders/index.ts'
 import { nameOf } from '../coders/adapters.ts'
 import { delegations } from '../delegations/service.ts'
 
-const DM_RULES = `## Your DM and its threads
+const DM_RULES = `## One conversation
 
-Answer quick questions here in the DM. When a task needs several steps, a coder, or an approval, start a thread under the request: read the openhut-delegate skill, then call delegate with to "thread". Keep progress and questions there. If the person follows up on that task, use its existing thread. If you're unsure which task they mean, ask. Keep the DM between you and the person. Invite other bots into a thread by tagging them. They can tag each other there. You remain responsible for approvals.`
+Answer in the current conversation. For longer work call update_thread here and share meaningful milestones. When coding help is needed, delegate directly to the coder once. Keep the person informed and take responsibility for approvals. Continue the same task for corrections. If several tasks match, ask which one. A private follow-up about an external conversation is not permission to publish there.`
 
-const GUIDE = `delegate starts a thread under the message you're answering, or a coder inside a thread.
-- to "thread": from the DM, opens a thread on the person's message. You carry on with the work there, so reply [SILENT] in the DM.
+const GUIDE = `Use delegate to start one worker on the task you own.
 - to "claude", "codex" or "gemini": Claude Code, Codex or Gemini works on your computer in cwd, the folder it works in. args adds its own command-line flags, like ["--model", "opus"]. It shows as a card in your thread as it goes. When the person names one, use it, even for a small edit. Read the diff before you call it done.
 - Claude Code and Codex can use your connected apps themselves, with your permissions: name the app in the brief instead of pasting what's in it. They can't use your other OpenHut tools, and Gemini has neither.
 - It returns at once. Don't wait, sleep or poll: end your turn. A coder's result reaches you in the thread that started it.
@@ -40,9 +39,9 @@ export const delegate = definePlugin({
   bot: () => ({ instructions: DM_RULES }),
   tools: {
     delegate: defineTool({
-      description: 'Start a thread under the message you\'re answering (to: "thread"), start a coder ("claude", "codex" or "gemini"), or pass an id to check, steer or stop one.',
+      description: 'Start a coder ("claude", "codex" or "gemini"), or pass an id to check, steer or stop one.',
       input: {
-        to: z.string().min(1).max(60).optional().describe('"thread", "claude", "codex" or "gemini". Needed to start one.'),
+        to: z.string().min(1).max(60).optional().describe('"claude", "codex" or "gemini". Needed to start one.'),
         brief: z.string().min(1).max(4000).optional().describe('The goal, how to check it\'s done and the facts it needs: it can\'t see this chat.'),
         title: z.string().trim().min(1).max(TITLE_CHARS).optional().describe(`Needed to start one: a short name, 2 to 4 words, at most ${TITLE_CHARS} characters, like "Thread search".`),
         cwd: z.string().max(500).optional().describe('For claude, codex or gemini: the folder it works in, like ~/openhut.'),
@@ -55,29 +54,34 @@ export const delegate = definePlugin({
       },
       run: async ({ to, brief, title, cwd, args = [], id, message, stop, fresh }, { bot, origin }) => {
         const here = await threadService.callerThread({ botId: bot.id, origin })
+        const turn = await threadService.turnOf({ botId: bot.id, origin })
+        if (turn?.privateTask) {
+          if (!turn.taskId) return 'Several tasks were selected. Ask which task to work on first.'
+          const target = await threadService.whereOf(turn.taskId)
+          if (target.place) return 'Keep the external conversation read-only. Answer privately here.'
+          if (id && !await db.selectFrom('delegation').select('thread_id').where('parent_id', '=', turn.taskId).where('thread_id', '=', id).executeTakeFirst()) return 'That worker is outside the selected task.'
+        }
         if (id) return stop ? delegations.stop({ botId: bot.id, id }) : delegations.steer({ botId: bot.id, id, message })
-        if (!to || !brief || !title) return 'To start one, send to ("thread", "claude", "codex" or "gemini"), a short title and brief. To check one, send its id.'
+        if (!to || !brief || !title) return 'To start one, send to ("claude", "codex" or "gemini"), a short title and brief. To check one, send its id.'
         const where = to.trim().toLowerCase()
         const inDm = here === bot.id
         if (isCoder(where)) {
           if (!cwd) return 'Give cwd, the folder it works in.'
-          const carried = fresh || inDm ? undefined : await delegations.carryOn({ botId: bot.id, parentId: here, coder: where, brief })
+          const parentId = inDm ? await threadService.threadFor({ botId: bot.id, origin, title }) : here
+          const carried = fresh ? undefined : await delegations.carryOn({ botId: bot.id, parentId, coder: where, brief })
           if (carried) return carried
           const off = await offFor({ bot, coder: where, origin })
           if (off) return off
-          const parentId = inDm ? await threadService.threadFor({ botId: bot.id, origin, title }) : here
           const since = new Date()
           const started = await delegations.run({ botId: bot.id, parentId, coder: where, brief, title, cwd, flags: flagsOf({ coder: where, args }) })
           const card = inDm && await delegations.startedSince({ parentId, since })
           if (card) await threadService.add({ threadId: parentId, messages: [{ id: threadService.inboundId({ threadId: parentId, at: since, ref: 'run' }), role: 'assistant', parts: [{ type: 'text', text: `${nameOf(where)} is on it.` }, card] }] })
-          return inDm ? `${started}\nIt runs in thread ${parentId}, under the person's message. Reply [SILENT] here.` : started
+          return inDm ? `${started} Give a short update here, including the first concrete step.` : started
         }
         if (where !== 'thread') return `delegate can't hand work to ${to}. Tag @${to} in your reply to hand it over.`
         if (!inDm) return 'You\'re already in a thread. Do the work here.'
-        const from = await threadService.turnOf({ botId: bot.id, origin })
-        const started = await threadService.threadFor({ botId: bot.id, origin, title })
-        await delegations.steer({ botId: bot.id, id: started, from, message: `You moved this request from the DM into this thread. Do the work here: ${brief}` })
-        return `Started thread ${started} under the person's message, and you're working on it there. Reply [SILENT] here.`
+        const task = await threadService.threadFor({ botId: bot.id, origin, title })
+        return `Task ${task} is attached to this message. Continue the work here. Use update_thread for progress or delegate directly to a coder.`
       },
     }),
   },

@@ -2,7 +2,7 @@ import type { Duplex } from 'node:stream'
 import { BOT_HOME } from './contract.ts'
 import { botComputer, ENV_GUEST } from './bots/bot-computer.ts'
 import { bots } from './bots/bots.ts'
-import { browserControl } from './bots/browser.ts'
+import { localBrowser } from './browser.ts'
 import { config } from './config.ts'
 import { kindOf, MAX_FILE_BASE64, type Kind } from './files/files.ts'
 import { ID } from './host.ts'
@@ -22,7 +22,6 @@ export const commands = {
     parse: () => ({}),
     run: async () => ({
       firewall: await firewall.recent(), ...await computers.health(config.image),
-      features: { browser: computers.hasBrowser() },
     }),
   },
   ps: {
@@ -42,7 +41,7 @@ export const commands = {
     run: async ({ id }: { id: string }) => await computers.cost?.(id) ?? { usd: 0 },
   },
   apply: {
-    parse: (v: Fields) => ({ id: botId(v.id), net: netOf(v.net), files: botComputer.validateFiles(v.files), browser: v.browser === true, running: v.running === true, force: v.force === true, restart: v.restart !== false }),
+    parse: (v: Fields) => ({ id: botId(v.id), net: netOf(v.net), files: botComputer.validateFiles(v.files), running: v.running === true, force: v.force === true, restart: v.restart !== false }),
     run: bots.apply,
   },
   stop: {
@@ -88,15 +87,30 @@ export const commands = {
       return shell({ id, command, timeoutMs })
     },
   },
-  'computer-pause': {
-    now: true,
-    parse: (v: Fields) => ({ id: botId(v.id), on: v.on === true }),
-    run: ({ id, on }: { id: string; on: boolean }) => browserControl.pause({ id, on }),
-  },
-  'computer-events': {
+  'browser-open': {
     now: true,
     parse: (v: Fields) => ({ id: botId(v.id) }),
-    run: async ({ id }: { id: string }, sock: Duplex) => browserControl.events({ sock, id, running: await bots.isRunning(id) }),
+    run: ({ id }: { id: string }) => localBrowser.open({ id }),
+  },
+  'browser-close': {
+    now: true,
+    parse: (v: Fields) => ({ id: botId(v.id), sessionId: stringOf(v.sessionId, 'bad session') }),
+    run: ({ sessionId }: { id: string; sessionId: string }) => localBrowser.close({ sessionId }),
+  },
+  'browser-run': {
+    now: true,
+    parse: (v: Fields) => ({ id: botId(v.id), sessionId: stringOf(v.sessionId, 'bad session'), args: argsOf(v.args) }),
+    run: ({ sessionId, args }: { id: string; sessionId: string; args: string[] }) => localBrowser.run({ sessionId, args }),
+  },
+  'browser-view': {
+    now: true,
+    parse: (v: Fields) => ({ id: botId(v.id), interactive: v.interactive === true }),
+    run: ({ interactive }: { id: string; interactive: boolean }) => localBrowser.view({ interactive }),
+  },
+  'browser-cast': {
+    now: true,
+    parse: (v: Fields) => ({ id: botId(v.id), sessionId: stringOf(v.sessionId, 'bad session'), query: typeof v.query === 'string' && v.query.length <= 512 ? v.query : '' }),
+    run: ({ sessionId, query }: { id: string; sessionId: string; query: string }, sock: Duplex) => localBrowser.cast({ sock, sessionId, query }),
   },
 } satisfies Record<string, Command>
 
@@ -152,6 +166,16 @@ function pathOf({ value, kinds }: { value: unknown; kinds: Kind[] }): string {
 function pathsOf({ value, kinds }: { value: unknown; kinds: Kind[] }): string[] {
   if (!Array.isArray(value) || value.length > MAX_LISTED) throw new Error('bad paths')
   return value.map((each) => pathOf({ value: each, kinds }))
+}
+
+function stringOf(value: unknown, message: string): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > 200) throw new Error(message)
+  return value
+}
+
+function argsOf(value: unknown): string[] {
+  if (!Array.isArray(value) || !value.length || value.length > 20 || value.some((each) => typeof each !== 'string' || !each.length || each.length > 10_000)) throw new Error('bad args')
+  return value as string[]
 }
 
 type Fields = Record<string, unknown>

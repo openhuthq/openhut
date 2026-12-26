@@ -1,9 +1,8 @@
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { config, installed } from '../config.ts'
+import { installed } from '../config.ts'
 import { hostFiles } from '../files/files.ts'
 import { cli, EXEC, errorText, exec, isRecord } from '../util.ts'
-import type { Exec, Mount, Computers, ComputerSpec, ComputerState } from './computer.ts'
+import type { Exec, Mount, Computers, ComputerSpec, ComputerState, Runner } from './computer.ts'
 
 const FIREWALL = installed('agents-firewall.sh')
 
@@ -53,25 +52,6 @@ export const docker: Computers = {
     return { stdin: stdin ? proc.stdin : null, stdout: proc.stdout, exit, kill: () => proc.kill() }
   },
 
-  async run({ spec, command, input }) {
-    const args = [
-      'run', '--rm', ...input === undefined ? [] : ['-i'],
-      ...runtimeArgs(await gvisorOn(spec.image)), ...['--user', spec.user, '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges'],
-      ...envArgs(spec.env), ...spec.mounts.flatMap(mountArgs), ...spec.tmpfs.flatMap(tmpfsArgs),
-      ...['--entrypoint', spec.entrypoint],
-      ...[spec.image, ...command],
-    ]
-    const running = exec('docker', args, EXEC)
-    if (input !== undefined) running.child.stdin?.end(input)
-    return running.then(
-      ({ stdout }) => ({ code: 0, stdout }),
-      (e: unknown) => {
-        if (!isRecord(e) || typeof e.code !== 'number') throw e
-        return { code: e.code, stdout: typeof e.stdout === 'string' ? e.stdout : '' }
-      },
-    )
-  },
-
   async list() {
     const ids = (await cli('ps', '-aq', '--no-trunc', '--filter', 'label=openhut.agent')).split('\n').filter(Boolean)
     if (!ids.length) return []
@@ -83,15 +63,30 @@ export const docker: Computers = {
     return (Array.isArray(rows) ? rows : []).flatMap(stateOf)
   },
 
-  files: hostFiles((req) => docker.run(req)),
-
-  hasBrowser: () => existsSync(config.agentBrowser),
-
-  browserEvents: (id) => docker.exec({ id, command: ['node', '/opt/computer/bridge.mjs'], stdin: true }),
+  files: hostFiles((req) => runInDocker(req)),
 
   async restoreFirewall() {
     await exec(FIREWALL, [], EXEC)
   },
+}
+
+const runInDocker: Runner = async ({ spec, command, input }) => {
+  const args = [
+    'run', '--rm', ...input === undefined ? [] : ['-i'],
+    ...runtimeArgs(await gvisorOn(spec.image)), ...['--user', spec.user, '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges'],
+    ...envArgs(spec.env), ...spec.mounts.flatMap(mountArgs), ...spec.tmpfs.flatMap(tmpfsArgs),
+    ...['--entrypoint', spec.entrypoint],
+    ...[spec.image, ...command],
+  ]
+  const running = exec('docker', args, EXEC)
+  if (input !== undefined) running.child.stdin?.end(input)
+  return running.then(
+    ({ stdout }) => ({ code: 0, stdout }),
+    (e: unknown) => {
+      if (!isRecord(e) || typeof e.code !== 'number') throw e
+      return { code: e.code, stdout: typeof e.stdout === 'string' ? e.stdout : '' }
+    },
+  )
 }
 
 export function createArgs({ spec, gvisor }: { spec: ComputerSpec; gvisor: boolean }): string[] {

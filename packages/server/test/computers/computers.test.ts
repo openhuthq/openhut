@@ -10,7 +10,7 @@ import Fastify from 'fastify'
 import websocket from '@fastify/websocket'
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from 'fastify-type-provider-zod'
 import { BOT_HOME as SHARED_HOME } from '@openhut/common/threads/thread.ts'
-import { BOT_HOME } from '@openhut/runtime/contract.ts'
+import { BOT_HOME, SETUP } from '@openhut/runtime/contract.ts'
 import { WebSocket } from 'ws'
 
 const data = mkdtempSync(join(tmpdir(), 'openhut-home-'))
@@ -25,7 +25,7 @@ const { gatewayToken, seal } = await import('../../src/server/platform/secrets.t
 const { settings } = await import('../../src/server/platform/settings.ts')
 const { gatewayOf } = await import('../../src/core/bot.ts')
 const { botService } = await import('../../src/server/bots/bot-service.ts')
-const { agentd, containerStates, forgetStates, portOf } = await import('../../src/computers/runtime.ts')
+const { agentd, containerStates, forgetStates } = await import('../../src/computers/runtime.ts')
 const { computers } = await import('../../src/computers/computers.ts')
 const { link } = await import('../../src/computers/link.ts')
 const { connectController } = await import('../../src/computers/routes.ts')
@@ -52,7 +52,7 @@ async function until(check: () => Promise<boolean> | boolean): Promise<void> {
   throw new Error('it never happened')
 }
 function start(): void {
-  runtime = spawn(process.execPath, [MAIN], { stdio: 'inherit', env: { PATH: process.env.PATH, OPENHUT_SERVER: origin, OPENHUT_FAKE_SANDBOX: '1', AGENTD_DATA: away, OPENHUT_READY: join(away, 'ready'), OPENHUT_SETUP: '1' } })
+  runtime = spawn(process.execPath, [MAIN], { stdio: 'inherit', env: { PATH: process.env.PATH, OPENHUT_SERVER: origin, OPENHUT_FAKE_SANDBOX: '1', AGENTD_DATA: away, OPENHUT_READY: join(away, 'ready'), OPENHUT_SETUP: String(SETUP) } })
 }
 
 before(async () => {
@@ -112,7 +112,6 @@ test('a bot moves there, works there, and its large files cross in pieces', asyn
   const big = Buffer.alloc(3 << 20, 'openhut ')
   const { path } = await agentd.write({ id: 'ag_movr0001', path: 'home/uploads/big.txt', body: big })
   assert.ok(big.equals((await agentd.read({ id: 'ag_movr0001', path }))!))
-  await assert.rejects(portOf({ botId: 'ag_movr0001', net: 81, port: 3000 }), { status: 409 })
   forgetStates()
   assert.equal((await containerStates())!.ag_movr0001, 'running')
 })

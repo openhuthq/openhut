@@ -3,8 +3,6 @@ import { BACKGROUND_CONTEXT as ctx, awaitWithContext } from '@earendil-works/cho
 import { normalizeContext, createModels, createProvider, type Model, type ProviderStreams } from '@earendil-works/pi-ai'
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
-import { openAICodexResponsesApi } from '@earendil-works/pi-ai/api/openai-codex-responses.lazy'
-import { AssistantMessageEventStream } from '@earendil-works/pi-ai/utils/event-stream'
 import { CodemodeSandbox, type CodemodeRunOptions } from '@earendil-works/pi-codemode'
 import { GenerationTask, Harness, createRegistry, defineExtension, defineTool, hook, type Conversation, type Extension, type ToolRegistration, type ConversationId } from '@earendil-works/pi-durable'
 import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode'
@@ -26,6 +24,7 @@ import { config } from '../server/platform/config.ts'
 import { db } from '../server/platform/db.ts'
 import { orgScope } from '../server/platform/org-scope.ts'
 import { withCompleteImages } from './images.ts'
+import { codexStreams } from './codex-api.ts'
 import { antigravityApi } from './antigravity-api.ts'
 
 type ModelApi = 'anthropic' | 'openai' | 'codex' | 'antigravity'
@@ -159,57 +158,6 @@ function streamsOf({ api, token }: { api: ModelApi; token: string }): ProviderSt
   return codexStreams(token)
 }
 
-const codexFailure = z.object({ error: z.object({ code: z.string().nullish(), type: z.string().nullish() }) })
-
-async function codexLimit(response: Response) {
-  const error = codexFailure.safeParse(await response.json().catch(() => null)).data?.error
-  switch (error?.code || error?.type) {
-    case 'usage_limit_reached': return undefined // Keep the SDK's plan and reset time.
-    case 'usage_not_included': return 'This request is not included in your ChatGPT plan.'
-    case 'rate_limit_exceeded': return 'ChatGPT rate limit reached. Try again later.'
-    default: return response.status === 429 ? 'ChatGPT rejected the request (HTTP 429). Try again later.' : undefined
-  }
-}
-
-export function codexStreams(token: string): ProviderStreams {
-  const codex = openAICodexResponsesApi()
-  // pi-ai uses the original response for retry decisions but collapses distinct
-  // errors into a quota message. Only replace the final error, per request.
-  const wrap = (stream: ProviderStreams['stream']): ProviderStreams['stream'] => (model, context, options) => {
-    let limit: Promise<string | undefined> | undefined
-    const fetchAs = async (url: string | URL | Request, init?: RequestInit) => {
-      limit = undefined
-      const headers = new Headers(init?.headers)
-      headers.set('authorization', `Agent ${token}`)
-      headers.delete('chatgpt-account-id')
-      const response = await fetch(url, { ...init, headers })
-      if (!response.ok) limit = codexLimit(response.clone())
-      return response
-    }
-    const output = new AssistantMessageEventStream()
-    const source = stream(model, context, { ...options, transport: 'sse', fetch: fetchAs, onPayload: verbose(options?.onPayload) })
-    async function forward() {
-      for await (const event of source) {
-        if (event.type === 'error' && event.reason === 'error' && limit) {
-          const message = await limit
-          if (message) event.error.errorMessage = message
-        }
-        output.push(event)
-      }
-      output.end()
-    }
-    void forward()
-    return output
-  }
-  return { ...codex, stream: wrap(codex.stream), streamSimple: wrap(codex.streamSimple) }
-}
-
-type OnPayload = (payload: unknown, model: Model<string>) => unknown
-export const verbose = (inner: OnPayload | undefined): OnPayload => async (payload, model) => {
-  const body = (await inner?.(payload, model)) ?? payload
-  return body && typeof body === 'object' ? { ...body, text: { ...(body as { text?: object }).text, verbosity: 'medium' } } : body
-}
-
 async function originOf(id: ConversationId): Promise<Origin> {
   const known = origins.get(id)
   if (known) return known
@@ -284,12 +232,12 @@ const terminal = defineTool({
     if (background) {
       const { jobs } = await import('../plugins/computer/jobs.ts')
       const started = await orgScope.run(org, async () => {
-        await sleep.awake(bot.id)
+        await sleep.awake(bot.id, session)
         return jobs.start({ botId: bot.id, origin: { platform: APP_PLATFORM, chat_id: session }, command, description: description || command.slice(0, 80) })
       })
       return { output: [{ type: 'text' as const, text: started }] }
     }
-    const ran = await awaitWithContext(shell({ org, botId: bot.id, command, timeoutMs: seconds ? seconds * 1000 : undefined }), context)
+    const ran = await awaitWithContext(shell({ org, botId: bot.id, threadId: session, command, timeoutMs: seconds ? seconds * 1000 : undefined }), context)
     const text = `${ran.output}${ran.timedOut ? '\n[stopped: the command ran too long]' : ''}\n[exit code ${ran.code}]`
     if (ran.code !== 0) throw new Error(text)
     return { output: [{ type: 'text' as const, text }] }
@@ -311,9 +259,9 @@ const writeFile = defineTool({
   },
 })
 
-export function shell({ org, botId, command, timeoutMs }: { org: string; botId: string; command: string; timeoutMs?: number }) {
+export function shell({ org, botId, command, timeoutMs, threadId }: { threadId?: string; org: string; botId: string; command: string; timeoutMs?: number }) {
   return orgScope.run(org, async () => {
-    await sleep.awake(botId)
+    await sleep.awake(botId, threadId)
     const left = await chatFiles.stage(botId).catch(() => 1)
     const ran = await agentd.exec({ id: botId, command, timeoutMs })
     return left ? { ...ran, output: `[Some files people sent are still copying into ~/uploads. If one is missing, try again in a minute.]\n${ran.output}` } : ran

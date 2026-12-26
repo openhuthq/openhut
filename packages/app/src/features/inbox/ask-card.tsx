@@ -32,7 +32,7 @@ export function AskCards({ bot, ids, kinds }: { bot: Bot; ids: string[]; kinds: 
 }
 
 export function PendingAsks({ bot, threadId, shown, kinds }: { bot: Bot; threadId: string; shown: Set<string>; kinds: AskKinds }) {
-  const open = useChatAsks(bot.id).filter((each) => each.status === 'open' && !shown.has(each.id) && (each.threadId ?? bot.id) === threadId)
+  const open = useChatAsks(bot.id).filter((each) => each.status === 'open' && !shown.has(each.id) && (threadId === bot.id || (each.threadId ?? bot.id) === threadId))
   if (!open.length) return null
   return <div className="flex w-full flex-col gap-4"><AskList bot={bot} asks={open} kinds={kinds} /></div>
 }

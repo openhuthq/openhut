@@ -9,7 +9,7 @@ import { BOT_HOME } from '../contract.ts'
 import { config } from '../config.ts'
 import { computerFiles } from '../files/files.ts'
 import { BOT_API_PORT } from '../contract.ts'
-import { DiskTooSmall, NoStartsLeft, type Exec, type Computers, type ComputerSpec, type ComputerState } from './computer.ts'
+import { DiskTooSmall, NoStartsLeft, type Exec, type Computers, type ComputerSpec, type ComputerState, type Runner } from './computer.ts'
 
 const ROOT = '/opt/agent'
 
@@ -19,20 +19,13 @@ const ENV = 'openhut-env'
 const KIND = config.boatEnv
 const POLL_MS = 500
 const WAKE_MS = 120_000
-const AGENT_BROWSER = { version: '0.43.0', x64: '598f2fcb649a6b7a11b7a5c49b3e1269ed56e6a4bd4e361c6d7e8813e7716fcb3600f7cbf57c908cc1c2ea3059ae1c2a0c122f51e4cc093fcfd9cab75cb3d207', arm64: 'f030b6df82c69570a7f00d985c693ac28cb5b938f27b1bed1ddfd33901cbad5dac7d43190fae3b1d31c427217edb3d49d68477e0b681e63a8727d7744440be0b' }
-const SNAPSHOT = `openhut-agent-${createHash('sha256').update(`${config.image} ${AGENT_BROWSER.version}`).digest('hex').slice(0, 12)}`
+const SNAPSHOT = `openhut-agent-${createHash('sha256').update(config.image).digest('hex').slice(0, 12)}`
 const SMALL_FILE = 1_000_000
-const STREAM_PORT = 9223
-const SCREEN_INSTALL = 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends tigervnc-standalone-server websockify openbox tint2 pcmanfm fonts-noto-cjk fonts-noto-color-emoji >/dev/null && rm -rf /var/lib/apt/lists/*'
-// Boxes made before the bot image had Google Chrome keep Chrome for Testing, which Google refuses for sign-in; amd64 only, as
-// in packages/runtime/install/agent.Dockerfile.
-const CHROME_INSTALL = 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates >/dev/null && curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/chrome.deb >/dev/null && rm /tmp/chrome.deb && echo /opt/google/chrome/chrome > /etc/hermes/chromium-executable-path && ln -sf /opt/google/chrome/product_logo_48.png /usr/share/pixmaps/browser.png && rm -rf /var/lib/apt/lists/*'
-// Boat leaves ~/tmp out of the saved disk, so bots' worktrees and installs never slow a wake.
-const UNSAVED = `cd ${BOT_HOME} && mkdir -p tmp && { grep -qxF /tmp/ .boatignore 2>/dev/null || printf '\\n/tmp/\\n' >> .boatignore; }`
-const SETTLE_SECONDS = 900
+// Keep project files by default. Only scratch space is disposable.
+const UNSAVED = `cd ${BOT_HOME} && mkdir -p tmp workspace && { grep -qxF /tmp/ .boatignore 2>/dev/null || printf '\\n/tmp/\\n' >> .boatignore; }`
 const RUN_SECONDS = 60
 const FEW_STARTS = 10
-const LAUNCH_MS = (SETTLE_SECONDS + 300) * 1000
+const LAUNCH_MS = 90_000
 export const FROZE = 'Your computer stopped answering, so OpenHut restarted it. Anything that was running on it stopped; start it again.'
 const BAKE = [
   'set -eu',
@@ -40,10 +33,6 @@ const BAKE = [
   `docker --config "$c" pull -q ${config.image} >/dev/null`,
   `rm -rf ${ROOT}; mkdir -p ${ROOT}; id=$(docker create ${config.image}); docker export "$id" | tar -x -C ${ROOT}; docker rm "$id" >/dev/null`,
   `cp -L /etc/resolv.conf ${ROOT}/etc/resolv.conf`,
-  `case $(uname -m) in x86_64) N=x64 B=${AGENT_BROWSER.x64} ;; *) N=arm64 B=${AGENT_BROWSER.arm64} ;; esac`,
-  `curl -fsSL --retry 4 --retry-all-errors "https://registry.npmjs.org/@agent-browser/cli-linux-$N-gnu/-/cli-linux-$N-gnu-${AGENT_BROWSER.version}.tgz" -o /tmp/agent-browser.tgz`,
-  `printf '%s  %s\\n' "$B" /tmp/agent-browser.tgz | sha512sum -c - >/dev/null`,
-  `tar -xzf /tmp/agent-browser.tgz -C /tmp package/bin/agent-browser && install -D -m 755 /tmp/package/bin/agent-browser ${ROOT}/usr/local/lib/agent-browser && rm -rf /tmp/agent-browser.tgz /tmp/package`,
   `for dir in '' /.claude /.codex /home /platforms /scripts /skills; do mkdir -p "${ROOT}/opt/data$dir"; done`,
   `chown -R 10000:10000 ${ROOT}/opt/data`,
   `grep -q ' ${ROOT}/proc ' /etc/fstab || printf 'proc ${ROOT}/proc proc defaults 0 0\\n/dev ${ROOT}/dev none rbind 0 0\\n' >> /etc/fstab`,
@@ -71,7 +60,6 @@ const busy = new Map<string, Promise<unknown>>()
 const awake = new Map<string, { users: number; up: Promise<void>; done: () => void }>()
 const pushed = new Map<string, string>()
 const restarting = new Map<string, Promise<void>>()
-const streams = new Map<string, string>()
 
 export const boat: Computers = {
   name: 'boat',
@@ -111,11 +99,15 @@ export const boat: Computers = {
       save(id, { ...now, startedAt: undefined, sleptAt: now.startedAt ? new Date().toISOString() : now.sleptAt })
       return
     }
+    const start = Date.now()
     if (up && now.startedAt && await alive(box.id)) return
     if (!up) await resume(box.id)
+    const ready = Date.now()
     // Within 10 minutes of a stop Boat usually gives the same machine back with the bot still running, so there is nothing to set up.
-    if (!up && now.sleptAt && pushed.has(id) && await alive(box.id)) await push({ id, box: box.id, spec: now.spec })
+    const warm = !up && !!now.sleptAt && pushed.has(id) && await alive(box.id)
+    if (warm) await push({ id, box: box.id, spec: now.spec })
     else await launch(box.id, now.spec)
+    console.info(JSON.stringify({ event: 'boat.wake', id, warm, readyMs: ready - start, setupMs: Date.now() - ready, totalMs: Date.now() - start }))
     save(id, { ...now, startedAt: new Date().toISOString(), sleptAt: undefined, applied: now.spec.labels })
   },
 
@@ -158,19 +150,6 @@ export const boat: Computers = {
     return { stdin: null, stdout, exit, kill: () => abort.abort() }
   },
 
-  async run({ spec, command, input }) {
-    if (!awake.has(spec.id)) await busy.get(spec.id)
-    const box = await boxOf(spec.id)
-    const exec = () => call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: inside(spec, [spec.entrypoint, ...command]), env: spec.env, user: 'root', timeoutSeconds: RUN_SECONDS, ...input !== undefined && { stdin: input } }, { timeoutMs: RUN_SECONDS * 1000 })
-    const direct = () => exec().catch(async (err: unknown) => {
-      if (!(err instanceof Error && err.name === 'TimeoutError') || !saved(spec.id)?.startedAt) throw err
-      await restart(spec.id)
-      throw new Error(FROZE)
-    })
-    const ran = UP.includes(box.state) && !awake.has(spec.id) ? await direct() : await woken(spec.id, box.id, exec)
-    return { code: ran.exitCode ?? -1, stdout: ran.stdout }
-  },
-
   async list() {
     return (await boxes()).flatMap((box): ComputerState[] => {
       const id = box.labels['openhut.agent']
@@ -181,22 +160,7 @@ export const boat: Computers = {
     })
   },
 
-  files: computerFiles((req) => boat.run(req)),
-
-  hasBrowser: () => true,
-
-  async browserEvents(id) {
-    const known = streams.get(id) ?? await hosted({ id, port: STREAM_PORT, localhost: true })
-    streams.set(id, known)
-    const url = new URL(known)
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-    url.searchParams.set('pacing', 'ack')
-    url.searchParams.set('maxFps', '1')
-    const token = url.searchParams.get('_token')
-    const bridge = socketExec(url, token ? { cookie: `_port_auth=${token}` } : undefined)
-    void bridge.exit.then((failed) => { if (failed) streams.delete(id) })
-    return bridge
-  },
+  files: computerFiles((req) => runInBoat(req)),
 
   async address(id) {
     return saved(id)?.url
@@ -204,42 +168,31 @@ export const boat: Computers = {
 
   expose: (id, port) => hosted({ id, port, localhost: false }),
 
-  async sync(id) {
-    const box = await boxOf(id)
-    if (UP.includes(box.state)) await push({ id, box: box.id, spec: (saved(id) ?? missing(id)).spec })
-  },
-
   async cost(id) {
     const box = await find(id)
     if (!box) return { usd: 0 }
     const { dollars: usd, seconds: billed, billingMultiplier: factor } = await call<{ dollars: number; seconds?: number; billingMultiplier?: number }>('GET', `/sandboxes/${box.id}/usage`)
-    // Boat weights machine-seconds by size. Undo that weighting to show elapsed time.
     const elapsed = typeof billed === 'number' && billed >= 0 && typeof factor === 'number' && factor > 0 ? Math.round(billed / factor) : undefined
     return { usd, box: box.id, ...elapsed !== undefined && elapsed <= 2_147_483_647 && { seconds: elapsed } }
   },
 }
 
+const runInBoat: Runner = async ({ spec, command, input }) => {
+  if (!awake.has(spec.id)) await busy.get(spec.id)
+  const box = await boxOf(spec.id)
+  const exec = () => call<Ran>('POST', `/sandboxes/${box.id}/commands`, { command: inside(spec, [spec.entrypoint, ...command]), env: spec.env, user: 'root', timeoutSeconds: RUN_SECONDS, ...input !== undefined && { stdin: input } }, { timeoutMs: RUN_SECONDS * 1000 })
+  const direct = () => exec().catch(async (err: unknown) => {
+    if (!(err instanceof Error && err.name === 'TimeoutError') || !saved(spec.id)?.startedAt) throw err
+    await restart(spec.id)
+    throw new Error(FROZE)
+  })
+  const ran = UP.includes(box.state) && !awake.has(spec.id) ? await direct() : await woken(spec.id, box.id, exec)
+  return { code: ran.exitCode ?? -1, stdout: ran.stdout }
+}
+
 async function hosted({ id, port, localhost }: { id: string; port: number; localhost: boolean }): Promise<string> {
   const box = await boxOf(id)
   return (await call<{ url: string }>('POST', `/sandboxes/${box.id}/host`, { port, public: false, localhost })).url
-}
-
-export function socketExec(url: URL, headers?: Record<string, string>): Exec {
-  const ws = new WebSocket(url, headers ? { headers } as never : undefined)
-  const stdin = new PassThrough()
-  const stdout = new PassThrough()
-  ws.addEventListener('open', () => createInterface({ input: stdin }).on('line', (line) => { if (!line.includes('"type":"ping"')) ws.send(line) }))
-  ws.addEventListener('message', ({ data }) => stdout.write(`${String(data)}\n`))
-  stdin.on('finish', () => ws.close())
-  const exit = new Promise<number>((resolve) => {
-    const done = (code: number) => () => {
-      if (!stdout.writableEnded) stdout.end('{"type":"closed"}\n')
-      resolve(code)
-    }
-    ws.addEventListener('error', done(1))
-    ws.addEventListener('close', done(0))
-  })
-  return { stdin, stdout, exit, kill: () => ws.close() }
 }
 
 function baked(): Promise<string> {
@@ -300,7 +253,9 @@ function writesOf(spec: ComputerSpec): string[] {
 async function push({ id, box, spec, signal }: { id: string; box: string; spec: ComputerSpec; signal?: AbortSignal }) {
   const writes = writesOf(spec)
   if (pushed.get(id) === writes.join('\n')) return
-  await write(box, writes, signal)
+  const before = new Set(pushed.get(id)?.split('\n'))
+  const changed = writes.filter(line => !before.has(line))
+  if (changed.length) await write(box, changed, signal)
   pushed.set(id, writes.join('\n'))
 }
 
@@ -309,30 +264,36 @@ async function write(box: string, writes: string[], signal?: AbortSignal) {
   if (ran.exitCode !== 0) throw new Error(`couldn't update the bot's files: ${ran.stderr?.trim() || `exit ${ran.exitCode}`}`)
 }
 
-async function alive(box: string): Promise<boolean> {
-  return !!(await retried(() => call<Ran>('POST', `/sandboxes/${box}/commands`, { command: described('check the agent runs', 'ps -o comm= -u 10000 || true'), user: 'root' }), Date.now() + WAKE_MS)).stdout.trim()
+// Read the existing key inside the guest. Never send credentials to the command log.
+const HEALTH = `const { API_SERVER_KEY: key, API_SERVER_PORT: port = 8642 } = JSON.parse(require('fs').readFileSync('/opt/openhut/box.json')).env
+if (key) fetch('http://127.0.0.1:' + port + '/health', { headers: { authorization: 'Bearer ' + key }, redirect: 'error', signal: AbortSignal.timeout(2000) }).then(r => { if (r.ok) console.log('healthy') }).catch(() => {})`
+
+async function alive(box: string) {
+  const probe = inside({ user: '10000:10000' }, ['node', '-e', HEALTH])
+  const ran = await retried(() => call<Ran>('POST', `/sandboxes/${box}/commands`, { command: described('check the agent runs', probe), user: 'root' }), Date.now() + WAKE_MS)
+  return ran.exitCode === 0 && ran.stdout.trim() === 'healthy'
 }
 
 async function launch(box: string, spec: ComputerSpec) {
   const writes = writesOf(spec)
   const dirs = spec.mounts.filter((mount) => mount.readOnly && statSync(mount.host, { throwIfNoEntry: false })?.isDirectory())
   const script = [
-    `n=0; while stat -f -c %T ${ROOT} | grep -q fuse && [ $n -lt ${SETTLE_SECONDS} ]; do sleep 1; n=$((n+1)); done`,
-    `mountpoint -q ${ROOT}/proc || mount -t proc proc ${ROOT}/proc`,
-    `mountpoint -q ${ROOT}/dev || mount --rbind /dev ${ROOT}/dev`,
-    ...spec.labels['openhut.computer'] === 'on' ? [
-      `[ -x ${ROOT}/usr/bin/pcmanfm ] || chroot ${ROOT} sh -c ${quote(SCREEN_INSTALL)} || true`,
-      `[ -x ${ROOT}/opt/google/chrome/chrome ] || [ "$(uname -m)" != x86_64 ] || chroot ${ROOT} sh -c ${quote(CHROME_INSTALL)} || true`,
-    ] : [],
     `pkill -u ${spec.user.split(':')[0]} || true`,
     ...dirs.map((mount) => `mkdir -p ${quote(ROOT + mount.guest)} && echo ${tarOf(mount.host)} | base64 -d | tar -xz -C ${quote(ROOT + mount.guest)}`),
     ...writes,
-    `${inside(spec, ['sh', '-c', UNSAVED])} || true`,
+    inside(spec, ['sh', '-c', UNSAVED]),
   ].join('\n')
   const setup = await finished(box, await retried(() => call<{ processId: string }>('POST', `/sandboxes/${box}/commands`, { command: described('write the agent\'s files', 'sh -se'), stdin: script, user: 'root', detached: true }), Date.now() + WAKE_MS), Date.now() + LAUNCH_MS)
   if (setup.exitCode !== 0) throw new Error(`couldn't write the bot's files: ${setup.stderr?.trim() || `exit ${setup.exitCode}`}`)
   pushed.set(spec.id, writes.join('\n'))
   await call('POST', `/sandboxes/${box}/commands`, { command: described('run the agent', inside(spec, ['/bin/sh', '-c', 'while :; do "$@"; sleep 1; done', 'agent', spec.entrypoint, ...spec.command])), env: { ...spec.env, __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: '.on.boat.dev' }, user: 'root', detached: true })
+  // A detached launch can return before Node has loaded from the lazy mount.
+  // Retry this read-only check only, never replay the user's first command.
+  const until = Date.now() + 30_000
+  while (!await alive(box)) {
+    if (Date.now() > until) throw new Error("The computer started but its health check did not pass")
+    await pause(300)
+  }
 }
 
 async function woken<T>(id: string, box: string, work: () => Promise<T>): Promise<T> {
@@ -381,9 +342,13 @@ function described(what: string, command: string) {
 async function resume(box: string) {
   const until = Date.now() + WAKE_MS
   const { type } = (await call<{ sandbox: Box }>('GET', `/sandboxes/${box}`)).sandbox
-  // A resume during a stop takes the same machine back with nothing to download, but only when it keeps its size.
   const body = { ttlSeconds: null, ...type !== config.boatSize && { type: config.boatSize } }
-  await retried(() => call('POST', `/sandboxes/${box}/resume`, body), until)
+  try {
+    await retried(() => call('POST', `/sandboxes/${box}/resume`, body), until)
+  } catch (err) {
+    if (!(err instanceof DiskTooSmall) || config.boatSize === 'default') throw err
+    await retried(() => call('POST', `/sandboxes/${box}/resume`, { ttlSeconds: null, type: 'default' }), until)
+  }
   await waitUp(box, until)
 }
 
@@ -507,8 +472,12 @@ function headers() {
   return { authorization: `Bearer ${config.boatToken}`, 'content-type': 'application/json' }
 }
 
-function inside(spec: ComputerSpec, words: string[]) {
-  return ['chroot', `--userspec=${spec.user}`, ROOT, ...words].map(quote).join(' ')
+function inside(spec: Pick<ComputerSpec, 'user'>, words: string[]) {
+  // During restore Boat replaces /opt. A global mount would move to the old
+  // tree. Bind inside a private namespace for the lifespan of this process.
+  const run = ['chroot', `--userspec=${spec.user}`, ROOT, ...words].map(quote).join(' ')
+  const mounts = `mount -t proc proc ${ROOT}/proc && mount --rbind /dev ${ROOT}/dev`
+  return `unshare --mount --propagation private sh -ec ${quote(mounts + ' && exec "$@"')} sh ${run}`
 }
 
 function quote(word: string) {

@@ -1,5 +1,4 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { DEFAULT_SOUL } from '@openhut/common/bots/soul.ts'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { Kysely, PGliteDialect, PostgresDialect, sql, type Selectable } from 'kysely'
@@ -81,6 +80,7 @@ export async function migrate(): Promise<void> {
   await (await import('../../db/migrations/opus-off-retired.ts')).opusOffRetired()
   await (await import('../../db/migrations/faces-off-pictures.ts')).facesOffPictures()
   await (await import('../../db/migrations/hang-old-threads.ts')).hangOldThreads()
+  await (await import('../../db/migrations/index.ts')).runMigrations()
 }
 
 async function lacksColumn({ table, column }: { table: string; column: string }): Promise<boolean> {
@@ -147,7 +147,7 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
     summary text not null default '', face text, profile text, featured boolean not null default false,
     model text not null default 'claude:sonnet', fallback_model text, helper_models text not null default '{}',
     net integer unique not null check (net between 1 and 250), code_execution boolean not null default true,
-    web_browser boolean not null default false, coders text[] not null default '{}', shared boolean not null default false, auto_archive_days integer default 1,
+    web_browser boolean not null default false, browser_profile_id text, coders text[] not null default '{}', shared boolean not null default false, auto_archive_days integer default 1,
     awake boolean not null default false, channel_key text not null, token_epoch integer not null default 0,
     compute_usd real not null default 0, compute_seconds integer, compute_billed numeric not null default 0,
     compute_sent numeric not null default 0, compute_box text, compute_before_usd real not null default 0, compute_before_seconds integer not null default 0, last_active_at timestamptz, created_at timestamptz not null default now())`.execute(db)
@@ -218,7 +218,6 @@ async function dropRetired(): Promise<void> {
   await exec('drop table if exists computer; alter table agent drop column if exists runs_on, drop column if exists harness')
   await oneMemoryList()
   await exec("alter table agent add column if not exists coders text[] not null default '{}', add column if not exists computer_id text")
-  await sql`update agent set soul = ${DEFAULT_SOUL} where soul = ''`.execute(db)
 }
 
 async function oneMemoryList(): Promise<void> {

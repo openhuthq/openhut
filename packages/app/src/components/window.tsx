@@ -20,11 +20,15 @@ export function PaneHead({ sheet, tabs, title, enlarged, onEnlarge, onClose, chi
     {children}
     {enlarge && <Button variant="ghost" size="icon" aria-label={enlarged ? 'Shrink' : 'Enlarge'} title={enlarged ? 'Shrink' : 'Enlarge'} onClick={() => onEnlarge(!enlarged)}><I icon={enlarged ? ArrowShrink01Icon : ArrowExpand01Icon} size={16} /></Button>}
   </>
-  return <PageHeader as={tabs && !sheet ? 'div' : 'h2'} title={sheet ? title : tabs ?? title}
-    leading={phone ? <PhoneNav onClick={onClose} /> : undefined}
-    trailing={!phone && <DesktopNav label={tabs && !sheet ? 'Close the split' : 'Close'} onClick={onClose} />}
-    actions={children || enlarge ? controls : undefined}
-    className={phone ? undefined : 'mb-0 gap-1 border-b border-hair bg-canvas px-2 [&_[data-actions]>button]:size-7'} />
+  const inlineTabs = !phone && !!tabs
+  return <>
+    <PageHeader as={inlineTabs ? 'div' : 'h2'} title={inlineTabs ? tabs : title}
+      leading={phone ? <PhoneNav onClick={onClose} /> : undefined}
+      trailing={!phone && <DesktopNav label={inlineTabs && !sheet ? 'Close the split' : 'Close'} onClick={onClose} />}
+      actions={children || enlarge ? controls : undefined}
+      className={phone ? undefined : 'mb-0 gap-1 border-b border-hair bg-canvas px-2 [&_[data-actions]>button]:size-7'} />
+    {phone && sheet && tabs && <div className="flex shrink-0 items-center border-b border-hair bg-canvas px-2 py-1">{tabs}</div>}
+  </>
 }
 
 export function PaneBar({ children }: { children: ReactNode }) {

@@ -30,7 +30,7 @@ import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
 import { poseOf } from '@/lib/face'
 import { useBotsLive, type LiveBotBoard } from '@/db/presence'
-import { accessOf, isPinned, replyOrder } from '@/app/layout/sidebar-order'
+import { accessOf, isPinned, activityOrder } from '@/app/layout/sidebar-order'
 import { SidebarAccess, AccessDetails, accessIcons } from '@/app/layout/sidebar-access'
 import { OrganizationsMenu } from '@/app/layout/organizations'
 import { useSignOut } from '@/features/auth'
@@ -38,7 +38,7 @@ import { useInboxCount } from '@/features/inbox'
 import { useShareAsTemplate } from '@/features/templates'
 import { unread } from '@/features/threads'
 
-export type Contact = { agent: Bot; href: string; threads: SourcedThread[]; main?: SourcedThread; preview: string }
+export type Contact = { working?: boolean; agent: Bot; href: string; threads: SourcedThread[]; main?: SourcedThread; preview: string }
 
 type RowNote = { error: string } | { template: string }
 const RowFeedback = createContext<(id: string, note?: RowNote) => void>(() => {})
@@ -71,7 +71,7 @@ function useCalmOrder(target: Contact[], box: HTMLElement | null) {
       if (!delta) continue
       // Keep the bot moving up legible as the others slide under it.
       const front = delta > 0 ? { zIndex: 1, backgroundColor: 'var(--sidebar)' } : {}
-      row.animate([{ ...front, transform: `translateY(${delta}px)` }, { ...front, transform: 'translateY(0)' }], { duration: 200, easing: EASE_OUT })
+      row.animate([{ ...front, transform: `translateY(${delta}px)` }, { ...front, transform: 'translateY(0)' }], { duration: 150, easing: EASE_OUT })
     }
   }, [shown, box])
   useEffect(() => {
@@ -97,6 +97,7 @@ function useCalmOrder(target: Contact[], box: HTMLElement | null) {
       for (const event of events) box.removeEventListener(event, schedule)
     }
   }, [box, ids, shown])
+  if (ids === shown) return target
   const at = new Map(shown.split(',').map((id, i) => [id, i]))
   return [...target].sort((a, b) => (at.get(a.agent.id) ?? Infinity) - (at.get(b.agent.id) ?? Infinity))
 }
@@ -110,7 +111,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
   const boards = useBotsLive()
   const all = contacts ?? []
   const edges = useEdges()
-  const ordered = useCalmOrder(replyOrder(all), edges.box)
+  const ordered = useCalmOrder(activityOrder({ contacts: all, boards }), edges.box)
   const pins = ordered.filter(isPinned)
   const loose = ordered.filter((contact) => !isPinned(contact))
   useLayoutEffect(() => { shortcuts.current = ordered.map(({ href }) => href) })
@@ -220,7 +221,7 @@ function useEdges() {
   return { box, ref, ...edges }
 }
 
-function FooterLinks() {
+export function FooterLinks() {
   const count = useInboxCount()
   return <>
     <FooterLink href={INBOX_PATH} label={count ? `Inbox · ${count}` : 'Inbox'} icon={InboxIcon} dot={count > 0} />
@@ -263,11 +264,12 @@ function SidebarFace({ bot, size, pose }: { bot: Bot; size: keyof typeof faceSlo
 }
 
 function stateOf({ contact, board }: { contact: Contact; board: LiveBotBoard | undefined }) {
-  const waiting = contact.threads.some((each) => each.waiting || each.status === 'needs')
-  const running = contact.threads.some((each) => each.activeWork || each.status === 'working')
+  const waiting = board?.activity === 'waiting' || contact.threads.some((each) => each.waiting || each.status === 'needs')
+  const running = contact.working
   const { pose, step } = poseOf({ status: contact.agent.status, board, waiting })
-  const line = step || statusLabel(contact.agent, pose) || contact.preview
-  return { pose: waiting ? 'waiting' as const : running && pose === 'idle' ? 'working' as const : pose, unread: waiting || contact.threads.some(unread), line }
+  const shown: SidebarPose = running && pose !== 'thinking' ? 'working' : pose
+  const line = step || statusLabel(contact.agent, shown) || contact.preview
+  return { pose: shown, unread: waiting || contact.threads.some(unread), line }
 }
 
 function Tile({ contact, board, active }: { contact: Contact; board: LiveBotBoard | undefined; active: boolean }) {
@@ -357,7 +359,7 @@ export function companyName(website: string | null | undefined): string {
 }
 
 
-function You() {
+export function You() {
   usePeople()
   useProviders()
   useCloud()

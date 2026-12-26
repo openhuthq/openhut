@@ -4,7 +4,7 @@ import { Cron } from 'croner'
 import * as z from 'zod/mini'
 import type { Deleted } from '@openhut/common/api.ts'
 import { replyText } from '@openhut/common/threads/reply.ts'
-import { ROUTINE_NAME_MAX, ROUTINE_PLAN_MAX, type Routine } from '@openhut/common/routines/routine.ts'
+import { RunStatus, ROUTINE_NAME_MAX, ROUTINE_PLAN_MAX, type Routine } from '@openhut/common/routines/routine.ts'
 import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
 import { emit, log } from '../../server/platform/events.ts'
@@ -196,7 +196,7 @@ async function fire({ row, now, early = false }: { row: RoutineRow; now: Date; e
   const at = early || !row.next_run_at ? now : new Date(row.next_run_at)
   const ref = `ru_${row.id}_${at.getTime().toString(36)}`
   const text = runText({ row, last: await lastRun(row) })
-  await inbox.receive({ botId: row.agent_id, where: await inbox.whereOf({ botId: row.agent_id, origin }), title: row.name, said: [{ ref, at, author: row.name, text, meta: { wake: true, routine: row.id, origin } }] })
+  await inbox.receive({ botId: row.agent_id, where: await inbox.whereOf({ botId: row.agent_id, origin }), title: row.name, said: [{ ref, at, author: row.name, text, meta: { wake: true, routine: row.id, occurrence: ref, origin } }] })
   changed({ name: 'routine.run', botId: row.agent_id, routineId: row.id, properties: { run: ref, status: 'open' } })
   if (!row.cron) {
     await db.deleteFrom('routine').where('id', '=', row.id).execute()
@@ -221,6 +221,9 @@ async function lastRun(row: RoutineRow): Promise<Routine['last']> {
   const asked = said.findLastIndex((each) => each.message.role === 'user' && (each.message.metadata as { routine?: unknown } | undefined)?.routine === row.id)
   if (asked < 0) return null
   const at = new Date(timeOfId(said[asked].id)).toISOString()
+  const receipt = z.object({ occurrence: z.string(), outcome: z.optional(z.object({ status: RunStatus, text: z.nullable(z.string()) })) }).safeParse(said[asked].message.metadata)
+  if (receipt.success) return { at, ...(receipt.data.outcome ?? { status: 'open' as const, text: null }) }
+  // Older requests predate explicit occurrence receipts.
   const reply = said.find((each) => {
     const metadata = (each.message.metadata ?? {}) as { agentId?: unknown; answered?: unknown }
     return each.message.role === 'assistant' && (metadata.agentId ?? row.agent_id) === row.agent_id && String(metadata.answered ?? each.id) >= said[asked].id

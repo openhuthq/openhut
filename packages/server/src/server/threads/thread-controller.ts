@@ -1,9 +1,9 @@
-import { STARTERS } from '@openhut/common/bots/first-bot.ts'
-import { CreateThread, DeleteThread, GetThread, ListThreads, LookUpFiles, MAX_FILE_BYTES, ReadFile, ReadTurn, TurnParams, UpdateThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
+import { CreateThread, DeleteThread, GetThread, ReadHistory, ListThreads, LookUpFiles, MAX_FILE_BYTES, ReadFile, ReadTurn, TurnParams, UpdateThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
 import { botService } from '../bots/bot-service.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
 import { defineController, securityAccess } from '../platform/security-access.ts'
 import { requireSignIn } from '../team/identity.ts'
+import { ApproveReply, draftFor, publishReply } from '../../plugins/channels/thread-reply.ts'
 import { chat } from '../../plugins/chat/flush.ts'
 import { runOf, runs } from '../../plugins/coders/run.ts'
 import { inbox } from '../../plugins/inbox/inbox.ts'
@@ -12,8 +12,6 @@ import { messageOf } from '../platform/http-error.ts'
 import { threadService } from './thread-service.ts'
 
 const RETRY_WAIT_MS = 3000
-
-const asked = (text: string): void => emit({ name: 'person.asked', properties: { wording: STARTERS.some((starter) => starter === text) ? 'suggestion' : 'own' } })
 
 export const threadController = defineController(async (app) => {
   const arrived = new WeakMap<object, number>()
@@ -24,7 +22,14 @@ export const threadController = defineController(async (app) => {
 
   app.post('/', CreateRequest, async (req) => threadService.create({ actor: req.actor, body: req.body }))
 
-  app.get('/:id', GetRequest, async (req) => req.query.messages === 'false' ? threadService.view({ id: req.params.id, actor: req.actor }) : threadService.get({ id: req.params.id, actor: req.actor }))
+  app.get('/:id', GetRequest, async (req) => req.query.messages === 'false' ? threadService.view({ id: req.params.id, actor: req.actor }) : threadService.get({ id: req.params.id, actor: req.actor, includeTasks: true }))
+
+  app.get('/:id/history', HistoryRequest, async (req) => {
+    const history = await threadService.history(req.params.id, req.query.before)
+    return req.query.before ? history : { ...history, draft: await draftFor(req.params.id, req.actor) }
+  })
+
+  app.post('/:id/slack-replies', PublishRequest, async req => publishReply(req.params.id, req.actor, req.body))
 
   app.patch('/:id', UpdateRequest, async (req) => {
     const { archived, seen, snoozedUntil, ...rest } = req.body
@@ -40,7 +45,7 @@ export const threadController = defineController(async (app) => {
 
   app.post('/:id/messages', ChatRequest, async (req, reply) => {
     const sent = await threadService.chat({ actor: req.actor, id: req.params.id, body: req.body })
-    if (sent.said) asked(sent.said.text)
+    if (sent.said) emit({ name: 'person.asked', properties: { wording: 'own' } })
     if (sent.startedIn) {
       await chat.flush(sent.startedIn).catch((err: unknown) => log.warn({ event: 'thread.chat_failed', thread: sent.startedIn, error: messageOf(err) }))
       return reply.send()
@@ -79,6 +84,8 @@ export const threadController = defineController(async (app) => {
 const ThreadVisible = securityAccess.bot({ level: 'visible', source: { from: 'table', table: 'thread' } })
 const ThreadUse = securityAccess.bot({ level: 'use', source: { from: 'table', table: 'thread' } })
 const ListRequest = { config: { security: securityAccess.member() }, schema: { querystring: ListThreads } }
+const PublishRequest = { config: { security: securityAccess.bot({ level: 'owner', source: { from: 'table', table: 'thread' } }) }, onRequest: requireSignIn, schema: { params: IdParams, body: ApproveReply } }
+const HistoryRequest = { config: { security: ThreadVisible }, schema: { params: IdParams, querystring: ReadHistory } }
 const GetRequest = { config: { security: ThreadVisible }, schema: { params: IdParams, querystring: GetThread } }
 const CreateRequest = { config: { security: securityAccess.member() }, schema: { body: CreateThread } }
 const ReadTurnRequest = { config: { security: ThreadVisible }, schema: { params: TurnParams, querystring: ReadTurn } }

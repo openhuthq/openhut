@@ -12,10 +12,11 @@ export const ThreadEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('presence'), thread: z.string(), people: z.array(Person), agent: BotState }),
   z.object({ type: z.literal('agents'), agents: z.array(z.object({
     id: z.string(),
+    waiting: z.optional(z.boolean()),
     activity: z.enum(['idle', 'working', 'waiting']),
     status: BotStatus,
     health: z.nullable(BotHealth),
-    threads: z.array(z.object({ id: z.string(), agent: BotState, typing: z.array(z.object({ id: z.string(), name: z.string(), email: z.string() })) })),
+    threads: z.array(z.object({ startedAt: z.optional(z.string()), taskId: z.optional(z.string()), id: z.string(), agent: BotState, typing: z.array(z.object({ id: z.string(), name: z.string(), email: z.string() })) })),
   })) }),
 ])
 export type ThreadEvent = z.infer<typeof ThreadEvent>

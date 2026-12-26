@@ -46,9 +46,12 @@ test('commands share one slow wake, hear that the computer is still starting, an
   agentd.resume = async ({ id }) => { box.push(`resume ${id}`); await new Promise<void>((done) => { up = done }); return { resumed: true } }
   const settled = async (work: () => boolean) => { while (!work()) await new Promise((done) => setImmediate(done)) }
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const first = sleep.awake(BOT)
+  const first = sleep.awake(BOT, 'thread1')
+  const second = sleep.awake(BOT, 'thread2')
   await settled(() => box.length === 1)
-  const second = sleep.awake(BOT)
+  assert.ok(sleep.starting(BOT, 'thread1'))
+  assert.ok(sleep.starting(BOT, 'thread2'))
+  assert.ok(!sleep.starting(BOT, 'other'))
   const told = Promise.all([first, second].map((each) => assert.rejects(each, /still starting/)))
   for (let i = 0; i < 50; i++) await new Promise((done) => setImmediate(done))
   t.mock.timers.tick(WAIT_MS)
@@ -57,5 +60,9 @@ test('commands share one slow wake, hear that the computer is still starting, an
   const third = sleep.awake(BOT)
   up()
   await third
+  assert.ok(!sleep.starting(BOT, 'thread1'))
+  sleep.hold(BOT, 'job1', 600_000)
+  assert.equal(await sleep.check(BOT, { now: Date.now() + 190_000 }), false)
+  sleep.hold(BOT, 'job1', 0)
   assert.deepEqual(box, [`resume ${BOT}`], 'one wake for all three')
 })

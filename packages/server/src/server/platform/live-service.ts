@@ -89,9 +89,15 @@ async function pushBoards(sockets: WebSocket[]): Promise<void> {
   try {
     const statuses = await botService.statuses()
     const board = liveThreads.board()
-    for (const run of await db.selectFrom('delegation').select(['thread_id', 'lead_id']).where('status', '=', 'working').execute()) {
+    for (const run of await db.selectFrom('delegation').select(['thread_id', 'lead_id', 'parent_id', 'answered_at']).where('status', '=', 'working').execute()) {
       const found = board.get(run.lead_id) ?? { threads: [] }
-      if (!found.threads.some((thread) => thread.id === run.thread_id)) found.threads.push({ id: run.thread_id, agent: { state: 'working' }, typing: [] })
+      const startedAt = new Date(run.answered_at).toISOString()
+      const current = found.threads.find(thread => thread.id === run.thread_id)
+      if (current) {
+        current.startedAt = startedAt
+        current.taskId = run.parent_id
+        if (current.agent.state === 'idle') current.agent = { state: 'working' }
+      } else found.threads.push({ startedAt, id: run.thread_id, taskId: run.parent_id, agent: { state: 'working' }, typing: [] })
       board.set(run.lead_id, found)
     }
     const visible = new Map<string, Promise<Set<string>>>()
@@ -109,7 +115,7 @@ async function pushBoards(sockets: WebSocket[]): Promise<void> {
       const bots: LiveBotBoard[] = [...visibleSet].filter((id) => statuses[id]).sort().map((id) => {
         const { threads = [] } = board.get(id) ?? {}
         const working = threads.some((thread) => thread.agent.state !== 'idle')
-        return { id, activity: activityOf({ working, waiting: waiting.has(id) }), status: statuses[id].status, asleep: statuses[id].asleep, health: statuses[id].health, threads }
+        return { id, waiting: waiting.has(id), activity: activityOf({ working, waiting: waiting.has(id) }), status: statuses[id].status, asleep: statuses[id].asleep, health: statuses[id].health, threads }
       })
       const line = JSON.stringify({ type: 'agents', agents: bots } satisfies LiveBots)
       if (line === follower.board) continue

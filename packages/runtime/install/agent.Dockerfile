@@ -1,17 +1,27 @@
-# The agents' box image: the pinned Hermes image plus the agent's screen (computer/): Xvnc and websockify for the
-# picture, Openbox, tint2 and PCManFM for a small desktop with a taskbar and files, and fonts for every script and emoji.
-# On amd64 the browser is Google Chrome: Google refuses sign-in in Chrome for Testing. Google ships no Linux arm64 Chrome,
-# so arm64 keeps Hermes's Chromium.
+# Headless bot computer image: pinned Hermes base stripped of Playwright Chromium, Xvnc, Openbox, tint2, and Chrome.
 # Built by .github/workflows/agent-image.yml, which prints the digest that goes into packages/runtime/install/agent-image.
 ARG HERMES=nousresearch/hermes-agent@sha256:276d44685c65c0cb2a25f190b63c65c8906f9dc76486fb1c05ae71b5826bda08
-FROM ${HERMES}
-RUN apt-get update -qq && \
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-      tigervnc-standalone-server websockify openbox tint2 pcmanfm fonts-noto-cjk fonts-noto-color-emoji curl ca-certificates >/dev/null && \
-    if [ "$(dpkg --print-architecture)" = amd64 ]; then \
-      curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && \
-      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/chrome.deb >/dev/null && rm /tmp/chrome.deb && \
-      echo /opt/google/chrome/chrome > /etc/hermes/chromium-executable-path; \
+FROM ${HERMES} AS slim
+RUN if [ -f /etc/hermes/chromium-executable-path ]; then \
+      rm -rf "$(dirname "$(cat /etc/hermes/chromium-executable-path)")" /etc/hermes/chromium-executable-path; \
     fi && \
-    ln -sf "$(dirname "$(cat /etc/hermes/chromium-executable-path)")/product_logo_48.png" /usr/share/pixmaps/browser.png && \
-    rm -rf /var/lib/apt/lists/*
+    rm -rf /opt/hermes/tools/chromium* /opt/hermes/tools/ffmpeg* /root/.cache/ms-playwright /var/lib/apt/lists/* /tmp/* && \
+    printf '#!/bin/sh\necho "Use the browser tool instead of running agent-browser in the terminal." >&2\nexit 1\n' > /usr/local/bin/agent-browser && \
+    chmod 755 /usr/local/bin/agent-browser
+
+FROM scratch
+COPY --from=slim / /
+ENV PATH=/opt/hermes/bin:/opt/hermes/.venv/bin:/opt/data/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    HERMES_RUNTIME_DIR=/opt/hermes/tools \
+    HERMES_PYTHON=/opt/hermes/.venv/bin/python \
+    CC=gcc \
+    CXX=g++ \
+    HERMES_WEB_DIST=/opt/hermes/hermes_cli/web_dist \
+    HERMES_TUI_DIR=/opt/hermes/ui-tui \
+    HERMES_HOME=/opt/data \
+    HERMES_WRITE_SAFE_ROOT=/opt/data \
+    XDG_RUNTIME_DIR=/tmp/hermes-runtime
+WORKDIR /opt/hermes
+ENTRYPOINT ["/opt/hermes/docker/entrypoint-dispatch.sh"]

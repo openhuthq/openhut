@@ -7,6 +7,7 @@ type Optional = ColumnType<string | null, string | null | undefined, string | nu
 
 export interface Database {
   org: { id: string; slug: string; name: string; needs_model: Generated<boolean>; compute_granted: Optional; compute_used: Generated<string>; compute_out: Generated<boolean>; created_at: Generated<Date> }
+  migration: { id: string; ran_at: Generated<Date> }
   account: { id: string; email: string; name: Generated<string>; picture: string | null; email_verified: Generated<boolean>; two_factor_enabled: Generated<boolean>; approved_at: Timestamp | null; created_at: Generated<Date>; updated_at: Generated<Date> }
   member: { org_id: Generated<string>; mcp_feedback: Generated<boolean>; id: string; account_id: string; role: 'owner' | 'admin' | 'member'; created_at: Generated<Date>; removed_at: Timestamp | null }
   session: { id: string; token: string | null; token_hash: string | null; account_id: string; device: string | null; ip_address: string | null; user_agent: string | null; expires_at: Timestamp; created_at: Generated<Date>; updated_at: Generated<Date> }
@@ -22,7 +23,7 @@ export interface Database {
   agent: { org_id: Generated<string>;
     id: string; name: string; owner_id: string; instructions: string; soul: Generated<string>; effort: Generated<'low' | 'medium' | 'high' | 'xhigh'>; summary: Generated<string>; face: Generated<string | null>; profile: Generated<string | null>; featured: Generated<boolean>
     model: string; fallback_model: string | null; helper_models: Generated<string>; net: number; computer_id: Generated<string | null>
-    code_execution: Generated<boolean>; web_browser: Generated<boolean>; coders: Generated<string[]>; shared: Generated<boolean>; auto_archive_days: Generated<number | null>
+    code_execution: Generated<boolean>; web_browser: Generated<boolean>; browser_profile_id: Generated<string | null>; coders: Generated<string[]>; shared: Generated<boolean>; auto_archive_days: Generated<number | null>
     awake: Generated<boolean>; channel_key: string; token_epoch: Generated<number>; compute_usd: Generated<number>; compute_seconds: Generated<number | null>; compute_billed: Generated<string>
     compute_sent: Generated<string>; compute_box: Generated<string | null>; compute_before_usd: Generated<number>; compute_before_seconds: Generated<number>; last_active_at: Timestamp | null; created_at: Generated<Date>
   }
@@ -41,7 +42,7 @@ export interface Database {
     outcome: 'allowed' | 'asked' | 'denied' | 'failed'; ms: number; approved_by: Generated<string | null>; problem: Generated<'auth' | null>
   }
   tool_rule: { org_id: Generated<string>; agent_id: string; connection_id: string; tool: string; state: 'allow' | 'ask' | 'deny'; changed_by: string; changed_at: Generated<Date> }
-  thread: { org_id: Generated<string>; id: string; agent_id: string; root_id: Optional; key: string | null; title: string; origin: string; channel: Generated<string>; place: ColumnType<string | null, string | null | undefined, string | null>; archived_at: ColumnType<Date | null, Date | null | undefined, Date | null>; title_by: Generated<'auto' | 'person'>; progress_state: Generated<'working' | 'needs_you' | 'in_review' | 'done' | null>; waiting_on: Generated<string | null>; owner: Generated<string | null>; steps: ColumnType<{ text: string; done: boolean }[], string | undefined, string>; progress_at: Generated<Date | null>; created_at: Generated<Date> }
+  thread: { org_id: Generated<string>; id: string; agent_id: string; root_id: Optional; key: string | null; title: string; origin: string; channel: Generated<string>; place: ColumnType<string | null, string | null | undefined, string | null>; archived_at: ColumnType<Date | null, Date | null | undefined, Date | null>; title_by: Generated<'auto' | 'person'>; progress_state: Generated<'working' | 'needs_you' | 'blocked' | 'in_review' | 'done' | null>; waiting_on: Generated<string | null>; owner: Generated<string | null>; steps: ColumnType<{ text: string; done: boolean }[], string | undefined, string>; progress_at: Generated<Date | null>; created_at: Generated<Date> }
   thread_member: { org_id: Generated<string>; thread_id: string; email: string; joined_at: Timestamp | null; seen_at: Timestamp | null; archived_at: Timestamp | null; mentioned_at: Timestamp | null; snoozed_until: Timestamp | null }
   turn: { org_id: Generated<string>; id: string; thread_id: string; agent_id: string | null; created_at: Generated<Date> }
   turn_chunk: { org_id: Generated<string>; turn_id: string; seq: number; chunk: ColumnType<unknown, string, string> }

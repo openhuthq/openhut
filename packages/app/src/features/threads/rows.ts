@@ -38,8 +38,9 @@ export function deliveryOf(message: Said, queued: boolean, steered: boolean): De
   if (meta?.followUp) return 'waiting'
 }
 
-export function threadRows<T extends Said>({ stored, live, optimistic, queued = [], lead, turns, busy }: { stored: T[]; live?: T; optimistic: T[]; queued?: T[]; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
-  const later = live ? stored.filter((message) => message.role === 'user' && message.id > live.id) : []
+export function threadRows<T extends Said>({ stored, live, runId, optimistic, queued = [], lead, turns, busy }: { stored: T[]; runId?: string; live?: T; optimistic: T[]; queued?: T[]; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
+  const anchor = live?.id ?? runId
+  const later = anchor ? stored.filter((message) => message.role === 'user' && message.id > anchor) : []
   // A refetch can land a frame before the effect which clears the local queue.
   const saved = new Set(stored.filter((message) => message.role === 'user').map(messageRef))
   const after = [...later, ...queued.filter((message) => !saved.has(messageRef(message)))].map((message) => ({ kind: 'message' as const, message, live: false, queued: true }))

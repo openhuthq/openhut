@@ -233,7 +233,9 @@ async function threadOf({ source, groupKey, title }: { source: SourceRow; groupK
   const held = await db.selectFrom('webhook_thread').innerJoin('thread', 'thread.id', 'webhook_thread.thread_id').select('thread.id')
     .where('webhook_thread.webhook_id', '=', source.id).where('webhook_thread.group_key', '=', groupKey).executeTakeFirst()
   if (held) return held.id
-  const id = await open()
+  // The unique thread key arbitrates concurrent first deliveries before
+  // either request can create a second root in Main.
+  const id = await threadService.open({ botId: source.agent_id, key: `webhook:${source.id}:${sha(groupKey)}`, title, origin: { platform: 'webhook', label: source.name } })
   await db.insertInto('webhook_thread').values({ webhook_id: source.id, group_key: groupKey, thread_id: id }).onConflict((conflict) => conflict.columns(['webhook_id', 'group_key']).doUpdateSet({ thread_id: id })).execute()
   return id
 }

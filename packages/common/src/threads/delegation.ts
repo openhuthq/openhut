@@ -9,7 +9,7 @@ export const Delegation = z.object({
   to: z.enum(CODERS),
   title: z.string(),
   lead: z.string(),
-  state: z.enum(['needs', 'working', 'review', 'done']),
+  state: z.enum(['needs', 'blocked', 'working', 'review', 'done']),
   steps: z.optional(z.object({ done: z.number(), total: z.number(), now: z.nullable(z.string()) })),
   updatedAt: Timestamp,
 })

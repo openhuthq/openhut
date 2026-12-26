@@ -1,1 +1,1 @@
-export const BOT_BOX = { cpus: 1, memoryMib: 1024, computerMemoryMib: 4096 }
+export const BOT_BOX = { cpus: 1, memoryMib: 1024 }

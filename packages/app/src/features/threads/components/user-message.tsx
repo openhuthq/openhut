@@ -6,9 +6,8 @@ import { I } from '@/components/ui/icon'
 import { askerOf, senderOf, type Delivery } from '@/features/threads/rows'
 import { useMe, usePeople } from '@/db/people'
 import { personName } from '@/lib/format'
-import { Face } from '@/components/bot-face'
-import { Tooltip } from '@/components/ui/tooltip'
 import { PersonFace } from '@/components/person-face'
+import { addressedText } from '@openhut/common/threads/reply.ts'
 import { useBots } from '@/db/bots'
 import { Addressed, withMentions } from '@/features/threads/members'
 import { filesNamedIn, mediaTypeOf, RASTER } from '@/features/threads/files'
@@ -22,13 +21,15 @@ import { SourceMessage } from '@/features/threads/components/message-thread'
 import { messageSource } from '@/features/threads/message-source'
 import { CallCardMessage } from '@/components/call-card'
 import { SentFile, nameOf } from '@/features/threads/components/chat-files'
-import { type BotMessage, USER_EXTENSIONS, USER_PARTS, CopyMenu, textOf } from '@/features/threads/components/messages'
+import { ChatFiles, type BotMessage, USER_EXTENSIONS, USER_PARTS, CopyMenu, textOf } from '@/features/threads/components/messages'
 
 export function UserMessage({ message, seen, delivery, entering, onSendNow }: { message: BotMessage; seen?: string; delivery?: Delivery; entering: boolean; onSendNow?: () => void }) {
   const sourced = useContext(SourceMessage)
   const source = !sourced && messageSource(message.metadata)
   const [rising] = useState(entering)
-  const text = textOf(message)
+  const { agentId, threadId } = useContext(ChatFiles)
+  const raw = textOf(message)
+  const text = agentId === threadId ? addressedText(raw, agentId, message.metadata) : raw
   const mentioned = filesNamedIn(text).map((path) => ({ url: path, filename: nameOf(path), mediaType: mediaTypeOf(path) }))
   const files = [...message.parts.flatMap((part) => part.type === 'file' ? [part] : []), ...mentioned]
   const call = callOf(message.metadata)
@@ -42,34 +43,33 @@ export function UserMessage({ message, seen, delivery, entering, onSendNow }: { 
   const steerer = bots.find((each) => each.id === askerOf(message))
   // A bot's brief to a coder is the bot's message, even when you own the bot.
   const other = steerer ? author ?? steerer.id : author && me && author !== me ? author : undefined
-  if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><span className="text-caption text-mute">{named(other)}</span><CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
+  const email = other || me || ''
+  const name = steerer?.name || (other ? named(other) : user?.name || (me ? personName(me) : 'You'))
+  const signature = <div className="flex max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1 text-caption text-mute">
+    {delivery ? <DeliveryLine state={delivery} onSteer={onSendNow} seen={seen} /> : seen && <SeenBy threadId={seen} />}
+    <span className="flex min-w-0 items-center gap-1.5"><span className="truncate">{name}</span>
+      <span aria-hidden><PersonFace email={email} name={name} size={18} title="" /></span>
+    </span>
+  </div>
+  if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><CallCardMessage call={call} card={call.card} name={other} text={text} />{signature}</div>
   const sent = (list: typeof files) => list.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)
   const images = files.filter((file) => RASTER.includes(file.mediaType))
   const docs = files.filter((file) => !RASTER.includes(file.mediaType))
-  const sentFiles = files.length > 0 && <div className={cn('flex max-w-[78%] flex-col gap-1.5', other || sourced || source ? 'items-start' : 'items-end')}>
-    {images.length > 0 && <div className={cn('flex flex-wrap gap-1.5', !other && !sourced && !source && 'justify-end', images.length > 1 && '[&_.thumb]:h-40')}>{sent(images)}</div>}
+  const sentFiles = files.length > 0 && <div className={cn('flex max-w-[84%] flex-col gap-1.5', sourced || source ? 'items-start' : 'items-end')}>
+    {images.length > 0 && <div className={cn('flex flex-wrap gap-1.5', !sourced && !source && 'justify-end', images.length > 1 && '[&_.thumb]:h-40')}>{sent(images)}</div>}
     {sent(docs)}
   </div>
-  const plain = text && <CopyMenu text={text}><div className="min-w-0 max-w-full text-base text-ink [overflow-wrap:anywhere]"><Folded>{body}</Folded></div></CopyMenu>
+  const plain = text && <CopyMenu text={raw}><div className="min-w-0 max-w-full text-sm text-ink [overflow-wrap:anywhere]"><Folded>{body}</Folded></div></CopyMenu>
   if (sourced || source) return <div className="flex min-w-0 flex-col gap-1">
     {source && <SourceLine source={source} />}
     {other && <span className="text-caption font-medium">{named(other)}</span>}
     {sentFiles}
     {plain}
   </div>
-  if (other) return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5">
-    <Tooltip label={steerer?.name ?? named(other)} side="bottom"><span className="-mt-1 shrink-0">{steerer ? <Face bot={steerer} size={28} label={steerer.name} /> : <PersonFace name={named(other)} email={other} size={28} title="" />}</span></Tooltip>
-    <div className="flex min-w-0 flex-col items-start gap-1">
-      <b className="text-caption leading-snug font-medium">{steerer?.name ?? named(other)}</b>
-      {sentFiles}
-      {plain}
-      {delivery ? <DeliveryLine state={delivery} onSteer={onSendNow} seen={seen} /> : seen && <SeenBy threadId={seen} />}
-    </div>
-  </div>
   return <div data-moves={rising || undefined} className={cn('flex min-w-0 flex-col items-end gap-1.5', rising && 'animate-bubble')}>
     {sentFiles}
-    {text && <CopyMenu text={text}><div className="max-w-[min(520px,78%)] origin-bottom-right rounded-xl rounded-br-[4px] bg-primary px-3 py-1.5 text-base/[22px] text-primary-foreground [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none dark:bg-[color-mix(in_oklch,var(--ink)_13%,var(--canvas))] dark:text-ink"><Folded>{body}</Folded></div></CopyMenu>}
-    {delivery ? <DeliveryLine state={delivery} onSteer={onSendNow} seen={seen} /> : seen && <SeenBy threadId={seen} />}
+    {text && <CopyMenu text={raw}><div className="max-w-[84%] origin-bottom-right rounded-xl bg-bubble px-4 py-2.5 text-sm text-primary-foreground [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none"><Folded>{body}</Folded></div></CopyMenu>}
+    {signature}
   </div>
 }
 
@@ -77,7 +77,7 @@ const DELIVERY = { queued: 'Queued · Waiting to be read', steering: 'Steer · W
 
 function DeliveryLine({ state, onSteer, seen }: { state: Delivery; onSteer?: () => void; seen?: string }) {
   const read = state === 'read' || state === 'steered'
-  return <div className="flex h-6 max-w-full items-center gap-2 text-xs text-mute">
+  return <div className="flex max-w-full items-center gap-2 text-xs text-mute">
     <span role="status" className="flex min-w-0 items-center gap-1">
       {!read && <I icon={Clock01Icon} size={12} />}
       <span className="truncate">{DELIVERY[state]}</span>

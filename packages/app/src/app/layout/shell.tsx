@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { instantMotion } from '@/lib/motion'
 import { I } from '@/components/ui/icon'
-import { SidebarLeftIcon } from '@hugeicons/core-free-icons'
+import { PlusSignIcon, SidebarLeftIcon } from '@hugeicons/core-free-icons'
 import { Tooltip } from '@/components/ui/tooltip'
 import { PhoneBack } from '@/lib/layout'
 import { NetworkBanner } from '@/components/network-banner'
@@ -14,9 +14,10 @@ import { botPath } from '@/config/paths'
 import { useBots, useShareLocalFaces } from '@/db/bots'
 import { BotView } from '@/app/routes/bot'
 import { LoadError } from '@/components/error-note'
-import { EmptyState } from '@/components/empty-state'
+import { Mark } from '@/components/mark'
+import { BotTrio } from '@/features/auth'
 import { Button } from '@/components/ui/button'
-import { Sidebar, type Contact } from '@/app/layout/sidebar'
+import { FooterLinks, Sidebar, You, type Contact } from '@/app/layout/sidebar'
 import { threads as threadStore, useThreads } from '@/db/threads'
 import { sidebarOrder } from '@/app/layout/sidebar-order'
 import { byCreation, previewOf } from '@/app/layout/bot-progress'
@@ -97,6 +98,12 @@ export function Shell({ route }: { route: ShellRoute }) {
   const dialogs = <>
     {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newBot} />}
   </>
+  if (route.page === 'home' && bots.data?.length === 0) return <PhoneBack value={back}>
+    <NetworkBanner />
+    <FirstBot />
+    {route.adding && <NewBotDialog onClose={() => navigate('/')} modelSteps={NewBotSteps} />}
+    {dialogs}
+  </PhoneBack>
   return <div data-collapsed={hidden || undefined} className="group/shell relative flex h-dvh overflow-hidden bg-sidebar pt-[calc(env(safe-area-inset-top)+var(--titlebar,0px))] pb-[env(safe-area-inset-bottom)] text-left phone:bg-canvas phone:pr-[env(safe-area-inset-right)] phone:pl-[env(safe-area-inset-left)]">
     <NetworkBanner />
     <Tooltip side={hidden ? 'right' : 'bottom'} label={hidden ? 'Show sidebar ⌘\\' : 'Hide sidebar ⌘\\'}>
@@ -111,7 +118,7 @@ export function Shell({ route }: { route: ShellRoute }) {
     <div data-page className="shell-content relative flex min-w-0 flex-1 overflow-hidden min-[641px]:my-3 min-[641px]:mr-3 min-[641px]:rounded-xl min-[641px]:border min-[641px]:border-hair desktop:m-0 desktop:-mt-(--titlebar) desktop:rounded-none desktop:border-0 desktop:border-l">
     <ErrorBoundary page key={activeId ?? route.page}>
       {route.page === 'bot' && <BotView key={route.botId} botId={route.botId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />}
-      {route.page === 'home' && bots.data && <Home first={contacts[0]} ready={!!threads.data || threads.isError} adding={route.adding} />}
+      {route.page === 'home' && contacts[0] && <Home first={contacts[0]} ready={!!threads.data || threads.isError} adding={route.adding} />}
       {route.page === 'inbox' && <Inbox kinds={ASK_KINDS} Body={OneAsk} />}
       {route.page === 'work' && <WorkBoard />}
       {route.page === 'missing' && <Redirect to="/" />}
@@ -122,17 +129,27 @@ export function Shell({ route }: { route: ShellRoute }) {
   </div>
 }
 
-function Home({ first, ready, adding }: { first: Contact | undefined; ready: boolean; adding: boolean }) {
+function Home({ first, ready, adding }: { first: Contact; ready: boolean; adding: boolean }) {
   const phone = useMedia(PHONE)
-  const behind = routeOf(usePath()).page !== 'home'
-  if (first && behind) return null
-  if (first && phone) return adding ? <NewBotDialog onClose={() => navigate('/')} modelSteps={NewBotSteps} /> : null
-  if (first && adding) return <Redirect to={botPath({ botId: first.agent.id, dialog: 'new' })} />
-  if (first) return ready ? <Redirect to={first.href} /> : null
-  return <section className="relative flex min-w-0 flex-1 flex-col bg-canvas">
-    <EmptyState line="No bots yet" className="m-auto" action={<Button variant="link" onClick={() => open('templates')}>Start from a template</Button>} />
-    {adding && <NewBotDialog onClose={() => navigate('/')} modelSteps={NewBotSteps} />}
-  </section>
+  if (routeOf(usePath()).page !== 'home') return null
+  if (phone) return adding ? <NewBotDialog onClose={() => navigate('/')} modelSteps={NewBotSteps} /> : null
+  if (adding) return <Redirect to={botPath({ botId: first.agent.id, dialog: 'new' })} />
+  return ready ? <Redirect to={first.href} /> : null
+}
+
+function FirstBot() {
+  return <div className="flex h-dvh flex-col overflow-y-auto bg-canvas pt-[calc(env(safe-area-inset-top)+var(--titlebar,0px))] pb-[env(safe-area-inset-bottom)]">
+    <header className="flex shrink-0 items-center justify-between px-8 py-5 phone:px-4 phone:py-2">
+      <span className="flex items-center gap-2 text-lg font-semibold tracking-[-.02em]"><Mark className="size-[22px]" />openhut</span>
+      <nav className="flex items-center gap-2 phone:gap-0"><FooterLinks /><You /></nav>
+    </header>
+    <main className="my-auto flex flex-col items-center px-6 pt-10 pb-28 text-center phone:pb-24">
+      <BotTrio />
+      <h1 className="m-0 mt-8 text-[24px]/8 font-semibold tracking-[-.025em]">Create your first bot</h1>
+      <p className="m-0 mt-2 max-w-80 text-base text-balance text-mute">Start with a template or tell your bot what you want it to do.</p>
+      <div className="mt-6"><Button variant="ink" size="block" onClick={() => open('templates')}><I icon={PlusSignIcon} size={16} />New bot</Button></div>
+    </main>
+  </div>
 }
 
 const COLLAPSED_KEY = 'openhut.sidebar.collapsed'

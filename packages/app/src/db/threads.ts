@@ -1,3 +1,4 @@
+import { tasksByRoot } from '@openhut/common/threads/activity.ts'
 import { queryOptions, useMutation, useQuery } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { Deleted, List } from '@openhut/common/api.ts'
@@ -18,7 +19,7 @@ const THREAD_LIST = List(SourcedThread)
 const DELEGATIONS = List(Delegation)
 const RANKS: Record<string, number> = { needs: 0, failed: 0, stopped: 0, working: 1 }
 
-export const THREAD_WITH_MESSAGES = z.extend(SourcedThread, { messages: z.array(ChatMessage) })
+export const THREAD_WITH_MESSAGES = z.extend(SourcedThread, { messages: z.array(ChatMessage), tasks: z.optional(z.array(SourcedThread)) })
 export type ThreadWithMessages = z.infer<typeof THREAD_WITH_MESSAGES>
 
 const rankOf = ({ status }: SourcedThread) => RANKS[status ?? ''] ?? 2
@@ -40,10 +41,10 @@ export function threadPath(threadId: string) {
 
 export const threadQuery = ({ botId, threadId }: { botId: string; threadId: string }) => queryOptions({
   queryKey: threadKey(threadId),
-  queryFn: async () => {
-    const { messages, ...row } = await request({ schema: THREAD_WITH_MESSAGES, of: botId, path: threadPath(threadId) })
+  queryFn: async (): Promise<ThreadWithMessages> => {
+    const { messages, tasks, ...row } = await request({ schema: THREAD_WITH_MESSAGES, of: botId, path: threadPath(threadId) })
     void threads.seen(row)
-    return { ...row, messages }
+    return { ...row, messages, tasks }
   },
   staleTime: Infinity,
 })
@@ -52,10 +53,13 @@ export function useThreads() {
   return threads.use('open')
 }
 
-export function useThreadOn({ botId, messageId }: { botId: string; messageId: string }) {
-  const open = threads.use('open')
-  const archived = threads.use(settledIn(botId), { enabled: !!open.data })
-  return [...open.data ?? [], ...archived.data ?? []].find((thread) => thread.root === messageId)
+export function useChatTasks(botId: string, main: boolean, snapshot?: SourcedThread[]) {
+  const open = useThreads()
+  const archived = threads.use(settledIn(botId), { enabled: main })
+  return {
+    loading: main && !snapshot && (open.isLoading || archived.isLoading),
+    byRoot: tasksByRoot(snapshot, open.data, archived.data),
+  }
 }
 
 export function useThread({ botId, threadId }: { botId: string; threadId: string }) {
@@ -100,7 +104,7 @@ export function useClearChat({ botId, threadId }: { botId: string; threadId: str
   return useMutation({
     mutationFn: ({ uploads }: { uploads: string[] }) => request({ schema: Deleted('thread'), of: botId, path: threadPath(threadId), method: 'DELETE', body: { uploads } }),
     onSuccess: () => {
-      client.setQueryData<ThreadWithMessages>(threadKey(threadId), (thread) => thread && { ...thread, messages: [] })
+      client.setQueryData<ThreadWithMessages>(threadKey(threadId), (thread) => thread && { ...thread, messages: [], tasks: [] })
       void threads.again()
     },
   })

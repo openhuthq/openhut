@@ -22,12 +22,13 @@ export const config = {
   readyFile: env.get('OPENHUT_READY').default('/tmp/ready').asString(), // a connected computer: written once the server says hello, so a release that can't connect is rolled back
   setup: env.get('OPENHUT_SETUP').default('0').asIntPositive(), // a connected computer: which version of connect.sh set it up
   build: fileOr(join(ROOT, 'BUILD'), 'dev'), // the release this runtime came with
-  agentBrowser: join(ROOT, '..', '..', 'bin', 'agent-browser'), // the bots' browser, mounted into Docker containers
+  steelUrl: env.get('OPENHUT_STEEL_URL').asString()?.replace(/\/$/, ''), // connected computer: local Steel browser container URL
+  agentBrowser: env.get('OPENHUT_AGENT_BROWSER').default(join(ROOT, 'bin', 'agent-browser')).asString(), // connected computer: agent-browser CLI binary
   fakeComputers: env.get('OPENHUT_FAKE_SANDBOX').default('false').asBool(), // tests only: bots in memory instead of Docker
   boatUrl: env.get('AGENTD_BOAT_URL').asString(), // Cloud: Boat's API; set, each bot runs in its own Boat computer instead of Docker
   boatToken: env.get('AGENTD_BOAT_TOKEN').default('').asString(), // Cloud: the Boat API key
   boatEnv: env.get('AGENTD_BOAT_ENV').default('cloud').asString(), // Cloud: the openhut-env label on this server's bot computers, so a local copy never touches Cloud's
-  boatSize: env.get('AGENTD_BOAT_SIZE').default('default').asString(), // Cloud: each bot computer's Boat size
+  boatSize: env.get('AGENTD_BOAT_SIZE').default('small').asString(), // Cloud: each bot computer's Boat size
   boatFrozenMs: env.get('AGENTD_BOAT_FROZEN_MS').default('25000').asIntPositive(), // Cloud: a command with no answer from Boat this long means the computer froze, so it is restarted (tests shorten it)
   gatewayPort: env.get('OPENHUT_GATEWAY_PORT').default('8081').asPortNumber(), // the bots' gateway, for the fence check
 }

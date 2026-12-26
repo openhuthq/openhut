@@ -3,6 +3,7 @@ import * as z from 'zod'
 import { definePlugin, defineTool } from '../../core/plugin.ts'
 import { channelService, type PostTarget } from '../channels/channel-service.ts'
 import { cardOf, cardText } from '../cards/card-service.ts'
+import { threadService } from '../../server/threads/thread-service.ts'
 import { chat } from '../chat/flush.ts'
 import { db } from '../../server/platform/db.ts'
 import { log } from '../../server/platform/events.ts'
@@ -32,7 +33,9 @@ export const post = definePlugin({
         incident: z.string().trim().min(1).max(100).optional().describe('A short key for what this is about, like "Chat Evals on main" or "SRE-380". The first post with a key starts a thread; later posts with the same key go in it.'),
         resolved: z.boolean().optional().describe('True when this post says the incident is over. The next post with its key starts a new thread.'),
       },
-      run: async ({ place, message, incident, resolved }, { bot }) => {
+      run: async ({ place, message, incident, resolved }, { bot, origin }) => {
+        const turn = await threadService.turnOf({ botId: bot.id, origin })
+        if (turn?.privateTask) return { text: 'This follow-up is private. Leave the draft here for review.', isError: true }
         const targets = await channelService.postTargets({ botId: bot.id })
         const found = place ? targets.find(named(place)) : undefined
         if (!found) return { text: `${place ? `You can't post in ${place}.` : 'Say where to post with place.'} ${targets.length ? `Pass place as one of: ${targets.map((each) => each.place).join(', ')}.` : 'You aren\'t in any channel you can post in. Ask your owner to add one.'}`, isError: true }

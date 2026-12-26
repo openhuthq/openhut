@@ -29,6 +29,8 @@ export type BotFiles = {
   stat(req: { id: string; paths: string[] }): Promise<BotFile[]>
   delete(req: { id: string; paths: string[] }): Promise<string[]>
 }
+export type Runner = (req: { spec: ComputerSpec; command: string[]; input?: string }) => Promise<{ code: number; stdout: string }>
+
 export type Computers = {
   name: 'docker' | 'podman' | 'memory' | 'boat'
   ready(): Promise<{ ok: boolean; reason?: string }>
@@ -37,14 +39,10 @@ export type Computers = {
   set(id: string, state: Wanted, seconds?: number): Promise<void>
   remove(id: string): Promise<void>
   exec(req: { id: string; command: string[]; stdin?: boolean }): Promise<Exec>
-  run(req: { spec: ComputerSpec; command: string[]; input?: string }): Promise<{ code: number; stdout: string }>
   list(): Promise<ComputerState[]>
   files: BotFiles
-  hasBrowser(): boolean
-  browserEvents(id: string): Promise<Exec>
   restoreFirewall?(): Promise<void>
   address?(id: string): Promise<string | undefined>
   expose?(id: string, port: number): Promise<string>
   cost?(id: string): Promise<{ usd: number; seconds?: number; box?: string }>
-  sync?(id: string): Promise<void>
 }

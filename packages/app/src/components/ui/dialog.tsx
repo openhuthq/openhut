@@ -27,7 +27,7 @@ const DETENT_SHEET = 'group/dialog rides-keyboard fixed inset-x-0 bottom-0 top-a
 export type DialogSize = NonNullable<VariantProps<typeof popupVariants>['size']>
 
 export function backdropClass(size: DialogSize, nested = false) {
-  return cn('sheet-backdrop fixed inset-0 z-50 transition-opacity duration-150 phone:duration-300 data-ending-style:opacity-0 data-ending-style:pointer-events-none', size === 'sheet' ? 'bg-[oklch(0%_0_0/.1)] backdrop-blur-[4px]' : 'bg-[oklch(0%_0_0/.32)] backdrop-blur-[3px]', nested && 'bg-[oklch(0%_0_0/.18)] backdrop-blur-none', 'phone:bg-[oklch(0%_0_0/.35)] phone:backdrop-blur-none')
+  return cn('sheet-backdrop fixed inset-0 z-50 transition-opacity duration-150 phone:duration-300 data-ending-style:opacity-0 data-ending-style:pointer-events-none', size === 'sheet' ? 'bg-[oklch(0%_0_0/.1)]' : 'bg-[oklch(0%_0_0/.32)] backdrop-blur-[3px]', nested && 'bg-[oklch(0%_0_0/.18)] backdrop-blur-none', 'phone:bg-[oklch(0%_0_0/.35)] phone:backdrop-blur-none')
 }
 
 export function usePopup(size: DialogSize, className?: string) {

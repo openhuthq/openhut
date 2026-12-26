@@ -8,11 +8,17 @@ D=/data/compose
 say() { echo "openhut: $*"; }
 dc() { docker compose -p openhut --project-directory "$D" "$@"; }
 exists() { docker container inspect "$1" >/dev/null 2>&1; }
+# The browser only runs behind its fence. One started without it goes first, so nothing that fails below leaves it running.
+browser() {
+  [ -n "$HOST_ADDRESSES" ] || return 1
+  docker run --rm -v openhut-fence:/to --entrypoint sh "$IMAGE" -c 'rm -rf /to/* && cp -a /opt/openhut-fence/. /to/' &&
+    dc up -d --no-deps --force-recreate --wait --wait-timeout 180 browser >/dev/null
+}
 finish() { [ -z "${OPENHUT_UPDATER:-}" ] || echo "$1" > /data/update.log.exit; exit "$1"; }
 
 mkdir -p "$D"
 docker network inspect openhut >/dev/null 2>&1 || docker network create openhut >/dev/null
-for v in openhut-data openhut-docker openhut-proxy; do docker volume create "$v" >/dev/null; done
+for v in openhut-data openhut-docker openhut-proxy openhut-browser openhut-fence; do docker volume create "$v" >/dev/null; done
 
 # ponytail: LEGACY moves a server installed before Compose (named containers, no project); drop it once every server has updated past it.
 LEGACY=; exists openhut && [ "$(docker container inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' openhut)" != openhut ] && LEGACY=1
@@ -33,19 +39,26 @@ SETUP="$PROXY ${OPENHUT_PROXY:-} ${OPENHUT_BIND:-}"
 PROXY_IMAGE=$(sed -n 's/^PROXY_IMAGE=//p' "$D/.env" 2>/dev/null)
 NEWPROXY=; [ -n "$PROXY_IMAGE" ] && [ -z "$LEGACY" ] && [ "$(sed -n 's/^PROXY_SETUP=//p' "$D/.env")" = "$SETUP" ] || NEWPROXY=1
 [ -z "$NEWPROXY" ] || PROXY_IMAGE=$IMAGE
+# The server's own addresses, public ones too: the browser must not reach what listens here.
+HOST_ADDRESSES=$(docker run --rm --network host --entrypoint ip "$IMAGE" -o addr show scope global | awk '{ sub("/.*", "", $4); print $4 }' | sort -u | paste -sd, -)
 (umask 077
 { echo "IMAGE=$IMAGE"; echo "PROXY_IMAGE=$PROXY_IMAGE"; echo "PROXY_SETUP=$SETUP"; echo "COMPOSE_PROFILES=$PROFILE"
-  echo "OPENHUT_URL=${OPENHUT_URL:-https://openhut.dev}"; echo "PROXY_PORT=${OPENHUT_PROXY:-8787}"; echo "BIND=${OPENHUT_BIND:-127.0.0.1}"; } > "$D/.env"
+  echo "OPENHUT_URL=${OPENHUT_URL:-https://openhut.dev}"; echo "PROXY_PORT=${OPENHUT_PROXY:-8787}"; echo "BIND=${OPENHUT_BIND:-127.0.0.1}"; echo "HOST_ADDRESSES=$HOST_ADDRESSES"; } > "$D/.env"
 for v in OPENHUT_NAME OPENHUT_URL OPENHUT_MODEL RESOLVER OPENHUT_PROXY OPENHUT_PROXY_NETWORK OPENHUT_BIND OPENHUT_ADMIN_TOKEN OPENHUT_MAX_TURNS; do
   val=$(printenv "$v" || true); [ -z "$val" ] || echo "$v=$val"
 done > "$D/app.env")
 cp /opt/openhut/install/compose.yml "$D/compose.yml"
 
 [ -z "$LEGACY" ] || { docker rm -f openhut-previous >/dev/null 2>&1; docker rename openhut openhut-previous; }
+# Never let the new app talk to an earlier unprotected browser, even during startup.
+if exists openhut-browser; then
+  docker rm -f openhut-browser >/dev/null || { say "couldn't stop the previous browser"; finish 1; }
+fi
 say "Starting $IMAGE"
 if dc up -d --no-deps --wait --wait-timeout 600 app; then
   [ -z "$NEWPROXY" ] || docker rm -f openhut-proxy >/dev/null 2>&1
   dc up -d "$PROXY" >/dev/null || say "couldn't start the proxy; see docker logs openhut-proxy"
+  browser || say "couldn't start the browser, so bots can't browse until the next update; see docker logs openhut-browser"
   [ -z "${OPENHUT_PROXY_NETWORK:-}" ] || docker network connect --alias openhut "$OPENHUT_PROXY_NETWORK" openhut-proxy 2>/dev/null || true
   docker rm -f openhut-previous >/dev/null 2>&1
   rm -rf /data/app.before-update

@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { botOrder } from '../../src/threads/bot-order.ts'
+import type { LiveBotBoard } from '../../src/live.ts'
+
+const at = (n: number) => new Date(n * 1000).toISOString()
+const bots = ['z', 'lead', 'helper', 'a'].map(id => ({ id, createdAt: at(1), featured: false }))
+const thread = { id: 'job', agentId: 'lead', archived: false, createdAt: at(2), ends: [], status: null, turns: [] }
+const board: LiveBotBoard = { id: 'lead', activity: 'idle', status: 'running', health: null, threads: [] }
+
+test('a live board supersedes a stale summary, and only the running turn counts without a board', () => {
+  const running = { agentId: 'helper', state: 'running' as const, startedAt: at(3) }
+  const threads = [{ ...thread, activeWork: true, turns: [running] }, { ...thread, id: 'lead', activeWork: true }]
+  const boards = new Map([[board.id, board]])
+  const live = botOrder({ threads, boards })
+  assert.deepEqual([...live.working], ['helper'])
+  boards.clear()
+  assert.deepEqual([...botOrder({ threads, boards }).working], ['helper', 'lead'])
+})
+
+test('the latest addressed event wins across chats, independent of input order and refresh fields', () => {
+  const threads = [
+    { ...thread, sends: [{ agentId: 'helper', at: at(5) }], updatedAt: at(100) },
+    { ...thread, id: 'lead', sends: [{ agentId: 'lead', at: at(3) }] },
+    { ...thread, id: 'other', ends: [{ agentId: 'lead', at: at(4), outcome: 'answered' as const, failedInARow: 0 }] },
+    { ...thread, id: 'old', archived: true, sends: [{ agentId: 'z', at: at(8) }] },
+    { ...thread, id: 'later', snoozedUntil: at(12), sends: [{ agentId: 'a', at: at(10) }] },
+  ]
+  for (const list of [threads, threads.toReversed()]) {
+    const { compare } = botOrder({ threads: list, boards: new Map() })
+    assert.deepEqual([...bots].sort(compare).map(bot => bot.id), ['helper', 'lead', 'a', 'z'])
+  }
+})

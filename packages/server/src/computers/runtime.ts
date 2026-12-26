@@ -5,7 +5,7 @@ import { db } from '../server/platform/db.ts'
 import { log } from '../server/platform/events.ts'
 import { HttpError, messageOf } from '../server/platform/http-error.ts'
 import { config } from '../server/platform/config.ts'
-import { botApiUrl, botSubnet } from '../server/platform/network.ts'
+import { botApiUrl } from '../server/platform/network.ts'
 import { orgScope } from '../server/platform/org-scope.ts'
 import { computers } from './computers.ts'
 import { link } from './link.ts'
@@ -16,22 +16,20 @@ const TIMEOUT_MS = 180_000
 // Longer than agentd's own limit for a launch, so a slow wake ends with agentd's answer.
 const WAKE_MS = 21 * 60_000
 const STATES_MS = 3_000
-const MAX_LIVE_LINE = 64 << 10
 const PIECE = 512 << 10
-const Features = z.object({ browser: z.boolean() })
 const Failure = z.object({ ok: z.literal(false), error: z.string(), diskTooSmall: z.optional(z.boolean()), noStartsLeft: z.optional(z.boolean()) })
 const Change = z.enum(['created', 'started', 'restarted', 'stopped', 'paused', 'pending', 'none'])
 const local = config.agentdInProcess ? await import('@openhut/runtime/serve.ts') : undefined
 await local?.boot()
 
 export const agentd = {
-  health: () => ask({ request: { cmd: 'health' }, doing: 'check its health', schema: z.object({ firewall: z.boolean(), imageReady: z.optional(z.boolean()), gvisor: z.optional(z.boolean()), features: z.optional(Features) }) }),
+  health: () => ask({ request: { cmd: 'health' }, doing: 'check its health', schema: z.object({ firewall: z.boolean(), imageReady: z.optional(z.boolean()), gvisor: z.optional(z.boolean()) }) }),
   ps: ({ on }: { on?: Own } = {}) => ask({ on, request: { cmd: 'ps' }, doing: 'list the bots', schema: z.object({ states: z.record(z.string(), z.string()) }) }),
   cost: ({ id }: { id: string }) => ask({ request: { cmd: 'cost', id }, doing: 'read the bot\'s compute cost', schema: z.object({ usd: z.number(), seconds: z.optional(z.number()), box: z.optional(z.string()) }) }),
   address: ({ id }: { id: string }) => ask({ request: { cmd: 'address', id }, doing: 'find the bot', schema: z.object({ url: z.nullable(z.string()) }) }),
   expose: ({ id, port }: { id: string; port: number }) => ask({ request: { cmd: 'expose', id, port }, doing: 'open the computer screen', schema: z.object({ url: z.nullable(z.string()) }) }),
-  apply: ({ id, net, files, browser, running, force = false, restart = true }: { id: string; net: number; files: BotFiles; browser: boolean; running: boolean; force?: boolean; restart?: boolean }) =>
-    ask({ request: { cmd: 'apply', id, net, files, browser, running, force, restart }, doing: 'set up the bot', schema: z.object({ applied: z.string(), change: Change }) }),
+  apply: ({ id, net, files, running, force = false, restart = true }: { id: string; net: number; files: BotFiles; running: boolean; force?: boolean; restart?: boolean }) =>
+    ask({ request: { cmd: 'apply', id, net, files, running, force, restart }, doing: 'set up the bot', schema: z.object({ applied: z.string(), change: Change }) }),
   stop: ({ id, on }: { id: string; on?: Own }) => ask({ on, request: { cmd: 'stop', id }, doing: 'stop the bot', schema: z.object({ stopped: z.string() }) }),
   pause: ({ id }: { id: string }) => ask({ request: { cmd: 'pause', id }, doing: 'put the bot to sleep', schema: z.object({ paused: z.boolean() }) }),
   resume: ({ id }: { id: string }) => ask({ request: { cmd: 'resume', id }, timeoutMs: WAKE_MS, doing: 'wake the bot', schema: z.object({ resumed: z.boolean() }) }),
@@ -45,8 +43,17 @@ export const agentd = {
     ask({ request: { cmd: 'write', id, path, create }, body: Buffer.from(body).toString('base64'), doing: 'save the file in the bot\'s home', schema: z.object({ path: z.string() }) }),
   delete: ({ id, paths }: { id: string; paths: string[] }) => ask({ request: { cmd: 'delete', id, paths }, doing: 'delete the files', schema: z.object({ removed: z.array(z.string()) }) }),
   stat: ({ id, paths }: { id: string; paths: string[] }) => ask({ request: { cmd: 'stat', id, paths }, doing: 'look for the files', schema: z.object({ files: z.array(z.object({ path: z.string(), size: z.number() })) }) }),
-  computerPause: ({ id, on }: { id: string; on: boolean }) => ask({ request: { cmd: 'computer-pause', id, on }, doing: 'pause the bot\'s browser', schema: z.object({ paused: z.boolean() }) }),
   exec: ({ id, command, timeoutMs }: { id: string; command: string; timeoutMs?: number }) => ask({ request: { cmd: 'exec', id, command, timeoutMs }, doing: 'run the command', schema: z.object({ output: z.string(), code: z.number(), timedOut: z.boolean() }) }),
+  browserOpen: ({ id }: { id: string }) => ask({ request: { cmd: 'browser-open', id }, doing: 'open the browser', schema: z.object({ sessionId: z.string() }) }),
+  browserClose: ({ id, sessionId }: { id: string; sessionId: string }) => ask({ request: { cmd: 'browser-close', id, sessionId }, doing: 'close the browser', schema: z.object({ closed: z.literal(true) }) }),
+  browserRun: ({ id, sessionId, args }: { id: string; sessionId: string; args: string[] }) => ask({ request: { cmd: 'browser-run', id, sessionId, args }, doing: 'use the browser', schema: z.object({ text: z.string(), isError: z.boolean() }) }),
+  browserView: ({ id, interactive }: { id: string; interactive: boolean }) => ask({ request: { cmd: 'browser-view', id, interactive }, doing: 'open the browser view', schema: z.object({ html: z.string() }) }),
+}
+
+export function browserCastStream({ own, id, sessionId, query }: { own: Own; id: string; sessionId: string; query: string }): Duplex {
+  const socket = computers.open(own)
+  socket.write(`${JSON.stringify({ cmd: 'browser-cast', id, sessionId, query })}\n`)
+  return socket
 }
 
 const boxes = new Map<string, string>()
@@ -66,63 +73,6 @@ async function baseOf(bot: { id: string; net: number }): Promise<string> {
   if (!url) throw new HttpError(503, 'This bot is still starting.')
   boxes.set(bot.id, url)
   return url
-}
-
-export function computerEvents({ id, onLine, onEnd }: { id: string; onLine: (line: string) => void; onEnd: () => void }): Stream {
-  return stream({ id, request: { cmd: 'computer-events', id }, onLine, onEnd })
-}
-
-export type Hop = { key: string; https: boolean; host: string; port?: number; cookie?: string; query?: string }
-const exposed = new Map<string, URL>()
-
-export async function portOf({ botId, net, port }: { botId: string; net: number; port: number }): Promise<Hop> {
-  const own = await computers.of(botId)
-  if (own) throw new HttpError(409, `Browser access isn’t available on ${own.name}.`)
-  const key = `${botId}:${port}`
-  if (config.cloud && !exposed.has(key)) {
-    const { url } = await agentd.expose({ id: botId, port })
-    if (url) exposed.set(key, new URL(url))
-  }
-  const boat = exposed.get(key)
-  if (!boat) return { key, https: false, host: config.fakeAgents ? '127.0.0.1' : `${botSubnet(net)}.2`, port }
-  const token = boat.searchParams.get('_token')
-  return { key, https: true, host: boat.hostname, ...token && { cookie: `_port_auth=${token}`, query: `_token=${token}` } }
-}
-
-export function forgetPort(hop: Hop): void {
-  exposed.delete(hop.key)
-}
-
-function stream({ id, request, onLine, onEnd }: { id: string; request: Record<string, unknown>; onLine: (line: string) => void; onEnd: () => void }): Stream {
-  let socket: Duplex | undefined
-  let closed = false
-  let pending = ''
-  void Promise.resolve().then(() => {
-    socket = connectAgentd()
-    if (closed) return socket.destroy()
-    socket.setEncoding('utf8')
-    socket.on('data', (chunk: string) => {
-      pending += chunk
-      for (let end = pending.indexOf('\n'); end >= 0; end = pending.indexOf('\n')) {
-        onLine(pending.slice(0, end))
-        pending = pending.slice(end + 1)
-      }
-      if (pending.length > MAX_LIVE_LINE) socket?.destroy()
-    })
-    socket.on('end', () => {
-      if (pending) onLine(pending)
-      pending = ''
-      socket?.destroy()
-    })
-    socket.on('error', () => socket?.destroy())
-    socket.on('close', onEnd)
-    socket.write(`${JSON.stringify(request)}\n`)
-  }).catch(() => onEnd())
-  return { send: (line) => socket?.write(`${line}\n`), close: () => { closed = true; socket?.destroy() } }
-}
-
-export async function features(): Promise<z.output<typeof Features>> {
-  return (await agentd.health().catch(() => undefined))?.features ?? { browser: false }
 }
 
 let states: { at: number; found: Promise<Record<string, string> | undefined> } | undefined
@@ -202,4 +152,3 @@ function connectAgentd(): Duplex {
 type Own = { id: string; name: string }
 export type BotFiles = Record<string, string>
 export type Change = z.output<typeof Change>
-export type Stream = { send: (line: string) => void; close: () => void }

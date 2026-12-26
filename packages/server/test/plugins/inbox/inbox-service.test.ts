@@ -282,8 +282,7 @@ test('a crash after a call is claimed but before its message is saved heals on t
 test('X-Group-Key picks the thread even in each mode, where a call without it starts a new thread', async () => {
   const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Keys' })
   const first = told.length
-  await doPost({ hook, body: '{"n":1}', headers: { 'x-group-key': 'order-9' } })
-  await doPost({ hook, body: '{"n":2}', headers: { 'x-group-key': 'order-9' } })
+  await Promise.all([1, 2].map(n => doPost({ hook, body: JSON.stringify({ n }), headers: { 'x-group-key': 'order-9' } })))
   await settle()
   assert.equal(told[first].threadId, told[first + 1].threadId)
   assert.match(await inboxService.setThreads({ botId: 'ag_hookpuls', id: hook.id, threads: 'each' }), /Each call starts a new thread/)

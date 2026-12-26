@@ -227,8 +227,8 @@ function ComputerRow({ bot }: { bot: Bot }) {
   const computers = useComputers().data
   const move = useUpdateBot(bot.id)
   const mine = bot.computer && computers?.find(({ id }) => id === bot.computer?.id)
-  const memory = (bot.browser ? BOT_BOX.computerMemoryMib : BOT_BOX.memoryMib) / 1024
-  const hosted = [`${BOT_BOX.cpus} vCPU`, `${memory} GB`, ...bot.browser ? ['Chrome'] : []]
+  const memory = BOT_BOX.memoryMib / 1024
+  const hosted = [`${BOT_BOX.cpus} vCPU`, `${memory} GB`]
   const chips = bot.computer ? [...mine ? sizeOf(mine) : [], ...cloud ? ['No credits used'] : []] : hosted
   const here = useHomeComputer()
   const [tone, word]: [Tone, string] = bot.asleep ? ['off', 'Asleep'] : bot.health === 'starting' ? ['wait', 'Starting'] : bot.health === 'answering' ? ['on', 'Awake'] : ['bad', 'Not answering']
@@ -247,7 +247,7 @@ function ComputerRow({ bot }: { bot: Bot }) {
         </MenuCard>
       </DropdownMenu>}
     </div>
-    {admin && <p className="m-0 px-3 py-2 text-xs text-mute">If you move it, files stay on the old computer. Browser only works on {here === 'This server' ? 'this server' : here}.</p>}
+    {admin && <p className="m-0 px-3 py-2 text-xs text-mute">If you move it, files stay on the old computer.</p>}
     {move.error && <p role="alert" className="m-0 px-3 py-2 text-caption text-fail">{move.error.message}</p>}
   </>
 }

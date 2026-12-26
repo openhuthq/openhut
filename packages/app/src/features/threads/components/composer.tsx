@@ -72,7 +72,7 @@ export function Composer({ covered = false, bot, threadId, draftKey = threadId, 
   const transcribing = voice.phase === 'transcribing'
   const recording = voice.phase === 'recording'
   const waveform = opening || recording
-  const textBox = 'px-1.5 py-0.5 text-base/[1.55] phone:text-[16px]/[1.55] pointer-coarse:text-[16px]/[1.55]'
+  const textBox = 'px-1.5 py-0.5 text-sm pointer-coarse:text-[16px]'
   const grow = (box: HTMLTextAreaElement) => {
     const held = box.form
     if (held) held.style.height = `${held.offsetHeight}px`
@@ -223,7 +223,7 @@ export function ClearChat({ bot, threadId, attachments, disabled }: { bot: Bot; 
         <I icon={EraserIcon} size={16} />
       </Button>
     </Tooltip>
-    <ConfirmDialog open={asking} onOpenChange={setAsking} question="Clear this chat?" detail="Memory stays. Files you sent are deleted." action="Clear"
+    <ConfirmDialog open={asking} onOpenChange={setAsking} question="Clear chat?" detail="" action="Clear"
       onConfirm={() => clearChat.mutateAsync({ uploads }).then(() => attachments.clear())} />
   </>
 }

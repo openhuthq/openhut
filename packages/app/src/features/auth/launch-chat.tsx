@@ -19,12 +19,16 @@ const SAID: { name: string; head?: string; text: string; file?: string }[] = [
   { name: 'Dana', text: 'Best coworkers I’ve had.' },
 ]
 
-export function LaunchChat({ wide }: { wide: boolean }) {
-  if (!wide) return <div aria-hidden className="flex h-28 items-center justify-center gap-5">
+export function BotTrio() {
+  return <div aria-hidden className="flex h-28 items-center justify-center gap-5">
     {TRIO.map(({ head, place, float }) => <div key={head} data-moves className={cn('shrink-0 animate-arrive', place)}>
       <div data-moves className={cn('size-full animate-float', float)}><Creature look={lookFor(head, head)} /></div>
     </div>)}
   </div>
+}
+
+export function LaunchChat({ wide }: { wide: boolean }) {
+  if (!wide) return <BotTrio />
   return <div aria-hidden className="flex w-[520px] max-w-full flex-col rounded-xl border border-hair bg-card shadow-lift">
     <div className="flex h-13 items-center gap-1.5 border-b border-hair px-5 text-base font-semibold">
       <span className="font-normal text-mute">#</span><span className="flex-1">launch</span>

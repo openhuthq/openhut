@@ -18,13 +18,13 @@ test('only threads with progress are work', () => {
 test('every state is a column, newest first, even with nothing in it; done stays a week', () => {
   const threads = [work('a', { updatedAt: hoursAgo(5) }), work('b', { updatedAt: hoursAgo(2) }), work('c', { state: 'in_review' }), work('d', { state: 'done', updatedAt: hoursAgo(30) }), work('e', { state: 'done', updatedAt: hoursAgo(24 * 9) })]
   const columns = boardColumns({ threads, now: NOW })
-  assert.deepEqual(columns.map((column) => [column.state, column.threads.map((each) => each.id)]), [['needs_you', []], ['working', ['b', 'a']], ['in_review', ['c']], ['done', ['d']]])
-  assert.deepEqual(boardColumns({ threads: [], now: NOW }).map((column) => column.state), ['needs_you', 'working', 'in_review', 'done'])
+  assert.deepEqual(columns.map((column) => [column.state, column.threads.map((each) => each.id)]), [['needs_you', []], ['blocked', []], ['working', ['b', 'a']], ['in_review', ['c']], ['done', ['d']]])
+  assert.deepEqual(boardColumns({ threads: [], now: NOW }).map((column) => column.state), ['needs_you', 'blocked', 'working', 'in_review', 'done'])
 })
 
 test('settled and snoozed threads stay off the board', () => {
   const settled = { ...work('s', { state: 'needs_you' }), archived: true }
-  assert.deepEqual(boardColumns({ threads: [settled, { ...work('later'), snoozedUntil: '2099-01-01T09:00:00Z' }, work('w')], now: NOW }).map((column) => [column.label, column.threads.map((each) => each.id)]), [['Needs you', []], ['Working', ['w']], ['In review', []], ['Finished', []]])
+  assert.deepEqual(boardColumns({ threads: [settled, { ...work('later'), snoozedUntil: '2099-01-01T09:00:00Z' }, work('w')], now: NOW }).map((column) => [column.label, column.threads.map((each) => each.id)]), [['Waiting for input', []], ['Paused', []], ['Working', ['w']], ['In review', []], ['Finished', []]])
 })
 
 test('the filter reads and writes the URL, and narrows by bot and status', () => {

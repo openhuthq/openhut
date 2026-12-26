@@ -10,26 +10,45 @@ import { botService } from './bot-service.ts'
 import { durable } from '../../core/durable.ts'
 
 const IDLE_MS = 3 * 60_000
+const workUntil = new Map<string, number>()
 const ENSURE_MS = 60_000
-export const WAIT_MS = 2 * 60_000
+// Cover Boat's resume and setup budgets without abandoning a tool mid-wake.
+export const WAIT_MS = 5 * 60_000
 const LATER = sql<Date>`greatest(last_active_at, now())`
 const STALE = sql<boolean>`coalesce(last_active_at, 'epoch') < now() - interval '30 seconds'`
 const ensured = new Map<string, number>()
-const waking = new Map<string, Promise<void>>()
+const waking = new Map<string, { promise: Promise<void>; callers: Set<string> }>()
+const starting = new Map<string, Set<string>>()
+const notify = (agentId: string, id: string) => emit({ name: 'thread.updated', target: { type: 'thread', id, agentId } })
 const nap = durable<{ agentId: string }>('agent-sleep', 'latest', async ({ agentId }) => { await sleep.check(agentId) })
 
 export const sleep = {
-  async awake(botId: string): Promise<void> {
+  starting: (botId: string, threadId: string) => starting.get(botId)?.has(threadId) === true,
+
+  // Renewed by the background checker, bounded even if a job is lost.
+  hold(botId: string, job: string, ms: number) {
+    const key = botId + '/' + job
+    if (ms) workUntil.set(key, Date.now() + ms)
+    else workUntil.delete(key)
+  },
+
+  async awake(botId: string, threadId?: string): Promise<void> {
     if (config.cloud) await requireComputer(botId)
     const under = waking.get(botId)
-    if (under) return started(under)
-    const woke = await db.updateTable('agent').set({ awake: true, last_active_at: LATER }).where('id', '=', botId).where('awake', '=', false).returning('id').executeTakeFirst()
-    if (!woke) {
-      await db.updateTable('agent').set({ last_active_at: LATER }).where('id', '=', botId).execute()
-      return ensure(botId)
+    if (under) {
+      if (threadId && !under.callers.has(threadId)) {
+        under.callers.add(threadId)
+        if (starting.has(botId)) notify(botId, threadId)
+      }
+      return started(under.promise)
     }
-    const wake = wakeUp(botId).finally(() => waking.delete(botId))
-    waking.set(botId, wake)
+    // Register before the database round trip so simultaneous requests join.
+    const callers = new Set(threadId ? [threadId] : [])
+    const wake = prepare(botId, callers).finally(() => {
+      waking.delete(botId)
+      if (starting.delete(botId)) for (const id of callers) notify(botId, id)
+    })
+    waking.set(botId, { promise: wake, callers })
     return started(wake)
   },
 
@@ -51,8 +70,10 @@ export const sleep = {
     const row = await db.selectFrom('agent').select(['awake', 'last_active_at']).where('id', '=', botId).executeTakeFirst()
     if (!row?.awake) return false
     const quiet = now - (row.last_active_at ? new Date(row.last_active_at).getTime() : 0)
-    if (turns.busy(botId) || quiet < IDLE_MS) {
-      await nap.send(botId, { agentId: botId }, { afterMs: Math.max(IDLE_MS - quiet, 0) + 1000 })
+    for (const [key, until] of workUntil) if (until <= now) workUntil.delete(key)
+    const held = [...workUntil.keys()].some(key => key.startsWith(botId + '/'))
+    if (held || waking.has(botId) || turns.busy(botId) || quiet < IDLE_MS) {
+      await nap.send(botId, { agentId: botId }, { afterMs: Math.max(IDLE_MS - quiet, held ? 30_000 : 0) + 1000 })
       return false
     }
     await pause(botId)
@@ -60,7 +81,14 @@ export const sleep = {
   },
 }
 
-async function wakeUp(botId: string): Promise<void> {
+async function prepare(botId: string, callers: Set<string>): Promise<void> {
+  const woke = await db.updateTable('agent').set({ awake: true, last_active_at: LATER }).where('id', '=', botId).where('awake', '=', false).returning('id').executeTakeFirst()
+  if (!woke) {
+    await db.updateTable('agent').set({ last_active_at: LATER }).where('id', '=', botId).execute()
+    return ensure(botId)
+  }
+  starting.set(botId, callers)
+  for (const id of callers) notify(botId, id)
   try {
     await up(botId)
   } catch (err) {

@@ -6,7 +6,8 @@ import { config } from '../platform/config.ts'
 import { updatable } from '../platform/org-scope.ts'
 import { HttpError } from '../platform/http-error.ts'
 import { createHash } from 'node:crypto'
-import { agentd, features } from '../../computers/runtime.ts'
+import { agentd } from '../../computers/runtime.ts'
+import { browsers } from '../../plugins/computer/browsers.ts'
 import { bot } from '../../core/bot.ts'
 import { installing as installRunning, lastUpdate, request, type LastUpdate } from './update-request.ts'
 import { settings } from '../platform/settings.ts'
@@ -38,7 +39,7 @@ export const adminService = {
   },
 
   async status(): Promise<Admin> {
-    const [{ health, installing, last }, states, bots, latestBuild, available] = await Promise.all([probe(), bot.status(), db.selectFrom('agent').select('id').execute(), adminService.latestBuild(), features()])
+    const [{ health, installing, last }, states, bots, latestBuild] = await Promise.all([probe(), bot.status(), db.selectFrom('agent').select('id').execute(), adminService.latestBuild()])
     return {
       object: 'admin',
       seat: { set: !!settings.seatToken(), mode: config.modelMode, updatedAt: settings.seatAt(), download: null },
@@ -49,7 +50,7 @@ export const adminService = {
         running: bots.filter((bot) => states?.[bot.id] === 'running').length, total: bots.length,
       },
       publicKey: transferPublicKey,
-      features: available,
+      features: { browser: browsers.available() },
       minAppVersion: MIN_APP_VERSION,
       updates: updatable(),
     }

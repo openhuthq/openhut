@@ -6,19 +6,25 @@ const ACTIONS_SHOWN = 12
 const BUSY_MS = 15_000
 const BEAT_MS = 10_000
 
-type Action = { action: string; url: string; at: number }
+export type Action = { action: string; url: string; at: number }
+export type ScreenState = 'wake' | 'load' | 'live' | 'fail'
+export type ScreenFatal = { code: number; reason: string }
 
-export function useLive(botId: string) {
-  const [state, setState] = useState<'connecting' | 'live' | 'closed'>('connecting')
-  const [page, setPage] = useState({ url: '', title: '' })
+export function useLive(botId: string, { open = false, onCreditsOut }: { open?: boolean; onCreditsOut?: () => void } = {}) {
+  const [liveUrl, setLiveUrl] = useState<string>()
+  const [url, setUrl] = useState('')
   const [held, setHeld] = useState(false)
   const [mine, setMine] = useState(false)
   const [actions, setActions] = useState<Action[]>([])
   const [error, setError] = useState<string>()
+  const [fatal, setFatal] = useState<ScreenFatal>()
   const [busy, setBusy] = useState(false)
+  const [retryNonce, setRetryNonce] = useState(0)
   const channel = useRef<Channel>(undefined)
   const seenAt = useRef(0)
   const beatAt = useRef(0)
+  const creditsOut = useRef(onCreditsOut)
+  creditsOut.current = onCreditsOut
   useEffect(() => {
     const check = setInterval(() => setBusy(Date.now() - seenAt.current < BUSY_MS), 1000)
     return () => clearInterval(check)
@@ -27,19 +33,20 @@ export function useLive(botId: string) {
     let retry: ReturnType<typeof setTimeout> | undefined
     let stopped = false
     const pending = new Map<string, Omit<Action, 'at'>>()
+    setFatal(undefined)
+    setError(undefined)
+    setLiveUrl(undefined)
     const seen = () => {
       seenAt.current = Date.now()
       setBusy(true)
     }
     const connect = () => {
       channel.current = openChannel({
-        path: `/api/bots/${encodeURIComponent(botId)}/computer`,
+        path: `/api/bots/${encodeURIComponent(botId)}/computer${open ? '?open=1' : ''}`,
         onLine: (line) => {
           const message = parse(line)
           if (!message) return
-          if (message.type !== 'closed') setState('live')
-          if (message.type === 'tabs') setPage(activeTab(message.tabs))
-          if (message.type === 'url' && typeof message.url === 'string') setPage((known) => ({ ...known, url: message.url as string }))
+          if (message.type === 'live' && typeof message.url === 'string') setLiveUrl(message.url)
           if (message.type === 'hold') {
             const hold = holdOf(message)
             setHeld(hold.held)
@@ -48,10 +55,11 @@ export function useLive(botId: string) {
           if (message.type === 'closed') {
             seenAt.current = 0
             setBusy(false)
-            setState('closed')
+            setLiveUrl(undefined)
           }
           if (message.type === 'command') {
             seen()
+            if (typeof message.url === 'string' && message.url) setUrl(message.url)
             if (typeof message.action === 'string') pending.set(String(message.id), { action: message.action, url: typeof message.url === 'string' ? message.url : '' })
           }
           if (message.type === 'result') {
@@ -64,11 +72,14 @@ export function useLive(botId: string) {
           channel.current = undefined
           setHeld(false)
           setMine(false)
-          setState('connecting')
-          if (code >= 4000) {
-            setState('closed')
-            setError(reason || 'Couldn\'t open the bot\'s computer. Close this and open it again.')
-          } else if (!stopped) retry = setTimeout(connect, RETRY_MS)
+          setLiveUrl(undefined)
+          if (isFatalScreenClose(code)) {
+            setFatal({ code, reason: reason || 'Couldn\'t open the bot\'s browser.' })
+            if (code === 4402) creditsOut.current?.()
+            return
+          }
+          if (code >= 4000) setError(reason || 'Couldn\'t open the bot\'s computer. Close this and open it again.')
+          else if (!stopped) retry = setTimeout(connect, RETRY_MS)
         },
       })
     }
@@ -78,18 +89,16 @@ export function useLive(botId: string) {
       clearTimeout(retry)
       channel.current?.close()
     }
-  }, [botId])
+  }, [botId, open, retryNonce])
   const send = (message: object) => channel.current?.send(JSON.stringify(message))
   const input = () => {
     if (Date.now() - beatAt.current < BEAT_MS) return
     beatAt.current = Date.now()
     send({ type: 'input' })
   }
-  return { state, busy, page, held, mine, actions, error, hold: (on: boolean) => send({ type: 'hold', held: on }), input }
+  const retry = () => setRetryNonce((count) => count + 1)
+  return { liveUrl, busy, url, held, mine, actions, error, fatal, retry, hold: (on: boolean) => send({ type: 'hold', held: on }), input }
 }
-
-export type ScreenState = 'wake' | 'load' | 'live' | 'fail'
-export type ScreenFatal = { code: number; reason: string }
 
 export function isFatalScreenClose(code: number): boolean {
   return code >= 4400 && code < 4500
@@ -101,13 +110,9 @@ export function screenStateOf({ up, failed, fatal, asleep, slow }: { up: boolean
   return asleep || slow ? 'wake' : 'load'
 }
 
-function holdOf(message: Record<string, unknown>) {
+export function holdOf(message: Record<string, unknown>) {
   const held = message.held === true
   return { held, mine: typeof message.mine === 'boolean' ? message.mine : held }
-}
-
-export function isPaste(event: { key: string; metaKey: boolean; ctrlKey: boolean }) {
-  return (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'v'
 }
 
 function parse(line: string): Record<string, unknown> | undefined {
@@ -117,10 +122,4 @@ function parse(line: string): Record<string, unknown> | undefined {
   } catch {
     return undefined
   }
-}
-
-function activeTab(tabs: unknown): { url: string; title: string } {
-  const list = Array.isArray(tabs) ? tabs.map((tab: unknown) => (typeof tab === 'object' && tab !== null ? Object.fromEntries(Object.entries(tab)) : {})) : []
-  const tab = list.find((each) => each.active === true) ?? list[0]
-  return { url: typeof tab?.url === 'string' ? tab.url : '', title: typeof tab?.title === 'string' ? tab.title : '' }
 }

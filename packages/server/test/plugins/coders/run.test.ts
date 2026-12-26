@@ -84,6 +84,12 @@ test('a run is a thread: the tool returns at once, the reply follows the run to 
   woken.length = 0
   const before = new Date(Date.now() - 1000)
   const { said, id } = await start('ok')
+  await assert.rejects(runs.start({ botId: PARENT, parentId: id, coder: 'claude', brief: 'Nested', title: 'Nested', cwd: home, flags: [] }), /cannot start another worker/)
+  const sibling = await runs.start({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Sibling', title: 'Sibling', cwd: home, flags: [] })
+  await db.updateTable('delegation').set({ status: 'working' }).where('thread_id', '=', sibling).execute()
+  assert.match(await delegations.carryOn({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Which one?' }) ?? '', /Several workers/)
+  await db.deleteFrom('delegation').where('thread_id', '=', sibling).execute()
+  await db.deleteFrom('thread').where('id', '=', sibling).execute()
   assert.match(said, /working in thread th_\w+/)
   assert.deepEqual(await delegations.startedSince({ parentId: PARENT, since: before }).then((part) => part?.data.find((each) => each.id === id)), { id, coder: 'claude', title: 'Fix the button' }, 'the reply that started it carries its card')
   assert.equal(await delegations.startedSince({ parentId: PARENT, since: new Date(Date.now() + 60_000) }), undefined, 'a later reply carries no card for it')
@@ -140,7 +146,7 @@ test('a run cut off twice pauses and tells the bot how to carry on', async () =>
   await db.updateTable('delegation').set({ restarts: 1 }).where('thread_id', '=', id).execute()
   await settle(id)
   assert.equal((await row(id)).status, 'paused')
-  assert.equal((await thread(id)).progress?.state, 'needs_you')
+  assert.equal((await thread(id)).progress?.state, 'blocked')
   assert.match(woken[0]!, /It was cut off\. To carry on, call delegate with id/)
 })
 

@@ -1,6 +1,6 @@
 import { plugins } from '../../core/plugins.ts'
 import { isStarter, starterInstructions } from '@openhut/common/asks/ask.ts'
-import { sql, type Kysely, type Selectable, type Transaction } from 'kysely'
+import { sql, type Selectable, type Transaction } from 'kysely'
 import { randomBytes } from 'node:crypto'
 import { SUMMARY_MAX, HIDDEN_CHARACTERS, canUse, inSidebar, type Access, type Bot, type BotRecord, type ControlRecord, type CreateBot, type BotHealth, type BotStatus, type Coder, type Grant, type UpdateBot } from '@openhut/common/bots/bot.ts'
 import type { Deleted } from '@openhut/common/api.ts'
@@ -11,7 +11,8 @@ import type { Database } from '../platform/db-schema.ts'
 import { config } from '../platform/config.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { gatewayToken, newId, sameSecret, seal, unseal } from '../platform/secrets.ts'
-import { agentd, botFetch, features, forgetStates, type Change } from '../../computers/runtime.ts'
+import { agentd, botFetch, forgetStates, type Change } from '../../computers/runtime.ts'
+import { browsers } from '../../plugins/computer/browsers.ts'
 import { computers } from '../../computers/computers.ts'
 import { bot, type BotCtx } from '../../core/bot.ts'
 import { log, emit } from '../platform/events.ts'
@@ -26,7 +27,6 @@ import { discord, DiscordSecrets } from '../integrations/discord/discord.ts'
 import { apply } from './apply.ts'
 import { chatFiles } from '../threads/chat-files.ts'
 import { removal } from './removal.ts'
-import { seed } from './seed.ts'
 import { activity } from '../gateway/activity.ts'
 import { turns } from '../threads/turns.ts'
 import { sleep } from './sleep.ts'
@@ -54,7 +54,6 @@ export const defaultModel = (): string => connectedModel() ?? DEFAULT_MODEL
 const JOB_MAX = 120
 const GENERIC = /^(answer|reply|respond|be|keep it|stay)\b[^.!?]{0,40}\b(brief(ly)?|short|concise(ly)?|helpful|friendly|polite|clear(ly)?)[.!?]?$/i
 const MAX_BOTS = 250
-const FIRST_BOT_MADE = 'first_bot'
 const restarting = new Set<string>()
 
 export const botService = {
@@ -107,28 +106,21 @@ export const botService = {
     return { id: found[0].id, name: found[0].name }
   },
 
-  async create({ actor, id = newId('ag'), name, instructions, model, effort, face, shared = false, people = [], sidebars = [], summary, featured = false, first = false }: { actor: Caller; id?: string; name: string; instructions?: string; featured?: boolean; first?: boolean } & Pick<CreateBot, 'model' | 'effort' | 'face' | 'shared' | 'people' | 'sidebars' | 'summary'>): Promise<Bot> {
+  async create({ actor, id = newId('ag'), name, instructions, model, effort, face, shared = false, people = [], sidebars = [], summary, featured = false }: { actor: Caller; id?: string; name: string; instructions?: string; featured?: boolean } & Pick<CreateBot, 'model' | 'effort' | 'face' | 'shared' | 'people' | 'sidebars' | 'summary'>): Promise<Bot> {
     const clean = cleanName(name)
     requireModel(model)
-    const browser = await requireReady().then((health) => !!health.features?.browser, (err: unknown) => { if (!first) throw err; return false })
+    await requireReady()
+    const browser = await browsers.available()
     const access = await teamOnly({ owner: actor.email, people, sidebars })
     const text = (instructions || starterInstructions(clean)).slice(0, 20_000)
     const picked = model ?? defaultModel()
-    const existing = await db.transaction().execute(async (trx) => {
-      await lockBotSlots(trx)
-      if (first && !await markFirstBot(trx)) {
-        const made = await trx.selectFrom('agent').select('id').orderBy('created_at').executeTakeFirst()
-        if (!made) throw new HttpError(409, 'This team\'s first bot was already made and deleted.')
-        return made.id
-      }
-      const net = await nextBotNet({ trx, purpose: first ? 'starter' : 'agent' })
+    await db.transaction().execute(async (trx) => {
+      const net = await nextBotNet(trx)
       await trx.insertInto('agent').values({
         id, name: clean, owner_id: actor.id, instructions: text, soul: '', face: face ?? null, summary: summary?.trim() ? oneLine(summary) : '', featured,
         model: picked, ...effort && { effort }, net, web_browser: browser, shared, channel_key: seal(randomBytes(24).toString('hex')),
       }).execute()
-      return null
     })
-    if (existing) return botService.get({ actor, id: existing })
     await setAccess({ id, ...access })
     emit({ name: 'agent.created', actor, target: { type: 'agent', id, name: clean, model: picked } })
     await tellBot(id)
@@ -142,19 +134,15 @@ export const botService = {
   async delete({ actor, id }: { actor: Caller; id: string }): Promise<Deleted<'agent'>> {
     const facts = await botService.find({ id })
     if (!mayEdit({ facts, actor })) throw new HttpError(403, `Only ${facts.value.name}'s owner or an admin of this team can delete it.`)
-    await leaveAll(id)
-    await bot.remove(id, { keep: true }).catch((err: unknown) => log.warn({ event: 'agent.remove_failed', agent: id, error: messageOf(err) }))
-    await db.deleteFrom('agent').where('id', '=', id).execute()
+    await removeBot(id, true)
     emit({ name: 'agent.deleted', actor, target: { type: 'agent', id, name: facts.value.name } })
     return deleted({ id, object: 'agent' })
   },
 
   async wipe(): Promise<void> {
     for (const { id } of await db.selectFrom('agent').select('id').execute()) {
-      await leaveAll(id)
-      await bot.remove(id).catch((err: unknown) => log.warn({ event: 'agent.wipe_failed', agent: id, error: messageOf(err) }))
+      await removeBot(id, false)
     }
-    await db.deleteFrom('agent').execute()
   },
 
   async ownerOf({ id }: { id: string }): Promise<Caller> {
@@ -281,7 +269,6 @@ export const botService = {
 
   async boot(): Promise<void> {
     bootedAt = Date.now()
-    seed.start()
     await orgScope.each(() => botService.sync()).catch((err: unknown) => log.info({ event: 'agent.sync_waits', error: messageOf(err) }))
     await orgScope.each(() => sleep.boot()).catch((err: unknown) => log.error({ event: 'sleep.boot_failed', error: messageOf(err) }))
     setInterval(() => void orgScope.each(watchHealth).catch((err: unknown) => log.warn({ event: 'health.watch_failed', error: messageOf(err) })), HEALTH_MS)
@@ -330,7 +317,7 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
   if (controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change where ${found.value.name} runs, its model, what it can run, or who can use it.`, { param: Object.keys(patch)[0] })
   if (!controls && !mayEdit({ facts: found, actor })) throw new HttpError(403, `Only ${found.owner} or an admin can change ${found.value.name}. You can chat with it.`)
   requireModel(model === found.control?.model ? undefined : model)
-  if (browser && !(await features()).browser) throw new HttpError(409, 'This server can\'t give bots a browser.', { param: 'browser' })
+  if (browser && !browsers.available()) throw new HttpError(409, 'This server can\'t give bots a browser.', { param: 'browser' })
   if (computerId !== undefined && computerId !== found.row.computer_id) await moveTo({ actor, row: found.row, computerId })
   const facts = found
   const personal = shared === undefined ? facts.personal : !shared
@@ -364,7 +351,7 @@ async function moveTo({ actor, row, computerId }: { actor: Caller; row: BotRow; 
 
 async function put({ row }: { row: BotRow }): Promise<Change> {
   if (!row.computer_id && !await imageReady({ ms: STARTING_MS })) throw new HttpError(503, 'OpenHut is still loading what bots need to run. It keeps trying.')
-  const change = await applied(row, bot.setup({ ctx: await ctxOf(row), browser: row.web_browser && !row.computer_id, running: row.awake, restart: false }))
+  const change = await applied(row, bot.setup({ ctx: await ctxOf(row), running: row.awake, restart: false }))
   if (change === 'pending') restartWhenQuiet(row.id)
   endTurns({ id: row.id, change })
   return change
@@ -381,7 +368,7 @@ function restartWhenQuiet(id: string): void {
     .then(async () => {
       if (turns.busy(id)) return void setTimeout(() => restartWhenQuiet(id), config.quietMs)
       const row = await rowOf(id)
-      endTurns({ id, change: await applied(row, bot.setup({ ctx: await ctxOf(row), browser: row.web_browser && !row.computer_id, running: row.awake })) })
+      endTurns({ id, change: await applied(row, bot.setup({ ctx: await ctxOf(row), running: row.awake })) })
     })
     .catch((err: unknown) => log.warn({ event: 'agent.restart_failed', agent: id, error: messageOf(err) }))
     .finally(() => {
@@ -400,6 +387,15 @@ async function requireReady() {
   const health = await agentd.health()
   if (health.imageReady === false) throw new HttpError(409, 'OpenHut is still getting ready (loading what bots need to run). This happens once. Try again in a few minutes.')
   return health
+}
+
+async function removeBot(id: string, keep: boolean): Promise<void> {
+  const { computerService } = await import('../../plugins/computer/service.ts')
+  await computerService.remove(id, async () => {
+    await leaveAll(id)
+    await bot.remove(id, { keep }).catch((err: unknown) => log.warn({ event: 'agent.remove_failed', agent: id, error: messageOf(err) }))
+    await db.deleteFrom('agent').where('id', '=', id).execute()
+  })
 }
 
 async function leaveAll(id: string): Promise<void> {
@@ -440,7 +436,7 @@ async function factsFor(rows: BotRow[]): Promise<BotFacts[]> {
     id: row.id, owner: email.get(row.owner_id) ?? '', personal: !row.shared, row,
     value: { name: row.name, instructions: row.instructions, soul: row.soul, face: row.face, autoArchiveDays: row.auto_archive_days, ...row.summary && { summary: row.summary }, featured: row.featured, createdAt: new Date(row.created_at).toISOString() },
     control: {
-      model: row.model, codeExecution: row.code_execution, browser: row.web_browser && !row.computer_id, coders: row.coders as Coder[],
+      model: row.model, codeExecution: row.code_execution, browser: row.web_browser, coders: row.coders as Coder[],
       grants: grants.filter((each) => each.agent_id === row.id).map((each) => ({ connection: each.connection_id, at: new Date(each.created_at).toISOString() })),
       people: emails({ id: row.id, kind: 'use' }), sidebars: emails({ id: row.id, kind: 'sidebar' }),
     },
@@ -455,35 +451,11 @@ async function setAccess({ id, people, sidebars }: { id: string; people: string[
   if (rows.length) await db.insertInto('agent_access').values(rows).execute()
 }
 
-export async function firstBotMade(): Promise<boolean> {
-  return !!await db.selectFrom('setting').select('name').where('name', '=', FIRST_BOT_MADE).executeTakeFirst()
-}
-
-export async function markFirstBot(source: Kysely<Database> = db): Promise<boolean> {
-  return !!await source.insertInto('setting').values({ name: FIRST_BOT_MADE, value: 'made' }).onConflict((oc) => oc.column('name').doNothing()).returning('name').executeTakeFirst()
-}
-
-async function lockBotSlots(trx: Transaction<Database>): Promise<void> {
+async function nextBotNet(trx: Transaction<Database>): Promise<number> {
   await sql`lock table agent in share row exclusive mode`.execute(trx)
-}
-
-export async function reserveFirstBot(trx: Transaction<Database>): Promise<void> {
-  await lockBotSlots(trx)
-  await nextBotNet({ trx, purpose: 'team' })
-}
-
-async function nextBotNet({ trx, purpose }: { trx: Transaction<Database>; purpose: 'team' | 'starter' | 'agent' }): Promise<number> {
   const used = new Set((await orgScope.everywhere(() => trx.selectFrom('agent').select('net').execute())).map((row) => row.net))
-  if (config.cloud && purpose !== 'starter') {
-    const pending = await orgScope.everywhere(() => trx.selectFrom('org')
-      .where('id', 'not in', trx.selectFrom('setting').select('org_id').where('name', '=', FIRST_BOT_MADE))
-      .select((eb) => eb.fn.countAll().as('count')).executeTakeFirstOrThrow())
-    if (used.size + Number(pending.count) >= MAX_BOTS) {
-      const kind = purpose === 'team' ? 'team' : 'agent'
-      throw new HttpError(409, `OpenHut Cloud has no room for another ${kind} right now. Try again later.`)
-    }
-  }
   for (let net = 1; net <= MAX_BOTS; net++) if (!used.has(net)) return net
+  if (config.cloud) throw new HttpError(409, 'OpenHut Cloud has no room for another bot right now. Try again later.')
   throw new HttpError(409, `This server already runs ${MAX_BOTS} bots, the most it can.`)
 }
 
@@ -504,7 +476,7 @@ async function botOf({ facts, actor, states }: { facts: BotFacts; actor: Caller;
   return {
     id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? defaultModel(), effort: row.effort, modelName: modelNameOf(control?.model ?? defaultModel()), wanted: 'running', asleep: !row?.awake, computer: await computerOf(row),
     status: statusOf(states?.[facts.id]), health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), featured: value.featured, discordUserId, net: row.net,
-    instructions: value.instructions, soul: value.soul, codeExecution: control?.codeExecution ?? true, browser: !row.computer_id && (control?.browser ?? false), coders: control?.coders ?? [], face: value.face, canEdit: mayEdit({ facts, actor }),
+    instructions: value.instructions, soul: value.soul, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, coders: control?.coders ?? [], face: value.face, canEdit: mayEdit({ facts, actor }),
     changedBy: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
     canManage: mayEdit({ facts, actor }), ...apply.state(facts.id), autoArchiveDays: value.autoArchiveDays, createdAt: value.createdAt,
   }

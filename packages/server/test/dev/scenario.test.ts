@@ -1,4 +1,3 @@
-import { FIRST_BOT } from '@openhut/common/bots/first-bot.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { db, migrate } from '../../src/server/platform/db.ts'
@@ -18,7 +17,7 @@ test('acme loads its team (renaming the dev owner), bots, threads, an Inbox card
   const owner = await db.selectFrom('member as m').innerJoin('account as a', 'a.id', 'm.account_id').select(['a.email', 'a.name']).where('m.role', '=', 'owner').execute()
   assert.deepEqual(owner, [{ email: 'maya@acme.example', name: 'Maya' }])
   const bots = await db.selectFrom('agent').select(['id', 'name']).execute()
-  assert.deepEqual(bots.map((bot) => bot.name).filter((name) => name !== FIRST_BOT.name).sort(), ['Growth', 'Ops', 'Sales', 'Support'])
+  assert.deepEqual(bots.map((bot) => bot.name).sort(), ['Growth', 'Ops', 'Sales', 'Support', 'Vesper'])
   const asks = await db.selectFrom('ask').select(['kind', 'title', 'status']).execute()
   assert.deepEqual(asks, [{ kind: 'send_card', title: 'Send the $260 refund for order #4471?', status: 'open' }])
   const states = await db.selectFrom('thread').select(['title', 'progress_state']).where('progress_state', 'is not', null).orderBy('title').execute()

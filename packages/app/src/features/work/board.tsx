@@ -1,3 +1,4 @@
+import { blockedGroups } from '@openhut/common/threads/activity.ts'
 import type { ReactNode } from 'react'
 import { ArrowRight01Icon, Cancel01Icon, CircleIcon, FilterHorizontalIcon, GitPullRequestIcon, KanbanIcon, Search01Icon, UserIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
@@ -30,7 +31,7 @@ export function BoardView({ roster, work, filter }: { roster: ReturnType<typeof 
   const bots = roster.data ?? []
   const setFilter = (next: BoardFilter) => navigate(`/work${filterSearch(next)}`, true)
   const byId = new Map(bots.map((bot) => [bot.id, bot]))
-  const columns = filterBoard({ threads: work.data ?? [], filter })
+  const columns = filterBoard({ threads: work.data ?? [], filter }).filter(c => c.state !== 'blocked' || c.threads.length || filter.status.includes('blocked'))
   const on = filter.status.length > 0 || filter.agent.length > 0
   return <section aria-label="Work" className="flex min-w-0 flex-1 flex-col bg-canvas">
     <header className="flex h-[44px] shrink-0 items-center gap-2 border-b-[0.5px] border-hair pr-3 pl-5 phone:h-14 phone:px-4">
@@ -109,12 +110,13 @@ function Chip({ icon, field, values, many, onRemove }: { icon: ReactNode; field:
 }
 
 const EMPTY: Record<Column['state'], [string, string]> = {
+  blocked: ['No paused tasks', 'Technical problems appear here.'],
   needs_you: ['You’re all caught up', 'Questions and approvals for you land here.'],
   working: ['No one’s working', 'Give a bot a task and it shows up here.'],
   in_review: ['Nothing to review', 'Work waiting for someone to check it.'],
   done: ['Nothing settled this week', 'Settled and finished work stays here for 7 days.'],
 }
-const STEP_TONE: Record<Column['state'], string> = { needs_you: 'bg-wait', working: 'bg-unread', in_review: 'bg-pass', done: 'bg-mute-2' }
+const STEP_TONE: Record<Column['state'], string> = { needs_you: 'bg-wait', blocked: 'bg-mute-2', working: 'bg-unread', in_review: 'bg-pass', done: 'bg-mute-2' }
 const PR_TONE: Record<string, string> = { merged: 'text-hue-violet', closed: 'text-fail', gone: 'text-mute-2' }
 function linkTone(link: Work['progress']['links'][number]) {
   if (link.kind === 'issue') return 'text-mute-2'
@@ -130,7 +132,20 @@ function Lane({ column, byId, loaded, pending }: { pending: boolean; column: Col
     <h2 className="m-0 flex h-9 shrink-0 items-center gap-2 px-1 text-caption font-medium text-ink"><LaneTitle column={column} loaded={loaded} /></h2>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-1 pb-2">
       {pending && <div role="status" aria-label="Loading work" className={CARD}><span className="size-9 shrink-0 rounded-full bg-soft" /><span className="mt-2 h-3 w-2/3 rounded-md bg-soft" /></div>}
-      {!pending && column.threads.map(thread => {
+      {!pending && column.state === 'blocked' && blockedGroups(column.threads).map(tasks => {
+        const first = tasks[0]!
+        const bot = byId.get(first.agentId)
+        return <div key={first.id} className="flex flex-col gap-3 border-b border-hair py-4 text-sm">
+          {bot && <span className="flex items-center gap-2 font-medium"><Face bot={bot} size={24} still />{bot.name}</span>}
+          <div className="flex flex-col gap-2 border-l-2 border-mid pl-3">
+            <span className="text-body wrap-anywhere">{first.progress.waitingOn || 'Task paused'}</span>
+            {tasks.map(t => <a key={t.id} href={threadRoute({ botId: t.agentId, threadId: t.id })} className="flex items-center gap-2 py-1 hover:text-hue-blue">
+              <span className="min-w-0 flex-1 wrap-anywhere">{t.title}</span><I icon={ArrowRight01Icon} size={14} className="shrink-0 text-mute" />
+            </a>)}
+          </div>
+        </div>
+      })}
+      {!pending && column.state !== 'blocked' && column.threads.map(thread => {
         const bot = byId.get(thread.agentId)
         return bot ? <Card key={thread.id} thread={thread} bot={bot} state={column.state} />
           : <div key={thread.id} className={cn(CARD, 'text-sm text-mute')}>Bot unavailable</div>

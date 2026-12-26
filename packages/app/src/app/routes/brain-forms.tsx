@@ -60,7 +60,7 @@ function PasteForm({ name, note, start, complete, onStage, onFail, onDone }: Pro
     })
   }}>
     <Input autoFocus aria-label={`Code from ${name}`} autoComplete="off" spellCheck={false} placeholder={`Paste the code from ${name}`} value={code} maxLength={4096} onChange={(event) => setCode(event.currentTarget.value)} />
-    <Button size="entry" type="submit" disabled={complete.isPending || code.trim().length < 10}>{complete.isPending ? 'Waking up…' : 'Plug it in'}</Button>
+    <Button size="entry" type="submit" disabled={complete.isPending || code.trim().length < 10}>{complete.isPending ? 'Connecting…' : 'Connect'}</Button>
     {url && <Button variant="quiet" size="text" className="self-start" href={url} target="_blank" rel="noreferrer">Open {name} again</Button>}
   </form>
 }
@@ -105,7 +105,7 @@ export function KeyForm({ id, onPick, onStage, onFail, onDone }: Props & { id: P
     <Input key={provider.id} name="key" type="password" autoComplete="off" required placeholder={provider.keyHint ?? 'Paste the key'} aria-label="API key" />
     {connect.error && <Problem>{connect.error.message}</Problem>}
     <Note>Billed to your API account. {provider.keysAt && <a className="text-body underline underline-offset-2 hover:text-ink" href={`https://${provider.keysAt}`} target="_blank" rel="noreferrer">Get a key</a>}</Note>
-    <Button size="entry" type="submit" disabled={connect.isPending}>{connect.isPending ? 'Waking up…' : 'Plug it in'}</Button>
+    <Button size="entry" type="submit" disabled={connect.isPending}>{connect.isPending ? 'Connecting…' : 'Connect'}</Button>
   </form>
 }
 

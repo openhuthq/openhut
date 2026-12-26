@@ -1,10 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { startFailedKey } from '@/lib/query-keys'
-import { STARTERS } from '@openhut/common/bots/first-bot.ts'
 import { type Bot } from '@openhut/common/bots/bot.ts'
-import { BulbIcon, Calendar03Icon, Mail01Icon } from '@hugeicons/core-free-icons'
-import { Icon } from '@/components/ui/icon'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useProviders } from '@/db/models'
@@ -15,7 +12,7 @@ import { Face } from '@/components/bot-face'
 import { botPath } from '@/config/paths'
 import { Feedback } from '@/components/feedback'
 
-export function ChatEmpty({ bot, onStart }: { bot: Bot; onStart?: (text: string) => void }) {
+export function ChatEmpty({ bot }: { bot: Bot }) {
   const state = botState(bot)
   const note = {
     running: '',
@@ -29,22 +26,7 @@ export function ChatEmpty({ bot, onStart }: { bot: Bot; onStart?: (text: string)
   return <Welcome bot={bot}>
     {note && <p className="m-0 flex flex-wrap items-center gap-x-2 text-caption text-mute">{note}{state === 'no_seat' && <ModelStep bot={bot} />}</p>}
     {detail && <Details text={detail} />}
-    {onStart && !bot.summary && state !== 'no_seat' && <Starters onStart={onStart} />}
   </Welcome>
-}
-
-const LOOKS = [
-  { icon: Calendar03Icon, color: 'text-hue-red' },
-  { icon: Mail01Icon, color: 'text-hue-blue' },
-  { icon: BulbIcon, color: 'text-hue-green' },
-]
-
-function Starters({ onStart }: { onStart: (text: string) => void }) {
-  return <div className="flex flex-wrap gap-2 pt-1">
-    {STARTERS.map((text, index) => <span key={text} data-moves className="animate-arrive" style={{ animationDelay: `${.2 + index * .07}s` }}>
-      <Button variant="outline" onClick={() => onStart(text)}><Icon icon={LOOKS[index].icon} size={16} className={LOOKS[index].color} />{text}</Button>
-    </span>)}
-  </div>
 }
 
 function ModelStep({ bot }: { bot: Bot }) {
@@ -58,8 +40,8 @@ function ModelStep({ bot }: { bot: Bot }) {
 }
 
 export function Welcome({ bot, children }: { bot: Bot; children?: ReactNode }) {
-  return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span data-greeting className="-mt-1"><Face bot={bot} size={28} /></span><div className="flex min-w-0 flex-col gap-2">
-    <div className="msg-t text-base/[22px]">
+  return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span className="-mt-1"><Face bot={bot} size={28} /></span><div className="flex min-w-0 flex-col gap-2">
+    <div className="msg-t text-sm/[22px]">
       <p>Hey! I’m {bot.name}.</p>
       <p>{bot.summary || 'Ask me anything, or tell me what my job is.'}</p>
     </div>

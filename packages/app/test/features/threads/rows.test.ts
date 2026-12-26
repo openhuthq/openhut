@@ -119,3 +119,10 @@ test('a chat app message belongs to the team member it matched, and keeps its ow
   assert.equal(senderOf({ message: said({ author: 'Guest' }), people }), 'Guest')
   assert.equal(senderOf({ message: said(undefined), people }), undefined)
 })
+
+test('two saved coder follow-ups stay queued, without a duplicate local echo or another pending bot', () => {
+  const first = { id: 'm3', role: 'user', metadata: { ref: 'local' } }
+  const second = { id: 'm4', role: 'user' }
+  const rows = threadRows({ stored: [{ id: 'm1', role: 'user' }, chief('m2'), first, second], runId: 'm2', optimistic: [], queued: [{ id: 'local', role: 'user' }], lead: 'chief', turns: [], busy: true })
+  assert.deepEqual(rows.map(row => row.kind === 'message' && [row.message.id, !!row.queued]), [['m1', false], ['m2', false], ['m3', true], ['m4', true]])
+})

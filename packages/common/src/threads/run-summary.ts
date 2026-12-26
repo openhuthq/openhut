@@ -1,7 +1,7 @@
 import { CODER_LOOK } from '../bots/coder.ts'
 import type { Delegation, StartedRun } from './delegation.ts'
 
-const STATE = { needs: 'Needs you', working: 'Working', review: 'In review', done: 'Done' }
+const STATE = { needs: 'Waiting for input', blocked: 'Paused', working: 'Working', review: 'In review', done: 'Done' }
 
 export function runSummary(run: StartedRun, live?: Delegation) {
   const coder = run.coder

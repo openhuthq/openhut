@@ -48,19 +48,11 @@ export const memory: Computers = {
     }
   },
 
-  async run() {
-    return { code: 0, stdout: '' }
-  },
-
   async list() {
     return [...inMemory.values()].map(({ spec, running, paused = false, startedAt }) => ({ id: spec.id, running, paused, startedAt, labels: spec.labels }))
   },
 
-  files: hostFiles((req) => memory.run(req)),
-
-  hasBrowser: () => true,
-
-  browserEvents: (id) => memory.exec({ id, command: [], stdin: true }),
+  files: hostFiles(async () => ({ code: 0, stdout: '' })),
 }
 
 function found(id: string) {

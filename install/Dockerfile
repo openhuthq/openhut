@@ -60,8 +60,8 @@ ARG GVISOR=20261109.0
 ARG GVISOR_SHA512_amd64=0a0041fd862f4ea3042a9db8d41c742f48a01f909699adc2a0256e46d85e53f97b82b9fd154b3dce636f62b8d557677639f91c77d13f3f875ff9fa535275393c
 ARG GVISOR_SHA512_arm64=a0b5d911512ef5fe70e833821e653a90c4d06c7027246ee49423f1d2fe2b2a509389a637797248958b90e49a069bb079ecde860efe1871b1d980ec0fe17e18ac
 ARG AGENT_BROWSER=0.43.0
-ARG AGENT_BROWSER_SHA512_amd64=598f2fcb649a6b7a11b7a5c49b3e1269ed56e6a4bd4e361c6d7e8813e7716fcb3600f7cbf57c908cc1c2ea3059ae1c2a0c122f51e4cc093fcfd9cab75cb3d207
-ARG AGENT_BROWSER_SHA512_arm64=f030b6df82c69570a7f00d985c693ac28cb5b938f27b1bed1ddfd33901cbad5dac7d43190fae3b1d31c427217edb3d49d68477e0b681e63a8727d7744440be0b
+ARG AGENT_BROWSER_SHA512_amd64=5a9088d1c21a548563e2dadd76e0e65bdd21e750403f9361c7a9402cea878d484e39a7bf4e42cbe1b2bc8097e33dbfe73a9d85463b05d65efb7faad5c24a6cba
+ARG AGENT_BROWSER_SHA512_arm64=fdd61e197d84d65599db9ab5219495b3a3da3e6af41a684753ccff2ed0a1d1a9c7378343e748b97ce3dbcac441684f22402058ef887ed51da478f7c4a83ed7e1
 ARG CADDY=2.11.9
 ARG CADDY_SHA512_amd64=0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75
 ARG CADDY_SHA512_arm64=9e5e76d7888542924de2c25353ae87c5f77e2a22c5b1198633cae13688922282e05383d142599205c88d8d80eee5e967d291214d7abce4835329a191b20dd6e0
@@ -76,7 +76,7 @@ fetch() { curl -fsSL --retry 4 --retry-all-errors "$1" -o "$2"; }
 fetch "https://storage.googleapis.com/gvisor/releases/release/$GVISOR/$A/gvisor.tar.zstd" /tmp/gvisor.tar.zstd
 printf '%s  %s\n' "$G" /tmp/gvisor.tar.zstd | sha512sum -c - >/dev/null
 mkdir -p /out/usr/local/bin /out/opt/openhut/bin && tar --zstd -xf /tmp/gvisor.tar.zstd -C /out/usr/local/bin --no-same-owner
-fetch "https://registry.npmjs.org/@agent-browser/cli-linux-$N-gnu/-/cli-linux-$N-gnu-$AGENT_BROWSER.tgz" /tmp/agent-browser.tgz
+fetch "https://registry.npmjs.org/@agent-browser/cli-linux-$N-musl/-/cli-linux-$N-musl-$AGENT_BROWSER.tgz" /tmp/agent-browser.tgz
 printf '%s  %s\n' "$B" /tmp/agent-browser.tgz | sha512sum -c - >/dev/null
 tar -xzf /tmp/agent-browser.tgz -C /tmp package/bin/agent-browser && mv /tmp/package/bin/agent-browser /out/opt/openhut/bin/agent-browser
 fetch "https://github.com/caddyserver/caddy/releases/download/v$CADDY/caddy_${CADDY}_linux_$TARGETARCH.tar.gz" /tmp/caddy.tgz
@@ -106,6 +106,11 @@ RUN cd /opt/openhut && npm ci --omit=dev --no-audit --no-fund --loglevel=error >
     mkdir -p packages/server/node_modules && \
     chown -R root:root node_modules packages/server/node_modules && chmod -R go-w node_modules packages/server/node_modules
 
+FROM $ALPINE AS fence
+RUN apk add --no-cache nftables >/dev/null
+COPY packages/runtime/install/browser /src
+RUN /src/bundle.sh /fence
+
 FROM ${BASE} AS main
 ARG TARGETARCH
 ARG CLAUDE
@@ -114,6 +119,7 @@ ARG CLAUDE_MUSL_SHA256_arm64
 COPY --from=deps /opt/openhut/node_modules /opt/openhut/node_modules
 COPY --from=deps /opt/openhut/packages/server/node_modules /opt/openhut/packages/server/node_modules
 COPY --from=tree /opt/openhut /opt/openhut
+COPY --from=fence /fence /opt/openhut-fence
 COPY install/updater.sh /usr/local/lib/openhut-updater.sh
 # The seat sign-in downloads the musl build of claude once, the first time someone signs in, since this runs on Alpine.
 RUN ln -sf /opt/openhut/install/openhut /usr/local/bin/openhut && \

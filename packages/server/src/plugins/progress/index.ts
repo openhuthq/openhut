@@ -1,7 +1,6 @@
 import * as z from 'zod'
 import { ProgressState } from '@openhut/common/threads/progress.ts'
 import { definePlugin, defineTool, TargetBot } from '../../core/plugin.ts'
-import { threadService } from '../../server/threads/thread-service.ts'
 import { activity } from '../chat/activity.ts'
 import { prWatch } from './prs.ts'
 import { progressService } from './service.ts'
@@ -10,7 +9,7 @@ const STEPS = z.array(z.object({ text: z.string().trim().min(1).max(120), done: 
 
 export const PROGRESS_PROMPT = `## Progress
 
-Work in a thread that takes more than a quick answer gets progress there. Call update_thread when you start it (state working), give it steps when it has several and tick them off as you go, set needs_you with waiting_on when you need someone and owner to the person you wait on, and done when it finishes. The checklist shows as a card at the end of the thread. A DM has none: start a thread first. Everyone on the team sees every thread's progress on the Work board; list_work shows it to you, and list_work with since shows what the team did lately.
+Work in a thread that takes more than a quick answer gets progress there. Call update_thread when you start it (state working), give it steps when it has several and tick them off as you go, use blocked with a short waiting_on reason for a failed check, unavailable workspace or technical obstacle. Reserve needs_you for a specific decision or approval. Ask the question in chat and set owner to the person who can answer. When a follow-up answers or declines a request, update the original task immediately. Use done if the request was declined and no further action is required. Otherwise resume it or mark the remaining technical obstacle blocked. Never promise to continue work unless you actually start it. The checklist shows as a card at the end of the thread. In Main, use this tool directly on the request. Everyone on the team sees every thread's progress on the Work board; list_work shows it to you, and list_work with since shows what the team did lately.
 
 OpenHut links a pull request or Linear issue you open through its tools to the thread you're in, and watches pull requests: an open one puts the thread In review, and merged or closed puts it Done. If one is still unlinked, pass its URL as pr or issue to update_thread.`
 
@@ -27,9 +26,9 @@ export const progress = definePlugin({
   },
   tools: {
     update_thread: defineTool({
-      description: 'Set this thread\'s state (working, needs you, done), what it waits on, its steps, and its pull request or Linear issue.',
+      description: 'Set this thread\'s state (working, blocked, waiting for input, done), what it waits on, its steps, and its pull request or Linear issue.',
       input: {
-        state: z.enum(['working', 'needs_you', 'done']).optional(),
+        state: z.enum(['working', 'blocked', 'needs_you', 'done']).optional(),
         waiting_on: z.string().max(300).optional().describe('Who or what you wait on, like "Mo to approve the Postgres key".'),
         owner: z.string().max(200).optional().describe('The teammate who owns this work, by name or email, like "Mo". With needs_you, the person you wait on. An empty string clears it.'),
         title: z.string().trim().min(1).max(120).optional().describe('Plain words people understand, like "Fix the Safari login redirect".'),
@@ -38,7 +37,6 @@ export const progress = definePlugin({
         issue: z.string().max(300).optional().describe('A Linear issue\'s URL, like https://linear.app/acme/issue/AP-123.'),
       },
       run: async (input, { bot, origin }) => {
-        if ((await threadService.turnOf({ botId: bot.id, origin }))?.threadId === bot.id) return 'The DM has no progress. Start a thread for this task with delegate, and set progress there.'
         return progressService.update({ botId: bot.id, origin, ...input })
       },
     }),

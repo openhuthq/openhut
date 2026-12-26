@@ -25,7 +25,7 @@ export type ContentRef = { kind: ContentKind; name: string }
 export type ChatEvent = { type: 'text'; delta: string } | { type: 'reasoning'; delta: string } | { type: 'tool'; progress: unknown } | { type: 'status'; text: string } | { type: 'error'; message: string } | { type: 'done'; finish: string | null | undefined; ended: boolean }
 export type BotStatus = 'running' | 'exited' | 'created'
 
-type Setup = { ctx: Omit<BotCtx, 'gateway'>; browser: boolean; running: boolean; restart?: boolean }
+type Setup = { ctx: Omit<BotCtx, 'gateway'>; running: boolean; restart?: boolean }
 type Chat = { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal; id?: string; onTokens?: (tokens: number) => void }
 
 export type Loop = {

@@ -146,5 +146,5 @@ function UndoBar({ held, bot, onUndo }: { held: Held; bot: Bot | undefined; onUn
 }
 
 function CaughtUp({ bots }: { bots: Bot[] }) {
-  return <CalmEmpty className="mt-[22vh] pb-20 phone:my-auto phone:py-8" title="Nothing needs you right now" line="Questions and approvals from your bots will show up here." faces={bots.slice(0, 3).map((bot) => <Face key={bot.id} bot={bot} size={26} snug />)} />
+  return <CalmEmpty className="mt-[22vh] pb-20 phone:my-auto phone:py-8" title="No open questions" line="Questions and approvals from your bots will show up here." faces={bots.slice(0, 3).map((bot) => <Face key={bot.id} bot={bot} size={26} snug />)} />
 }

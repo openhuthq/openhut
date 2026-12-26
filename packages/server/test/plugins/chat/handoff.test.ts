@@ -289,9 +289,9 @@ test('delegate from a DM opens the thread on the message being answered, and a c
   const id = /th_\w+/.exec(said)?.[0] ?? ''
   assert.equal((await threadService.view({ actor: { id: 'usr_hndownr', email: 'mo@example.com', role: 'owner' }, id })).root, root)
   const seen = await threadService.view({ actor: { id: 'usr_hndownr', email: 'mo@example.com', role: 'owner' }, id })
-  assert.deepEqual([seen.replies, seen.preview, seen.status], [1, 'Working on it here.', 'done'], 'its reply counts, shows in the DM and is new')
-  assert.deepEqual(await replyRows(id), [['lead', 'Working on it here.']])
-  assert.deepEqual(calls.map((call) => call.session), [id], 'the DM starts no other turn')
+  assert.equal(seen.replies, 0)
+  assert.deepEqual(await replyRows(id), [])
+  assert.deepEqual(calls, [], 'a task anchor never starts another bot turn')
   assert.match(String(await delegate.tools.delegate.run({ to: 'thread', brief: 'x', title: 'x' }, { bot, origin: { ...dm, chat_id: `${id}.s1` } })), /already in a thread/)
   const code = { to: 'codex', brief: 'Fix it.', title: 'Fix it', cwd: '~/app' }
   await delegate.tools.delegate.run(code, { bot, origin: dm })
@@ -300,4 +300,56 @@ test('delegate from a DM opens the thread on the message being answered, and a c
   run.mock.restore()
   turnOf.mock.restore()
   replies.clear()
+})
+
+test('reading long history is bounded, hides internal wakes and does not start a turn', async () => {
+  const id = await webThread()
+  const before = calls.length
+  const messages = Array.from({ length: 38 }, (_, n) => ({
+    id: threadService.newMessageId(), role: 'assistant' as const, parts: [{ type: 'text', text: 'Line ' + n }], metadata: { silent: n === 36 },
+  }))
+  await threadService.add({ threadId: id, messages })
+  await threadService.add({ threadId: id, messages: [{ id: threadService.newMessageId(), role: 'user', parts: [{ type: 'text', text: 'Worker event' }], metadata: { wake: true } }] })
+  const last = await threadService.history(id)
+  assert.deepEqual(last.entries.map(item => item.text), ['Line 35', 'Line 37'])
+  assert.ok(last.before)
+  const older = await threadService.history(id, last.before)
+  assert.equal(older.entries.length, 30)
+  assert.equal(older.entries.at(-1)?.text, 'Line 34')
+  assert.equal(calls.length, before)
+})
+
+test('a private correction can target only an open task of the selected bot', async () => {
+  const actor = { id: 'usr_hndownr', email: 'mo@example.com', role: 'owner' as const }
+  const id = await webThread()
+  const send = (taskId: string) => threadService.chat({ actor, id: 'ag_hndchief', body: {
+    trigger: 'submit-message', message: { id: 'client-followup', role: 'user', parts: [{ type: 'text', text: 'Check Android too.' }], metadata: { taskId } },
+  } })
+  assert.equal((await send(id)).said?.meta.taskId, id)
+  await assert.rejects(send(await webThread('ag_hndcifix')), /task is unavailable/)
+  await assert.rejects(send('ag_hndchief'), /task is unavailable/)
+})
+
+test('Slack review keeps the private draft local, binds the destination and claims it once', async t => {
+  const { draftFor, publishReply } = await import('../../../src/plugins/channels/thread-reply.ts')
+  const { slack } = await import('../../../src/server/integrations/slack/slack.ts')
+  const agent = 'ag_hndchief'
+  const actor = { id: 'usr_hndownr', email: 'mo@example.com', role: 'owner' as const }
+  const channel = 'C0FINANCE1'
+  await db.insertInto('channel').values({ id: 'ch_hndslack', agent_id: agent, kind: 'slack', status: 'connected', account: null, owner_address: '', open: false, allowed: channel, secrets: seal(JSON.stringify({ botToken: 'test', signingSecret: 'test' })) }).execute()
+  const id = await threadService.placeThread({ botId: agent, place: { platform: 'slack', chat_id: channel, thread_id: '123.4', chat_name: '#support' } })
+  const draft = threadService.newMessageId()
+  await threadService.add({ threadId: agent, messages: [{ id: draft, role: 'assistant', parts: [{ type: 'text', text: 'Draft' }], metadata: { personId: actor.id, taskId: id, privateDraft: true } }] })
+  const post = t.mock.method(slack, 'post', async (_input: Parameters<typeof slack.post>[0]) => ({ url: '', messageId: '123.8' }))
+  assert.equal((await draftFor(id, actor))?.id, draft)
+  assert.equal(await draftFor(id, { ...actor, id: 'usr_hndmembr', role: 'member' }), undefined)
+  const request = { draft, text: 'Edited reply', root: '123.4', channel }
+  await assert.rejects(publishReply(id, actor, { ...request, root: '999.9' }), /destination changed/)
+  assert.equal(post.mock.callCount(), 0)
+  const results = await Promise.allSettled([publishReply(id, actor, request), publishReply(id, actor, request)])
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1)
+  assert.equal(post.mock.callCount(), 1)
+  assert.equal(post.mock.calls[0]!.arguments[0].text, request.text)
+  assert.equal(post.mock.calls[0]!.arguments[0].threadTs, request.root)
+  assert.equal(await draftFor(id, actor), undefined)
 })

@@ -1,5 +1,6 @@
+import { BOT_HOME, fileInHome } from './home.ts'
 import * as z from 'zod/mini'
-import { Coders } from '../bots/bot.ts'
+import { CODERS, Coders } from '../bots/bot.ts'
 import { Progress } from './progress.ts'
 import { Timestamp } from '../api.ts'
 import { Place } from '../channels/channel.ts'
@@ -46,11 +47,14 @@ export const Thread = z.object({
   id: z.string(),
   object: z.literal('thread'),
   activeWork: z.optional(z.boolean()),
+  parentId: z.optional(z.string()),
+  computerStarting: z.optional(z.boolean()),
   mine: z.optional(z.boolean()),
   root: z.optional(z.nullable(z.string())),
   replies: z.optional(z.number()),
   firstReply: z.optional(z.object({ preview: z.string(), previewBy: z.nullable(z.string()) })),
   replyCoders: z.optional(Coders),
+  milestones: z.optional(z.array(z.object({ id: z.string(), coder: z.enum(CODERS), now: z.string(), done: z.number(), total: z.number() }))),
   lastReplyAt: z.optional(Timestamp),
   agentId: z.string(),
   lead: z.string(),
@@ -64,6 +68,7 @@ export const Thread = z.object({
   activeTurn: z.nullable(z.string()),
   turns: z.array(BotTurn),
   ends: z.array(BotEnd),
+  sends: z.optional(z.array(z.object({ agentId: z.string(), at: Timestamp }))),
   preview: z.string(),
   previewBy: z.optional(z.nullable(z.string())),
   archivedAt: z.nullable(Timestamp),
@@ -80,7 +85,7 @@ export const Thread = z.object({
 })
 export type Thread = z.infer<typeof Thread>
 
-export const ThreadWithMessages = z.extend(Thread, { messages: z.array(ChatMessage) })
+export const ThreadWithMessages = z.extend(Thread, { messages: z.array(ChatMessage), tasks: z.optional(z.array(Thread)) })
 export type ThreadWithMessages = z.infer<typeof ThreadWithMessages>
 
 
@@ -129,12 +134,11 @@ export type TurnStatus = { text: string }
 export const ToolProgress = z.looseObject({ tool: z.optional(z.string()), name: z.optional(z.string()), label: z.optional(z.string()) })
 export type ToolProgress = z.infer<typeof ToolProgress>
 
-export const BOT_HOME = '/opt/data/home'
+export { BOT_HOME, MAX_HOME_DEPTH, fileInHome } from './home.ts'
 export const UPLOADS = `${BOT_HOME}/uploads`
 export const MAX_FILE_BYTES = 100 << 20
 export const PLAYABLE: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', aac: 'audio/aac', flac: 'audio/flac' }
 export const MAX_FILES = 10
-export const MAX_HOME_DEPTH = 32
 
 export const StopThread = z.object({ agentId: z.optional(z.string()), keep: z.optional(z.enum(['true', 'false'])) })
 export type StopThread = z.infer<typeof StopThread>
@@ -178,13 +182,6 @@ export function homePathsIn(text: string): string[] {
   return [...new Set(Array.from(text.matchAll(BARE_PATH), (match) => match[0]).filter((path) => fileInHome(path) !== undefined))].slice(0, MAX_PATHS)
 }
 
-export function fileInHome(path: string): string | undefined {
-  const full = path.startsWith('~/') ? `${BOT_HOME}${path.slice(1)}` : path
-  if (!full.startsWith(`${BOT_HOME}/`) || full.length > 1024) return undefined
-  const segments = full.slice(BOT_HOME.length + 1).split('/')
-  return segments.length <= MAX_HOME_DEPTH && segments.every((segment) => segment && segment !== '.' && segment !== '..' && !segment.includes('\0')) ? segments.join('/') : undefined
-}
-
 
 export const CreateThread = z.object({
   root: z.string().check(z.minLength(1), z.maxLength(120)),
@@ -200,6 +197,7 @@ export const TurnParams = z.object({ id: z.string(), turnId: z.string() })
 export const ReadTurn = z.object({ offset: z.optional(z.string().check(z.regex(/^(-1|\d{1,9})$/))), live: z.optional(z.enum(['long-poll'])), cursor: z.optional(z.string()) })
 export type ReadTurn = z.infer<typeof ReadTurn>
 
+export const ReadHistory = z.object({ before: z.optional(z.string().check(z.maxLength(100))) })
 export const GetThread = z.object({ messages: z.optional(z.enum(['true', 'false'])) })
 export type GetThread = z.infer<typeof GetThread>
 

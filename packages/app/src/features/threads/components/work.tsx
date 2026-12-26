@@ -37,7 +37,7 @@ export function WorkLine({ bot, compact, work, notes = [], live, answered, onRet
     {only.status === 'blocked' && <Blocked bot={bot} call={only} />}
   </>
   const { title, count, duration, trouble, label } = workSummary(work, now)
-  const open = expanded ?? (work.error !== undefined)
+  const open = expanded ?? (!compact && work.error !== undefined)
   const summary = compact && work.calls.length > 1 && !live && !open && !trouble && !work.error
   const elapsed = activity && (!open || !duration)
   const compactCount = activity?.stop ? '@max-[360px]/work:sr-only' : '@max-[300px]/work:sr-only'
@@ -168,10 +168,9 @@ function labelOf(call: ToolCall) {
 }
 
 function Detail({ title, text }: { title: string; text: string }) {
-  const lines = text.split('\n')
   return <div className="flex flex-col gap-1">
     <span className="text-xs text-mute-2">{title}</span>
-    <pre className="m-0 overflow-hidden rounded-lg bg-sidebar px-2.5 py-2 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-body">{lines.slice(0, 5).join('\n')}{lines.length > 5 && <span className="block text-mute-2">+{lines.length - 5} more lines</span>}</pre>
+    <pre className="m-0 overflow-auto max-h-80 rounded-lg bg-sidebar px-2.5 py-2 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-body">{text}</pre>
   </div>
 }
 

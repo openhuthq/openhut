@@ -2,6 +2,7 @@ import { lazyView } from '@/components/error-boundary'
 
 export { useSignOut } from './api'
 export { CodeField } from './code-field'
+export { BotTrio } from './launch-chat'
 export { EntryScreen } from './entry'
 export const SetupPage = lazyView(() => import('./pages').then((module) => module.SetupPage))
 export const SignInPage = lazyView(() => import('./pages').then((module) => module.SignInPage))

@@ -18,23 +18,6 @@ after(() => server.close())
 
 const FILES = { 'box.json': '{"env":{}}\n', 'env.sh': 'export A=1\n' }
 
-test('a pause outlasts the runtime re-applying the bot\'s files, and ends when it is lifted', { timeout: 10_000 }, async () => {
-  const id = 'ag_holdap01'
-  await pausing(id)
-  assert.equal(policy(id), 'deny')
-  assert.equal((await call({ cmd: 'apply', id, net: 1, files: FILES, browser: true, running: true })).ok, true)
-  assert.equal(policy(id), 'deny')
-  assert.equal((await call({ cmd: 'computer-pause', id, on: false })).ok, true)
-  assert.equal(policy(id), 'allow')
-})
-
-test('removing a paused bot leaves agentd running', { timeout: 10_000 }, async () => {
-  const id = 'ag_holdrm01'
-  await pausing(id)
-  assert.equal((await call({ cmd: 'rm', id })).ok, true)
-  assert.equal((await call({ cmd: 'ps' })).ok, true)
-})
-
 test('a write body over the limit is refused', async () => {
   const reply = await call({ cmd: 'write', id: 'ag_bigwrite', path: 'home/uploads/big.txt', body: 'A'.repeat(MAX_FILE_BASE64 + 4) })
   assert.equal(reply.ok, false, JSON.stringify(reply))
@@ -43,9 +26,14 @@ test('a write body over the limit is refused', async () => {
 
 test('a delete that came by sync keeps the bot in a 30-day trash; old trash is purged', async () => {
   const id = 'ag_trashme1'
-  assert.equal((await call({ cmd: 'apply', id, net: 3, files: FILES, browser: false, running: false })).ok, true)
+  assert.equal((await call({ cmd: 'apply', id, net: 3, files: FILES, running: false })).ok, true)
   mkdirSync(join(data, 'trash', `${Date.now() - 31 * 24 * 60 * 60_000}-ag_oldtrash`), { recursive: true })
+  const profiles = join(data, 'browser-profiles')
+  mkdirSync(join(profiles, id, 'Default'), { recursive: true })
+  mkdirSync(join(profiles, 'ag_neighbor'), { recursive: true })
   assert.equal((await call({ cmd: 'rm', id, trash: true })).ok, true)
+  assert.equal(existsSync(join(profiles, id)), false)
+  assert.equal(existsSync(join(profiles, 'ag_neighbor')), true)
   const kept = readdirSync(join(data, 'trash'))
   assert.equal(kept.length, 1)
   assert.match(kept[0], /-ag_trashme1$/)
@@ -55,25 +43,24 @@ test('a delete that came by sync keeps the bot in a 30-day trash; old trash is p
 
 test('apply brings the computer to what was asked: created, started, left alone, restarted, paused and woken', async () => {
   const id = 'ag_applyst1'
-  const apply = (more: object) => call({ cmd: 'apply', id, net: 2, files: FILES, browser: false, ...more })
+  const apply = (more: object) => call({ cmd: 'apply', id, net: 2, files: FILES, ...more })
   assert.equal((await apply({ running: false })).change, 'created')
   assert.equal((await call({ cmd: 'ps' })).states?.[id], 'created')
   assert.equal((await apply({ running: true })).change, 'started')
   assert.equal((await apply({ running: true })).change, 'none')
   assert.equal((await apply({ running: true, force: true })).change, 'restarted')
-  assert.equal((await apply({ running: true, browser: true })).change, 'created')
   assert.equal((await call({ cmd: 'ps' })).states?.[id], 'running')
-  assert.equal((await apply({ running: false, browser: true })).change, 'paused')
+  assert.equal((await apply({ running: false })).change, 'paused')
   assert.equal((await call({ cmd: 'ps' })).states?.[id], 'paused')
-  assert.equal((await apply({ running: false, browser: true })).change, 'none')
-  assert.equal((await apply({ running: true, browser: true })).change, 'started')
+  assert.equal((await apply({ running: false })).change, 'none')
+  assert.equal((await apply({ running: true })).change, 'started')
   assert.equal((await call({ cmd: 'ps' })).states?.[id], 'running')
 })
 
 test('pause and resume: resume unpauses, starts a stopped one, and says when there is nothing to resume', async () => {
   const id = 'ag_pausing1'
   assert.equal((await call({ cmd: 'resume', id })).resumed, false)
-  await call({ cmd: 'apply', id, net: 6, files: FILES, browser: false, running: true })
+  await call({ cmd: 'apply', id, net: 6, files: FILES, running: true })
   assert.equal((await call({ cmd: 'pause', id })).paused, true)
   assert.equal((await call({ cmd: 'ps' })).states?.[id], 'paused')
   assert.equal((await call({ cmd: 'resume', id })).resumed, true)
@@ -85,17 +72,18 @@ test('pause and resume: resume unpauses, starts a stopped one, and says when the
 
 test('a running bot takes new files live, and a new computer spec waits for a restart unless asked for one', async () => {
   const id = 'ag_livekey1'
-  const apply = (files: object, more: object = {}) => call({ cmd: 'apply', id, net: 5, browser: false, running: true, restart: false, files: { ...FILES, ...files }, ...more })
+  const apply = (files: object, more: object = {}) => call({ cmd: 'apply', id, net: 5, running: true, restart: false, files: { ...FILES, ...files }, ...more })
   assert.equal((await apply({})).change, 'created')
   assert.equal((await apply({ 'env.sh': 'export A=2\n' })).change, 'none')
   assert.equal(readFileSync(join(data, 'agent-conf', id, 'env.sh'), 'utf8'), 'export A=2\n')
-  assert.equal((await apply({}, { browser: true })).change, 'pending', 'the browser toggle waits')
-  assert.equal((await apply({}, { browser: true, restart: true })).change, 'created')
+  inMemory.get(id)!.spec.labels['openhut.spec'] = 'old'
+  assert.equal((await apply({})).change, 'pending')
+  assert.equal((await apply({}, { restart: true })).change, 'created')
 })
 
 test('docker create locks the computer down, limits it and mounts only its own files', async () => {
   const id = 'ag_abcd1234'
-  await call({ cmd: 'apply', id, net: 7, files: FILES, browser: false, running: false })
+  await call({ cmd: 'apply', id, net: 7, files: FILES, running: false })
   const spec = inMemory.get(id)!.spec
   const args = createArgs({ spec, gvisor: true }).join(' ')
   for (const flag of ['--runtime runsc', '--user 10000:10000', '--read-only', '--cap-drop ALL', '--security-opt no-new-privileges', '--pids-limit 512', '--memory 1024m', '--cpus 1', `--network ag-${id} --ip 10.200.7.2`, '--tmpfs /tmp:rw,nosuid,size=256m']) assert.ok(args.includes(flag), flag)
@@ -106,17 +94,12 @@ test('docker create locks the computer down, limits it and mounts only its own f
 
 test('apply recreates a computer made by an older spec', async () => {
   const id = 'ag_efgh5678'
-  const apply = { cmd: 'apply', id, net: 8, files: FILES, browser: false, running: true }
+  const apply = { cmd: 'apply', id, net: 8, files: FILES, running: true }
   await call(apply)
   Object.assign(inMemory.get(id)!.spec, { memoryMib: 2048, labels: { 'openhut.spec': '3' } })
   assert.equal((await call(apply)).change, 'created')
   assert.equal(inMemory.get(id)!.spec.memoryMib, 1024)
 })
-
-async function pausing(id: string): Promise<void> {
-  assert.equal((await call({ cmd: 'apply', id, net: 1, files: FILES, browser: true, running: true })).ok, true)
-  assert.equal((await call({ cmd: 'computer-pause', id, on: true })).ok, true)
-}
 
 async function call(request: object): Promise<{ ok: boolean; change?: string; error?: string; states?: Record<string, string>; body?: string | null; paused?: boolean; resumed?: boolean }> {
   const client = connect(sock)
@@ -126,10 +109,13 @@ async function call(request: object): Promise<{ ok: boolean; change?: string; er
   return JSON.parse(reply)
 }
 
-function policy(id: string): string {
-  try {
-    return JSON.parse(readFileSync(join(data, 'agent-conf', id, 'browser-policy.json'), 'utf8')).default
-  } catch {
-    return ''
-  }
-}
+test('a timed-out browser request cannot take the next session or block deletion', async () => {
+  const { steelSlot } = await import('../src/steel-slot.ts')
+  const slot = steelSlot(20)
+  await slot.acquire()
+  await assert.rejects(slot.acquire(), /Another bot/)
+  const next = slot.acquire()
+  slot.release()
+  await next
+  slot.release()
+})

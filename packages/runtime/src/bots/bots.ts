@@ -1,8 +1,8 @@
+import { rm } from 'node:fs/promises'
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { botComputer, type BoxFiles } from './bot-computer.ts'
-import { browserControl, POLICY_FILE, policyOf } from './browser.ts'
 import { config } from '../config.ts'
-import { BOT_USER, conf, home, ID, RESOLV, TMP_MIB, writeIfChanged } from '../host.ts'
+import { BOT_USER, conf, home, ID, RESOLV, TMP_MIB } from '../host.ts'
 import { computers } from '../computers/computers.ts'
 import { firewall } from '../computers/firewall.ts'
 import type { ComputerSpec, ComputerState } from '../computers/computer.ts'
@@ -36,6 +36,9 @@ export const bots = {
   },
 
   async remove(id: string, trash = false): Promise<{ removed: string }> {
+    // A removed bot's saved logins must never go into the recoverable trash.
+    // Leave the box in place on failure so sync can retry on reconnect.
+    await rm(`${config.data}/browser-profiles/${id}`, { recursive: true, force: true, maxRetries: 3 })
     await computers.remove(id)
     if (trash) {
       const kept = `${TRASH}/${Date.now()}-${id}`
@@ -57,16 +60,14 @@ export const bots = {
   },
 }
 
-async function changed({ id, net, files, browser: on, running, force, restart }: Desired): Promise<Change> {
+async function changed({ id, net, files, running, force, restart }: Desired): Promise<Change> {
   botComputer.writeConf(id, files)
-  writeIfChanged(`${conf(id)}/${POLICY_FILE}`, policyOf(id))
-  const want = specOf({ id, net, browser: on })
+  const want = specOf({ id, net })
   const made = await computerOf(id)
   const recreate = !made || outdated({ made, want })
   if (!restart && !force && running && made?.running && recreate) return 'pending'
   if (recreate) {
     await firewall.require()
-    if (on && !computers.hasBrowser()) throw new Error("agent-browser isn't installed on this server; run the installer again")
     botComputer.makeHome(id)
     await computers.create(want)
     if (running) await computers.set(id, 'running')
@@ -111,16 +112,16 @@ function outdated({ made, want }: { made: ComputerState; want: ComputerSpec }) {
   return Object.entries(want.labels).some(([name, value]) => made.labels[name] !== value)
 }
 
-function specOf({ id, net, browser: on }: { id: string; net: number; browser: boolean }): ComputerSpec {
+function specOf({ id, net }: { id: string; net: number }): ComputerSpec {
   const bot = botComputer.spec(id)
   return {
-    ...bot, id, image: config.image, cpus: BOT_BOX.cpus, memoryMib: on ? BOT_BOX.computerMemoryMib : BOT_BOX.memoryMib, user: BOT_USER,
-    mounts: [{ host: RESOLV, guest: '/etc/resolv.conf', readOnly: true }, ...bot.mounts, ...(on ? browserControl.mounts(id) : [])],
-    tmpfs: [{ guest: '/tmp', sizeMib: on ? 1024 : TMP_MIB }],
-    labels: { ...bot.labels, 'openhut.computer': on ? 'on' : 'off' },
+    ...bot, id, image: config.image, cpus: BOT_BOX.cpus, memoryMib: BOT_BOX.memoryMib, user: BOT_USER,
+    mounts: [{ host: RESOLV, guest: '/etc/resolv.conf', readOnly: true }, ...bot.mounts],
+    tmpfs: [{ guest: '/tmp', sizeMib: TMP_MIB }],
+    labels: bot.labels,
     net,
   }
 }
 
 export type Change = 'created' | 'started' | 'restarted' | 'stopped' | 'paused' | 'pending' | 'none'
-type Desired = { id: string; net: number; files: BoxFiles; browser: boolean; running: boolean; force: boolean; restart: boolean }
+type Desired = { id: string; net: number; files: BoxFiles; running: boolean; force: boolean; restart: boolean }

@@ -1,12 +1,10 @@
 import { roles } from '@openhut/common/brand/catalog.ts'
-import { FIRST_BOT } from '@openhut/common/bots/first-bot.ts'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
 import { acme } from '@openhut/scenario/acme.ts'
 import { timeOf, type Said, type World, type WorldThread } from '@openhut/scenario/world.ts'
 import { asks } from '../core/asks.ts'
 import { progressService } from '../plugins/progress/service.ts'
 import { botService } from '../server/bots/bot-service.ts'
-import { seed } from '../server/bots/seed.ts'
 import { db } from '../server/platform/db.ts'
 import { log } from '../server/platform/events.ts'
 import { HttpError } from '../server/platform/http-error.ts'
@@ -31,8 +29,8 @@ async function loadWorld({ name, world }: { name: string; world: World }): Promi
   if (first && await db.selectFrom('agent').select('id').where('name', '=', first.name).executeTakeFirst()) return log.info({ event: 'scenario.kept', name })
   const now = Date.now()
   const owner = await addPeople(world)
-  await seed.run()
-  const ids: Record<string, string> = { hut: FIRST_BOT.id }
+  const hut = await botService.create({ actor: owner, id: 'ag_eggchief', name: 'Vesper', face: JSON.stringify({ seed: 'egghead', head: 'vesper', color: '#6285ff' }), featured: true, shared: true })
+  const ids: Record<string, string> = { hut: hut.id }
   for (const each of world.agents) {
     const head = Object.hasOwn(roles, each.key) ? roles[each.key as keyof typeof roles] : undefined
     const face = head && JSON.stringify({ seed: each.key, head })

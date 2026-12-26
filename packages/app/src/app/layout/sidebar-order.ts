@@ -1,4 +1,7 @@
+import { botOrder } from '@openhut/common/threads/bot-order.ts'
+import type { LiveBotBoard } from '@openhut/common/live.ts'
 import type { Bot } from '@openhut/common/bots/bot.ts'
+import type { SourcedThread } from '@/lib/places'
 
 type SidebarBot = Pick<Bot, 'featured' | 'shared' | 'people'>
 
@@ -22,21 +25,10 @@ export function sidebarOrder<T extends { agent: SidebarBot }>(created: T[]): T[]
   return [...created].sort((a, b) => position(a.agent) - position(b.agent))
 }
 
-type Replied = { agent: SidebarBot & { id: string; createdAt?: string }; main?: Ended; threads: Ended[] }
-type Ended = { agentId?: string; createdAt?: string; ends: { agentId: string; at: string }[] }
+type Entry = { agent: SidebarBot & Pick<Bot, 'id' | 'createdAt'>; main?: SourcedThread; threads: SourcedThread[] }
 
-function lastReply({ agent: bot, main, threads }: Replied) {
-  const ends = [main, ...threads].flatMap((thread) => thread?.ends ?? [])
-  // A new job lifts its bot at once, before the bot's first reply.
-  const started = threads.flatMap((thread) => thread.agentId === bot.id && thread.createdAt ? [Date.parse(thread.createdAt)] : [])
-  return Math.max(0, ...started, ...ends.filter((end) => end.agentId === bot.id).map((end) => Date.parse(end.at)))
-}
-
-export function replyOrder<T extends Replied>(contacts: T[]): T[] {
-  const loose = contacts.filter((contact) => !isPinned(contact)).sort((a, b) => {
-    const order = lastReply(b) - lastReply(a)
-    if (order || !a.agent.createdAt || !b.agent.createdAt) return order
-    return Date.parse(a.agent.createdAt) - Date.parse(b.agent.createdAt) || a.agent.id.localeCompare(b.agent.id)
-  })
-  return contacts.filter(isPinned).concat(loose)
+export function activityOrder<T extends Entry>({ contacts, boards }: { contacts: T[]; boards: ReadonlyMap<string, LiveBotBoard> }) {
+  const threads = contacts.flatMap(({ main, threads }) => main && !threads.includes(main) ? [main, ...threads] : threads)
+  const { compare, working } = botOrder({ threads, boards })
+  return contacts.map(contact => ({ ...contact, working: working.has(contact.agent.id) })).sort((a, b) => compare(a.agent, b.agent))
 }

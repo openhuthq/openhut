@@ -4,7 +4,8 @@ import { usePhoneBack } from '@/lib/layout'
 import { SceneLoading } from '@/components/empty-art'
 import { PhoneHeader } from '@/components/push-list'
 import { stepOf } from '@/lib/models'
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { WorkPopover } from '@/features/work'
 import { ComputerIcon, File01Icon, GridTableIcon, Message01Icon } from '@hugeicons/core-free-icons'
 import { I } from '@/components/ui/icon'
 import { SplitPanel, SplitTabs, type PaneProps, type SplitTab } from '@/components/split-panel'
@@ -27,7 +28,7 @@ import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, Redirect, useOpen } from '@/lib/router'
 import { ArtifactCardLink, ArtifactName, ArtifactPane, ArtifactTabIcon, ArtifactTabLabel, NotesMarkdown } from '@/features/artifacts'
 import { ChannelDialog, CustomizeDialog, DoesDialog, NewBotDialog, SetupDialog, SyncFace } from '@/features/bots'
-import { COMPUTER_PANE, ComputerDot, ComputerPane, ComputerView, ComputerWatch, ScreenDot, type ScreenState } from '@/features/computer'
+import { BrowserFloat, COMPUTER_PANE, ComputerDot, ComputerEmpty, ComputerPane, ComputerView, ScreenDot, type ScreenState } from '@/features/computer'
 import { AddAppDialog, ForBot, ToolPermissionsDialog } from '@/features/connections'
 import { NewBotSteps } from '@/features/models'
 import { RoutinesDialog } from '@/features/routines'
@@ -80,7 +81,11 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const artifactPane = usePresence(!!artifactId)
   const shownArtifact = useLast(artifactId)
   const [browsing, setBrowsing] = useState(false)
+  const [floating, setFloating] = useState(false)
   const [screenState, setScreenState] = useState<ScreenState>('load')
+  const clearFloating = useCallback(() => setFloating(false), [])
+  useEffect(() => { setFloating(false) }, [botId])
+  useEffect(() => { if (artifactId === COMPUTER_PANE) setFloating(false) }, [artifactId])
   const viewing = !!artifactId
   const opener = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
@@ -166,11 +171,12 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const data = bot.data
   const watched = canEdit && !!fetched.data?.browser
   const modal = !!dialog || !!overlay
-  const coveredByPreview = viewing && (phone || narrow || sheet || enlarged)
+  const fullPane = enlarged || artifactId === COMPUTER_PANE
+  const coveredByPreview = viewing && (phone || narrow || sheet || fullPane)
   const paneOf = (id: string) => {
     if (id === COMPUTER_PANE) return (props: PaneProps) => watched
-      ? <ComputerView bot={data} control={watched} sheet={props.sheet} onState={setScreenState} onBrowsing={setBrowsing}>{({ screen, headerActions, actions, full }) => <ComputerPane preview={screen} headerActions={headerActions} actions={actions} sheet={props.sheet} bare={full} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />}</ComputerView>
-      : <ComputerPane sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onEnlarge={props.onEnlarge} onClose={props.onClose} />
+      ? <ComputerView bot={data} control={watched} sheet={props.sheet} onFloat={() => { setFloating(true); closeTab(COMPUTER_PANE) }} onState={setScreenState} onBrowsing={setBrowsing}>{({ screen, headerActions, actions, full }) => <ComputerPane preview={screen} headerActions={headerActions} actions={actions} sheet={props.sheet} bare={full} enlarged={props.enlarged} tabs={props.tabs} onClose={props.onClose} />}</ComputerView>
+      : <ComputerPane preview={<ComputerEmpty bot={data} />} sheet={props.sheet} enlarged={props.enlarged} tabs={props.tabs} onClose={props.onClose} />
     if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} botId={botId} botName={data.name} asleep={data.asleep} threadId={threadId ?? botId} path={id.slice(FILE_PREFIX.length)} {...props} />
     if (id.startsWith(TABLE_PREFIX)) return (props: PaneProps) => <TablePane key={id} id={id.slice(TABLE_PREFIX.length)} {...props} />
     if (id.startsWith(THREAD_PREFIX)) {
@@ -202,24 +208,25 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   }
   const items = openTabs.length ? openTabs : shownTabs
   const threadOpen = artifactId?.startsWith(THREAD_PREFIX)
-  const tabBar = shownArtifact && !(items.length === 1 && shownArtifact.startsWith(THREAD_PREFIX)) && <SplitTabs tabs={items.map(tabOf)} active={shownArtifact} activeTab={activeTab}
+  const tabBar = shownArtifact && !(items.length === 1 && (phone || shownArtifact.startsWith(THREAD_PREFIX))) && <SplitTabs tabs={items.map(tabOf)} active={shownArtifact} activeTab={activeTab}
     onPick={(id) => { pick(id); focusTab() }}
     onClose={(id) => { closeTab(id); if (openTabs.length > 1) focusTab() }} />
-  const chat = (id: string) => <ErrorBoundary key={id}><Chat covered={modal || coveredByPreview} bot={data} threadId={id} asks={ASKS} actions={actions}
-    onTitle={phone ? () => navigate(botPath({ botId, dialog: 'setup' })) : undefined} backToChat={threadOpen ? closeSplit : undefined} /></ErrorBoundary>
+  const float = watched && !computerMounted && <BrowserFloat bot={data} forced={floating} onClearForced={clearFloating} onBrowsing={setBrowsing} onDock={() => { setFloating(false); pick(COMPUTER_PANE) }} />
+  const chat = (id: string) => <ErrorBoundary key={id}><Chat covered={modal || coveredByPreview} bot={data} threadId={id} asks={ASKS} actions={actions} float={float}
+    onTitle={phone ? () => navigate(botPath({ botId, dialog: 'setup' })) : undefined} /></ErrorBoundary>
   const actions = <>
-    <HeadIcon icon={ComputerIcon} label="Computer" active={!phone && computerOpen} onClick={toggleComputer} badge={<ComputerDot bot={bot.data} browsing={browsing} />} />
+    <WorkPopover bot={data} />
+    {(data.browser || canEdit) && <HeadIcon icon={ComputerIcon} label="Computer" active={!phone && computerOpen} onClick={toggleComputer} badge={<ComputerDot bot={bot.data} browsing={browsing} />} />}
   </>
   return <>
     <SyncFace bot={bot.data} />
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={phone && !artifactPane.mounted ? undefined : setRow} className="relative flex min-w-0 flex-1">
-    <div hidden={!!artifactId && enlarged} className="group/chat relative flex min-w-0 flex-1 overflow-hidden">
+    <div hidden={!!artifactId && fullPane} className="group/chat relative flex min-w-0 flex-1 overflow-hidden">
       {chat(botId)}
     </div>
-    {artifactPane.mounted && shownArtifact && <SplitPanel onSheet={setSheet} row={row} enlarged={enlarged} closing={artifactPane.closing} tabs={tabBar} onEnlarge={setEnlarged} onClose={closeSplit}>
+    {artifactPane.mounted && shownArtifact && <SplitPanel activity={threadOpen} onSheet={setSheet} row={row} enlarged={fullPane} closing={artifactPane.closing} tabs={tabBar} onEnlarge={setEnlarged} onClose={closeSplit}>
       {paneOf(shownArtifact)}
     </SplitPanel>}
-    {watched && !computerMounted && <ComputerWatch botId={data.id} onBrowsing={setBrowsing} />}
     </div></ChatParts></NotesMarkdown>
     {dialogs}
   </>

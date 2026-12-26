@@ -5,6 +5,7 @@ set -eu
 SERVER='@SERVER@'
 REPO='@REPO@'
 SETUP=@SETUP@
+BROWSER=ghcr.io/steel-dev/steel-browser@sha256:024ff01ae9f92cd953a8d287ce5dee4bbd9bf5e3453f7e472bb581362cee713d
 CODE="${1:-}"
 H=/var/lib/openhut
 say() { printf '  %s  %s\n' "$1" "$2"; }
@@ -79,6 +80,7 @@ fence() {
     cat <<X
     udp dport 53 accept
     tcp dport 53 accept
+    oifname "lo" ip daddr 127.0.0.1 tcp dport 3000 accept
     oifname "lo" reject
     ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4 } reject
     ip6 daddr { ::1, ::ffff:0:0/96, fc00::/7, fe80::/10, ff00::/8 } reject
@@ -122,9 +124,9 @@ X
   say '✓' "Private network blocked"
 }
 
-# Only images from OpenHut's own repository can be pulled for the runtime and the bots, and only by digest (openhut-update).
+# Only images from OpenHut's own repository and Steel Browser can be pulled (openhut-update).
 images() {
-  printf '{"default":[{"type":"reject"}],"transports":{"docker":{"%s":[{"type":"insecureAcceptAnything"}]}}}\n' "$REPO" > /etc/openhut/policy.json
+  printf '{"default":[{"type":"reject"}],"transports":{"docker":{"%s":[{"type":"insecureAcceptAnything"}],"ghcr.io/steel-dev/steel-browser":[{"type":"insecureAcceptAnything"}]}}}\n' "$REPO" > /etc/openhut/policy.json
   chmod 644 /etc/openhut/policy.json
   printf '[engine]\nruntime = "crun"\n' > /etc/openhut/crun.conf
   chmod 644 /etc/openhut/crun.conf
@@ -156,8 +158,8 @@ HealthStartPeriod=20s
 Volume=%t/podman/podman.sock:/run/podman.sock
 Volume=$H/data:$H/data
 Volume=/run/openhut:/run/openhut:ro
-Environment=AGENTD_DATA=$H/data OPENHUT_SERVER=$SERVER OPENHUT_SETUP=$SETUP
-PodmanArgs=--sdnotify=healthy --stop-timeout=170 --tmpfs=/tmp:rw,size=64m
+Environment=AGENTD_DATA=$H/data OPENHUT_SERVER=$SERVER OPENHUT_SETUP=$SETUP OPENHUT_STEEL_URL=http://127.0.0.1:3000 AGENT_BROWSER_SOCKET_DIR=/tmp/openhut-browser
+PodmanArgs=--network=host --sdnotify=healthy --stop-timeout=170 --tmpfs=/tmp:rw,size=64m
 [Service]
 Environment=CONTAINERS_CONF_OVERRIDE=/etc/openhut/crun.conf
 ExecStartPre=-/usr/bin/systemctl --user stop podman.service
@@ -168,11 +170,36 @@ TimeoutStopSec=180
 [Install]
 WantedBy=default.target
 X
+  cat > /etc/containers/systemd/users/$U/openhut-browser.container <<X
+[Unit]
+Description=OpenHut Steel browser
+Wants=podman.socket
+After=podman.socket
+[Container]
+Image=$BROWSER
+ContainerName=openhut-browser
+Pull=never
+NoNewPrivileges=true
+DropCapability=all
+AddCapability=NET_ADMIN SETUID SETGID CHOWN
+ShmSize=2g
+PublishPort=127.0.0.1:3000:3000
+Volume=$H/data/browser-profiles:/data/browser-profiles
+Volume=$H/fence:/fence:ro
+Environment=HOST_ADDRESSES=$(ip -o addr show scope global | awk '{ sub("/.*", "", $4); print $4 }' | sort -u | paste -sd, -)
+PodmanArgs=--entrypoint=/fence/start.sh --hostname=openhut-browser
+[Service]
+Environment=CONTAINERS_CONF_OVERRIDE=/etc/openhut/crun.conf
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=default.target
+X
   cat > /usr/local/bin/openhut-update <<X
 #!/bin/sh
 # Runs as the openhut account every 5 minutes: asks OpenHut which runtime it was released with, and switches to it.
 set -eu
-SERVER='$SERVER' REPO='$REPO' H=$H
+SERVER='$SERVER' REPO='$REPO' H=$H BROWSER='$BROWSER'
 X
   cat >> /usr/local/bin/openhut-update <<'X'
 G=$H/gvisor C=$H/.config/containers/containers.conf
@@ -199,6 +226,17 @@ if [ "$want" != "$(cat "$H/applied" 2>/dev/null || true)" ]; then
   systemctl --user daemon-reload
 fi
 podman auto-update --format '{{.Updated}}' >/dev/null || true
+# The browser starts through the fence that came with this runtime. Without it there is no browser.
+fence() {
+  [ "$(cat "$H/fence/from" 2>/dev/null)" != "$want" ] || return 0
+  systemctl --user stop openhut-browser 2>/dev/null
+  rm -rf "$H/fence" "$H/fence.new"
+  box=$(podman create --network none "$want") && podman cp "$box:/opt/fence" "$H/fence.new" && podman rm -f "$box" >/dev/null &&
+    printf '%s\n' "$want" > "$H/fence.new/from" && mv "$H/fence.new" "$H/fence"
+}
+mkdir -p "$H/data/browser-profiles"
+{ fence && pull "$BROWSER"; } || echo "The browser isn't ready, so bots here can't browse yet. It tries again in 5 minutes." >&2
+systemctl --user is-active -q openhut-browser || { systemctl --user reset-failed openhut-browser 2>/dev/null || true; systemctl --user start openhut-browser 2>/dev/null || true; }
 systemctl --user is-active -q openhut || { systemctl --user reset-failed openhut 2>/dev/null || true; systemctl --user start openhut; }
 podman image prune -f >/dev/null 2>&1 || true
 X
@@ -228,7 +266,7 @@ X
 [ "\$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }
 if [ "\${1:-}" != --yes ]; then printf 'This deletes OpenHut and the files your bots saved on this computer. Type yes to go on: '; read -r answer; [ "\$answer" = yes ] || exit 1; fi
 systemctl --global disable -q openhut-update.timer 2>/dev/null
-openhut-as systemctl --user stop openhut-update.timer openhut 2>/dev/null
+openhut-as systemctl --user stop openhut-update.timer openhut openhut-browser 2>/dev/null
 openhut-as podman pod rm -fa -t 5 >/dev/null 2>&1; openhut-as podman system reset -f >/dev/null 2>&1
 loginctl disable-linger openhut; systemctl stop user@$U.service 2>/dev/null
 systemctl disable -q --now openhut-fence.timer
@@ -254,7 +292,7 @@ start() {
   openhut-as systemctl --user enable -q --now podman.socket
   again=$(openhut-as cat applied 2>/dev/null || true)
   openhut-as openhut-update || stop "OpenHut couldn't start here. It tries again every 5 minutes. To see why: sudo openhut-as journalctl --user -n 50"
-  [ -z "$again" ] || openhut-as systemctl --user restart openhut
+  [ -z "$again" ] || { openhut-as systemctl --user restart openhut; openhut-as systemctl --user try-restart openhut-browser || true; }
   openhut-as systemctl --user start openhut-update.timer
   say '✓' "Connected to ${SERVER#*://}"
   printf '\n  Done. OpenHut keeps itself up to date here. You can close this window.\n\n'

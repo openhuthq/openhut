@@ -18,7 +18,7 @@ const ISSUE_IN = /https:\/\/linear\.app\/[\w-]+\/issue\/[a-z][a-z0-9]*-\d+/i
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)\/?(?:[?#].*)?$/i
 const NO_THREAD = 'This chat can\'t hold progress. Call update_thread from the OpenHut chat the work is in.'
 
-export const STATE_NAMES: Record<ProgressState, string> = { working: 'Working', needs_you: 'Needs you', in_review: 'In review', done: 'Done' }
+export const STATE_NAMES: Record<ProgressState, string> = { working: 'Working', needs_you: 'Waiting for input', blocked: 'Paused', in_review: 'In review', done: 'Done' }
 export const PR_FAILS = 30
 export const FRESH_POLL_MS = 2 * 60_000
 export const OLD_POLL_MS = 15 * 60_000
@@ -26,7 +26,7 @@ export const OLD_POLL_MS = 15 * 60_000
 type ThreadRow = Selectable<Database['thread']>
 type LinkRow = Selectable<Database['thread_link']>
 export type PrCheck = { state: PrState; title?: string | null; checks?: Checks; head?: string | null; etag?: string | null; mergedAt?: string | null }
-type Change = { state?: 'working' | 'needs_you' | 'done'; waiting_on?: string; owner?: string; title?: string; steps?: Step[]; pr?: string; issue?: string }
+type Change = { state?: 'working' | 'blocked' | 'needs_you' | 'done'; waiting_on?: string; owner?: string; title?: string; steps?: Step[]; pr?: string; issue?: string }
 
 export function ownerOf({ people, said }: { people: { name: string; email: string }[]; said: string }): string | null {
   const want = said.trim().toLowerCase()
@@ -78,7 +78,7 @@ export function settle(prs: Pick<LinkRow, 'number' | 'state'>[]): { state: Progr
 const changed = (row: Pick<ThreadRow, 'id' | 'agent_id'>): void => emit({ name: 'thread.updated', target: { type: 'thread', id: row.id, agentId: row.agent_id } })
 
 async function move({ row, state, waitingOn = null }: { row: ThreadRow; state: ProgressState; waitingOn?: string | null }): Promise<ThreadRow> {
-  const waiting = state === 'needs_you' ? waitingOn : null
+  const waiting = state === 'needs_you' || state === 'blocked' ? waitingOn : null
   if (row.progress_state === state && row.waiting_on === waiting) return row
   if (state === 'needs_you') await db.updateTable('thread_member').set({ snoozed_until: null }).where('thread_id', '=', row.id).where('snoozed_until', 'is not', null).execute()
   return db.updateTable('thread').set({ progress_state: state, waiting_on: waiting, progress_at: new Date() }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
@@ -138,11 +138,13 @@ async function tellBot({ row, text }: { row: ThreadRow; text: string }): Promise
 
 export const progressService = {
   async update({ botId, origin, state, waiting_on, owner, title, steps, pr, issue }: { botId: string; origin: unknown } & Change): Promise<string> {
-    if (state === 'needs_you' && !waiting_on?.trim()) throw new HttpError(400, 'Say what you wait on in waiting_on, like "Mo to pick a launch date".', { param: 'waiting_on' })
+    if ((state === 'needs_you' || state === 'blocked') && !waiting_on?.trim()) throw new HttpError(400, 'Say what you wait on in waiting_on, like "Mo to pick a launch date".', { param: 'waiting_on' })
     if (pr) parsePr(pr)
     if (issue) parseIssue(issue)
     const owned = owner === undefined ? undefined : ownerOf({ people: await teamService.listPeople(), said: owner })
-    let row = await threadOf({ botId, origin })
+    const turn = await threadService.turnOf({ botId, origin })
+    const task = turn?.threadId === botId && turn.askedId ? await threadService.threadFor({ botId, origin, title: title || 'Task' }) : undefined
+    let row = task ? await db.selectFrom('thread').selectAll().where('id', '=', task).executeTakeFirstOrThrow() : await threadOf({ botId, origin })
     if (row.key === MAIN_KEY && row.progress_state === 'done' && state !== 'done') row = await fresh(row)
     if (title?.trim() || steps || owned !== undefined) {
       row = await db.updateTable('thread').set({ ...title?.trim() && { title: title.trim(), title_by: 'person' as const }, ...steps && { steps: JSON.stringify(steps) }, ...owned !== undefined && { owner: owned }, progress_at: new Date() })
@@ -154,7 +156,7 @@ export const progressService = {
     row = linked?.row ?? row
     const key = issue ? await linkIssue({ row, url: issue }) : undefined
     changed(row)
-    const where = row.progress_state === 'needs_you' ? `needs you: ${row.waiting_on}` : `is ${STATE_NAMES[row.progress_state ?? 'working']}`
+    const where = row.progress_state === 'needs_you' ? `is waiting for input: ${row.waiting_on}` : `is ${STATE_NAMES[row.progress_state ?? 'working']}`
     return `${linked ? `Linked #${linked.number}. ` : ''}${key ? `Linked ${key}. ` : ''}"${row.title}" ${where}.`
   },
 
@@ -210,6 +212,7 @@ export const progressService = {
   async list({ botId, state, bot }: { botId: string; state?: ProgressState; bot?: string }): Promise<string> {
     const only = bot === undefined ? undefined : await botService.named({ from: botId, name: bot })
     let query = db.selectFrom('thread').selectAll().where('progress_state', 'is not', null)
+      .where('id', 'not in', db.selectFrom('delegation').select('thread_id').where('coder', 'is not', null))
     if (only) query = query.where('agent_id', '=', only.id)
     query = state ? query.where('progress_state', '=', state) : query.where('progress_state', '!=', 'done')
     const rows = await query.orderBy('progress_at', 'desc').limit(MAX_LISTED + 1).execute()

@@ -1,5 +1,13 @@
 import type { Thread } from './thread.ts'
 
+// The current bot is already named in the header. Preserve all other mentions.
+export function addressedText(text: string, bot: string, metadata: unknown) {
+  if (!text.startsWith('@') || !metadata || typeof metadata !== 'object' || !('mentions' in metadata) || !Array.isArray(metadata.mentions)) return text
+  const name = metadata.mentions.find(m => m?.kind === 'agent' && m.id === bot)?.name
+  const tag = '@' + name
+  return name && text.startsWith(tag + ' ') ? text.slice(tag.length).trimStart() || text : text
+}
+
 export const STEP = 'data-step'
 
 type Part = { type: string }

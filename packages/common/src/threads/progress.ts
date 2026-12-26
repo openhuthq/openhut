@@ -1,6 +1,6 @@
 import * as z from 'zod/mini'
 
-export const ProgressState = z.enum(['working', 'needs_you', 'in_review', 'done'])
+export const ProgressState = z.enum(['working', 'needs_you', 'blocked', 'in_review', 'done'])
 export type ProgressState = z.infer<typeof ProgressState>
 
 export const PrState = z.enum(['open', 'merged', 'closed', 'gone'])

@@ -30,6 +30,7 @@ export const jobs = {
     const start = `printf %s ${quoted(meta)} > ${file}.json; command -v setsid >/dev/null && S=setsid || set -m; nohup $S node -e ${quoted(WATCH)} ${id} ${file}.log ${quoted(command)} > /dev/null 2>&1 < /dev/null & echo $! > ${file}.pid`
     const ran = await agentd.exec({ id: botId, timeoutMs: 30_000, command: `${NEEDS_NODE}mkdir -p ${DIR} && cd ~ && (${start})` })
     if (ran.code !== 0) throw new HttpError(502, `The command didn't start: ${ran.output}`)
+    sleep.hold(botId, id, CHECK_MS + 60_000)
     await checked.send(id, { agentId: botId, id }, { afterMs: CHECK_MS })
     return `Running in the background as ${id}. End your turn now: when it exits, you get its exit code and last lines here.`
   },
@@ -40,7 +41,9 @@ export const jobs = {
     const f = `${DIR}/${id}`
     const ran = await agentd.exec({ id: botId, timeoutMs: 30_000, command: `if mv ${f}.log.exit ${f}.told 2>/dev/null; then echo "exit $(cat ${f}.told)"; elif kill -0 "$(cat ${f}.pid 2>/dev/null)" 2>/dev/null; then echo running; exit; elif [ -e ${f}.told ]; then echo told; exit; else echo lost > ${f}.told; echo lost; fi; cat ${f}.json; echo; tail -n ${TAIL_LINES} ${f}.log 2>/dev/null` })
     const [state = '', metaLine = '', ...tail] = ran.output.split('\n')
+    if (state === 'running') sleep.hold(botId, id, CHECK_MS + 60_000)
     if (ran.code !== 0 || state === 'running') return false
+    sleep.hold(botId, id, 0)
     if (state === 'told') return true
     const meta = parsed(metaLine)
     if (!meta || !await owns({ botId, threadId: meta.threadId })) return true

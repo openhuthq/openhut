@@ -21,7 +21,7 @@ const VARIANTS = { primary: 'default', danger: 'destructive' } as const
 
 const ICON: Record<CardIcon, IconSvgElement> = { place: Location01Icon, time: Clock01Icon, date: Calendar03Icon, star: StarIcon, link: Link01Icon, person: UserIcon, file: File01Icon, code: SourceCodeIcon, chart: BarChartIcon, alert: Alert02Icon, check: CheckmarkCircle02Icon, money: Money03Icon, mail: Mail01Icon }
 const TONE: Record<CardStatus, CardTone> = { needs_you: 'needs', done: 'done', info: 'info', failed: 'failed' }
-const STATUS: Record<CardStatus, string> = { needs_you: 'Needs you', done: 'Done', info: '', failed: 'Failed' }
+const STATUS: Record<CardStatus, string> = { needs_you: 'Waiting for input', done: 'Done', info: '', failed: 'Failed' }
 
 export const MessageCard = createRenderer(cardCatalog, {
   Card: ({ element: { props }, children }) => {

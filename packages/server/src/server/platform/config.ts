@@ -104,6 +104,10 @@ export const config = {
   antigravityHostBin: env.get('OPENHUT_ANTIGRAVITY').asString(),
   agentdSocket: AGENTD_SOCK ?? '/run/agentd/agentd.sock',
   agentdInProcess: (FAKE_SANDBOX || BOAT) && !AGENTD_SOCK,
+  fakeSandbox: FAKE_SANDBOX,
+  browserUseApiKey: env.get('OPENHUT_BROWSER_USE_API_KEY').asString(), // Cloud: Browser Use v4 API key for per-bot cloud browsers
+  steelUrl: unslashed(env.get('OPENHUT_STEEL_URL').asString()), // Self-hosted: Steel Browser container URL (http://openhut-browser:3000)
+  agentBrowser: env.get('OPENHUT_AGENT_BROWSER').default(join(fileURLToPath(new URL('../../../../..', import.meta.url)), 'bin', 'agent-browser')).asString(),
   secret: env.get('OPENHUT_SECRET').asString(), // the install's auth secret from the OS keychain (desktop); removed from the env below
   version: PackageJson.parse(JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'))).version,
   build: BUILD,

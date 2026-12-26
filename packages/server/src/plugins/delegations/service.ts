@@ -21,8 +21,8 @@ export async function migrate(db: Kysely<Database>): Promise<void> {
 }
 
 type State = Delegation['state']
-const PROGRESS: Record<string, State> = { needs_you: 'needs', working: 'working', in_review: 'review', done: 'done' }
-const STATUS: Record<string, State> = { needs: 'needs', failed: 'needs', stopped: 'needs', working: 'working', done: 'done' }
+const PROGRESS: Record<string, State> = { needs_you: 'needs', blocked: 'blocked', working: 'working', in_review: 'review', done: 'done' }
+const STATUS: Record<string, State> = { needs: 'needs', failed: 'blocked', stopped: 'blocked', working: 'working', done: 'done' }
 const stateOf = (thread: Thread): State => thread.progress ? PROGRESS[thread.progress.state] ?? 'working' : STATUS[thread.status ?? 'done'] ?? 'done'
 const stepsOf = (thread: Thread): Delegation['steps'] => {
   const steps = thread.progress?.steps ?? []
@@ -48,9 +48,11 @@ export const delegations = {
   },
 
   async carryOn({ botId, parentId, coder, brief }: { botId: string; parentId: string; coder: Coder; brief: string }): Promise<string | undefined> {
-    const last = await db.selectFrom('delegation').innerJoin('thread', 'thread.id', 'delegation.thread_id').select('delegation.thread_id')
+    const [last, other] = await db.selectFrom('delegation').innerJoin('thread', 'thread.id', 'delegation.thread_id').select(['delegation.thread_id', 'delegation.status'])
       .where('delegation.parent_id', '=', parentId).where('delegation.coder', '=', coder).where('thread.archived_at', 'is', null)
-      .orderBy('delegation.created_at', 'desc').executeTakeFirst()
+      .orderBy(eb => eb('delegation.status', '=', 'working'), 'desc')
+      .orderBy('delegation.created_at', 'desc').limit(2).execute()
+    if (other?.status === 'working') return 'Several workers match this task. Check their titles and use the specific worker id, or ask which one to continue.'
     return last && delegations.steer({ botId, id: last.thread_id, message: brief })
   },
 

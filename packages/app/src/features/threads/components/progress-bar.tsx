@@ -6,8 +6,8 @@ import { I } from '@/components/ui/icon'
 import { StatusMark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
 
-const MARK = { needs_you: 'needs', working: 'working', in_review: 'review', done: 'done' } as const
-const WORD: Record<ProgressState, string> = { needs_you: 'Needs you', working: 'Working', in_review: 'In review', done: 'Done' }
+const MARK = { needs_you: 'needs', blocked: 'stopped', working: 'working', in_review: 'review', done: 'done' } as const
+const WORD: Record<ProgressState, string> = { needs_you: 'Waiting for input', blocked: 'Paused', working: 'Working', in_review: 'In review', done: 'Done' }
 const PR_ICON: Record<PrState, { icon: IconSvgElement; tone: string }> = {
   open: { icon: GitPullRequestIcon, tone: 'text-hue-green' },
   merged: { icon: GitMergeIcon, tone: 'text-hue-violet' },
@@ -16,11 +16,11 @@ const PR_ICON: Record<PrState, { icon: IconSvgElement; tone: string }> = {
 }
 const CHECKS: Record<Exclude<Checks, null>, { word: string; tone: string }> = { passing: { word: 'Checks pass', tone: 'text-[#1f9d5c]' }, failing: { word: 'Checks fail', tone: 'text-fail' }, pending: { word: 'Checks running', tone: 'text-mute' } }
 
-export function PlanCard({ progress }: { progress: Progress }) {
+export function PlanCard({ progress, main }: { main?: boolean; progress: Progress }) {
   if (!progress?.steps.length) return null
   const now = progress.steps.findIndex((step) => !step.done)
   const done = progress.steps.filter((step) => step.done).length
-  return <section aria-label="Plan" className="ml-[38px] w-[calc(100%-38px)] max-w-[560px] phone:ml-0 phone:w-full overflow-hidden rounded-lg border border-hair bg-card py-1">
+  return <section aria-label="Plan" className={cn('w-full max-w-[560px] overflow-hidden rounded-lg border border-hair bg-card py-1', !main && 'ml-[38px] w-[calc(100%-38px)] phone:ml-0 phone:w-full')}>
     <header className="flex h-9 items-center gap-2 px-3.5 text-caption">
       <span className="font-medium text-ink">Plan</span>
       {(progress.state !== 'done' || done === progress.steps.length) && <span className="text-mute-2">{WORD[progress.state]}</span>}
@@ -34,9 +34,9 @@ export function PlanCard({ progress }: { progress: Progress }) {
 
 const DID: Record<PrState, string> = { open: 'Opened', merged: 'Merged', closed: 'Closed', gone: 'Closed' }
 
-export function LinkLine({ link }: { link: Link }) {
+export function LinkLine({ link, main }: { main?: boolean; link: Link }) {
   const checks = link.state === 'open' && link.checks && CHECKS[link.checks]
-  return <a href={link.url} target="_blank" rel="noreferrer" className="group/link -mt-5 ml-[38px] flex w-fit max-w-[calc(100%-38px)] min-w-0 items-center gap-2.5 py-[3px] text-sm text-mute no-underline hover:text-ink phone:-mt-3 phone:ml-0 phone:min-h-11 phone:max-w-full phone:items-start phone:py-2.5 pointer-coarse:min-h-11">
+  return <a href={link.url} target="_blank" rel="noreferrer" className={cn(!main && 'ml-[38px] max-w-[calc(100%-38px)]', 'group/link -mt-5 flex w-fit min-w-0 items-center gap-2.5 py-[3px] text-sm text-mute no-underline hover:text-ink phone:-mt-3 phone:ml-0 phone:min-h-11 phone:max-w-full phone:items-start phone:py-2.5 pointer-coarse:min-h-11')}>
     <span className="flex size-[22px] shrink-0 items-center justify-center"><LinkIcon link={link} size={14} /></span>
     <span className="flex min-w-0 flex-1 items-center gap-2 phone:flex-col phone:items-start phone:gap-1">
       <span className="min-w-0 wrap-anywhere">
@@ -53,7 +53,7 @@ function Step({ progress, text, done, now }: { progress: Progress; text: string;
   const mark = done ? 'done' : now ? MARK[progress.state] : 'todo'
   return <li className={cn('flex min-h-8 items-center gap-2.5 px-3.5 py-1', done ? 'text-mute' : 'text-ink')}>
     <StatusMark mark={mark} size={14} />
-    <span className="min-w-0 flex-1 wrap-anywhere">{text}{now && progress.waitingOn && <span className="mt-1 block text-xs text-mute">Waiting on {progress.waitingOn}</span>}</span>
+    <span className="min-w-0 flex-1 wrap-anywhere">{text}{now && progress.waitingOn && <span className="mt-1 block text-xs text-mute">{progress.state === 'blocked' ? '' : 'Waiting on '}{progress.waitingOn}</span>}</span>
   </li>
 }
 

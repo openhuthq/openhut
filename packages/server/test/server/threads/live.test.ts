@@ -81,3 +81,16 @@ test('two bots in one thread each show their own turn on the board, never the le
   assert.equal(liveThreads.board().get('ag_other'), undefined)
   liveThreads.drop(ana.key)
 })
+
+test('the Main turn adopts the task it started and releases it on completion', () => {
+  const botId = 'ag_task'
+  const start = (turnId: string) => liveThreads.turn({ botId, thread: botId, turnId, answering: [] })
+  const first = start('a')
+  liveThreads.task(botId, 'th_abc')
+  assert.equal(liveThreads.board().get(botId)?.threads[0].taskId, 'th_abc')
+  const next = start('b')
+  first.end()
+  assert.equal(liveThreads.board().get(botId)?.threads[0].taskId, undefined)
+  next.end()
+  assert.equal(liveThreads.board().has(botId), false)
+})

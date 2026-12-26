@@ -6,10 +6,10 @@ export type Work = Thread & { progress: NonNullable<Thread['progress']> }
 
 const WEEK = 7 * 86_400_000
 
-export const STATES: ProgressState[] = ['needs_you', 'working', 'in_review', 'done']
-export const STATE_LABEL: Record<ProgressState, string> = { needs_you: 'Needs you', working: 'Working', in_review: 'In review', done: 'Finished' }
-export const STATE_POSE = { needs_you: 'waiting', working: 'working', in_review: 'thinking', done: 'done' } as const
-export const STATE_MARK: Record<ProgressState, Mark> = { needs_you: 'needs', working: 'working', in_review: 'review', done: 'done' }
+export const STATES: ProgressState[] = ['needs_you', 'blocked', 'working', 'in_review', 'done']
+export const STATE_LABEL: Record<ProgressState, string> = { needs_you: 'Waiting for input', blocked: 'Paused', working: 'Working', in_review: 'In review', done: 'Finished' }
+export const STATE_POSE = { needs_you: 'waiting', blocked: 'idle', working: 'working', in_review: 'thinking', done: 'done' } as const
+export const STATE_MARK: Record<ProgressState, Mark> = { needs_you: 'needs', blocked: 'stopped', working: 'working', in_review: 'review', done: 'done' }
 const PR_WORD: Record<PrState, string> = { open: 'Open', merged: 'Merged', closed: 'Closed', gone: 'Deleted' }
 const CHECKS_WORD = { passing: 'Checks passing', failing: 'Checks failing', pending: 'Checks running' } as const
 

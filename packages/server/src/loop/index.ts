@@ -22,7 +22,7 @@ type Block = { type: string; text?: string; thinking?: string; id?: string; name
 const totalTokens = (usage: UsageState) => Object.values(usage.models).reduce((sum, model) => sum + model.totalTokens, 0)
 
 export const loop: Loop = {
-  async setup({ ctx: given, browser, running, restart = true }) {
+  async setup({ ctx: given, running, restart = true }) {
     if (config.cloud) {
       const { computeBalance, usesCloudComputer } = await import('../server/team/compute-access.ts')
       if (await usesCloudComputer(given.agent.id) && (await computeBalance()).left === 0) return 'none'
@@ -38,7 +38,7 @@ export const loop: Loop = {
       'env.sh': `${envLines}${caBlock}`,
       ...(caPem ? { 'vault-ca.pem': caPem } : {}),
     }
-    const { change } = await agentd.apply({ id: given.agent.id, net: given.agent.net, files, browser, running, restart })
+    const { change } = await agentd.apply({ id: given.agent.id, net: given.agent.net, files, running, restart })
     forgetStates()
     return change
   },

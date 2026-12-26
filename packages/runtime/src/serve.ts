@@ -1,10 +1,8 @@
-import { mkdirSync, readdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import type { Duplex } from 'node:stream'
-import { browserControl } from './bots/browser.ts'
 import { commands, type Command } from './commands.ts'
 import { config } from './config.ts'
 import { MAX_FILE_BASE64 } from './files/files.ts'
-import { ID } from './host.ts'
 import { checkFence } from './computers/fence.ts'
 import { firewall } from './computers/firewall.ts'
 import { DiskTooSmall, NoStartsLeft } from './computers/computer.ts'
@@ -16,7 +14,6 @@ const queues = new Map<string, Promise<unknown>>()
 
 export async function boot(): Promise<void> {
   for (const dir of [`${config.data}/agents`, `${config.data}/agent-conf`]) mkdirSync(dir, { recursive: true, mode: 0o700 })
-  browserControl.freeAll(readdirSync(`${config.data}/agent-conf`).filter((name) => ID.test(name)))
   firewall.watch()
   void checkFence()
 }

@@ -28,6 +28,7 @@ i=0; until docker info >/dev/null 2>&1; do i=$((i+1)); [ $i -gt 120 ] && { mark 
 "$J/packages/runtime/install/agents-firewall.sh"; mark "dockerd up, firewall applied"
 load() { docker image inspect "$AGENT_IMAGE" >/dev/null 2>&1 || zstd -dc /opt/openhut-agent/agent.tar.zst | docker load -q; }
 load >> "$LOG/pull.log" 2>&1
+docker images --format '{{.Repository}}:{{.Tag}}' openhut/hermes-agent 2>/dev/null | grep -vxF "$AGENT_IMAGE" | xargs -r docker image rm >/dev/null 2>&1 || true
 supervise "$LOG/agentd.log" node "$J/packages/runtime/src/main.ts" &
 i=0; until [ -S /run/agentd/agentd.sock ]; do i=$((i+1)); [ $i -gt 300 ] && { mark "agentd failed"; exit 1; }; sleep 0.2; done
 mark "agentd started"

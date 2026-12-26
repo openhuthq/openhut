@@ -7,6 +7,7 @@ const button = cva("relative inline-flex shrink-0 items-center justify-center ga
   variants: {
     variant: {
       default: 'bg-primary text-primary-foreground hover:bg-primary-hover focus-visible:bg-primary-hover',
+      ink: 'bg-ink text-canvas hover:bg-ink/85 focus-visible:bg-ink/85',
       secondary: 'bg-soft text-ink hover:bg-mid focus-visible:bg-mid',
       ghost: 'text-ink hover:bg-soft focus-visible:bg-picked aria-expanded:bg-soft data-popup-open:bg-soft',
       destructive: 'bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:bg-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30',

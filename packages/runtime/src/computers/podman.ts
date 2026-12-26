@@ -34,8 +34,6 @@ export const podman: Computers = {
     await cli('network', 'rm', `ag-${id}`).catch(ignoreMissing)
   },
 
-  hasBrowser: () => false,
-
   // Root on the computer owns the fence and puts it back each minute. Without a fresh mark the watchdog stops the bots.
   async restoreFirewall() {},
 }

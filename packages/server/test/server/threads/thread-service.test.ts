@@ -9,7 +9,7 @@ import { chatFiles } from '../../../src/server/threads/chat-files.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
-import { answersToLastAsk, laterRetry, endsOf, placedId, toLive, retriedOnly, retriedReplies, threadService, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
+import { answersToLastAsk, laterRetry, endsOf, sendsOf, placedId, toLive, retriedOnly, retriedReplies, threadService, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
 import { imageTypeOf, safeFileName, shownCall, timedOut } from '../../../src/server/threads/relay.ts'
 import { botService } from '../../../src/server/bots/bot-service.ts'
 import { connectionService } from '../../../src/plugins/connections/connection-service.ts'
@@ -835,6 +835,7 @@ test('a DM message that tags another bot stays in the DM and both bots\' work go
   const root = (await messagesOf('ag_chatrunn')).at(-1)!
   assert.equal(root.parts[0]!.text, '@Carder can you look at the deploy card')
   const [thread] = (await threadService.list({ actor: OWNER, mine: true })).filter((each) => each.root === root.id)
+  assert.deepEqual(Thread.parse(thread).sends?.map(send => send.agentId), ['ag_chatcard'])
   const { lead, members, messages } = await threadService.get({ id: thread!.id })
   assert.deepEqual([lead, members.sort(), messages.map((each) => each.role)], ['ag_chatrunn', ['ag_chatcard', 'ag_chatrunn'], ['user', 'assistant']])
   assert.deepEqual((await threadService.get({ id: 'ag_chatrunn' })).members, ['ag_chatrunn'], 'a DM only ever has its own bot')
@@ -950,17 +951,31 @@ test('clearing a chat keeps the files of a message a thread hangs on', async () 
   assert.deepEqual((await threadService.outstanding('ag_chatrunn')).agents, [], 'the message left behind is never answered again')
 })
 
-test('clearing a chat deletes its messages, but for those a thread hangs on', async () => {
-  const kept = (await messagesOf('ag_chatrunn')).map((message) => message.id)
-  await say('ag_chatrunn', 'One')
-  await say('ag_chatrunn', 'Two')
-  const before = (await messagesOf('ag_chatrunn')).map((message) => message.id).filter((id) => !kept.includes(id))
-  assert.equal(before.length, 4)
-  assert.equal((await app.inject({ method: 'DELETE', url: '/api/threads/ag_chatrunn', headers: as() })).statusCode, 200)
-  assert.deepEqual((await messagesOf('ag_chatrunn')).map((message) => message.id), kept)
-  assert.equal((await db.selectFrom('message').select('id').where('id', 'in', before).execute()).length, 0)
-  await say('ag_chatrunn', 'Fresh start')
-  assert.equal((await messagesOf('ag_chatrunn')).length, kept.length + 2)
+test('clearing twice hides user and assistant task anchors without deleting tasks', async () => {
+  const botId = 'ag_chatrunn'
+  await say(botId, 'One')
+  await say(botId, 'Two')
+  const [user, assistant, ...rest] = await messagesOf(botId)
+  assert.equal(user!.role, 'user')
+  assert.equal(assistant!.role, 'assistant')
+  const tasks: string[] = []
+  for (const root of [user!, assistant!]) tasks.push(await threadService.startOn({ botId, messageId: root.id, to: [] }))
+  const snapshot = async () => (await app.inject({ method: 'GET', url: '/api/threads/' + botId, headers: as() })).json()
+  await threadService.archive({ actor: OWNER, id: tasks[0]!, archived: true })
+  const initial = await snapshot()
+  assert.deepEqual(initial.tasks.map((task: { id: string }) => task.id).sort(), [...tasks].sort())
+  assert.ok(initial.tasks.find((task: { id: string }) => task.id === tasks[0]).archived)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.equal((await app.inject({ method: 'DELETE', url: '/api/threads/' + botId, headers: as() })).statusCode, 200)
+    assert.deepEqual(await messagesOf(botId), [])
+    assert.deepEqual((await snapshot()).tasks, [])
+    for (const id of tasks) assert.ok((await messagesOf(id)).length)
+  }
+  const stored = (ids: string[]) => db.selectFrom('message').select('id').where('id', 'in', ids).execute()
+  assert.equal((await stored([user!.id, assistant!.id])).length, 2)
+  assert.equal((await stored(rest.map(m => m.id))).length, 0)
+  await say(botId, 'Fresh start')
+  assert.equal((await messagesOf(botId)).length, 2)
 })
 
 test('the bot\'s own model calls through the broker are not shown as tools', () => {
@@ -1028,6 +1043,16 @@ test('Retry on one reply works when a sibling reply was stopped rather than fail
 test('each bot\'s end carries when its own last turn ended, so one bot replying leaves another\'s time alone', () => {
   const id = (iso: string) => `msg_${new Date(iso).getTime().toString(36).padStart(9, '0')}tail`
   const said = (at: string, role: 'user' | 'assistant', metadata: Record<string, unknown> = {}) => ({ id: id(at), message: { id: id(at), role, parts: [], metadata } })
+  assert.deepEqual(sendsOf({ lead: 'ag_cos', said: [
+    said('2026-12-01T10:00:00Z', 'user', { to: ['ag_cos', 'ag_ops'] }),
+    said('2026-12-01T10:01:00Z', 'user'),
+    said('2026-12-01T10:02:00Z', 'user', { to: ['ag_ops'] }),
+    ...['wake', 'silent', 'notice', 'overheard'].map(key => said('2026-12-01T10:03:00Z', 'user', { [key]: true })),
+    said('2026-12-01T10:04:00Z', 'assistant'),
+  ] }), [
+    { agentId: 'ag_cos', at: '2026-12-01T10:01:00.000Z' },
+    { agentId: 'ag_ops', at: '2026-12-01T10:02:00.000Z' },
+  ])
   const ends = endsOf({
     lead: 'ag_cos',
     said: [
@@ -1159,6 +1184,7 @@ test('the DM card keeps the first reply and speaker through a dictated thirteent
   const dictated = { id: placedId(at + 12), role: 'user' as const, parts: [{ type: 'text', text: 'Dictated follow-up' }], metadata: { author: OWNER.email } }
   await threadService.save({ threadId: id, message: dictated })
   const after = await list()
+  assert.deepEqual(after.sends, [{ agentId: botId, at: new Date(at + 12).toISOString() }])
   assert.equal(after.replies, 13)
   assert.equal(after.root, before.root)
   assert.equal(after.lastReplyAt, new Date(at + 12).toISOString())

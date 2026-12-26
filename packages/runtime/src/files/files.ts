@@ -1,12 +1,12 @@
 import { GUEST, home, scratchSpec } from '../host.ts'
-import type { BotFile, BotFiles, Computers } from '../computers/computer.ts'
+import type { BotFile, BotFiles, Runner } from '../computers/computer.ts'
 import { botHome, skillsFound } from './home.ts'
 
 export { MAX_FILE_BASE64 } from './uploads.ts'
 export type { Kind } from './home.ts'
 export const kindOf = botHome.kindOf
 
-type Run = Computers['run']
+type Run = Runner
 
 const READ = 'f=$1; [ -f "$f" ] && [ ! -L "$f" ] || exit 3; [ "$(stat -c %s "$f")" -le "$2" ] || exit 4; base64 -w0 "$f"'
 const WRITE = 'set -e; mkdir -p "$(dirname "$1")"; base64 -d > "$1.part"; mv -f "$1.part" "$1"'
