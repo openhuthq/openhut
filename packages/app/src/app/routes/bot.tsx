@@ -29,7 +29,7 @@ import { BrowserFloat, COMPUTER_PANE, ComputerDot, ComputerEmpty, ComputerPane, 
 import { AddAppDialog, ForBot, ToolPermissionsDialog } from '@/features/connections'
 import { NewBotSteps } from '@/features/models'
 import { RoutinesDialog } from '@/features/routines'
-import { Chat, ChatMarkdown, ChatParts, FILE_PREFIX, FilePane, HeadIcon, TABLE_PREFIX, TablePane, ThreadPane } from '@/features/threads'
+import { Chat, ChatMarkdown, ChatParts, FILE_PREFIX, FilePane, HeadIcon, TABLE_PREFIX, TablePane, type OpenTable, ThreadPane } from '@/features/threads'
 import { WebhooksDialog } from '@/features/webhooks'
 
 
@@ -117,7 +117,9 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     return () => window.removeEventListener('keydown', escape)
   }, [phone, row, viewing])
   const computerMounted = artifactPane.mounted && shownArtifact === COMPUTER_PANE
-  const parts = useMemo(() => ({ Artifact: ArtifactCardLink, ArtifactName }), [])
+  const [table, keepTable] = useState<OpenTable>()
+  useEffect(() => { if (!artifactPane.mounted || !shownArtifact?.startsWith(TABLE_PREFIX)) keepTable(undefined) }, [artifactPane.mounted, shownArtifact])
+  const parts = useMemo(() => ({ Artifact: ArtifactCardLink, ArtifactName, keepTable }), [])
   if (away) return <Redirect to={away} />
   if (!bot.data) return <div className="flex min-w-0 flex-1 phone:flex-col">
     {phone && <PhoneHeader back label="Bot" title="Bot" onClose={back} />}
@@ -138,7 +140,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
       ? <ComputerView bot={data} control={watched} sheet={props.sheet} onFloat={() => { setFloating(true); close() }} onBrowsing={setBrowsing}>{({ screen, headerActions, actions, full }) => <ComputerPane preview={screen} headerActions={headerActions} actions={actions} sheet={props.sheet} bare={full} enlarged={props.enlarged} onEnlarge={props.onEnlarge} onClose={props.onClose} />}</ComputerView>
       : <ComputerPane preview={<ComputerEmpty bot={data} />} {...props} />
     if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} botId={botId} botName={data.name} asleep={data.asleep} threadId={threadId ?? botId} path={id.slice(FILE_PREFIX.length)} {...props} />
-    if (id.startsWith(TABLE_PREFIX)) return (props: PaneProps) => <TablePane key={id} id={id.slice(TABLE_PREFIX.length)} {...props} />
+    if (id.startsWith(TABLE_PREFIX)) return (props: PaneProps) => <TablePane key={id} opened={table} botId={botId} threadId={threadId ?? botId} id={id.slice(TABLE_PREFIX.length)} {...props} />
     if (id.startsWith(THREAD_PREFIX)) {
       const [leadId, tracked] = id.slice(THREAD_PREFIX.length).split('/')
       const lead = bots.data?.find((each) => each.id === leadId)

@@ -414,14 +414,28 @@ function ChatFrame({ live = false, covered = false, child = false, bot, thread, 
     if (phone || !log || !content) return
     let width = log.clientWidth
     let anchor: { node: Element; top: number } | undefined
+    let expanded: Element | null = null
     let frame = 0
     let until = 0
     const offset = (node: Element) => node.getBoundingClientRect().top - log.getBoundingClientRect().top
     const remember = () => {
       if (frame || log.clientWidth !== width || !log.checkVisibility({ visibilityProperty: true })) return
       const box = log.getBoundingClientRect()
-      const node = document.elementsFromPoint(box.left + box.width / 2, box.top + READING_LINE_PX).find((each) => each !== content && content.contains(each))
+      const table = expanded?.getBoundingClientRect()
+      if (!table || table.bottom <= box.top || table.top >= box.bottom) expanded = null
+      const line = box.top + READING_LINE_PX
+      // In the gap between messages the hit target is the entire virtual list.
+      // Use the following row instead. An expanded table takes priority while visible.
+      const node = expanded ?? document.elementsFromPoint(box.left + box.width / 2, line).find(each => content.contains(each) && each.closest('[data-index]'))
+        ?? [...content.querySelectorAll('[data-index]')].find(row => row.getBoundingClientRect().bottom > line)
       anchor = node && { node, top: offset(node) }
+    }
+    const selectTable = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return
+      const table = event.target.closest('.chat-table')
+      if (table === expanded) return
+      expanded = table
+      remember()
     }
     const hold = () => {
       if (anchor && !state.isAtBottom && content.contains(anchor.node)) log.scrollTop += offset(anchor.node) - anchor.top
@@ -436,11 +450,13 @@ function ChatFrame({ live = false, covered = false, child = false, bot, thread, 
       hold()
     })
     resize.observe(log)
+    log.addEventListener('click', selectTable, true)
     log.addEventListener('scroll', remember, { passive: true })
     remember()
     return () => {
       resize.disconnect()
       cancelAnimationFrame(frame)
+      log.removeEventListener('click', selectTable, true)
       log.removeEventListener('scroll', remember)
     }
   }, [phone, state, scrollRef, contentRef])

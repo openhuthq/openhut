@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react'
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { artifactPath } from '@/config/paths'
 import { ArrowExpand01Icon } from '@hugeicons/core-free-icons'
 import { Button, Press } from '@/components/ui/button'
@@ -15,10 +15,10 @@ import { withBase } from '@/lib/base'
 import { OutLink, WideTable } from '@/components/markdown'
 import { FileChip } from '@/features/threads/components/file-drop'
 import { ZoomImage } from '@/features/threads/components/image-viewer'
-import { keepTable, TABLE_PREFIX } from '@/features/threads/components/table-pane'
+import { tableId, TABLE_PREFIX } from '../table'
 import { navigate } from '@/lib/router'
 import { fitColumns } from '@/features/threads/table-fit'
-import { ChatFiles } from '@/features/threads/components/messages'
+import { ChatFiles, ChatParts } from '@/features/threads/components/messages'
 
 export function SentFile({ name, path, mediaType }: { name: string; path: string; mediaType: string }) {
   const { agentId: botId, threadId } = useContext(ChatFiles)
@@ -93,8 +93,10 @@ export function ChatTable({ children }: { children?: ReactNode }) {
     observer.observe(scroller)
     return () => observer.disconnect()
   })
-  const open = (event: MouseEvent<HTMLButtonElement>) => {
-    const id = keepTable({ text: box.current?.lastElementChild?.textContent ?? '', table: children })
+  const { keepTable } = useContext(ChatParts)
+  const open = () => {
+    const id = tableId(children)
+    keepTable?.({ botId, threadId, id, table: children })
     navigate(artifactPath({ botId, threadId, artifactId: `${TABLE_PREFIX}${id}` }))
   }
   return <div ref={box} className="chat-table">

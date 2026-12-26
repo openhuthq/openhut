@@ -1,3 +1,4 @@
+import type { OpenTable } from '../table'
 import { executionError } from '@openhut/common/threads/activity.ts'
 import { Children, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
 import * as z from 'zod/mini'
@@ -59,7 +60,7 @@ export type AskSlots = { Cards: ComponentType<{ bot: Bot; ids: string[] }>; Pend
 
 export const ChatAsks = createContext<AskSlots>({ Cards: () => null, Pending: () => null })
 
-export const ChatParts = createContext<{ Artifact: ComponentType<{ botId: string; threadId: string; data: unknown }>; ArtifactName: ComponentType<{ id: string; href: string; fallback: ReactNode }> }>({ Artifact: () => null, ArtifactName: () => null })
+export const ChatParts = createContext<{ keepTable?: (opened: OpenTable) => void; Artifact: ComponentType<{ botId: string; threadId: string; data: unknown }>; ArtifactName: ComponentType<{ id: string; href: string; fallback: ReactNode }> }>({ Artifact: () => null, ArtifactName: () => null })
 
 // A link to one of this app's artifacts (…/bots/<bot>/a/art_…, or /agents/ before the rename): it shows as the artifact's card.
 const ARTIFACT_LINK = /\/(?:bots|agents)\/[\w-]+\/a\/(art_[a-z0-9]+)/
@@ -220,7 +221,7 @@ function LearnedLines({ botId, learned }: { botId: string; learned?: z.infer<typ
 }
 
 const Strong = ({ children }: { children?: ReactNode }) => <strong>{children}</strong>
-const REPLY_PARTS = { a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: ChatTable, img: ChatImage, strong: Strong }
+export const REPLY_PARTS = { a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: ChatTable, img: ChatImage, strong: Strong }
 export const USER_PARTS = { a: ChatLink, code: FileCode, table: ChatTable }
 export const USER_EXTENSIONS = [...EXTENSIONS, tree({ name: 'file-names', change: fileNames() })]
 

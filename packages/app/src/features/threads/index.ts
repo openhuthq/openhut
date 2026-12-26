@@ -1,6 +1,7 @@
 export { Chat, ThreadPane } from './components/chat'
 export { FILE_PREFIX, FilePane } from './components/file-pane'
 export { ChatMarkdown, ChatParts, type AskSlots } from './components/messages'
-export { TABLE_PREFIX, TablePane } from './components/table-pane'
+export { TABLE_PREFIX, type OpenTable } from './table'
+export { TablePane } from './components/table-pane'
 export { HeadIcon } from './components/thread-head'
 export { unread } from './thread-row'
