@@ -76,6 +76,19 @@ export const delegations = {
     return 'Stopped it. Send it a message with id to carry on.'
   },
 
+  async stopAll({ actor, id }: { actor: Caller; id: string }): Promise<void> {
+    if (!id.startsWith('th_')) return
+    await threadService.stop({ actor, id })
+    await threadService.ended(id)
+    const rows = await db.selectFrom('delegation').select('thread_id').where((eb) => eb.or([eb('thread_id', '=', id), eb('parent_id', '=', id)])).execute()
+    for (const row of rows) {
+      const run = await runOf({ threadId: row.thread_id })
+      if (run?.status === 'working') await runs.stop(run)
+      if (row.thread_id !== id) await threadService.stop({ actor, id: row.thread_id })
+      await threadService.ended(row.thread_id)
+    }
+  },
+
   async startedSince({ parentId, since }: { parentId: string; since: Date }): Promise<{ type: 'data-runs'; data: StartedRun[] } | undefined> {
     const rows = await db.selectFrom('delegation').innerJoin('thread', 'thread.id', 'delegation.thread_id').select(['delegation.thread_id', 'delegation.coder', 'thread.title'])
       .where('delegation.parent_id', '=', parentId).where('delegation.coder', 'is not', null)

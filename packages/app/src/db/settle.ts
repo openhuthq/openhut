@@ -9,15 +9,13 @@ export type Target = Pick<SourcedThread, 'id' | 'agentId' | 'title'> & {
   activeTurn?: string | null
   turns?: readonly unknown[]
   waiting?: boolean
-  progress?: { state: string } | null
   status?: string | null
-  mark?: string | null
 }
-export type Change = { threads: Target[]; settled?: boolean; checkOnly?: boolean }
+export type Change = { threads: Target[]; settled?: boolean; stop?: boolean; checkOnly?: boolean }
 export type Outcome = { confirmed: SourcedThread[]; failed: SourcedThread[]; unknown: Target[] }
 
 export function running(thread: Target, busy = false) {
-  return busy || !!thread.activeWork || !!thread.activeTurn || !!thread.turns?.length || thread.status === 'working' || thread.mark === 'working' || thread.progress?.state === 'working'
+  return busy || !!thread.activeWork || !!thread.activeTurn || !!thread.turns?.length || thread.status === 'working'
 }
 
 // Membership makes a thread visible. Only its owning bot can settle it in a bot-scoped list.
@@ -31,13 +29,13 @@ export type ReadOrWrite = (thread: Target) => Promise<SourcedThread>
 export type Writes = Map<string, { settled: boolean; saved: Promise<SourcedThread> }>
 const standalone: Writes = new Map()
 
-async function save(writing: Writes, { thread, settled, read, write, checkOnly }: { thread: Target; settled: boolean; read: ReadOrWrite; write: ReadOrWrite; checkOnly?: boolean }) {
+async function save(writing: Writes, { thread, settled, stop, read, write, checkOnly }: { thread: Target; settled: boolean; stop?: boolean; read: ReadOrWrite; write: ReadOrWrite; checkOnly?: boolean }) {
   const previous = writing.get(thread.id)
   if (previous?.settled === settled && !checkOnly) return previous.saved
   const send = async () => {
     if (previous || checkOnly) {
       const current = await read(thread)
-      if (checkOnly || current.archived === settled || (settled && running(current))) return current
+      if (checkOnly || current.archived === settled || (settled && !stop && running(current))) return current
     }
     try {
       return await write(thread)
@@ -54,9 +52,9 @@ async function save(writing: Writes, { thread, settled, read, write, checkOnly }
   }
 }
 
-export async function changeThreads({ threads, settled = true, checkOnly, read, write, writing = standalone }: Change & { writing?: Writes; read: ReadOrWrite; write: ReadOrWrite }): Promise<Outcome> {
+export async function changeThreads({ threads, settled = true, stop, checkOnly, read, write, writing = standalone }: Change & { writing?: Writes; read: ReadOrWrite; write: ReadOrWrite }): Promise<Outcome> {
   const unique = [...new Map(threads.map((thread) => [thread.id, thread])).values()]
-  const results = await Promise.allSettled(unique.map((thread) => save(writing, { thread, settled, read, write, checkOnly })))
+  const results = await Promise.allSettled(unique.map((thread) => save(writing, { thread, settled, stop, read, write, checkOnly })))
   const outcome: Outcome = { confirmed: [], failed: [], unknown: [] }
   results.forEach((result, index) => {
     if (result.status === 'rejected' || result.value.id !== unique[index].id) outcome.unknown.push(unique[index])

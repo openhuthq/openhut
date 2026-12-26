@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { changeThreads, EMPTY, recover, type Outcome, type Target } from '../../src/db/settle.ts'
+import { changeThreads, EMPTY, recover, running, type Outcome, type Target } from '../../src/db/settle.ts'
 import type { SourcedThread } from '../../src/lib/places.ts'
 
 const thread = (id: string, archived = false) => ({ id, agentId: 'agent', title: 'Release notes', archived } as SourcedThread)
@@ -144,3 +144,14 @@ test('last archived task survives a lost Reopen, read-only reconciliation and ex
   assert.deepEqual(before.recent, [])
 })
 
+
+test('settling running work needs stop, and a stale working mark never blocks it', async () => {
+  const busy = { ...thread('busy'), activeWork: true }
+  const writes: string[] = []
+  const io = { read: async () => busy, write: async ({ id }: Target) => { writes.push(id); return writes.length > 1 ? thread(id, true) : failed() } }
+  const writing = new Map()
+  assert.deepEqual(ids((await changeThreads({ threads: [busy], ...io, writing })).failed), ['busy'])
+  assert.deepEqual(ids((await changeThreads({ threads: [busy], stop: true, ...io, writing })).confirmed), ['busy'])
+  assert.equal(running(busy), true)
+  assert.equal(running({ ...thread('stale'), progress: { state: 'working' } } as Target), false)
+})

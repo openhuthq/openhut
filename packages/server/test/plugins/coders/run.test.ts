@@ -15,6 +15,7 @@ import { sleep } from '../../../src/server/bots/sleep.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
+import { turns } from '../../../src/server/threads/turns.ts'
 import { addPeople } from '../../server/people.ts'
 
 const home = mkdtempSync(join(tmpdir(), 'coder-home-'))
@@ -175,6 +176,23 @@ test('stop pauses a run, and a message carries on in the same thread and session
   await settle(id)
   assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.', 'resumed in its session')
   assert.deepEqual((await thread(id)).messages.filter((message) => message.role === 'user').map((message) => textOf(message)), ['Fix the button', 'Go on'])
+})
+
+test('stop and settle ends the reply and the run, then keeps the thread settled', async () => {
+  woken.length = 0
+  const actor = { id: 'usr_coderown', email: 'coderown@example.com', role: 'owner' as const }
+  const parentId = await threadService.openRun({ botId: PARENT, parentId: PARENT, title: 'Ship the button' })
+  writeFileSync(join(home, 'mode'), 'hang')
+  const said = await delegations.run({ botId: PARENT, parentId, coder: 'claude', brief: 'Fix it', title: 'Fix it', cwd: home, flags: [] })
+  const id = said.match(/(th_\w+)/)![1]!
+  const reply = { id: `msg_${Date.now().toString(36)}stopall`, role: 'assistant' as const, parts: [{ type: 'text', text: 'Stopped.' }] }
+  void turns.start({ id: reply.id, thread: parentId, botId: PARENT, run: ({ signal }) => new Promise((resolve) => signal.addEventListener('abort', () => resolve())), save: async () => threadService.add({ threadId: parentId, messages: [reply] }) })
+  await assert.rejects(threadService.archive({ actor, id: parentId, archived: true }), /Wait for the running work/)
+  await delegations.stopAll({ actor, id: parentId })
+  assert.equal((await row(id)).status, 'paused')
+  assert.equal((await threadService.archive({ actor, id: parentId, archived: true })).archived, true)
+  assert.equal((await threadService.view({ actor, id: parentId })).activeWork, false)
+  assert.equal(woken.length, 0)
 })
 
 test('stop ends the coder itself, not only the watcher, so its session is free to resume', async () => {

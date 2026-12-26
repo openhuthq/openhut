@@ -128,7 +128,7 @@ export function useSettlementProblems() {
 
 export function useSettle(scope: string) {
   return (action: Action) => commitSettlement(client, scope, action, {
-    write: (thread) => request({ schema: SourcedThread, of: thread.agentId, path: threadPath(thread.id), method: 'PATCH', body: { archived: action.settled !== false }, signal: AbortSignal.timeout(30_000) }),
+    write: (thread) => request({ schema: SourcedThread, of: thread.agentId, path: threadPath(thread.id), method: 'PATCH', body: { archived: action.settled !== false, ...action.stop && { stop: true } }, signal: AbortSignal.timeout(action.stop ? 60_000 : 30_000) }),
     read: (thread) => request({ schema: SourcedThread, of: thread.agentId, path: threadPath(thread.id), signal: AbortSignal.timeout(15_000) }),
   })
 }

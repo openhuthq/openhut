@@ -58,6 +58,7 @@ import { asCoder, coderOf, continuesReply, sentAt, deliveryOf, messageRef, queue
 import { pendingStep, shouldResume, unsavedReply } from '@/features/threads/wake'
 import { LinkLine, PlanCard } from '@/features/threads/components/progress-bar'
 import { Skeleton } from '@/components/ui/skeleton'
+import { OpenTasks } from '@/features/threads/components/open-tasks'
 import { ThreadHead, ThreadAction, ContinueBar, PanelButton } from '@/features/threads/components/thread-head'
 import { ChatEmpty, Welcome, StartFailure } from '@/features/threads/components/chat-empty'
 
@@ -327,7 +328,6 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
     return () => { window.removeEventListener('online', sync); window.removeEventListener('offline', sync) }
   }, [])
   const codingTask = thread.root && thread.source === 'app' && !!thread.replyCoders?.length
-  const activeTask = work.items.find(item => item.id === thread.id)
   const feedback = <div className="mx-auto w-full max-w-[904px] px-8 phone:px-3">
     {offline && <span role="status" className="text-caption text-mute">Offline</span>}
     {target && <Press className="max-w-full truncate py-2 text-caption text-body" onClick={() => setTarget(undefined)} aria-label="Clear task">Private · {selected?.title || 'Task unavailable'} ×</Press>}
@@ -335,9 +335,9 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
     <Feedback error={retryErrors.length} message="Couldn’t retry the reply. Check the latest message and try again." />
     <Feedback error={steer.error} message="Couldn’t confirm the interruption. Check queued messages before trying again." />
   </div>
-  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : onCardReply}><ChatFrame live={busy} covered={covered} bot={bot} thread={thread} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{thread.id === bot.id && feedback}{thread.root || thread.parentId ? (activeTask || busy) && <div className="flex min-w-0 items-center gap-2 border-t border-hair px-4 py-3 text-caption text-body">
-      <Orb state="working" size={16} /><span role="status" className="min-w-0 flex-1 truncate font-medium text-hue-blue">{stopping ? 'Stopping…' : activeTask && activeTask.detail !== 'Working' ? 'Working · ' + activeTask.detail : 'Working'}</span>
-      {busy && <Button variant="action" onClick={stopAll}>Stop task</Button>}
+  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : onCardReply}><ChatFrame live={busy} covered={covered} bot={bot} thread={thread} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{thread.id === bot.id && feedback}{thread.root || thread.parentId ? busy && <div className="flex min-w-0 items-center gap-2 border-t border-hair px-4 py-3 text-caption text-body">
+      {codingTask && <><Orb state="working" size={16} /><span role="status" className="shimmer truncate">Working</span></>}
+      <Button variant="action" className="ml-auto" onClick={stopAll}>Stop task</Button>
     </div> : thread.readOnly ? <ContinueBar thread={thread} /> : <Composer covered={covered} bot={bot} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} clear={clear} placeholder={placeholder} replyTo={thread.id !== bot.id ? shownTitle(thread.title) : undefined} members={thread.members} onSend={send} onStop={stopAll} />}</>}>
     {codingTask ? null : rows.length ? <>
       {thread.id === bot.id && <><Welcome bot={bot} /><Day iso={thread.updatedAt} /></>}
@@ -379,6 +379,7 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
     {thread.root && <TaskHistory bot={bot} thread={thread} />}
     {codingTask && progress?.links.map(link => <LinkLine main key={link.url} link={link} />)}
     <asks.Pending bot={bot} threadId={thread.id} shown={new Set(shown.flatMap(changesOf))} />
+    {thread.id === bot.id && !busy && !offline && <OpenTasks botId={bot.id} items={work.items} />}
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className={thread.id === bot.id ? 'w-auto' : 'ml-10 w-auto'}><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
   </ChatFrame></CardReply></ChatFiles></ChatAsks>
 }
@@ -458,7 +459,7 @@ function ChatFrame({ live = false, covered = false, child = false, bot, thread, 
   const close = pane?.onClose
   const source = head && messageSource(undefined, thread.origin)
   const title = thread ? <ThreadHead thread={thread} phone={phone} /> : 'Thread'
-  const action = head && !thread.root && !thread.parentId && <ThreadAction thread={thread} onDone={close} />
+  const action = head && !thread.parentId && <ThreadAction thread={thread} onDone={close} />
   const retry = bot.applyError && !bot.applying && botState(bot) !== 'running' && <RetryApply bot={bot} />
   return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-canvas" {...fileDrop(thread?.root || thread?.parentId ? undefined : onFiles)}>
     {!covered && !pane && <><title>{`${bot.name} · OpenHut`}</title><BotFavicon bot={bot} dot={!!thread?.waiting} /></>}

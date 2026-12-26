@@ -6,6 +6,7 @@ import { requireSignIn } from '../team/identity.ts'
 import { ApproveReply, draftFor, publishReply } from '../../plugins/channels/thread-reply.ts'
 import { chat } from '../../plugins/chat/flush.ts'
 import { runOf, runs } from '../../plugins/coders/run.ts'
+import { delegations } from '../../plugins/delegations/service.ts'
 import { inbox } from '../../plugins/inbox/inbox.ts'
 import { emit, log } from '../platform/events.ts'
 import { messageOf } from '../platform/http-error.ts'
@@ -32,8 +33,9 @@ export const threadController = defineController(async (app) => {
   app.post('/:id/slack-replies', PublishRequest, async req => publishReply(req.params.id, req.actor, req.body))
 
   app.patch('/:id', UpdateRequest, async (req) => {
-    const { archived, seen, snoozedUntil, ...rest } = req.body
+    const { archived, stop, seen, snoozedUntil, ...rest } = req.body
     if (snoozedUntil !== undefined) await threadService.snooze({ actor: req.actor, id: req.params.id, until: snoozedUntil ? new Date(snoozedUntil) : null })
+    if (archived && stop) await delegations.stopAll({ actor: req.actor, id: req.params.id })
     if (archived !== undefined) await threadService.archive({ actor: req.actor, id: req.params.id, archived })
     if (seen) await threadService.seen({ actor: req.actor, id: req.params.id })
     return rest.title || rest.progress ? threadService.update({ actor: req.actor, id: req.params.id, ...rest }) : threadService.view({ actor: req.actor, id: req.params.id })

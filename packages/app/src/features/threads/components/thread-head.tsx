@@ -43,14 +43,14 @@ export function ThreadAction({ thread, onDone, onReopen }: { thread: SourcedThre
   const [pending, setPending] = useState(false)
   if (!settlementTarget(thread) || ('messages' in thread && coderOf(thread.messages)) || thread.readOnly) return null
   const working = running(thread, busyNow(thread.id))
-  const blocked = !thread.archived && !issue?.unknown && (working || thread.waiting || thread.status === 'needs')
+  const blocked = !thread.archived && !issue?.unknown && !working && (thread.waiting || thread.status === 'needs')
   if (blocked && !pending) return null
   const change = async () => {
     if (pending || blocked) return
     setPending(true)
     try {
       const path = location.pathname
-      const outcome = await settle({ threads: [thread], settled: issue?.unknown ? issue.settled : !thread.archived, retry: issue?.operation, checkOnly: !!issue?.unknown })
+      const outcome = await settle({ threads: [thread], settled: issue?.unknown ? issue.settled : !thread.archived, stop: working, retry: issue?.operation, checkOnly: !!issue?.unknown })
       const saved = outcome.confirmed[0]
       if (saved && path === location.pathname) {
         if (saved.archived) onDone?.()
@@ -58,10 +58,11 @@ export function ThreadAction({ thread, onDone, onReopen }: { thread: SourcedThre
       }
     } finally { setPending(false) }
   }
-  const label = pending ? 'Saving…' : issue?.unknown ? 'Check status' : thread.archived ? 'Reopen' : 'Mark as done'
+  const label = pending ? working ? 'Stopping…' : 'Saving…' : issue?.unknown ? 'Check status' : thread.archived ? 'Reopen' : working ? 'Stop and settle' : 'Mark as done'
   const hint = pending ? label
     : issue?.unknown ? 'Check whether the change was saved'
     : thread.archived ? 'Show this thread in your lists again'
+    : working ? 'Stop the work and hide this thread from your lists. A new reply brings it back.'
     : 'Hide this thread from your lists. A new reply brings it back.'
   const icon = pending ? Loading03Icon : issue?.unknown ? RefreshIcon : thread.archived ? Undo02Icon : Tick02Icon
   return <span className="flex min-w-0 items-center gap-2 text-caption text-mute">

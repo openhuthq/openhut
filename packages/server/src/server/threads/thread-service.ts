@@ -1,4 +1,4 @@
-import { setImmediate as nextTick } from 'node:timers/promises'
+import { setImmediate as nextTick, setTimeout as pause } from 'node:timers/promises'
 import { randomBytes } from 'node:crypto'
 import type { FastifyReply } from 'fastify'
 import type { Selectable } from 'kysely'
@@ -39,6 +39,7 @@ import { answerStream, stopped, foldCard, checkFiles, filesOf, safeFileName, sho
 export const TURN_MS = 2 * 60 * 60_000
 const DAY_MS = 24 * 60 * 60_000
 const ARCHIVE_SWEEP_MS = 15 * 60_000
+const STOP_WAIT_MS = 20_000
 const SEED = 20
 const SEED_CHARS = 2000
 export const SpecPatch = z.object({ type: z.literal('patch'), patch: z.looseObject({ op: z.string(), path: z.string() }) })
@@ -244,6 +245,11 @@ export const threadService = {
     if (asked) stops.set(botId ? `${chat.id}:${botId}` : chat.id, { cut: asked, at })
     turns.stop(chat.id, botId)
     return threadService.view({ actor, id })
+  },
+
+  async ended(id: string): Promise<void> {
+    const until = Date.now() + STOP_WAIT_MS
+    while (turns.current(id) && Date.now() < until) await pause(50)
   },
 
   async create({ actor, body: { root } }: { actor: Caller; body: CreateThread }): Promise<Thread> {
