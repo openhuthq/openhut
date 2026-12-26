@@ -17,9 +17,10 @@ export const track = {
 
   async identify({ startup = false } = {}): Promise<void> {
     if (config.cloud || !settings.sharing()) return
-    // Queue only the event. The sender reads current permissions even on retries.
+    // Keep labels out of the queue. The sender reads current permissions even on retries.
+    const { agents } = await db.selectFrom('agent').select(sql<number>`count(*)::int`.as('agents')).executeTakeFirstOrThrow()
     const key = startup ? `identify:${await settings.installId()}:${config.build}` : undefined
-    await track.event({ name: 'server_identified', key })
+    await track.event({ name: 'server_identified', key, properties: { agents } })
   },
 
   async event({ name, properties, key }: { name: TelemetryName; properties?: Record<string, unknown>; key?: string }): Promise<void> {

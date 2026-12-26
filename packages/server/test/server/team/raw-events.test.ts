@@ -1,3 +1,4 @@
+import { addPeople } from '../people.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { config } from '../../../src/server/platform/config.ts'
@@ -148,6 +149,7 @@ test('unnamed installs identify once per build, retry failed sends and never sen
   assert.equal(posts.length, 2)
   assert.equal(posts[0].events[0].id, posts[1].events[0].id)
   assert.deepEqual(posts[1].events.map(event => event.name), ['server_identified'])
+  assert.deepEqual(posts[1].events[0].properties, { agents: 0 })
   assert.equal(posts[1].teamName, undefined)
   assert.doesNotMatch(JSON.stringify(posts), /private.example.com/)
   Object.assign(config, { build: '0.6.2' })
@@ -156,4 +158,33 @@ test('unnamed installs identify once per build, retry failed sends and never sen
   assert.equal(posts[2].instance, posts[0].instance)
   assert.equal(posts[2].teamName, 'North Star')
   assert.notEqual(posts[2].events[0].id, posts[1].events[0].id)
+})
+
+test('agent changes send only the current count when sharing is on', async (t) => {
+  const posts: Sent[] = []
+  const before = config.eventsUrl
+  t.after(() => { config.eventsUrl = before })
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    posts.push(JSON.parse(String(init.body)) as Sent)
+    return new Response(null, { status: 202 })
+  })
+  config.eventsUrl = 'https://events.invalid'
+  await settings.setSharing(true)
+  await addPeople({ id: 'usr_countbot', email: 'owner@example.com', role: 'owner' })
+  const target = { type: 'agent', id: 'ag_private1', name: 'Private bot' }
+  await db.insertInto('agent').values({ id: target.id, name: target.name, owner_id: 'usr_countbot', instructions: '', model: 'sonnet', net: 48, channel_key: 'test' }).execute()
+  emit({ name: 'agent.created', target })
+  await until(() => posts.length === 1)
+  await db.deleteFrom('agent').where('id', '=', target.id).execute()
+  emit({ name: 'agent.deleted', target })
+  await until(() => posts.length === 2)
+  await track.flush()
+  assert.deepEqual(posts.flatMap(post => post.events.map(({ name, properties }) => [name, properties])), [
+    ['server_identified', { agents: 1 }], ['server_identified', { agents: 0 }],
+  ])
+  assert.doesNotMatch(JSON.stringify(posts), /ag_private1|Private bot|usr_countbot/)
+  await settings.setSharing(false)
+  await track.identify()
+  await track.flush()
+  assert.equal(posts.length, 2)
 })

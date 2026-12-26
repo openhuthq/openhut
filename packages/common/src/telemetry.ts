@@ -10,7 +10,7 @@ export const TELEMETRY_EVENTS = {
   self_host_clicked: { text: ['location', 'source'], numbers: [] },
   download_clicked: { text: ['platform', 'location', 'source'], numbers: [] },
   signup_opened: { text: ['source', 'device'], numbers: [] },
-  server_identified: { text: [], numbers: [] },
+  server_identified: { text: [], numbers: ['agents'] },
   team_country: { text: [], numbers: [] },
   team_created: { text: ['source', 'device'], numbers: [] },
   model_picked: { text: ['model'], numbers: [] },
@@ -42,6 +42,9 @@ const COUNTRY = /^[A-Z]{2}$/
 
 export const isCountry = (value: unknown): value is string => typeof value === 'string' && COUNTRY.test(value) && value !== 'XX'
 
+// Self-hosted servers have 250 network slots, one per agent.
+export const isAgentCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 250
+
 export function isTelemetryName(name: string): name is TelemetryName {
   return Object.hasOwn(TELEMETRY_EVENTS, name)
 }
@@ -55,6 +58,7 @@ export function telemetryEvent({ id, name, properties = {}, at = Date.now() }: {
     ...text.filter((key) => VALUE.test(String(properties[key] ?? ''))).map((key) => [key, String(properties[key])] as const),
     ...numbers.flatMap((key) => {
       const value = properties[key]
+      if (key === 'agents' && !isAgentCount(value)) return []
       return typeof value === 'number' && value >= 0 && value <= MAX_NUMBER && (key !== 'tokens' || Number.isInteger(value)) ? [[key, value] as const] : []
     }),
   ]

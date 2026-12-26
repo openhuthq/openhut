@@ -26,6 +26,8 @@ const HEARD: Record<string, (event: AppEvent) => Promise<void> | void> = {
     await track.event({ name: 'run_finished', key: `run:${target.id}`, properties: { ...properties, ...cost !== undefined && { cost_usd: cost } } })
     await compute?.settle()
   },
+  'agent.created': () => track.identify(),
+  'agent.deleted': () => track.identify(),
   'agent.paused': ({ target }) => target && stopped({ botId: target.id }),
 }
 
