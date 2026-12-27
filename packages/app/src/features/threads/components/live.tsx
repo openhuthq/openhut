@@ -105,6 +105,10 @@ export function ActivityTime({ from, className }: { from: number; className?: st
   return seconds >= 5 ? <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums', className)}>· {elapsed(seconds)}</span> : null
 }
 
+export function WorkingFace({ bot }: { bot: Bot }) {
+  return <Face bot={bot} state="activity" size={32} label={bot.name} className="-my-1.5" />
+}
+
 export function WorkStatus({ description, from, busy }: { description: string; from: number; busy: boolean }) {
   const seconds = useSeconds(from)
   if (!busy && seconds >= QUIET_S) return <span className="min-w-0 truncate text-ink">No response for {elapsed(seconds)}</span>

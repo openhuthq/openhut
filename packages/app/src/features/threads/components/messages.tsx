@@ -41,7 +41,7 @@ import { ReplyInThread } from '@/features/threads/components/message-thread'
 import { RunCard } from '@/features/threads/components/run-card'
 import { Code, EXTENSIONS, Md, OutLink, Rendered, TaskBox, tree } from '@/components/markdown'
 import { usePresence } from '@/db/presence'
-import { WorkStatus } from '@/features/threads/components/live'
+import { WorkingFace, WorkStatus } from '@/features/threads/components/live'
 import { webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
 import { SentFile, FileCode, OutMedia, ChatImage, nameOf, ChatTable } from '@/features/threads/components/chat-files'
@@ -86,7 +86,9 @@ export const Message = memo(function Message({ bot, thread, continued, message, 
   const other = author === bot.id ? undefined : bots?.find((each) => each.id === author)
   const startedAt = thread.turns.find((turn) => turn.agentId === author)?.startedAt
   const again = (thread.ends.find((end) => end.agentId === author)?.failedInARow ?? 0) >= 2
-  return <BotReply continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={thread.id !== bot.id || !!other || thread.members.length > 1} threadId={thread.id} startedAt={startedAt} again={again} message={message} done={done} live={live} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
+  const fileThreadId = (message.metadata as { fileThreadId?: unknown } | undefined)?.fileThreadId
+  const reply = <BotReply continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={thread.id !== bot.id || !!other || thread.members.length > 1} threadId={thread.id} startedAt={startedAt} again={again} message={message} done={done} live={live} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
+  return typeof fileThreadId === 'string' ? <ChatFiles value={{ agentId: bot.id, threadId: fileThreadId }}>{reply}</ChatFiles> : reply
 })
 
 function ErrorLines({ botId, error, onRetry }: { botId: string; error: string; onRetry?: () => unknown }) {
@@ -176,6 +178,9 @@ export function BotReply({ bot, continued, inTask, named = false, threadId: live
   // Keep a pause in the gap below the reply. Even an invisible flex child
   // changes the measured row height and pulls a pinned chat down on finish.
   const mainReply = !!coder || (threadId === botId && bot.id === botId && !named)
+  const indicator = waiting && (mainReply && !coder
+    ? <WorkingFace bot={bot} />
+    : <Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={inline ? undefined : name} />)
   const working = live && paused && blocks.length > 0 && !running && <span role="status" className={cn('pointer-events-none absolute top-full right-0 truncate text-xs/4 text-mute', mainReply ? 'left-0' : 'left-[38px]')}><span className="shimmer">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span></span>
   if (!live && error === 'Stopped.' && !message.parts.some((part) => part.type !== 'step-start')) return <StoppedLine main={mainReply} onRetry={onRetry} />
   return <div data-reply={message.id} data-author={bot.id} className={cn('relative grid items-start', mainReply ? 'grid-cols-1' : 'grid-cols-[28px_minmax(0,1fr)] gap-2.5', continued && '-mt-3 phone:-mt-2')}>
@@ -184,8 +189,8 @@ export function BotReply({ bot, continued, inTask, named = false, threadId: live
       {named && !coder && !continued && <b className="-mb-1 text-caption leading-snug font-medium">{name}</b>}
       {thoughts.length > 0 && !(waiting && thoughts.at(-1)?.state === 'streaming') && <Thoughts thoughts={thoughts} live={live} />}
       {earlier.map(({ text, at }) => <ReplyText key={`text-${at}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), bots, mentions })} />)}
-      {work && <WorkLine compact={inTask} bot={bot} work={work} activity={inline ? { from: moved.current.at, stop: stopButton } : undefined} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
-      {waiting && !inline && <span role="status" className="flex min-w-0 items-center gap-2"><Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={name} />{statusLine}</span>}
+      {work && <WorkLine compact={inTask} bot={bot} work={work} activity={inline ? { indicator, from: moved.current.at, stop: stopButton } : undefined} live={live} answered={blocks.length > 0} onRetry={onRetry} />}
+      {waiting && !inline && <span role="status" className="flex min-w-0 items-center gap-2">{indicator}{statusLine}</span>}
       {blocks.map((block, index) => block.type === 'text'
         ? <ReplyText key={`text-${block.at}`} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), bots, mentions })} />
         : hasSpec && <MessageCard key="card" spec={spec} loading={live} />)}

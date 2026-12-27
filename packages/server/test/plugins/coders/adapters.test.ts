@@ -96,6 +96,16 @@ test('Claude Code and Codex get the bot\'s apps for their own thread, with the t
   assert.ok(![...claudeArgs, ...codexArgs].some((arg) => arg.includes('secret-token')))
 })
 
+test('Codex enables live search once on new and resumed runs, and Claude Code keeps its built-in tools', () => {
+  for (const resume of [false, true]) {
+    const run = { args: ['Search for the release'], session: 's1', resume, threadId: 'th_1' }
+    const line = codex.line({ ...run, args: [...(resume ? ['--search'] : []), ...run.args] })
+    assert.match(line, / --search exec /)
+    assert.equal(line.match(/--search/g)?.length, 1)
+    assert.doesNotMatch(claude.line(run), /--tools|--disallowed-?tools/i)
+  }
+})
+
 test('an app call reads as what it is for, from Claude Code and Codex alike', () => {
   const input = { name: 'linear_create_issue', description: 'File the login bug', arguments: { title: 'Login' } }
   const fromClaude = claude.read(lines({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'mcp__openhut__call_tool', input }] } })).notes[0]

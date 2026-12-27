@@ -1,4 +1,4 @@
-import { BOT_HOME, fileInHome } from './home.ts'
+import { BARE_PATH, BOT_HOME, fileInHome, VIDEO_TYPES } from './home.ts'
 import * as z from 'zod/mini'
 import { CODERS, Coders } from '../bots/bot.ts'
 import { Progress } from './progress.ts'
@@ -73,6 +73,7 @@ export const Thread = z.object({
   previewBy: z.optional(z.nullable(z.string())),
   archivedAt: z.nullable(Timestamp),
   archived: z.boolean(),
+  savedChat: z.optional(z.boolean()),
   snoozedUntil: z.optional(z.nullable(Timestamp)),
   startedBy: z.nullable(z.string()),
   status: z.nullable(ThreadStatus),
@@ -137,7 +138,7 @@ export type ToolProgress = z.infer<typeof ToolProgress>
 export { BOT_HOME, MAX_HOME_DEPTH, fileInHome } from './home.ts'
 export const UPLOADS = `${BOT_HOME}/uploads`
 export const MAX_FILE_BYTES = 100 << 20
-export const PLAYABLE: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', aac: 'audio/aac', flac: 'audio/flac' }
+export const PLAYABLE: Record<string, string> = { ...VIDEO_TYPES, mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', aac: 'audio/aac', flac: 'audio/flac' }
 export const MAX_FILES = 10
 
 export const StopThread = z.object({ agentId: z.optional(z.string()), keep: z.optional(z.enum(['true', 'false'])) })
@@ -175,7 +176,7 @@ export function uploadName(path: string): string | undefined {
   return inside?.length === 2 ? inside[1] : undefined
 }
 
-export const BARE_PATH = /(?<=^|[\s(["']|MEDIA:)(?:\/opt\/data\/home|~)\/[^\s"'`<>()[\]]*?\.[A-Za-z0-9]{1,10}(?=$|[\s)\]"',;:!?]|\.(?:\s|$))/g
+export { BARE_PATH } from './home.ts'
 const MAX_PATHS = 50
 
 export function homePathsIn(text: string): string[] {
@@ -188,6 +189,7 @@ export const CreateThread = z.object({
 })
 export type CreateThread = z.infer<typeof CreateThread>
 
+export const SettleMainChat = z.object({ lastMessageId: z.string().check(z.minLength(1), z.maxLength(120)) })
 export const UpdateThread = z.object({ title: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(THREAD_TITLE_MAX))), progress: z.optional(z.enum(['working', 'done'])), archived: z.optional(z.boolean()), stop: z.optional(z.literal(true)), snoozedUntil: z.optional(z.nullable(Timestamp)), seen: z.optional(z.literal(true)) })
 export type UpdateThread = z.infer<typeof UpdateThread>
 

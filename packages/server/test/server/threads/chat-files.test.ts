@@ -245,3 +245,23 @@ test("deleting a bot deletes its files' bytes from the store", async () => {
   for (const leave of removal.all()) await leave('ag_filesgon')
   assert.equal(await theirs(), 0)
 })
+
+test('a truncated saved movie is repaired only from a matching original, and stays playable asleep', async () => {
+  await sleepy(true)
+  const botId = 'ag_filesawk'
+  const { id: threadId } = await newThread(botId)
+  const tail = Buffer.alloc((6 << 20) - 1, 42)
+  const path = 'ag_filesawk:movie.mp4'
+  const copy = { botId, threadId, messageId: 'msg_movie', text: '`~/movie.mp4`' }
+  home.set(path, tail)
+  assert.equal(await chatFiles.keep(copy), 1)
+  home.set(path, Buffer.alloc(7 << 20))
+  assert.deepEqual((await view(threadId, '~/movie.mp4')).rawPayload, tail)
+  const film = Buffer.concat([Buffer.from('header'), tail])
+  home.set(path, film)
+  assert.deepEqual((await view(threadId, '~/movie.mp4')).rawPayload, film)
+  assert.equal(await chatFiles.keep({ ...copy, messageId: 'msg_again' }), 0)
+  await sleepy(false)
+  assert.deepEqual((await view(threadId, '~/movie.mp4')).rawPayload, film)
+  assert.equal((await lookUp(threadId, ['~/movie.mp4']))[0]?.size, film.length)
+})

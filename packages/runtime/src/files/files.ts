@@ -8,7 +8,9 @@ export const kindOf = botHome.kindOf
 
 type Run = Runner
 
-const READ = 'f=$1; [ -f "$f" ] && [ ! -L "$f" ] || exit 3; [ "$(stat -c %s "$f")" -le "$2" ] || exit 4; base64 -w0 "$f"'
+// Boat retains only the last 8 MiB of command output. Leave room for base64 and the file stamp.
+const PIECE = 4 << 20
+const READ = 'f=$1; [ -f "$f" ] && [ ! -L "$f" ] || exit 3; stamp=$(stat -c "%s %i %y" "$f") || exit 3; [ "${stamp%% *}" -le "$2" ] || exit 4; echo "$stamp"; dd if="$f" bs="$3" skip="$4" count=1 status=none | base64 -w0'
 const WRITE = 'set -e; mkdir -p "$(dirname "$1")"; base64 -d > "$1.part"; mv -f "$1.part" "$1"'
 const STAT = 'for f; do [ -f "$f" ] && [ ! -L "$f" ] && printf "%s %s\\n" "$(stat -c %s "$f")" "$f"; done; true'
 const SKILLS = 'cd "$1" 2>/dev/null || exit 0; find . -mindepth 2 -maxdepth 4 -type f -name SKILL.md | sort | head -n 900 | while IFS= read -r f; do printf "%s %s\\n" "${f#./}" "$(head -c 4096 "$f" | base64 -w0)"; done; [ -f .bundled_manifest ] && [ ! -L .bundled_manifest ] && printf "M %s\\n" "$(head -c 64000 .bundled_manifest | base64 -w0)"; true'
@@ -48,11 +50,24 @@ export function computerFiles(run: Run): BotFiles {
     },
     async read({ id, path }) {
       const limit = botHome.limitOf(path)
-      const { code, stdout } = await script({ run, id, body: READ, args: [`${GUEST}/${path}`, String(limit)] })
-      if (code === 3) return botHome.read({ id, path })
-      if (code === 4) throw new Error(`that file is over ${limit >> 20} MB`)
-      if (code !== 0) throw new Error(`couldn't read ${path} (exit ${code})`)
-      return Buffer.from(stdout, 'base64')
+      const pieces: Buffer[] = []
+      let stamp: string | undefined
+      for (let offset = 0; ; offset += PIECE) {
+        const { code, stdout } = await script({ run, id, body: READ, args: [`${GUEST}/${path}`, String(limit), String(PIECE), String(pieces.length)] })
+        if (code === 3 && !offset) return botHome.read({ id, path })
+        if (code === 4) throw new Error(`that file is over ${limit >> 20} MB`)
+        if (code !== 0) throw new Error(`couldn't read ${path} (exit ${code})`)
+        const newline = stdout.indexOf('\n')
+        const current = stdout.slice(0, newline)
+        const size = Number(current.split(' ')[0])
+        const bytes = Buffer.from(stdout.slice(newline + 1), 'base64')
+        if (newline < 1 || !Number.isSafeInteger(size) || size > limit || bytes.length !== Math.min(PIECE, size - offset) || (stamp !== undefined && stamp !== current)) {
+          throw new Error(`incomplete or changed file: ${path}`)
+        }
+        if (offset + bytes.length === size) return offset ? Buffer.concat([...pieces, bytes], size) : bytes
+        stamp = current
+        pieces.push(bytes)
+      }
     },
     async write({ id, path, body }) {
       if (!body.length || body.length > botHome.limitOf(path)) throw new Error('missing or oversized file')

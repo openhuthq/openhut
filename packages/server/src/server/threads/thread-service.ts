@@ -69,6 +69,7 @@ const LABEL = /^(?=.*wrote:)/gimu
 const IN_THREAD = '(You were asked in this thread. Your answer is posted here, so don\'t also post it in the channel the thread is in.)'
 export const APP_ORIGIN: ThreadOrigin = { platform: 'app', label: 'OpenHut' }
 export const MAIN_KEY = 'main'
+const isSavedChat = (row: { key: string | null }) => row.key?.startsWith(MAIN_KEY + ':') === true
 const isMainRow = (row: { key: string | null }): boolean => row.key === MAIN_KEY
 const NEW_THREAD = 'New thread'
 const STOPPED = 'Stopped.'
@@ -202,7 +203,13 @@ export const threadService = {
       return messageId <= (through.get(botId) ?? '') || messageId <= (covering.get(`${id}:${botId}`) ?? '')
     }
     const view = await viewOf(actor)
-    const messages = said.filter((each) => !metaOf(each.message).silent && (chat.row || each.message.role !== 'user' || !isWake(each.message))).map((each) => {
+    const mainHistory = !chat.row || isSavedChat(chat.row)
+    const messages = said.filter(({ message }) => {
+      const meta = metaOf(message)
+      if (meta.silent) return false
+      // A scheduled check is an internal prompt, even in its own thread.
+      return message.role !== 'user' || !isWake(message) || (!mainHistory && !meta.routine)
+    }).map((each) => {
       const message = withoutPlumbing(each.message)
       const meta = metaOf(message)
       if (message.role !== 'user' || !meta.followUp) return message
@@ -211,9 +218,9 @@ export const threadService = {
       return { ...message, metadata: { ...meta, read } }
     })
     let tasks: Thread[] | undefined
-    if (includeTasks && actor && !chat.row) {
+    if (includeTasks && actor && mainHistory) {
       const ids = new Set(messages.map(message => message.id))
-      tasks = ids.size ? await threadService.list({ actor, agentId: id, anchors: { view, ids } }) : []
+      tasks = ids.size ? await threadService.list({ actor, agentId: chat.agent.id, anchors: { view, ids } }) : []
       // list has already loaded these histories together.
       const reports = (await Promise.all(tasks.map(async task => {
         if (task.source !== 'app' || task.readOnly || task.place) return []
@@ -607,6 +614,55 @@ export const threadService = {
 
   async talkingTo({ botId, origin }: { botId: string; origin: { platform: string; chat_id: string } }): Promise<string | undefined> {
     return (await threadService.turnOf({ botId, origin }))?.personId
+  },
+
+  async settleMain({ actor, id, lastMessageId }: { actor: Caller; id: string; lastMessageId: string }): Promise<Thread> {
+    const { row: bot } = await botService.requireOwner({ actor, id })
+    const said = await saidOf({ id, agent: bot })
+    const changed = () => new HttpError(409, 'The chat changed. Check the latest messages and try again.')
+    const snapshot = await threadService.get({ actor, id, includeTasks: true })
+    if (snapshot.messages.at(-1)?.id !== lastMessageId) throw changed()
+    if ((await waitingOn()).asks.has(id)) throw new HttpError(409, 'Answer the open requests before settling this chat.')
+    const first = snapshot.messages.find(message => message.role === 'user' && !metaOf(message).via)
+    const named = titleOf({ text: first ? textOf(first) : '', names: await namesNear() })
+    const title = named === NEW_THREAD ? (first && filesOf(first)[0]?.filename) || bot.name : named
+    const linked = snapshot.tasks?.map(task => task.id) ?? []
+    const uploads = said.flatMap(({ message }) => filesOf(message).flatMap(file => uploadName(file.url) ?? []))
+    const archived = newId('th')
+    // The main chat always uses the bot ID. Move its history and model context together.
+    await db.transaction().execute(async trx => {
+      const children = await trx.selectFrom('delegation').select(['thread_id', 'status']).where('parent_id', '=', id).forUpdate().execute()
+      const busy = () => turns.current(id) || linked.some(task => turns.current(task)) || snapshot.tasks?.some(task => task.activeWork) || children.some(row => row.status === 'working' || turns.current(row.thread_id))
+      if (busy()) throw new HttpError(409, 'Wait for the running work to finish before settling this chat.')
+      const moved = await trx.updateTable('message').set(eb => ({
+        thread_id: archived, session: eb.case().when('session', '=', id).then(archived).else(eb.ref('session')).end(),
+      })).where('thread_id', '=', id).returning('id').execute()
+      const ids = new Set(moved.map(row => row.id))
+      if (ids.size !== said.length || said.some(each => !ids.has(each.id))) throw changed()
+
+      const progress = await trx.selectFrom('thread').selectAll().where('id', '=', id).forUpdate().executeTakeFirst()
+      await trx.insertInto('thread').values({
+        id: archived, agent_id: id, key: `${MAIN_KEY}:${lastMessageId}`, origin: JSON.stringify(APP_ORIGIN), archived_at: new Date(),
+        title: title.slice(0, THREAD_TITLE_MAX),
+        ...progress && { progress_state: progress.progress_state, waiting_on: progress.waiting_on, owner: progress.owner, steps: JSON.stringify(progress.steps), progress_at: progress.progress_at },
+      }).execute()
+      if (progress) {
+        await trx.updateTable('thread_link').set({ thread_id: archived }).where('thread_id', '=', id).execute()
+        await trx.deleteFrom('thread').where('id', '=', id).execute()
+      }
+      await trx.updateTable('loop_session').set({ key: archived }).where('key', '=', id).execute()
+      await trx.updateTable('thread_member').set({ thread_id: archived }).where('thread_id', '=', id).execute()
+      await trx.updateTable('delegation').set({ parent_id: archived }).where('parent_id', '=', id).execute()
+      await trx.updateTable('push_sent').set({ thread_id: archived }).where('thread_id', '=', id).execute()
+      // Unsent uploads belong to the draft, which stays in the composer.
+      await trx.updateTable('chat_file').set({ thread_id: archived }).where('agent_id', '=', id).where('thread_id', '=', id)
+        .where(eb => eb.or([eb('kind', '=', 'file'), ...uploads.length ? [eb('name', 'in', uploads)] : []])).execute()
+      if (busy()) throw changed()
+    })
+    cache.delete(id)
+    emit({ name: 'thread.created', actor, target: { type: 'thread', id: archived, agentId: id, platform: APP_ORIGIN.platform } })
+    emit({ name: 'thread.updated', actor, target: { type: 'thread', id, agentId: id } })
+    return threadService.view({ actor, id: archived })
   },
 
   async delete({ actor, id, uploads }: { actor: Caller; id: string; uploads: string[] }): Promise<Deleted<'thread'>> {
@@ -1160,7 +1216,7 @@ function coderReports(taskId: string, said: Said[]): ChatMessage[] {
     if (message.role === 'user' && silent && typeof ref === 'string' && ref.startsWith('coder:')) completions.add(message.id)
     if (message.role !== 'assistant' || silent || notice || typeof answered !== 'string' || !completions.has(answered)) continue
     const parts = replyOf(withoutPlumbing(message).parts).reply.filter(part => part.type !== 'reasoning' && part.type !== 'data-work')
-    if (parts.length) reports.push({ ...message, parts, metadata: { ...metaOf(message), taskId } })
+    if (parts.length) reports.push({ ...message, parts, metadata: { ...metaOf(message), taskId, fileThreadId: taskId } })
   }
   return reports
 }
@@ -1185,11 +1241,27 @@ function factsOf({ said, lead, main }: { said: Said[]; lead: string; main: boole
 
 async function recordOccurrences(chat: Chat, waiting: Said[], answer: ChatMessage) {
   const meta = metaOf(answer)
-  for (const each of waiting) {
-    if (!metaOf(each.message).routine) continue
+  const occurrences = waiting.filter(each => metaOf(each.message).routine)
+  for (const each of occurrences) {
     const outcome = { reply: answer.id, status: meta.failed || meta.stopped ? 'failed' : meta.silent ? 'quiet' : 'told', text: meta.silent ? null : replyText(answer.parts).slice(0, 2000) }
     await threadService.updateMetadata({ threadId: chat.id, messageId: each.id, change: value => ({ ...value, outcome }) })
   }
+  if (!meta.silent && occurrences.some(each => chat.row?.key === `routine:${metaOf(each.message).routine}`)) await surfaceRoutine(chat)
+}
+
+// Only the generated link moves. Replies stay in the same thread, and a
+// previous link saved in a settled chat stays with that conversation.
+async function surfaceRoutine({ id, agent }: Chat) {
+  await db.transaction().execute(async trx => {
+    const row = await trx.selectFrom('thread').select(['root_id', 'title']).where('id', '=', id).forUpdate().executeTakeFirstOrThrow()
+    const root: ChatMessage = { id: nextId(), role: 'user', parts: [{ type: 'text', text: row.title }], metadata: { via: 'Routine', to: [], overheard: true } }
+    await trx.insertInto('message').values({ id: root.id, thread_id: agent.id, body: JSON.stringify(root) }).execute()
+    await trx.updateTable('thread').set({ root_id: root.id }).where('id', '=', id).execute()
+    if (row.root_id) await trx.deleteFrom('message').where('id', '=', row.root_id).where('thread_id', '=', agent.id).execute()
+  })
+  cache.delete(agent.id)
+  emit({ name: 'thread.updated', target: { type: 'thread', id, agentId: agent.id } })
+  emit({ name: 'thread.updated', target: { type: 'thread', id: agent.id, agentId: agent.id } })
 }
 
 async function write({ chat, message: given, session }: { chat: Chat; message: ChatMessage; session?: string }): Promise<void> {
@@ -1460,7 +1532,7 @@ function threadOf({ chat: { id, agent: bot, row }, said, view }: { chat: Chat; s
   const { members, ends, sends, preview, previewBy, author, last, activeId, setups, replies, firstReply, taskTitle, replyCoders, lastReplyAt } = factsOf({ said, lead: bot.id, main: !row })
   const source = origin.platform as ThreadSource
   return {
-    id, object: 'thread', root: row?.root_id ?? null, replies, firstReply, replyCoders, lastReplyAt, mine: mineFor({ thread: { id, agentId: bot.id, source }, view }), agentId: bot.id, lead: bot.id, members, title: row?.root_id && row.title_by === 'auto' && taskTitle ? taskTitle : row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, setups, view }), activeTurn: turns.current(id), turns: turns.states(id), ends, sends, preview, previewBy, archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
+    id, object: 'thread', ...row && isSavedChat(row) && { savedChat: true }, root: row?.root_id ?? null, replies, firstReply, replyCoders, lastReplyAt, mine: mineFor({ thread: { id, agentId: bot.id, source }, view }), agentId: bot.id, lead: bot.id, members, title: row?.root_id && row.title_by === 'auto' && taskTitle ? taskTitle : row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, setups, view }), activeTurn: turns.current(id), turns: turns.states(id), ends, sends, preview, previewBy, archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
     activeWork: !!turns.current(id) || view.busy.has(id),
     archived: !!row && !!(row.archived_at || member?.archived_at), startedBy: typeof author === 'string' && view.people.has(author) ? author : null, status: statusOf({ id, last, view, member }),
     snoozedUntil: member?.snoozed_until && new Date(member.snoozed_until).getTime() > Date.now() ? new Date(member.snoozed_until).toISOString() : null,

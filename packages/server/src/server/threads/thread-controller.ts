@@ -1,4 +1,4 @@
-import { CreateThread, DeleteThread, GetThread, ReadHistory, ListThreads, LookUpFiles, MAX_FILE_BYTES, ReadFile, ReadTurn, TurnParams, UpdateThread, RetryReply, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
+import { CreateThread, DeleteThread, GetThread, ReadHistory, ListThreads, LookUpFiles, MAX_FILE_BYTES, ReadFile, ReadTurn, TurnParams, UpdateThread, RetryReply, SettleMainChat, SendChat, StopThread, UploadFile } from '@openhut/common/threads/thread.ts'
 import { botService } from '../bots/bot-service.ts'
 import { IdParams, listOf } from '../platform/responses.ts'
 import { defineController, securityAccess } from '../platform/security-access.ts'
@@ -43,6 +43,8 @@ export const threadController = defineController(async (app) => {
 
   app.get('/:id/turns/:turnId', ReadTurnRequest, async (req, reply) => threadService.readTurn({ actor: req.actor, id: req.params.id, turnId: req.params.turnId, query: req.query, reply }))
 
+  app.post('/:id/settle', SettleRequest, async (req) => threadService.settleMain({ actor: req.actor, id: req.params.id, lastMessageId: req.body.lastMessageId }))
+
   app.delete('/:id', DeleteRequest, async (req) => threadService.delete({ actor: req.actor, id: req.params.id, uploads: req.body?.uploads ?? [] }))
 
   app.post('/:id/messages', ChatRequest, async (req, reply) => {
@@ -81,6 +83,13 @@ export const threadController = defineController(async (app) => {
 
   app.post('/:id/files/lookups', LookUpRequest, async (req) => listOf({ req, data: await threadService.lookUpFiles({ actor: req.actor, id: req.params.id, paths: req.body.paths }) }))
 
+  app.get('/:id/video', DownloadRequest, async (req, reply) => {
+    const src = `files?path=${encodeURIComponent(req.query.path)}#t=0.001`
+    return reply.type('text/html; charset=utf-8')
+      .header('content-security-policy', "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+      .send(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:black}video{width:100vw;height:100vh;display:block}</style><video controls playsinline preload="metadata" src="${src}"></video>`)
+  })
+
   app.get('/:id/files', DownloadRequest, async (req, reply) => threadService.download({ actor: req.actor, id: req.params.id, path: req.query.path, reply }))
 })
 
@@ -96,6 +105,7 @@ const StopRequest = { config: { security: ThreadUse }, schema: { params: IdParam
 const RetryRequest = { config: { security: ThreadUse }, schema: { params: IdParams, body: RetryReply } }
 const UpdateRequest = { config: { security: ThreadVisible }, schema: { params: IdParams, body: UpdateThread } }
 const ChatRequest = { config: { security: ThreadUse }, schema: { params: IdParams, body: SendChat } }
+const SettleRequest = { config: { security: securityAccess.bot({ level: 'owner', source: { from: 'param' } }) }, schema: { params: IdParams, body: SettleMainChat } }
 const DeleteRequest = { config: { security: ThreadUse }, schema: { params: IdParams, body: DeleteThread } }
 const UploadRequest = { config: { security: ThreadUse }, onRequest: requireSignIn, bodyLimit: MAX_FILE_BYTES, schema: { params: IdParams, querystring: UploadFile } }
 const DeleteFileRequest = { config: { security: ThreadUse }, schema: { params: IdParams, querystring: ReadFile } }

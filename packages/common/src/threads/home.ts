@@ -11,3 +11,6 @@ export function fileInHome(path: string): string | undefined {
 export function replaceMedia(text: string, replace: (path: string) => string) {
   return text.replace(/^[ \t]*MEDIA:[ \t]*(\S+)[ \t]*$/gm, (line, path: string) => /\.[A-Za-z0-9]{1,10}$/.test(path) && fileInHome(path) !== undefined ? replace(path) : line)
 }
+
+export const VIDEO_TYPES: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' }
+export const BARE_PATH = /(?<=^|[\s(["']|MEDIA:)(?:\/opt\/data\/home|~)\/[^\s"'`<>()[\]]*?\.[A-Za-z0-9]{1,10}(?=$|[\s)\]"',;:!?]|\.(?:\s|$))/g

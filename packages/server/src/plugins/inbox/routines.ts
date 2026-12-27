@@ -274,8 +274,10 @@ async function ownThread({ botId, id, name }: { botId: string; id: string; name:
 
 async function routineOf(row: RoutineRow): Promise<Routine> {
   const last = await lastRun(row).catch(() => null)
+  const origin = originOf(row)
+  const threadId = origin.platform === APP_PLATFORM && origin.chat_id.startsWith('th_') ? origin.chat_id.split('.')[0] : undefined
   return {
-    id: row.id, object: 'routine', agentId: row.agent_id, name: row.name, plan: row.plan,
+    id: row.id, object: 'routine', agentId: row.agent_id, threadId, name: row.name, plan: row.plan,
     at: iso(row.at), cron: row.cron, until: iso(row.until),
     nextRunAt: iso(row.next_run_at), stopped: stoppedOf(row),
     last,

@@ -26,7 +26,7 @@ export type ChatEvent = { type: 'text'; delta: string } | { type: 'reasoning'; d
 export type BotStatus = 'running' | 'exited' | 'created'
 
 type Setup = { ctx: Omit<BotCtx, 'gateway'>; running: boolean; restart?: boolean }
-type Chat = { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal; id?: string; onTokens?: (tokens: number) => void }
+type Chat = { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal; webSearch?: boolean; id?: string; onTokens?: (tokens: number) => void }
 
 export type Loop = {
   setup(x: Setup): Promise<Change>

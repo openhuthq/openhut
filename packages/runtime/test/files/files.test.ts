@@ -11,7 +11,7 @@ type Run = Parameters<typeof computerFiles>[0]
 
 // Runs the real scripts, with the computer's /opt/data standing in a folder here.
 const runIn = (root: string): Run => async ({ spec, command, input }) => {
-  const ran = spawnSync(spec.entrypoint, command.map((word) => word.replace('/opt/data', root)), { input, encoding: 'utf8' })
+  const ran = spawnSync(spec.entrypoint, command.map((word) => word.replace('/opt/data', root)), { input, encoding: 'utf8', maxBuffer: 8 << 20 })
   return { code: ran.status ?? -1, stdout: ran.stdout.replaceAll(root, '/opt/data') }
 }
 const homeOf = (id: string) => `${data}/agents/${id}`
@@ -48,4 +48,22 @@ test('a file saved before the bot moved into its computer is still found on this
   writeFileSync(`${homeOf(id)}/home/old.txt`, 'old')
   assert.equal((await files.read({ id, path: 'home/old.txt' }))?.toString(), 'old')
   assert.deepEqual(await files.stat({ id, paths: ['home/old.txt'] }), [{ path: 'home/old.txt', size: 3 }])
+})
+
+test('a video larger than the command output limit keeps its header and tail', { skip }, async () => {
+  const { id, root, files } = places['in its computer']
+  const body = Buffer.alloc((9 << 20) + 1, 7)
+  body.write('ftyp', 4)
+  body.write('last', body.length - 4)
+  writeFileSync(`${root}/home/film.mp4`, body)
+  assert.deepEqual(await files.read({ id, path: 'home/film.mp4' }), body)
+})
+
+test('a partial read or changed file cannot become a chat attachment', async () => {
+  const read = (stdout: string) => computerFiles(async () => ({ code: 0, stdout })).read({ id: 'ag_insidebx', path: 'home/film.mp4' })
+  await assert.rejects(read('12345 8 now\nYWJj'), /incomplete/)
+  await assert.rejects(read('YWJj'), /incomplete/)
+  let part = 0
+  const files = computerFiles(async () => ({ code: 0, stdout: `4194305 ${++part} now\n${Buffer.alloc(part === 1 ? 4194304 : 1).toString('base64')}` }))
+  await assert.rejects(files.read({ id: 'ag_insidebx', path: 'home/film.mp4' }), /changed/)
 })

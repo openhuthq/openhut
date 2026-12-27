@@ -1,4 +1,4 @@
-export type AvatarState = 'idle' | 'thinking' | 'working' | 'waiting' | 'done' | 'sleep'
+export type AvatarState = 'idle' | 'activity' | 'thinking' | 'working' | 'waiting' | 'done' | 'sleep'
 export const COLORS: readonly { name: string; value: string; accent: string }[]
 export const HEADS: readonly { id: string; name: string; color: string; hz: number }[]
 export const STATES: readonly { id: AvatarState; name: string; hint: string }[]

@@ -14,7 +14,7 @@ import { ErrorNote } from '@/components/error-note'
 import { Loading } from '@/components/status'
 import { I } from '@/components/ui/icon'
 import { DialogCard } from '@/components/window'
-import { botPath } from '@/config/paths'
+import { botPath, threadRoute } from '@/config/paths'
 import { Face } from '@/components/bot-face'
 import { useRunRoutine, useStopRoutine, useUpdateRoutine, useRoutines } from '@/db/routines'
 import { Switch } from '@/components/ui/switch'
@@ -163,6 +163,9 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
           {routine.last.status === 'failed' && <I icon={CancelCircleIcon} size={15} className="mt-[3px] shrink-0 text-fail" />}
           {saidOf(routine.last)}
         </p>
+        {routine.threadId && <a href={threadRoute({ botId: bot.id, threadId: routine.threadId })} className="inline-flex w-fit items-center gap-1 py-1 text-sm font-medium text-hue-blue phone:min-h-11">
+          Open thread <I icon={ArrowRight01Icon} size={15} />
+        </a>}
       </div>}
     </div>
     <Feedback error={stop.error} message={`Couldn’t ${action.toLowerCase()} this routine. Check its schedule and try again.`} />

@@ -99,6 +99,54 @@ test('a routine from a chat runs in its own app thread, nothing is served to Her
   assert.equal(await routineService.cancel({ botId: 'ag_rtnfirst', id, reason: 'Paid' }), 'Stopped.')
 })
 
+test('a new routine result brings its existing thread to the end of Main even after the original link disappeared', async () => {
+  const botId = 'ag_rtnfirst'
+  const id = idOf(await routineService.schedule({ botId, input: { name: 'Check CRM', plan: 'Check.', cron: '0 9 * * *', origin: app } }))
+  const main = () => threadService.get({ actor: owner, id: botId, includeTasks: true })
+  const before = await threadService.unanswered({ threadId: botId, botId })
+  const run = async (text: string) => {
+    await db.updateTable('routine').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
+    await inboxService.tick()
+    await answer(text)
+  }
+  await run('One follow-up.')
+  const threadId = lastRun().threadId!
+  const root = (await threadService.get({ id: threadId })).root!
+  // A legacy Clear chat kept the root but hid it from the main snapshot.
+  await threadService.updateMetadata({ threadId: botId, messageId: root, change: value => ({ ...value, silent: true }) })
+  assert.ok(!(await main()).tasks?.some(task => task.id === threadId))
+  await run('[SILENT]')
+  assert.ok(!(await main()).tasks?.some(task => task.id === threadId))
+  await run('Two follow-ups.')
+  const restored = await main()
+  const task = restored.tasks?.find(task => task.id === threadId)
+  assert.equal(task?.preview, 'Two follow-ups.')
+  assert.equal(restored.messages.at(-1)?.id, task?.root)
+  assert.equal((await routineService.list({ actor: owner, botId })).find(row => row.id === id)?.threadId, threadId)
+  await threadService.card({ botId, threadId: botId, part: { type: 'data-test', id: 'later', data: {} } })
+  await run('[SILENT]')
+  assert.equal((await main()).messages.at(-1)?.role, 'assistant')
+  await run('Three follow-ups.')
+  const latest = await main()
+  assert.equal(latest.messages.at(-1)?.id, latest.tasks?.find(task => task.id === threadId)?.root)
+  assert.equal(latest.messages.filter(message => message.parts[0]?.text === 'Check CRM').length, 1)
+  assert.equal(latest.tasks?.find(task => task.id === threadId)?.replies, 3)
+  assert.deepEqual((await threadService.get({ id: threadId })).messages.map(message => message.role), ['assistant', 'assistant', 'assistant'])
+  assert.deepEqual(await threadService.unanswered({ threadId: botId, botId }), before)
+  const saved = await threadService.settleMain({ actor: owner, id: botId, lastMessageId: latest.messages.at(-1)!.id })
+  assert.equal(saved.savedChat, true)
+  assert.deepEqual((await main()).messages, [])
+  const previous = () => threadService.get({ actor: owner, id: saved.id, includeTasks: true })
+  assert.ok((await previous()).tasks?.some(task => task.id === threadId))
+  await run('Four follow-ups.')
+  const fresh = await main()
+  assert.equal(fresh.messages.length, 1)
+  assert.equal(fresh.tasks?.[0]?.id, threadId)
+  assert.equal(fresh.tasks?.[0]?.preview, 'Four follow-ups.')
+  assert.deepEqual((await previous()).messages, latest.messages)
+  await routineService.cancel({ botId, id, reason: 'Done' })
+})
+
 test('a quiet run says nothing, and the next run is shown the last post', async () => {
   const id = idOf(await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Watch #finance', plan: 'Check.', cron: '0 9 * * *', origin: slack } }))
   await db.updateTable('routine').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()

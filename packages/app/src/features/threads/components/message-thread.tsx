@@ -117,7 +117,7 @@ function SourceGroup({ bot, thread, source, title }: { bot: Bot; thread: Sourced
   return <Press onClick={() => navigate(href)}
     className={cn(!source && 'mt-3', 'group/activity flex min-w-0 max-w-full flex-col items-stretch gap-2 self-start rounded-none py-1 text-left')}>
     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-mute">
-      {source ? <SourceLine source={source} at={thread.createdAt} title={heading} linked={false} /> : <>
+      {source ? <SourceLine source={source} at={thread.source === 'routine' ? thread.lastReplyAt ?? thread.createdAt : thread.createdAt} title={heading} linked={false} /> : <>
         <span className="grid w-7 shrink-0 place-items-center">{coder ? <CoderMark coder={coder} size={19} /> : <I icon={Message01Icon} size={18} />}</span>
         <span className="text-sm font-medium text-ink">{coder ? CODER_LOOK[coder].name : bot.name}</span>
       </>}
@@ -133,7 +133,7 @@ function SourceGroup({ bot, thread, source, title }: { bot: Bot; thread: Sourced
         <I icon={ArrowRight01Icon} size={14} className="shrink-0 text-mute group-hover/activity:text-ink" />
       </span>
       {detail && detail !== heading && detail !== title && <span className="line-clamp-2 text-sm text-body wrap-anywhere">{detail}</span>}
-      {!!thread.replies && thread.replies > 1 && <span className="text-caption text-hue-blue">{thread.replies} replies</span>}
+      {!!thread.replies && (thread.replies > 1 || thread.source === 'routine') && <span className="text-caption text-hue-blue">{thread.replies === 1 ? '1 reply' : `${thread.replies} replies`}</span>}
     </span>
   </Press>
 }

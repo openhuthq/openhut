@@ -11,6 +11,7 @@ import { HttpError, messageOf } from '../platform/http-error.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { removal } from '../bots/removal.ts'
 
+const OLD_OUTPUT_LIMIT = 8 << 20
 const MAX_COPIES = 100
 const MAX_NAME_BYTES = 255
 const MAX_KEPT_BYTES = 2 * MAX_FILE_BYTES
@@ -49,7 +50,16 @@ export const chatFiles = {
     const name = uploadOf({ kind: 'file', name: inside })
     const row = name ? await uploadRow({ botId, name }) : await keptRow({ botId, threadId, inside })
     const saved = row ? await bytesOf({ botId, row }) : null
-    if (saved) return { body: saved }
+    if (saved && row) {
+      if (!name && Math.ceil(saved.length / 3) * 4 === OLD_OUTPUT_LIMIT && await awake(botId)) {
+        const body = await restoreTail({ botId, inside, name: row.name, saved }).catch((err: unknown) => {
+          log.warn({ event: 'thread.file_not_restored', agent: botId, error: messageOf(err) })
+          return saved
+        })
+        return { body }
+      }
+      return { body: saved }
+    }
     if (!await awake(botId)) return { asleep: true }
     const body = await bot.content.read(botId, { kind: 'file', name: inside })
     return body ? { body } : null
@@ -115,7 +125,7 @@ export const chatFiles = {
     for (const { ref, size } of found ?? []) {
       if (size > MAX_FILE_BYTES || total + size > MAX_KEPT_BYTES) continue
       const body = await within({ ms: until - Date.now(), work: bot.content.read(botId, ref) })
-      if (!body) continue
+      if (!body || body.length !== size) continue
       total += body.length
       const last = await db.selectFrom('chat_file').select(sql<string>`coalesce(md5, md5(body))`.as('md5')).where('agent_id', '=', botId).where('thread_id', '=', threadId).where('kind', '=', 'file').where('path', '=', ref.name).orderBy('created_at', 'desc').executeTakeFirst()
       if (last?.md5 === md5Of(body)) continue
@@ -128,6 +138,25 @@ export const chatFiles = {
     }
     return kept
   },
+}
+
+// Older Boat reads kept only the final 8 MiB of base64. Never replace a different revision at the same path.
+const restoring = new Map<string, Promise<Buffer>>()
+
+async function restoreTail({ botId, inside, name, saved }: { botId: string; inside: string; name: string; saved: Buffer }): Promise<Buffer> {
+  const key = keyOf({ botId, name })
+  const pending = restoring.get(key)
+  if (pending) return pending
+  const restore = async () => {
+    const body = await bot.content.read(botId, { kind: 'file', name: inside })
+    if (!body || body.length <= saved.length || !body.subarray(-saved.length).equals(saved)) return saved
+    await fileStore.put(key, body)
+    await db.updateTable('chat_file').set({ body: null, size: body.length, md5: md5Of(body) }).where('agent_id', '=', botId).where('name', '=', name).where('kind', '=', 'file').execute()
+    return body
+  }
+  const flight = restore().finally(() => restoring.delete(key))
+  restoring.set(key, flight)
+  return flight
 }
 
 async function awake(botId: string): Promise<boolean> {

@@ -3,7 +3,6 @@ import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { ToolCall, Work } from '@openhut/common/threads/thread.ts'
 import { Button } from '@/components/ui/button'
-import { Orb } from '@/features/threads/components/orb'
 import { ActivityTime } from '@/features/threads/components/live'
 import { Spinner } from '@/components/ui/spinner'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -19,11 +18,11 @@ import { ChatCard } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
 import { useBotTools, useConnections, useSetToolPermission } from '@/db/connections'
 import { connectionBrand } from '@/config/catalog'
-import { durationOf, hintOf, inputShown, kindOf, orbOf, splitLive, stackOf, workSummary, type StepKind } from '@/features/threads/steps'
+import { durationOf, hintOf, inputShown, kindOf, splitLive, stackOf, workSummary, type StepKind } from '@/features/threads/steps'
 
 export const PauseFollow = createContext<(() => void) | undefined>(undefined)
 
-export function WorkLine({ bot, compact, work, notes = [], live, answered, onRetry, activity }: { bot: Bot; compact?: boolean; work: Work; activity?: { from: number; stop: ReactNode }; notes?: string[]; live: boolean; answered: boolean; onRetry?: () => unknown }) {
+export function WorkLine({ bot, compact, work, notes = [], live, answered, onRetry, activity }: { bot: Bot; compact?: boolean; work: Work; activity?: { indicator: ReactNode; from: number; stop: ReactNode }; notes?: string[]; live: boolean; answered: boolean; onRetry?: () => unknown }) {
   const pause = useContext(PauseFollow)
   const onExpand = live ? undefined : pause
   const [expanded, setExpanded] = useState<boolean>()
@@ -47,7 +46,7 @@ export function WorkLine({ bot, compact, work, notes = [], live, answered, onRet
       <div className="flex min-w-0 items-center gap-2">
         {activity && <span className="sr-only" role="status">{bot.name} is working · {title}</span>}
         <CollapsibleTrigger aria-label={elapsed ? undefined : label} title={label} className={cn(STEP_LINE, 'group/work', STEP_FOCUS)}>
-          {activity && now && <Orb state={orbOf(now.tool)} size={20} />}
+          {activity?.indicator}
           {!summary && <Stack live={live} calls={work.calls} max={5} className="hidden @min-[420px]/work:flex" />}
           {!summary && !activity && (now ? <Square call={now} className="@min-[420px]/work:hidden" />
             : <Stack live={live} calls={work.calls} max={1} className="@min-[420px]/work:hidden" />)}

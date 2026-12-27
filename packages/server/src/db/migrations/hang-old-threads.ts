@@ -8,11 +8,11 @@ type Old = { org_id: string; id: string; agent_id: string; title: string; origin
 const metaOf = (message: ChatMessage): Record<string, unknown> => (message.metadata ?? {}) as Record<string, unknown>
 
 export async function hangOldThreads(): Promise<void> {
-  const emptied = await query(`delete from thread t where t.root_id is null and (t.key is null or t.key <> 'main' and t.key not like 'run:%') and not exists (select 1 from routine r where position(t.id in r.origin) > 0)
+  const emptied = await query(`delete from thread t where t.root_id is null and (t.key is null or t.key <> 'main' and t.key not like 'main:%' and t.key not like 'run:%') and not exists (select 1 from routine r where position(t.id in r.origin) > 0)
     and not exists (select 1 from message m where m.org_id = t.org_id and m.thread_id = t.id) and not exists (select 1 from delivery v where v.thread_id = t.id) and not exists (select 1 from delegation d where d.thread_id = t.id and d.coder is not null)`)
   const { rows } = await query<Old>(`select t.org_id, t.id, t.agent_id, t.title, t.origin, t.created_at,
       coalesce((select m.body from message m where m.org_id = t.org_id and m.thread_id = t.id order by m.id limit 1), '{}') as first
-    from thread t where t.root_id is null and (t.key is null or t.key <> 'main' and t.key not like 'run:%')
+    from thread t where t.root_id is null and (t.key is null or t.key <> 'main' and t.key not like 'main:%' and t.key not like 'run:%')
       and not exists (select 1 from delegation d where d.thread_id = t.id and d.coder is not null)`)
   const notes = await query<{ id: string; body: string }>(`select m.id, m.body from message m join agent a on a.id = m.thread_id where m.body like '%"moved":"th\\_%'`)
   const moved = notes.rows.map((row) => ({ id: row.id, meta: metaOf(JSON.parse(row.body) as ChatMessage) }))

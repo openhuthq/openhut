@@ -1,7 +1,7 @@
 import { tasksByRoot } from '@openhut/common/threads/activity.ts'
 import { queryOptions, useMutation, useQuery } from '@tanstack/react-query'
 import * as z from 'zod/mini'
-import { Deleted, List } from '@openhut/common/api.ts'
+import { List } from '@openhut/common/api.ts'
 import { Delegation } from '@openhut/common/threads/delegation.ts'
 import { ChatMessage } from '@openhut/common/threads/thread.ts'
 import { threadRoute } from '@/config/paths'
@@ -100,13 +100,21 @@ export function useStartThread() {
   })
 }
 
-export function useClearChat({ botId, threadId }: { botId: string; threadId: string }) {
+export function useSavedChats(botId: string) {
+  const open = useThreads().data ?? []
+  const archived = threads.use(settledIn(botId)).data ?? []
+  return [...open, ...archived].filter(thread => thread.agentId === botId && thread.savedChat)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+export function useSettleChat(botId: string) {
   return useMutation({
-    mutationFn: ({ uploads }: { uploads: string[] }) => request({ schema: Deleted('thread'), of: botId, path: threadPath(threadId), method: 'DELETE', body: { uploads } }),
-    onSuccess: () => {
-      client.setQueryData<ThreadWithMessages>(threadKey(threadId), (thread) => thread && { ...thread, messages: [], tasks: [] })
-      void threads.again()
+    mutationFn: (lastMessageId: string) => request({ schema: SourcedThread, of: botId, path: threadPath(botId) + '/settle', method: 'POST', body: { lastMessageId } }),
+    onSuccess: async (saved) => {
+      await threads.put(saved)
+      await threads.drop(botId)
     },
+    onSettled: () => client.invalidateQueries({ queryKey: threadKey(botId) }),
   })
 }
 

@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { BACKGROUND_CONTEXT as ctx, awaitWithContext } from '@earendil-works/chord/context'
 import { normalizeContext, createModels, createProvider, type Model, type ProviderStreams } from '@earendil-works/pi-ai'
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
+import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { CodemodeSandbox, type CodemodeRunOptions } from '@earendil-works/pi-codemode'
 import { GenerationTask, Harness, createRegistry, defineExtension, defineTool, hook, type Conversation, type Extension, type ToolRegistration, type ConversationId } from '@earendil-works/pi-durable'
@@ -24,11 +25,12 @@ import { config } from '../server/platform/config.ts'
 import { db } from '../server/platform/db.ts'
 import { orgScope } from '../server/platform/org-scope.ts'
 import { withCompleteImages } from './images.ts'
+import { type SearchTool, withWebSearch } from './web-search.ts'
 import { codexStreams } from './codex-api.ts'
 import { antigravityApi } from './antigravity-api.ts'
 
-type ModelApi = 'anthropic' | 'openai' | 'codex' | 'antigravity'
-const API: Record<ModelApi, string> = { anthropic: 'anthropic-messages', openai: 'openai-completions', codex: 'openai-codex-responses', antigravity: 'google-antigravity' }
+type ModelApi = 'anthropic' | 'openai' | 'responses' | 'codex' | 'antigravity'
+const API: Record<ModelApi, string> = { anthropic: 'anthropic-messages', openai: 'openai-completions', responses: 'openai-responses', codex: 'openai-codex-responses', antigravity: 'google-antigravity' }
 const jwtPart = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const CODEX_STAND_IN = `${jwtPart({ alg: 'none' })}.${jwtPart({ 'https://api.openai.com/auth': { chatgpt_account_id: 'openhut' } })}.gateway`
 const SERVER_HOST = config.host === '0.0.0.0' ? '127.0.0.1' : config.host
@@ -80,8 +82,8 @@ export const library = {
     }
   },
 
-  model({ botId, token, slots }: { botId: string; token: string; slots: Slots }) {
-    const { id, baseUrl, spec, streams, key } = modelParts(botId, token, slots)
+  model({ botId, token, slots, search }: { botId: string; token: string; slots: Slots; search?: SearchTool }) {
+    const { id, baseUrl, spec, streams, key } = modelParts(botId, token, slots, search)
     models.setProvider(createProvider({
       id, baseUrl, models: [spec], api: streams,
       auth: { apiKey: { name: 'OpenHut bot token', resolve: async () => ({ auth: { apiKey: key }, source: 'openhut' }) } },
@@ -90,17 +92,19 @@ export const library = {
   },
 }
 
-function modelParts(botId: string, token: string, slots: Slots) {
+function modelParts(botId: string, token: string, slots: Slots, search?: SearchTool) {
   const slot = slots.primary
-  const id = `openhut-${botId}`
+  // Title and review tasks can run alongside chat. Keep their provider registrations separate.
+  const id = search ? `openhut-${botId}` : `openhut-${botId}-plain`
   const gateway = config.cloud ? `http://${SERVER_HOST}:${config.port}/gateway` : `http://127.0.0.1:${config.gatewayPort}`
-  const { api, baseUrl, model } = routeOf({ gateway, slot })
+  const { api: route, baseUrl, model } = routeOf({ gateway, slot })
+  const api = search && slot.provider === 'openai' ? 'responses' : route
   const key = api === 'anthropic' ? `${CLAUDE_SEAT}${token}` : api === 'codex' ? CODEX_STAND_IN : token
   const spec = {
     id: model, name: model, api: API[api], provider: id, baseUrl,
-    input: ['text', 'image'], cost: COST, reasoning: api !== 'openai', ...api === 'anthropic' && { compat: { forceAdaptiveThinking: true } }, thinkingLevelMap: { xhigh: 'xhigh' }, contextWindow: slot.contextLength ?? CONTEXT_WINDOW, maxTokens: MAX_TOKENS,
+    input: ['text', 'image'], cost: COST, reasoning: route !== 'openai', ...api === 'anthropic' && { compat: { forceAdaptiveThinking: true } }, thinkingLevelMap: { xhigh: 'xhigh' }, contextWindow: slot.contextLength ?? CONTEXT_WINDOW, maxTokens: MAX_TOKENS,
   } as Model<string>
-  const streams = streamsOf({ api, token })
+  const streams = withWebSearch(streamsOf({ api, token }), search)
   return { id, baseUrl, spec, streams, key }
 }
 
@@ -154,6 +158,7 @@ function routeOf({ gateway, slot }: { gateway: string; slot: Slots['primary'] })
 function streamsOf({ api, token }: { api: ModelApi; token: string }): ProviderStreams {
   if (api === 'anthropic') return anthropicMessagesApi()
   if (api === 'openai') return openAICompletionsApi()
+  if (api === 'responses') return openAIResponsesApi()
   if (api === 'antigravity') return antigravityApi({ token })
   return codexStreams(token)
 }

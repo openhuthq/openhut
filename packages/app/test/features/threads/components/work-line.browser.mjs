@@ -19,6 +19,14 @@ try {
     const click = button => phone ? button.tap() : button.click()
     await summary.waitFor({ timeout: 30000 })
     await page.evaluate(() => document.fonts.ready)
+    for (const count of [0, 1]) {
+      await show({ main: true, count })
+      const face = reply.getByRole('img', { name: 'Scout' })
+      await face.locator('canvas').waitFor()
+      await show({ main: true, count, coder: 'codex' })
+      await face.waitFor({ state: 'detached' })
+      assert.equal(await reply.locator('[data-slot="creature"]').count(), 0)
+    }
     await show({ count: 0, waiting: true })
     await page.getByText('Waiting', { exact: true }).waitFor()
     await show({ count: 0, state: 'thinking', step: '' })

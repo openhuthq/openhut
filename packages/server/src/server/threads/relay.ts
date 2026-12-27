@@ -92,7 +92,7 @@ export async function relay({ agent: bot, session, message, writer, signal, work
     status = text
   }
   const timeout = AbortSignal.timeout(TURN_MS)
-  const events = autonomous.chat({ agent: bot, session, message: asked, system: CHAT_NOTE, signal: AbortSignal.any([signal, timeout]), id: message.id, onTokens })
+  const events = autonomous.chat({ agent: bot, session, message: asked, system: CHAT_NOTE, webSearch: true, signal: AbortSignal.any([signal, timeout]), id: message.id, onTokens })
   let since = Date.now()
   for await (const event of timedOut({ events, timeout, name: bot.name })) {
     if (event.type === 'error') throw new Error(modelFailure({ name: bot.name, message: event.message }))

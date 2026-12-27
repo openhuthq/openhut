@@ -1,7 +1,7 @@
 import { settings } from '../../server/platform/settings.ts'
 import { appCall, cut, jsonOf, quoted, readLog, type Adapter, type Call, type Json, type Read } from './adapter.ts'
 
-const DROP = new Set(['exec', '--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox'])
+const DROP = new Set(['exec', '--search', '--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox'])
 
 const flagsOf = (gateway: string) => [
   'model_provider=openhut', 'model_providers.openhut.name=OpenHut', `model_providers.openhut.base_url=${gateway}/u/codex`,
@@ -50,6 +50,6 @@ export const codex: Adapter = {
   tip: 'For images, ask it to save the file, then attach it with MEDIA:<path>. Good for a second opinion on a change the other coder made.',
   connected: () => !!settings.codexTokens(),
   env: ({ gateway, token }) => ({ CODEX_FLAGS: flagsOf(gateway), OPENAI_API_KEY: token, CODEX_API_KEY: token }),
-  line: ({ args, session, resume, threadId }) => `codex $CODEX_FLAGS ${appsFor(threadId)} exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox ${resume ? `resume ${session} ` : ''}${args.filter((arg) => !DROP.has(arg)).map(quoted).join(' ')}`,
+  line: ({ args, session, resume, threadId }) => `codex $CODEX_FLAGS ${appsFor(threadId)} --search exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox ${resume ? `resume ${session} ` : ''}${args.filter((arg) => !DROP.has(arg)).map(quoted).join(' ')}`,
   read: (log) => readLog({ log, event }),
 }

@@ -54,6 +54,8 @@ const REST = {
   tall: 1,
   squint: 0,
   speed: 1,
+  activity: 0,
+  sparkle: 0,
   dots: 0,
   burst: 0,
   zzz: 0,
@@ -88,6 +90,32 @@ function glance(t, every, at) {
     b = at(s),
     e = smooth((t - s * every) / 0.15)
   return [mix(a[0], b[0], e), mix(a[1], b[1], e)]
+}
+
+// A close-up for the chat status line. Read across, glance up, then
+// settle back into the next pass. Keep this out of the public pose picker.
+const ACTIVITY = {
+  id: 'activity',
+  pose({ age, seed, t, wave }) {
+    const phase = age % 3.6
+    const up = smooth((phase - 2.12) / 0.28) * smooth((3.3 - phase) / 0.32)
+    const scan = glance(age, 0.6, (i) => [i % 2 ? 0.82 : -0.68, 0.48])
+    const bounce = wave(1.12)
+    return {
+      activity: 1,
+      gx: mix(scan[0], 0.85, up),
+      gy: mix(scan[1], -0.95, up),
+      roll: 4 * wave(2.24) - 7 * up,
+      lift: 2.8 * bounce + 5 * up,
+      sx: 1 - 0.025 * bounce,
+      sy: 1 + 0.04 * bounce,
+      squint: 0.18 - 0.32 * up,
+      shut: blinkAt(seed, t),
+      speed: 1.1,
+      sparkle: smooth((phase - 2.32) / 0.22) * smooth((3.14 - phase) / 0.36),
+      heed: 0,
+    }
+  },
 }
 
 const STATES = [
@@ -284,7 +312,7 @@ function mount(host, options) {
   // Busy sidebar faces animate on their own. Only the hovered row follows the pointer.
   const staticImage = () => me.o.still || reduced.matches
   const hovered = () => pointer.on && me.state.id !== 'sleep' && hoverTarget.matches(':hover')
-  const frozen = () => staticImage() || (hoverTarget && me.state.id !== 'thinking' && me.state.id !== 'working' && !hovered())
+  const frozen = () => staticImage() || (hoverTarget && me.state.id !== 'thinking' && me.state.id !== 'working' && me.state !== ACTIVITY && !hovered())
   me.animating = () => !frozen() || (!staticImage() && me.look[2] > 0.01)
   hoverTarget?.addEventListener('pointermove', requestFrame, { passive: true })
   const poseAt = ({ state, since }, time) => {
@@ -302,6 +330,8 @@ function mount(host, options) {
     if (still)
       Object.assign(pose, {
         lift: 0,
+        activity: 0,
+        sparkle: 0,
         burst: 0,
         gx: state.id === 'idle' ? 0 : pose.gx,
         gy: state.id === 'idle' ? 0 : pose.gy,
@@ -391,6 +421,8 @@ function mount(host, options) {
     const [tx, ty] = me.turn
     const perk = p.burst ? Math.sin(p.burst * Math.PI) : 0
     const jiggle = frozen() ? 0 : Math.max(0, 1 - (performance.now() / 1000 - me.poked) * 1.6)
+    // Each character works with its own moving parts, even at chat size.
+    const busy = p.activity
     const wiggle = 5 * wave + 9 * perk + 14 * jiggle
     // Clip a single shade to each moving part. A negative depth gives inset ears a shaded upper lip.
     const fillPart = (path, depth) => {
@@ -481,7 +513,7 @@ function mount(host, options) {
     switch (id) {
       case 'mimo':
         pair((s) =>
-          pivot(38, 38, wiggle - s * tx * 8 + beat * s * 3 - p.zzz * 18, () => {
+          pivot(38, 38, wiggle + busy * (12 * wave + s * 9 * beat) - s * tx * 8 + beat * s * 3 - p.zzz * 18, () => {
             ctx.lineWidth = 5.6
             ctx.strokeStyle = ctx.fillStyle
             ctx.beginPath()
@@ -499,7 +531,7 @@ function mount(host, options) {
         break
       case 'kiko':
         pair((s) =>
-          pivot(27, 51, wiggle + s * tx * 4, () => {
+          pivot(27, 51, wiggle + busy * 13 * beat + s * tx * 4, () => {
             ctx.fillStyle = me.accent
             pivot(25, 44, beat * 5 - 8 * p.zzz, () => oval(18, 38, 8, 16, -0.78))
             oval(16, 50, 15, 8.5)
@@ -511,7 +543,7 @@ function mount(host, options) {
         break
       case 'pip':
         pair((s) =>
-          pivot(38, 41, wiggle + s * beat * 4 - s * 7 - p.zzz * 12, () => {
+          pivot(38, 41, wiggle + busy * 23 * Math.max(0, s * wave) ** 3 + s * beat * 4 - s * 7 - p.zzz * 12, () => {
             shape('M47 41 C43 17 24 3 12 15 C1 26 7 52 17 52 C26 52 24 36 34 47Z', 2.5)
             ctx.fillStyle = me.accent
             shape('M32 31 C23 16 12 22 12 36 C12 47 18 49 21 41 Q25 30 32 31Z', -2)
@@ -521,16 +553,24 @@ function mount(host, options) {
         eyes(50, 59, 9.8)
         break
       case 'rolo':
-        pivot(50, 53, -17 + 3 * wave, () => {
+        pivot(50, 53, -17 + (3 + 11 * busy) * wave, () => {
           ctx.lineWidth = 6
           ctx.strokeStyle = '#b5b4bb'
           ctx.beginPath()
           ctx.ellipse(50, 56, 45, 13, 0, Math.PI, TAU)
           ctx.stroke()
+          const orbit = t * 0.56
+          const moon = () => {
+            ctx.fillStyle = me.accent
+            oval(50 + 45 * Math.cos(orbit), 56 + 13 * Math.sin(orbit), 6 * busy, 6 * busy)
+            ctx.fillStyle = me.o.color
+          }
+          if (busy && Math.sin(orbit) < 0) moon()
           oval(50, 53, 30, 30, 0, 5)
           ctx.beginPath()
           ctx.ellipse(50, 56, 45, 13, 0, 0, Math.PI)
           ctx.stroke()
+          if (busy && Math.sin(orbit) >= 0) moon()
         })
         eyes(50, 49, 9.5)
         break
@@ -538,9 +578,9 @@ function mount(host, options) {
         for (let i = 0; i < 4; i++) {
           const x = 24.5 + i * 17
           const a = frozen() ? 0 : Math.sin(t + i * 1.5)
-          pivot(x, 56, 8 * a, () => {
+          pivot(x, 56, (8 + 16 * busy) * a, () => {
             ctx.fillStyle = me.accent
-            oval(x, 63, 8, 19 + (i === 1 || i === 2 ? 6 : 0) + a * 3)
+            oval(x, 63, 8, 19 + (i === 1 || i === 2 ? 6 : 0) + a * (3 + 4 * busy))
           })
         }
         shape(
@@ -549,7 +589,7 @@ function mount(host, options) {
         eyes(50, 45, 10.5)
         break
       case 'fig':
-        pivot(50, 39, wiggle + tx * 10, () => {
+        pivot(50, 39, wiggle + tx * 10 + busy * 19 * wave, () => {
           ctx.fillStyle = me.accent
           shape('M50 41 C22 40 11 7 28 11 C44 14 48 21 50 31 C54 8 82 2 79 14 C76 30 64 40 50 41Z', 2.8)
         })
@@ -558,7 +598,7 @@ function mount(host, options) {
         break
       case 'tutti':
         pair((s) =>
-          pivot(29, 59, wiggle + beat * s * 9 - p.zzz * 20, () => {
+          pivot(29, 59, wiggle + beat * s * (9 + 16 * busy) - p.zzz * 20, () => {
             shape('M37 69 Q10 67 12 40 L22 38 Q21 52 37 51Z', 2)
             ctx.fillStyle = me.accent
             shape('M16 49 C3 47 0 30 6 22 Q8 19 11 23 L18 32 L24 23 Q27 19 29 24 C35 36 29 51 16 49Z', 3.2)
@@ -569,7 +609,7 @@ function mount(host, options) {
         eyes(50, 52, 9.5, 3.55)
         break
       case 'nori':
-        pivot(50, 50, wiggle, () => {
+        pivot(50, 50, wiggle + busy * 12 * t, () => {
           for (let i = 0; i < 7; i++) pivot(50, 50, (360 * i) / 7, () => oval(50, 30, 16, 22))
           ctx.fillStyle = me.accent
           const radius = 24 + beat * 0.6
@@ -579,7 +619,7 @@ function mount(host, options) {
         break
       case 'sagu':
         pair((s) =>
-          pivot(34, 56, wiggle + s * beat * 4, () => {
+          pivot(34, 56, wiggle + s * (beat * 4 + busy * 21 * wave), () => {
             ctx.strokeStyle = ctx.fillStyle
             ctx.lineJoin = ctx.lineCap = 'round'
             ctx.lineWidth = 16
@@ -607,7 +647,7 @@ function mount(host, options) {
             shape('M40 38 C28 55 3 37 14 14 Q17 8 20 15 C24 26 38 21 40 38Z', 2.8)
           }),
         )
-        for (let i = 0; i < 4; i++) oval(23 + 18 * i, 71, 8.5, 12 + Math.sin(t + i * Math.PI) * 2)
+        for (let i = 0; i < 4; i++) oval(23 + 18 * i, 71, 8.5, 12 + Math.sin(t + i * Math.PI) * (2 + 5 * busy))
         shape('M12 59 Q12 28 42 28 H58 Q88 28 88 59 Q88 74 72 74 H28 Q12 74 12 59Z')
         pair(() => {
           ctx.fillStyle = me.accent
@@ -617,7 +657,7 @@ function mount(host, options) {
         break
       case 'vesper':
         pair((s) =>
-          pivot(32, 50, wiggle + beat * 4 + s * tx * 6 - p.zzz * 21, () => {
+          pivot(32, 50, wiggle + beat * 4 + s * tx * 6 + busy * (s * wave * 10 - 9) - p.zzz * 21, () => {
             shape('M42 40 C31 32 18 10 10 12 C1 15 4 59 33 66Z', 3)
             ctx.fillStyle = me.earColor
             shape('M36 46 C28 39 18 23 13 23 C9 24 15 52 30 57Z', -2.2)
@@ -628,6 +668,7 @@ function mount(host, options) {
         break
       case 'pogo':
         pivot(50, 68, beat * 9, () => oval(50, 70, 17, 20, 0, 3))
+        ctx.translate(0, -busy * 9 * wave)
         shape('M7 48 C7 31 28 12 50 12 C72 12 93 31 93 48 C93 61 82 64 50 64 C18 64 7 61 7 48Z')
         eyes(50, 42, 10.5)
         break
@@ -647,6 +688,20 @@ function mount(host, options) {
       t = still ? 1 : time + noise(seed, 5) * 5,
       big = small ? 1.5 : 1,
       { head } = me.o
+    if (p.sparkle > 0.01) {
+      ctx.save()
+      ctx.translate(94, 9 - 4 * p.sparkle)
+      ctx.scale(p.sparkle, p.sparkle)
+      ctx.fillStyle = me.accent
+      ctx.beginPath()
+      ctx.moveTo(0, -13)
+      for (let i = 0; i < 4; i++) {
+        ctx.quadraticCurveTo(1.5, -1.5, 13, 0)
+        ctx.rotate(TAU / 4)
+      }
+      ctx.fill()
+      ctx.restore()
+    }
     if (p.dots > 0.01)
       for (let i = 0; i < 3; i++) {
         // a thought, rising from small to large
@@ -694,7 +749,7 @@ function mount(host, options) {
       me.accent = COLORS.find((c) => c.value === me.o.color)?.accent ?? me.o.color
       me.earColor = me.o.color === '#e8e5f8' ? me.accent : `color-mix(in srgb, ${me.o.color} 55%, white)`
     }
-    const state = STATES.find((s) => s.id === me.o.state) ?? STATES[0]
+    const state = me.o.state === ACTIVITY.id ? ACTIVITY : STATES.find((s) => s.id === me.o.state) ?? STATES[0]
     if (me.state && state !== me.state) {
       // Mid-change, go on from the pose on screen instead of jumping.
       me.from = me.from ? { pose: me.shown } : { state: me.state, since: me.since }

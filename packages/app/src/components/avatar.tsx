@@ -14,7 +14,7 @@ type Props = {
 
 export function Avatar({ head, color, state = 'idle', still: fixed, size, className, fallback }: Props) {
   const touch = useMedia(TOUCH)
-  const still = fixed || touch
+  const still = fixed || (touch && state !== 'activity')
   const host = useRef<HTMLSpanElement>(null)
   const avatar = useRef<ReturnType<typeof mount> | null>(null)
   useLayoutEffect(() => {
