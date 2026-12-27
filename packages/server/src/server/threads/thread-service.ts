@@ -187,7 +187,11 @@ export const threadService = {
       .innerJoin('thread as t', 't.id', 'd.thread_id').select(['t.id', 't.title', 'd.coder', 'd.status', 't.steps'])
       .where('d.parent_id', '=', id).where('d.lead_id', '=', chat.agent.id).where('t.agent_id', '=', chat.agent.id)
       .where('d.coder', 'is not', null).orderBy('d.answered_at', 'desc').limit(12).execute() : []
-    return { entries, before: rows.length > size ? page[0]?.id : undefined, runs: runs.flatMap(run => isCoder(run.coder) ? [{ ...run, coder: run.coder }] : []) }
+    // A progress update in Main creates a task without moving the conversation.
+    // Project its answer only in detail, never into the task's input or reply count.
+    const answer = !before && !runs.length && !entries.length && chat.row?.root_id && chat.row.channel === 'web'
+      ? await answerInMain(chat.agent, id, chat.row.root_id) : undefined
+    return { entries, ...answer && { answer }, before: rows.length > size ? page[0]?.id : undefined, runs: runs.flatMap(run => isCoder(run.coder) ? [{ ...run, coder: run.coder }] : []) }
   },
 
   async get({ id, actor, includeTasks }: { id: string; actor?: Caller; includeTasks?: boolean }): Promise<ThreadWithMessages> {
@@ -684,7 +688,7 @@ export const threadService = {
       await trx.deleteFrom('thread').where('id', '=', id).execute()
       if (chat.row) await trx.deleteFrom('thread_member').where('thread_id', '=', id).execute()
     })
-    cache.delete(id)
+    invalidateMessages(chat, said.map(each => each.message))
     emit({ name: 'thread.deleted', actor, target: { type: 'thread', id, agentId: bot.id } })
     const sent = said.flatMap((each) => filesOf(each.message)).map((file) => file.url)
     const left = await db.selectFrom('message').select('body').where((eb) => eb.or([eb('thread_id', '=', id), eb('id', '=', chat.row?.root_id ?? '')])).execute()
@@ -777,7 +781,7 @@ export const threadService = {
       answeredHere.delete(`${chat.id}:${replier({ message: reply.message, lead: chat.agent.id })}`)
       await db.deleteFrom('message').where('id', '=', reply.id).execute()
     }
-    if (trailing.length) cache.delete(chat.id)
+    if (trailing.length) invalidateMessages(chat, trailing.map(each => each.message))
     if (!asked) return { agentId: (trailing.length === 1 && replier({ message: trailing[0].message, lead: chat.agent.id })) || chat.agent.id }
     const text = textOf(asked)
     const to = await taggedFor({ actor, text })
@@ -854,6 +858,7 @@ export const threadService = {
       .where('body', '=', stored.body).returning('id').executeTakeFirst()
     if (!claim) throw new HttpError(409, 'The draft changed or was already sent.')
     cache.delete(threadId)
+    notifyTasks(threadId, [message])
     emit({ name: 'thread.updated', target: { type: 'thread', id: threadId, agentId: threadId } })
   },
 
@@ -864,7 +869,7 @@ export const threadService = {
     const metadata = found.message.metadata && typeof found.message.metadata === 'object' ? found.message.metadata as Record<string, unknown> : {}
     const message = { ...found.message, metadata: change(metadata) }
     await db.updateTable('message').set({ body: JSON.stringify(message) }).where('id', '=', messageId).execute()
-    cache.delete(chat.id)
+    invalidateMessages(chat, [found.message, message])
     emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
   },
 
@@ -1202,6 +1207,20 @@ function keepSaid({ id, rows }: { id: string; rows: Promise<{ id: string; body: 
   return found
 }
 
+async function answerInMain(agent: BotRow, task: string, root: string) {
+  // Settling Main moves the root and reply together into a saved chat.
+  const source = await db.selectFrom('message as m').leftJoin('thread as t', 't.id', 'm.thread_id')
+    .select(['m.thread_id', 't.key', 't.agent_id']).where('m.id', '=', root).executeTakeFirst()
+  if (!source || (source.thread_id !== agent.id && (source.agent_id !== agent.id || !isSavedChat(source)))) return
+  const main = await saidOf({ id: source.thread_id, agent })
+  const reply = main.findLast(({ message }) => {
+    if (message.role !== 'assistant') return false
+    const meta = metaOf(message)
+    return meta.taskId === task && meta.answered === root && !meta.privateDraft && !meta.silent && !meta.notice && !meta.failed && !meta.stopped
+  })
+  return reply && replyText(withoutPlumbing(reply.message).parts).trim()
+}
+
 // Only a delegation from Main has an overheard copy of the person's prompt.
 // Keep a single stored answer in the task. Copying it into Main's turn history
 // would advance cutOf() past unrelated requests that are still waiting.
@@ -1264,11 +1283,23 @@ async function surfaceRoutine({ id, agent }: Chat) {
   emit({ name: 'thread.updated', target: { type: 'thread', id: agent.id, agentId: agent.id } })
 }
 
+// Main owns the messages, but task history also reads their answers and drafts.
+function invalidateMessages(chat: Chat, messages: ChatMessage[]) {
+  cache.delete(chat.id)
+  if (!chat.row || isSavedChat(chat.row)) notifyTasks(chat.agent.id, messages)
+}
+
+function notifyTasks(agentId: string, messages: ChatMessage[]) {
+  for (const id of new Set(messages.map(message => metaOf(message).taskId))) {
+    if (typeof id === 'string') emit({ name: 'thread.updated', target: { type: 'thread', id, agentId } })
+  }
+}
+
 async function write({ chat, message: given, session }: { chat: Chat; message: ChatMessage; session?: string }): Promise<void> {
   const message = await withBotMentions({ chat, message: given })
   const body = JSON.stringify(message)
   await db.insertInto('message').values({ id: message.id, thread_id: chat.id, body, session: session ?? null }).onConflict((oc) => oc.column('id').doUpdateSet({ body, ...session && { session } })).execute()
-  cache.delete(chat.id)
+  invalidateMessages(chat, [message])
   if (chat.row) await db.updateTable('thread').set({ archived_at: null }).where('id', '=', chat.id).where('archived_at', 'is not', null).execute()
   if (chat.row) await threadMembers.revive(chat.id)
   emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })

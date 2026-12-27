@@ -41,13 +41,16 @@ export function WindowClose({ onClose }: { onClose: () => void }) {
 
 export function AppWindow({ label, back = 'Back', nav, onClose, onEscape, children }: { label: string; back?: string; nav?: ReactNode; onClose: () => void; onEscape?: () => void; children: ReactNode }) {
   const phone = useMedia(PHONE)
-  return <Dialog size={phone ? 'full' : 'window'} label={label} onClose={onClose} onEscape={onEscape} className="phone:flex-col">
+  const sidebar = !phone && !!nav
+  const content = <section aria-label={label} className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col text-sm phone:overflow-clip', sidebar && 'mx-auto w-full max-w-[820px] pt-5 max-[840px]:pt-0')}>
+    {!phone && !sidebar && <WindowClose onClose={onClose} />}
+    {children}
+  </section>
+  return <Dialog size={phone ? 'full' : 'window'} label={label} onClose={onClose} onEscape={onEscape}
+    className={sidebar ? 'm-0 h-dvh max-h-none w-full animate-none rounded-none bg-sidebar pt-(--titlebar) shadow-none' : 'phone:flex-col'}>
     <InWindow value={back}><SheetClose value={onClose}>
       {nav}
-      <section aria-label={label} className="relative flex min-h-0 min-w-0 flex-1 flex-col text-sm phone:overflow-clip">
-        {!phone && <WindowClose onClose={onClose} />}
-        {children}
-      </section>
+      {sidebar ? <div className="my-3 mr-3 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-hair bg-canvas desktop:m-0 desktop:rounded-none desktop:border-0 desktop:border-l">{content}</div> : content}
     </SheetClose></InWindow>
   </Dialog>
 }

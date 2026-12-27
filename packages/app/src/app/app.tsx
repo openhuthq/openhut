@@ -1,7 +1,7 @@
 import { lazyRetry, lazyView } from '@/components/error-boundary'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { notice } from '@/lib/toast'
-import { linkToken, routeOf } from '@/app/routes'
+import { hasParentEntry, linkToken, routeOf } from '@/app/routes'
 import { Gate } from '@/app/gate'
 import { Shell, type ShellRoute } from '@/app/layout/shell'
 import { useMe } from '@/db/people'
@@ -45,7 +45,10 @@ function SignedIn({ path }: { path: string }) {
   useLinkedNote()
   const resuming = useMemo(() => me.data && path === '/' ? pendingApp.take() : undefined, [me.data, path])
   useEffect(() => { if (resuming) location.replace(resuming) }, [resuming])
-  const close = () => navigate(background.current.path)
+  const close = () => {
+    if (hasParentEntry(history.state?.from, background.current.path)) history.back()
+    else navigate(background.current.path, true)
+  }
   // One SettingsView for /settings/* and /connections, so moving to Apps swaps content instead of closing and reopening.
   let settings: string | undefined
   if (route.page === 'settings') settings = route.tab

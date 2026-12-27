@@ -1,4 +1,7 @@
-import { Fragment, useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
+import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
+import { SIDEBAR_WIDTH } from '@/app/layout/sidebar-row'
+import { Button } from '@/components/ui/button'
 import { PHONE, useMedia } from '@/lib/media'
 import { afterPageChange, PhoneHeader, PushList } from '@/components/push-list'
 import { stepOf } from '@/lib/models'
@@ -13,7 +16,7 @@ import { cn } from '@/lib/utils'
 import { AppsSettings, AppsSheet, GitHubDialogs, GitHubRow } from '@/features/connections'
 import { ModelsSettings, ModelsStep } from '@/features/models'
 import { PeopleSettings } from '@/features/people'
-import { MemorySettings, AdminSettings, BillingSettings, ComputersSettings, ConnectButton, ConnectedApps, GeneralSettings, NotificationSettings, PhoneSettings, ProfileSettings, SecuritySettings, UpdatesSettings, UsageReport, VoiceSettings, tabsFor, useUpdatesHere } from '@/features/settings'
+import { MemorySettings, AdminSettings, BillingSettings, ComputersSettings, ConnectButton, ConnectedApps, GeneralSettings, NotificationSettings, PhoneSettings, ProfileSettings, SecuritySettings, UpdatesSettings, UsageReport, VoiceSettings, sidebarGroups, tabsFor, useUpdatesHere } from '@/features/settings'
 
 export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: () => void }) {
   const phone = useMedia(PHONE)
@@ -59,20 +62,14 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
   if (tab === 'subscriptions') return <Redirect to={`/settings/models${location.search}`} />
   if (tab === 'updates') return <Redirect to="/settings/admin" />
   if (!current && tab) return <Redirect to="/settings" />
-  const nav = <nav aria-label="Settings" className="no-scrollbar flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-hair bg-sidebar px-3 py-6 max-[840px]:w-[180px]">
-    {tabs.map(({ slug, name, icon, hue, scope, external, href = `/settings/${slug}` }, index) => <Fragment key={slug}>
-      {tabs[index - 1]?.scope !== scope && <span className={cn('px-3 pb-1 text-xs font-medium text-mute phone:hidden', index > 0 && 'pt-4')}>{scope === 'you' ? 'You' : 'Organization'}</span>}
-      <a href={href} aria-current={slug === tab ? 'page' : undefined} {...external ? { target: '_blank', rel: 'noreferrer' } : { onClick: (event: MouseEvent) => { event.preventDefault(); navigate(href, true) } }}
-        className={cn('flex min-h-10 shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-ink no-underline hover:bg-hover', slug === tab && 'bg-picked font-medium hover:bg-picked')}><I icon={icon} size={18} className={hue} /><span className="truncate">{name}</span>{external && <span className="ml-auto text-xs text-mute">↗</span>}</a>
-    </Fragment>)}
-  </nav>
-  if (tab === 'memory') return <AppWindow label="Settings" nav={phone ? undefined : nav} onClose={onClose}>
+  const nav = !phone && <SettingsSidebar tabs={tabs} tab={tab} onClose={onClose} />
+  if (tab === 'memory') return <AppWindow label="Settings" nav={nav} onClose={onClose}>
     <MemorySettings />
   </AppWindow>
   const step = tab === 'models' ? stepOf(opened) : undefined
   const apps = section === 'connections' && Boolean(sheet)
   if (phone && !current) return <AppWindow label="Settings" onClose={onClose}>
-    <PushList scrollKey="settings" label="Settings" head="Settings" items={tabs} group={(item) => item.scope === 'you' ? 'You' : 'Organization'} onPick={(slug) => navigate(`/settings/${slug}`)} />
+    <PushList scrollKey="settings" label="Settings" head="Settings" items={tabs} group={(item) => item.group === 'You' ? 'You' : 'Organization'} onPick={(slug) => navigate(`/settings/${slug}`)} />
   </AppWindow>
   if (phone && current && section === 'settings') return <AppWindow label="Settings" back={current.name} onClose={step ? () => open() : onClose}>
     {step ? <ModelsStep key={step} id={step} /> : <div data-page className="flex min-h-0 flex-1 flex-col">
@@ -86,7 +83,7 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
     <PhoneHeader label="Apps" title="Apps" />
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-5"><Tab tab="apps" opened={opened} /></div>
   </AppWindow>
-  return <AppWindow label="Settings" back={step ? current?.name ?? 'AI Providers' : new URLSearchParams(location.search).has('for') ? 'Add an app' : 'Apps'} nav={phone ? undefined : nav} onClose={onClose}>
+  return <AppWindow label="Settings" back={step ? current?.name ?? 'AI Providers' : new URLSearchParams(location.search).has('for') ? 'Add an app' : 'Apps'} nav={nav} onClose={onClose}>
     {step && <ModelsStep key={step} id={step} />}
     {!step && apps && <AppsSheet />}
     {!step && !apps && <>
@@ -102,6 +99,29 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
       </div>
     </>}
   </AppWindow>
+}
+
+function SettingsSidebar({ tabs, tab, onClose }: { tabs: ReturnType<typeof tabsFor>; tab: string; onClose: () => void }) {
+  const follow = (event: MouseEvent, href: string) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    navigate(href, true)
+  }
+  return <nav aria-label="Settings" className={cn('flex shrink-0 flex-col px-3 py-4 max-[840px]:w-[180px]', SIDEBAR_WIDTH)}>
+    <Button variant="quiet" size="sm" onClick={onClose} className="mb-2 self-start">
+      <I icon={ArrowLeft01Icon} size={16} />Back to app
+    </Button>
+    <div className="no-scrollbar min-h-0 overflow-y-auto">
+      {sidebarGroups(tabs).map(({ group, items }) => <div key={group} role="group" aria-label={group} className="mb-4 last:mb-0">
+        <div className="px-3 py-1 text-xs font-medium text-mute">{group}</div>
+        {items.map(({ slug, name, icon, hue, external, href = `/settings/${slug}` }) =>
+          <a key={slug} href={href} aria-current={slug === tab ? 'page' : undefined} {...external ? { target: '_blank', rel: 'noreferrer' } : { onClick: (event: MouseEvent) => follow(event, href) }}
+            className={cn('flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-sm text-ink no-underline hover:bg-hover', slug === tab && 'bg-picked font-medium hover:bg-picked')}>
+            <I icon={icon} size={18} className={hue} /><span className="truncate">{name}</span>{external && <span className="ml-auto text-xs text-mute">↗</span>}
+          </a>)}
+      </div>)}
+    </div>
+  </nav>
 }
 
 function AdminPage({ children }: { children: ReactNode }) {

@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { navigate, useSearch } from '@/lib/router'
 import { botPath, threadRoute } from '@/config/paths'
-import { botActivity } from '@openhut/common/threads/activity.ts'
+import { botActivity, mainTask } from '@openhut/common/threads/activity.ts'
 import { useBotsLive } from '@/db/presence'
 import { CreditAlert } from '@/components/credit-alert'
 import { PageHeader } from '@/components/ui/page-header'
@@ -49,7 +49,8 @@ import { onceLoaded } from '@/lib/loaded'
 import { useBotPose, useJoinThread, usePresence } from '@/db/presence'
 import { doneText } from '@/features/threads/components/webhook-setup-card'
 import { webhookOf } from '@/features/threads/components/webhook-message'
-import { MessageThread, TaskHistory } from '@/features/threads/components/message-thread'
+import { MessageThread } from '@/features/threads/components/message-thread'
+import { TaskHistory } from './task-history'
 import { StoppedLine, ChatAsks, ChatFiles, Day, Message, changesOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, SettleChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
@@ -276,11 +277,6 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
   const threads = useThreads()
   const board = useBotsLive().get(bot.id)
   const work = botActivity(bot.id, board, threads.data ?? [])
-  useEffect(() => {
-    if (thread.id !== bot.id) return
-    const latest = thread.messages.at(-1)?.metadata as { taskId?: string } | undefined
-    if (latest?.taskId) void client.invalidateQueries({ queryKey: ['history', latest.taskId] })
-  }, [client, thread.id, bot.id, thread.messages])
   const selected = threads.data?.find(t => t.id === target && t.agentId === bot.id)
   const nameOf = (id: string) => bots?.find((each) => each.id === id)?.name
   const lead = nameOf(thread.lead)
@@ -310,6 +306,8 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
     return going && busy && stopOne ? onStopRow : undefined
   }
   const progress = threads.data?.find((each) => each.id === thread.id)?.progress ?? thread.progress
+  const inline = thread.root ? undefined : progress
+  const doing = mainTask(board) === thread.id ? work.items.find(item => item.id === thread.id)?.detail : undefined
   const placeOf = (iso?: string) => {
     const time = Date.parse(iso ?? '') || Infinity
     for (let at = rows.length - 1; at >= 0; at--) {
@@ -318,8 +316,8 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
     }
     return -1
   }
-  const plan = progress?.steps.length ? placeOf(progress.at) : -1
-  const links = progress?.links.map((link) => ({ link, at: placeOf(link.at) })) ?? []
+  const plan = inline?.steps.length ? placeOf(inline.at) : -1
+  const links = inline?.links.map((link) => ({ link, at: placeOf(link.at) })) ?? []
   const settleChat = useSettleChat(bot.id)
   const lastId = thread.messages.at(-1)?.id
   const settle = thread.id === bot.id && bot.canEdit && lastId && <SettleChat
@@ -384,12 +382,11 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
         if (index === undefined) return null
         const continued = thread.id !== bot.id && continuesReply(rows[at - 1], message, thread.lead)
         const shownMessage = <Message continued={continued} delivery={delivery} bot={bot} thread={thread} message={retries.current.has(message.id) ? { ...message, parts: [] } : row.live ? asShown(message) : results?.get(message) ?? message} done={setupsDone({ message, index })} seen={message === mine} entering={optimistic.includes(message)} live={(row.live && !stopping && !cutting) || retries.current.has(message.id)} step={row.live && !cutting && status ? status : retries.current.has(message.id) ? 'Thinking' : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={!thread.parentId && !thread.root && !row.live && !retries.current.has(message.id) && retryFor(message) ? onRetryRow : undefined} onStop={stopOf({ message, going: (row.live && !cutting) || retries.current.has(message.id) })} />
-        return <Fragment>{(thread.id === bot.id || thread.savedChat) && !row.live ? <MessageThread thread={tasks.get(message.id)} bot={bot} message={message} select={setTarget}>{shownMessage}</MessageThread> : shownMessage}{links.filter((each) => each.at === at).map(({ link }) => <LinkLine main={thread.id === bot.id} key={link.url} link={link} />)}{at === plan && progress && <PlanCard main={thread.id === bot.id} progress={progress} />}</Fragment>
+        return <Fragment>{(thread.id === bot.id || thread.savedChat) && !row.live ? <MessageThread thread={tasks.get(message.id)} bot={bot} message={message} select={setTarget}>{shownMessage}</MessageThread> : shownMessage}{links.filter((each) => each.at === at).map(({ link }) => <LinkLine main={thread.id === bot.id} key={link.url} link={link} />)}{at === plan && inline && <PlanCard main={thread.id === bot.id} progress={inline} />}</Fragment>
       }}</Rows>
     </> : thread.id === bot.id && <ChatEmpty bot={bot} />}
     {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={thread.id === bot.id} onRetry={thread.root || thread.parentId || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
-    {thread.root && <TaskHistory bot={bot} thread={thread} />}
-    {codingTask && progress?.links.map(link => <LinkLine main key={link.url} link={link} />)}
+    {thread.root && <TaskHistory bot={bot} thread={{ ...thread, progress }} doing={doing} />}
     <asks.Pending bot={bot} threadId={thread.id} shown={new Set(shown.flatMap(changesOf))} />
     {thread.id === bot.id && !busy && !offline && <OpenTasks bot={bot} items={work.items} />}
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className={thread.id === bot.id ? 'w-auto' : 'ml-10 w-auto'}><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}

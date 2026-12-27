@@ -16,7 +16,8 @@ import { PlaceIcon } from '@/components/place-icon'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
 import { running, settlementTarget } from '@/db/settle'
-import { busyNow, useBotPose } from '@/db/presence'
+import { mainTask } from '@openhut/common/threads/activity.ts'
+import { busyNow, useBotPose, useBotsLive } from '@/db/presence'
 import { coderOf } from '@/features/threads/rows'
 
 export function HeadIcon({ icon, label, active, badge, onClick, ref }: { ref?: Ref<HTMLButtonElement>; icon: IconSvgElement; label: string; active: boolean; badge?: ReactNode; onClick: () => void }) {
@@ -41,6 +42,9 @@ export function ThreadAction({ thread, onDone, onReopen }: { thread: SourcedThre
   const settle = useSettle('chat:' + thread.id)
   const issue = useSettlementProblems().find(item => item.thread.id === thread.id)
   const [pending, setPending] = useState(false)
+  const board = useBotsLive().get(thread.agentId)
+  // A task can't stop the Main turn that owns it.
+  if (mainTask(board) === thread.id) return null
   if (!settlementTarget(thread) || ('messages' in thread && coderOf(thread.messages)) || thread.readOnly) return null
   const working = running(thread, busyNow(thread.id))
   const blocked = !thread.archived && !issue?.unknown && !working && (thread.waiting || thread.status === 'needs')

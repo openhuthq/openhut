@@ -1,3 +1,4 @@
+import { replyText } from './reply.ts'
 import { isCoder, type Coder } from '../bots/coder.ts'
 import type { LiveBotBoard } from '../live.ts'
 import type { StartedRun } from './delegation.ts'
@@ -28,6 +29,10 @@ export function executionSteps(thread: Pick<Thread, 'title' | 'progress'>) {
 }
 
 type Task = { waiting?: boolean } & Pick<Thread, 'id' | 'agentId' | 'title' | 'activeWork' | 'turns' | 'progress' | 'archived'>
+
+export function mainTask(board: LiveBotBoard | undefined) {
+  return board?.threads.find(t => t.id === board.id && t.agent.state !== 'idle')?.taskId
+}
 
 // Execution and attention are independent. Multiple executors serving one
 // request have one task ID. Typing, unread messages and open PRs are not work.
@@ -68,7 +73,19 @@ export function activityPreview(task: Pick<Thread, 'progress' | 'preview' | 'fir
 
 export type SlackDraft = { id: string; text: string; channel: string; root: string; name: string }
 export type ActivityRun = { id: string; title: string; coder: Coder; status: string | null; steps: { text: string; done: boolean }[] }
-export type HistoryPage = { runs?: ActivityRun[]; draft?: SlackDraft; entries: { id: string; author: string; text: string; at: string }[]; before?: string }
+export type HistoryPage = { answer?: string; runs?: ActivityRun[]; draft?: SlackDraft; entries: { id: string; author: string; text: string; at: string }[]; before?: string }
+
+// A task can have a plan before it has a reply. Its activity belongs to the
+// task itself, independent of the messages each client chooses to display.
+export function taskDetail(thread: Pick<Thread, 'progress' | 'replies' | 'source'> & { messages: ChatMessage[] }, page?: { runs?: StartedRun[]; answer?: string }) {
+  const runs = activityRuns(thread.messages, page?.runs)
+  const progress = thread.progress
+  const answer = !runs.length && !thread.replies ? page?.answer : undefined
+  const request = thread.source === 'app' && !runs.length && !thread.replies && thread.messages[0]?.role === 'user'
+    ? replyText(thread.messages[0].parts).trim() : undefined
+  return { runs, progress, request, answer }
+}
+
 export function historyPath(id: string, before?: string) {
   return '/api/threads/' + encodeURIComponent(id) + '/history' + (before ? '?before=' + encodeURIComponent(before) : '')
 }

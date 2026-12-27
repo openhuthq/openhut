@@ -51,7 +51,10 @@ export function followEvents(): void {
     const store = STORES[object]
     for (const queryKey of QUERIES[object] ?? []) void client.invalidateQueries({ queryKey })
     for (const id of ids) {
-      if (object === 'thread') void client.invalidateQueries({ queryKey: threadKey(id) })
+      if (object === 'thread') {
+        void client.invalidateQueries({ queryKey: threadKey(id) })
+        void client.invalidateQueries({ queryKey: ['history', id] })
+      }
       if (object === 'agent') void client.invalidateQueries({ queryKey: botKey(id) })
     }
     if (ids.size > MANY) void store?.again()

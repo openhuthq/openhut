@@ -14,6 +14,7 @@ import { imageTypeOf, safeFileName, shownCall, timedOut } from '../../../src/ser
 import { botService } from '../../../src/server/bots/bot-service.ts'
 import { connectionService } from '../../../src/plugins/connections/connection-service.ts'
 import { channelService } from '../../../src/plugins/channels/channel-service.ts'
+import { progressService } from '../../../src/plugins/progress/service.ts'
 import { chat } from '../../../src/plugins/chat/flush.ts'
 import { asks } from '../../../src/core/asks.ts'
 import type { SendChat } from '@openhut/common/threads/thread.ts'
@@ -47,6 +48,11 @@ const seen: { session?: string; message?: object; system?: string } = {}
 const reviews: string[] = []
 const ending = (finish: string): ChatEvent[] => [tool({ tool: 'skill_view', label: 'tone', toolCallId: 's', status: 'running' }), tool({ tool: 'skill_view', toolCallId: 's', status: 'completed' }), { type: 'done', finish, ended: true }]
 fakeLoop(async function* ({ session, text, message, system, signal, onTokens }) {
+  if (text === 'Check indexing') {
+    await progressService.update({ botId: session, origin: { platform: 'api_server', chat_id: session }, state: 'working', title: 'Index pages', steps: [{ text: 'Check redirects', done: false }] })
+    yield speak('The redirects work.')
+    return yield done
+  }
   if (text.includes('count my tokens')) {
     onTokens?.(12_400)
     yield speak('Counted.')
@@ -1325,4 +1331,28 @@ test('only editors can settle a shared main chat, and open requests stay in plac
   const result = await app.inject({ method: 'POST', url: '/api/threads/' + id + '/settle', headers: as(), payload: { lastMessageId } })
   assert.equal(result.statusCode, 409)
   assert.deepEqual(await messagesOf(id), before)
+})
+
+test('a progress-only task shows its answer from Main without duplicating the turn or including other replies', async () => {
+  const botId = 'ag_indexing'
+  await db.insertInto('agent').values({ id: botId, name: 'Indexing', owner_id: OWNER.id, instructions: '# Indexing', model: 'sonnet', net: 197, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  await say(botId, 'Check indexing')
+  const main = await threadService.get({ id: botId, actor: OWNER, includeTasks: true })
+  const [task] = main.tasks!
+  assert.equal(task.root, main.messages[0].id)
+  assert.equal(task.replies, 0)
+  assert.equal(task.progress?.steps[0]?.text, 'Check redirects')
+  const history = () => threadService.history(task.id)
+  assert.equal((await history()).answer, 'The redirects work.')
+  await threadService.add({ threadId: botId, messages: [
+    { id: threadService.newMessageId(), role: 'assistant', parts: [{ type: 'text', text: 'Private follow-up' }], metadata: { taskId: task.id, answered: task.root, privateDraft: true } },
+    { id: threadService.newMessageId(), role: 'assistant', parts: [{ type: 'text', text: 'Separate request' }], metadata: { taskId: task.id, answered: 'other' } },
+  ] })
+  assert.equal((await history()).answer, 'The redirects work.')
+  assert.deepEqual((await history()).entries, [])
+  assert.deepEqual((await messagesOf(task.id)).map(m => m.role), ['user'])
+  assert.equal((await threadService.history(task.id, main.messages[0].id)).answer, undefined)
+  const lastMessageId = (await messagesOf(botId)).at(-1)!.id
+  await threadService.settleMain({ actor: OWNER, id: botId, lastMessageId })
+  assert.equal((await history()).answer, 'The redirects work.')
 })

@@ -1,7 +1,7 @@
 import { addressedText } from '../../src/threads/reply.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { executionError, executionSteps, activityRuns, activityPreview, blockedGroups, botActivity, historyPath, tasksByRoot } from '../../src/threads/activity.ts'
+import { mainTask, taskDetail, executionError, executionSteps, activityRuns, activityPreview, blockedGroups, botActivity, historyPath, tasksByRoot } from '../../src/threads/activity.ts'
 import type { LiveBotBoard, LiveThreadBoard } from '../../src/live.ts'
 
 const live = (id: string, taskId?: string): LiveThreadBoard => ({ id, taskId, agent: { state: 'working' }, typing: [] })
@@ -74,4 +74,20 @@ test('the first chat response groups messages before live task lists arrive', ()
   const groups = tasksByRoot([one, two], [reopened], [settled])
   assert.equal(groups.get('price'), settled)
   assert.equal(groups.get('timer'), reopened)
+})
+
+test('a Main task has a request and plan before any reply, then its answer or delegated activity', () => {
+  const progress = { state: 'working' as const, steps: [{ text: 'Check redirects', done: false }], links: [], owner: null, waitingOn: null }
+  const thread = { source: 'app' as const, replies: 0, progress, messages: [{ id: 'root', role: 'user' as const, parts: [{ type: 'text', text: 'Fix SEO' }] }] }
+  const during = taskDetail(thread)
+  assert.equal(during.request, 'Fix SEO')
+  assert.deepEqual(during.progress?.steps, progress.steps)
+  assert.equal(mainTask(board(live('ops', 'seo'))), 'seo')
+  assert.equal(mainTask(board(live('other', 'seo'))), undefined)
+  assert.equal(taskDetail(thread, { answer: 'Fixed' }).answer, 'Fixed')
+  const delegated = taskDetail(thread, { answer: 'Checking', runs: [{ id: 'worker', coder: 'codex', title: 'Check' }] })
+  assert.equal(delegated.runs.length, 1)
+  assert.equal(delegated.answer, undefined)
+  assert.equal(delegated.request, undefined)
+  assert.equal(taskDetail({ ...thread, source: 'slack' }).request, undefined)
 })

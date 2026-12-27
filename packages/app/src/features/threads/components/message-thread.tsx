@@ -1,15 +1,8 @@
 import { CODER_LOOK } from '@openhut/common/bots/coder.ts'
 import { CoderMark } from '@/components/coder-mark'
-import { Textarea } from '@/components/ui/textarea'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { StartedRun } from '@openhut/common/threads/delegation.ts'
-import { activityPreview, activityRuns, executionSteps, historyPath } from '@openhut/common/threads/activity.ts'
-import { request } from '@/lib/api-client'
-import * as z from 'zod/mini'
-import { LoadError } from '@/components/error-note'
-import { ChatFiles, Message, uiMessageOf, type BotMessage } from './messages'
-import type { ThreadWithMessages } from '@/db/threads'
-import { createContext, useState, type ReactNode } from 'react'
+import { activityPreview } from '@openhut/common/threads/activity.ts'
+import type { BotMessage } from './messages'
+import { createContext, type ReactNode } from 'react'
 import { messageSource } from '@/features/threads/message-source'
 import { SourceLine } from '@/features/threads/components/message-source'
 import { ThreadAction } from '@/features/threads/components/thread-head'
@@ -20,13 +13,12 @@ import { replyText } from '@openhut/common/threads/reply.ts'
 import { threadActivity } from '@openhut/common/threads/destination.ts'
 import { Face } from '@/components/bot-face'
 import { PersonFace } from '@/components/person-face'
-import { Button, Press } from '@/components/ui/button'
+import { Press } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
 import { threadRoute } from '@/config/paths'
 import { useBots } from '@/db/bots'
 import { usePeople } from '@/db/people'
 import { busyNow } from '@/db/presence'
-import { useThread } from '@/db/threads'
 import { membersOf } from '@/features/threads/components/thread-list'
 import { markOf, type RowStatus, rowStatus, shownTitle, unread } from '@/features/threads/thread-row'
 import { ago, personName } from '@/lib/format'
@@ -101,10 +93,6 @@ function tagOf({ thread, status, needs }: { thread: SourcedThread; status: RowSt
   return needs ? { text: 'Waiting for input', tone: 'text-hue-amber' } : undefined
 }
 
-const Draft = z.object({ id: z.string(), name: z.string(), text: z.string(), channel: z.string(), root: z.string() })
-const SavedRun = z.extend(StartedRun, { status: z.nullable(z.string()) })
-const Page = z.object({ runs: z.optional(z.array(SavedRun)), draft: z.optional(Draft), before: z.optional(z.string()), entries: z.array(z.object({ id: z.string(), author: z.string(), at: z.string(), text: z.string() })) })
-
 function SourceGroup({ bot, thread, source, title }: { bot: Bot; thread: SourcedThread; source?: NonNullable<ReturnType<typeof messageSource>>; title: string }) {
   const state = thread.progress?.state
   const coder = thread.replyCoders?.[0]
@@ -136,56 +124,4 @@ function SourceGroup({ bot, thread, source, title }: { bot: Bot; thread: Sourced
       {!!thread.replies && (thread.replies > 1 || thread.source === 'routine') && <span className="text-caption text-hue-blue">{thread.replies === 1 ? '1 reply' : `${thread.replies} replies`}</span>}
     </span>
   </Press>
-}
-
-export function TaskHistory({ bot, thread }: { bot: Bot; thread: ThreadWithMessages }) {
-  const page = useQuery({
-    queryKey: ['history', thread.id, thread.updatedAt, 'summary'],
-    queryFn: () => request({ schema: Page, of: bot.id, path: historyPath(thread.id) }),
-  })
-  const runs = activityRuns(thread.messages, page.data?.runs)
-  const draft = page.data?.draft
-  return <>
-    {page.isError && <LoadError of={page} />}
-    {runs.map(run => <div key={run.id} className="flex min-w-0 flex-col gap-4">
-      {(runs.length > 1 || thread.source !== 'app') && <div className="flex items-center gap-2 text-sm font-medium"><CoderMark coder={run.coder} size={16} />{run.title}</div>}
-      <Execution bot={bot} id={run.id} />
-    </div>)}
-    {draft && <ReviewReply key={draft.id} thread={thread} draft={draft} />}
-    {thread.source === 'slack' && thread.continueUrl && <a className="self-start text-caption text-hue-blue" href={thread.continueUrl} target="_blank" rel="noreferrer">Open in Slack</a>}
-  </>
-}
-
-function Execution({ bot, id }: { bot: Bot; id: string }) {
-  const query = useThread({ botId: bot.id, threadId: id })
-  const thread = query.data
-  if (!thread) return query.error ? <LoadError of={query} /> : <span role="status" className="text-sm text-mute">Loading activity…</span>
-  const replies = thread.messages.filter(message => message.role === 'assistant')
-  const steps = executionSteps(thread)
-  return <ChatFiles value={{ agentId: bot.id, threadId: id }}>
-    {steps.map((step, index) => <div key={index} className="flex items-start gap-2 text-sm text-body">
-      <span className={step.done ? 'text-pass' : 'text-mute'}>{step.done ? '✓' : '○'}</span>{step.text}
-    </div>)}
-    {replies.map(message => <Message key={message.id} bot={bot} thread={thread} message={uiMessageOf(message)} live={false} seen={false} />)}
-    {!replies.length && !steps.length && <span className="text-sm text-mute">{thread.progress?.waitingOn || (thread.activeWork ? 'Working…' : 'No activity recorded.')}</span>}
-  </ChatFiles>
-}
-
-function ReviewReply({ thread, draft }: { thread: SourcedThread; draft: z.infer<typeof Draft> }) {
-  const [open, setOpen] = useState(false)
-  const [text, setText] = useState(draft.text)
-  const send = useMutation({ retry: false, mutationFn: () => request({
-    schema: z.object({ sent: z.literal(true) }), of: thread.agentId, method: 'POST',
-    path: '/api/threads/' + encodeURIComponent(thread.id) + '/slack-replies',
-    body: { draft: draft.id, root: draft.root, channel: draft.channel, text },
-  }) })
-  if (!open) return <Press className="self-start text-sm text-hue-blue" onClick={() => setOpen(true)}>Review Slack reply</Press>
-  if (send.isSuccess) return <span role="status">Sent to {draft.name}</span>
-  return <div className="flex flex-col gap-2">
-    <span className="text-caption text-mute">Reply in {draft.name} · Original Slack thread</span>
-    <Textarea aria-label="Slack reply" maxLength={3000} value={text} disabled={send.isPending} onChange={e => setText(e.target.value)} />
-    {send.isError ? <span role="alert">Couldn’t confirm delivery. Check Slack before trying again.</span> :
-      <div className="flex gap-3"><Button round disabled={!text.trim() || send.isPending} onClick={() => send.mutate()}>Send to {draft.name}</Button>
-        <Press disabled={send.isPending} onClick={() => setOpen(false)}>Cancel</Press></div>}
-  </div>
 }
