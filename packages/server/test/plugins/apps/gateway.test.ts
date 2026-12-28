@@ -13,8 +13,9 @@ test('workerd enforces Access identity, audience, host, origin, private storage 
   const settings = { issuer, host, aud: 'app', html: '<h1>Private</h1>', release: 'v1', viewers: ['a@example.com', 'b@example.com'] }
   const source = (name: string) => readFileSync(new URL('../../../src/plugins/apps/' + name, import.meta.url), 'utf8')
   const gateway = source('gateway.js')
-  const mf = new Miniflare(
+  const worker = (more: object = {}) => new Miniflare(
     convertV4MiniflareOptions({
+      ...more,
       modules: true,
       script: 'const SETTINGS = ' + JSON.stringify(settings) + '\n' + gateway,
       compatibilityDate: '2026-06-01',
@@ -25,6 +26,7 @@ test('workerd enforces Access identity, audience, host, origin, private storage 
       },
     }),
   )
+  const mf = worker()
   t.after(() => mf.dispose())
   const db = await mf.getD1Database('DB')
   const tables = source('cloudflare.ts').match(/CREATE TABLE IF NOT EXISTS [^']+/g)!
@@ -55,6 +57,17 @@ test('workerd enforces Access identity, audience, host, origin, private storage 
   const allowed = await mf.dispatchFetch(origin, { headers: a })
   assert.equal(allowed.status, 200)
   assert.equal(await allowed.text(), settings.html)
+  const site = worker({ d1Databases: { DB: 'site' }, serviceBindings: { ASSETS: (req: Request) => new Response('file ' + new URL(req.url).pathname, { headers: { 'Content-Type': 'text/javascript', 'Cache-Control': 'public, max-age=60' } }) } })
+  t.after(() => site.dispose())
+  const grants = await site.getD1Database('DB')
+  for (const table of tables) await grants.exec(table)
+  await grants.prepare('INSERT INTO grants VALUES (?, ?, unixepoch() + 900)').bind('v1', JSON.stringify(settings.viewers)).run()
+  const get = (path: string, who = {}) => site.dispatchFetch(origin + path, { headers: who })
+  assert.equal((await get('/assets/app.js')).status, 403, 'a built site’s files stay behind the sign-in too')
+  const file = await get('/assets/app.js', a)
+  assert.deepEqual([await file.text(), file.headers.get('content-type'), file.headers.get('cache-control')], ['file /assets/app.js', 'text/javascript', 'private, no-cache'])
+  assert.match(file.headers.get('content-security-policy')!, /default-src 'self'/)
+  assert.equal(await (await get('/api/state', a)).json(), null, 'saving still goes to the Worker')
   const url = origin + '/api/state'
   const write = (source: string) =>
     mf.dispatchFetch(url, { method: 'PUT', headers: { ...a, Origin: source, 'Content-Type': 'application/json' }, body: '{"expenses":2}' })

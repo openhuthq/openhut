@@ -8,9 +8,7 @@ import { ErrorNote } from '@/components/error-note'
 import { CloudflareSetup } from '@/features/connections'
 import { ICONS } from '@/components/icons'
 import { Glyph } from '@/components/glyph'
-import { Face } from '@/components/bot-face'
-import { AppIcon } from '@/components/team-app-card'
-import { useBots } from '@/db/bots'
+import { AppIcon, useAppBy } from '@/components/team-app-card'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
@@ -39,6 +37,8 @@ const review = z.object({
   publishing: z.optional(z.boolean()),
   viewers: z.array(z.string()),
   members: z.array(z.string()),
+  files: z.number(),
+  pushed: z.nullable(z.string()),
   code: z.object({ remote: z.nullable(z.string()), note: z.nullable(z.string()), reconnect: z.boolean() }),
 })
 const result = z.union([z.object({ url: z.nullable(z.string()) }), z.object({ publishing: z.literal(true) })])
@@ -149,16 +149,16 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
 }
 
 function Head({ app, title, onClose }: { app?: TeamApp; title?: string; onClose: () => void }) {
-  const bot = useBots().data?.find((b) => b.id === app?.bot)
+  const by = useAppBy(app)
   const verb = app?.live === app?.version ? 'Access to ' : 'Publish '
   return <div className="flex shrink-0 items-center gap-3 px-5 pt-5 pb-4">
     {app && <AppIcon app={app} className="size-12 rounded-xl text-xl" />}
     <div className="min-w-0 flex-1">
       <DialogTitle className="line-clamp-3 wrap-anywhere">{title ?? (app ? verb + app.title : 'Team app')}</DialogTitle>
       {app && <p className="m-0 mt-1 flex items-center gap-1.5 text-caption text-mute">
-        {bot && <Face bot={bot} state="idle" size={18} still />}
-        <span className="-mr-0.5 truncate">{bot?.name ?? 'Bot unavailable'}</span>
-        <span className="shrink-0">· Version {app.version}</span>
+        {by?.face}
+        {by && <span className="-mr-0.5 truncate">{by.name}</span>}
+        <span className="shrink-0">{by && '· '}Version {app.version}</span>
       </p>}
     </div>
     <Button aria-label="Close" size="icon" variant="ghost" onClick={onClose}>{ICONS.x}</Button>
@@ -250,10 +250,10 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
             {!app.members.length ? <p className="m-0 text-mute">Apps open only for verified emails, and your team has none yet. Sign out, then sign in with an email code or Google.</p>
               : <Viewers members={app.members} value={viewers} onChange={setPicked} disabled={sending} />}
           </>}
-          <Code {...app.code} reconnect={app.code.reconnect ? reconnect : undefined} />
+          <Code {...app.code} files={app.files} pushed={app.pushed} reconnect={app.code.reconnect ? reconnect : undefined} />
           <div className="-mx-2.5 flex items-center justify-between phone:-mx-3">
             <Review html={app.html} onRead={onRead} />
-            {app.live && <Unpublish title={app.title} viewers={app.viewers} disabled={sending} onConfirm={() => send(null)}>{sending ? 'Unpublishing…' : 'Unpublish'}</Unpublish>}
+            {app.live && <Unpublish title={app.title} viewers={app.pushed && !current ? [] : app.viewers} disabled={sending} onConfirm={() => send(null)}>{sending ? 'Unpublishing…' : 'Unpublish'}</Unpublish>}
           </div>
         </div>
         <div className="sticky bottom-0 h-px bg-hair" />
@@ -301,17 +301,19 @@ function Unpublish({ title, viewers, disabled, onConfirm, children }: { title: s
   </>
 }
 
-function Code({ remote, note, reconnect }: { remote: string | null; note: string | null; reconnect?: () => void }) {
-  if (!remote && !note && !reconnect) return null
+export function Code({ remote, note, files, pushed, reconnect }: { remote: string | null; note: string | null; files: number; pushed: string | null; reconnect?: () => void }) {
+  if (!remote && !note && !pushed && !reconnect) return null
   const repo = remote?.split('/').slice(-2).join('/').replace(/\.git$/, '')
-  const kept = `It’s in your Cloudflare account, as ${repo}. To change it, create an access token for it there.`
+  const kept = repo && `It’s in your Cloudflare account, as ${repo}. To change it, create an access token for it there.`
+  const line = note ?? (reconnect ? 'Reconnect once to keep the code in Git too.' : kept)
   return <div className="grid min-w-0 gap-0.5">
     <div className="flex min-w-0 items-center gap-1.5">
       <span className="min-w-0 flex-1 font-medium">Code in Git</span>
       {reconnect && <Button variant="ghost" size="sm" className="-mr-2.5 phone:-mr-3" onClick={reconnect}>Reconnect Cloudflare</Button>}
       {!reconnect && remote && <CopyButton label="Copy clone command" variant="ghost" size="sm" className="-mr-2.5 phone:-mr-3" text={'git clone ' + remote} />}
     </div>
-    <p className={cn('m-0 text-caption wrap-anywhere', note ? 'text-body' : 'text-mute')}>{note ?? (reconnect ? 'Reconnect once to keep the code in Git too.' : kept)}</p>
+    {pushed && <p className="m-0 text-caption text-mute wrap-anywhere">{files} {files === 1 ? 'file' : 'files'}. {pushed}</p>}
+    {line && <p className={cn('m-0 text-caption wrap-anywhere', note ? 'text-body' : 'text-mute')}>{line}</p>}
   </div>
 }
 

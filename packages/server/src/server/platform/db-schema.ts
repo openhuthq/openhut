@@ -81,11 +81,11 @@ export interface Database {
   app_signin: { org_id: Generated<string>; id: string; actor: string; secret: string; expires: Date }
   app_hosting: { org_id: Generated<string>; id: string; config: string }
   team_app: {
-    org_id: Generated<string>; id: string; artifact: string; bot: string; slug: string; title: string; version: number; html: string
+    org_id: Generated<string>; id: string; artifact: string | null; bot: string; owner: string | null; slug: string; title: string; version: number; html: string
     release: string; viewers: string[]; live: number | null; resources: string; lease: string | null; locked_until: Timestamp | null
   }
   artifact: { org_id: Generated<string>;
-    id: string; agent_id: string; created_by: string; title: string; titled: Generated<boolean>; access: Generated<'private' | 'team' | 'link'>; people: Generated<string[]>; entry: Generated<string>
+    id: string; agent_id: string | null; created_by: string; title: string; titled: Generated<boolean>; access: Generated<'private' | 'team' | 'link'>; people: Generated<string[]>; entry: Generated<string>
     share_token: string | null; ver: Generated<number>; created_at: Generated<Date>; updated_at: Generated<Date>
   }
   artifact_file: { org_id: Generated<string>; artifact_id: string; path: string; type: string; key: string | null; size: number | null; body: ColumnType<Uint8Array | null, Uint8Array | null | undefined, Uint8Array | null>; from_ver: Generated<number>; to_ver: number | null }

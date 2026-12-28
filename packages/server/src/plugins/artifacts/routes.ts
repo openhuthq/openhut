@@ -34,7 +34,7 @@ export const fileController = defineController(async (app) => {
   app.get('/:id/:sig/*', FileRequest, async (req, reply) => {
     const file = await artifactService.file({ id: req.params.id, sig: req.params.sig, path: req.params['*'] })
     const pdf = file.type === 'application/pdf'
-    reply.header('content-type', file.type).header('x-content-type-options', 'nosniff').header('cache-control', 'private, no-cache')
+    reply.header('content-type', file.type).header('x-content-type-options', 'nosniff').header('cache-control', 'private, no-cache').header('access-control-allow-origin', '*')
       .header('content-security-policy', pdf ? 'frame-ancestors \'self\'' : SANDBOX)
     if (file.kind === 'file') reply.header('content-disposition', `attachment; filename="${file.name.replace(/[^\w.-]/g, '_')}"`)
     else if (pdf) reply.header('content-disposition', 'inline')

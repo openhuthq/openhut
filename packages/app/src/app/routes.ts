@@ -42,6 +42,10 @@ export function routeOf(path: string): Route {
   return { page: 'bot', botId: id, dialog: known, detail: detail || undefined }
 }
 
+export function needsNoModel({ page }: Route): boolean {
+  return page === 'apps' || page === 'settings' || page === 'connections'
+}
+
 export function fromOtherPage(): boolean {
   const from: unknown = history.state?.from
   const here = withoutBase(location.pathname).split('/').slice(0, 3).join('/')

@@ -6,32 +6,59 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { createServer } from 'vite'
 import { BOTS_KEY, ME_KEY } from '../../../src/lib/query-keys.ts'
 
-test('a live app opens at its own address in a new tab, a draft opens inside, and only admins get the menu', async () => {
+test('apps open at their live or draft address and offer only the actions each person can use', async () => {
   const root = new URL('../../../', import.meta.url).pathname
   const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
   try {
     const { AppsPage } = await vite.ssrLoadModule('/src/app/routes/apps.tsx')
+    const { AppsEmpty } = await vite.ssrLoadModule('/src/app/routes/apps-empty.tsx')
     const { client } = await vite.ssrLoadModule('/src/db/client.ts')
-    const app = { bot: 'ag_gone', version: 2, icon: null }
+    const omar = { name: 'Omar', email: 'omar@example.test' }
+    const app = { bot: '', owner: omar, version: 2, icon: null }
+    const longName = 'Customer onboarding checklist for the European support team'
     client.setQueryData(['team-apps'], { base: 'internal.example.test', apps: [
-      { ...app, id: 'app_live', title: 'Refund desk', bot: 'ag_growth', live: 1, slug: 'refund-desk' },
+      { ...app, id: 'app_live', title: 'Refund desk', bot: 'ag_growth', live: 1, slug: 'refund-desk', icon: 'data:image/svg+xml,%3Csvg/%3E' },
       { ...app, id: 'app_draft', title: 'post planner', live: null, slug: 'post-planner' },
+      { ...app, id: 'app_empty', title: 'Vacation planner', live: null, slug: 'vacation-planner', version: 0 },
+      { ...app, id: 'app_current', title: longName, live: 2, slug: 'onboarding' },
     ] })
     client.setQueryData([...BOTS_KEY, 'all'], [{ id: 'ag_growth', name: 'Growth' }])
-    const render = (role: string) => {
-      client.setQueryData(ME_KEY, { user: { role } })
+    const render = (role: string, email = 'sara@example.test') => {
+      client.setQueryData(ME_KEY, { user: { role, email } })
       return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(AppsPage)))
     }
     const admin = render('admin')
     assert.match(admin, /<a id="app_live"[^>]*href="https:\/\/refund-desk\.internal\.example\.test" target="_blank" rel="noopener noreferrer"/)
     assert.match(admin, /<a id="app_draft"[^>]*href="\/apps\/app_draft"/)
-    assert.equal(admin.match(/Opens in a new tab/g)?.length, 1)
-    assert.ok(admin.includes('aria-label="More for Refund desk"'))
-    assert.ok(!admin.includes('More for post planner'))
-    assert.ok(admin.includes('>Update · Growth<') && admin.includes('>Draft<'))
-    assert.ok(admin.includes('>P</span>'), 'an app without an icon shows a capital letter')
+    assert.equal(admin.match(/opens in a new tab/g)?.length, 2)
+    assert.match(admin, /<img src="data:image\/svg\+xml,%3Csvg\/%3E" alt=""/)
+    assert.ok(admin.includes(`title="${longName}"`))
+    assert.doesNotMatch(admin, />Live<|Put your apps live/)
+    assert.match(admin, /aria-label="Growth looks after this app\. Refund desk\. Change bot"/)
+    assert.match(admin, /aria-label="Omar owns this app\. post planner\. Assign a bot"/)
+    assert.equal(admin.match(/Update ready for/g)?.length, 1)
+    assert.match(admin, /aria-label="Update ready for Refund desk\. Review it"/)
+    assert.match(admin, /<\/svg>Draft<.*<\/svg>Not deployed</)
+    assert.match(admin, /<a id="app_empty"(?![^>]*href)[^>]*>/)
+    assert.equal(admin.match(/>Ask<\/button>/g)?.length, 1, 'only a bot can be asked for a change')
     const member = render('member')
-    assert.ok(member.includes('>Growth<') && !member.includes('More for post planner') && !member.includes('Update'))
+    assert.match(member, /aria-label="Ask Growth for a change to Refund desk"/)
+    assert.match(member, /<span class="sr-only">, Growth looks after this app<\/span>/)
+    assert.doesNotMatch(member, /Update ready|Assign a bot|Change bot|Cloudflare/)
+    const owner = render('member', omar.email)
+    assert.match(owner, /Assign a bot"/)
+    assert.doesNotMatch(owner, /Update ready/)
+    client.setQueryData([...BOTS_KEY, 'all'], [])
+    assert.doesNotMatch(render('member', omar.email), /post planner\. |Ask Growth/, 'a team without bots has none to assign')
+    client.setQueryData([...BOTS_KEY, 'all'], [{ id: 'ag_growth', name: 'Growth' }])
+    client.setQueryData(['team-apps'], { base: null, apps: [{ ...app, id: 'app_launch', title: 'Launch check', slug: 'launch', bot: 'ag_growth', version: 0, live: null }] })
+    const waiting = render('admin')
+    assert.match(waiting, /Put your apps live.*Connect Cloudflare<\/button>.*Not deployed/, 'an admin is asked to connect until Cloudflare is')
+    assert.doesNotMatch(waiting, /Ask Growth|<a id="app_launch"[^>]*href=/)
+    assert.doesNotMatch(render('member'), /Connect Cloudflare/)
+    const empty = (connected: boolean) => renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(AppsEmpty, { bots: [], admin: false, connected })))
+    assert.match(empty(true), /href="\/settings\/mcp"[^>]*>Connect a coding app</)
+    assert.ok(!empty(false).includes('Connect a coding app'))
     client.clear()
   } finally {
     await vite.close()

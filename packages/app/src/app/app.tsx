@@ -1,7 +1,7 @@
 import { lazyRetry, lazyView } from '@/components/error-boundary'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { notice } from '@/lib/toast'
-import { hasParentEntry, linkToken, routeOf } from '@/app/routes'
+import { hasParentEntry, linkToken, needsNoModel, routeOf } from '@/app/routes'
 import { Gate } from '@/app/gate'
 import { Shell, type ShellRoute } from '@/app/layout/shell'
 import { useMe } from '@/db/people'
@@ -56,7 +56,7 @@ function SignedIn({ path }: { path: string }) {
   const settingsView = settings !== undefined && <Suspense fallback={null}><SettingsView tab={settings} onClose={close} /></Suspense>
   if (me.error instanceof RequestError && me.error.status === 401) return <Redirect to="/login" />
   if (resuming) return null
-  if (me.data?.needsModel && path !== '/welcome') return <Redirect to="/welcome" />
+  if (me.data?.needsModel && path !== '/welcome' && !needsNoModel(route)) return <Redirect to="/welcome" />
   const shellRoute: ShellRoute = inShell ? route : background.current.route
   return <Gate me={me} ready={!setup.isPending || setup.failureCount > 0}>
     {path === '/welcome' ? <Welcome /> : <Shell route={shellRoute} />}

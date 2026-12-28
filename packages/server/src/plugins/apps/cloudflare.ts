@@ -1,12 +1,17 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { extname } from 'node:path'
+import { typeOf } from '../artifacts/service.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 
 const gateway = readFileSync(new URL('./gateway.js', import.meta.url), 'utf8')
 const closed = 'export default {fetch(){return new Response("Offline",{status:403})}}'
 export type Hosting = { account: string; zone: string; base: string; issuer: string; token: string }
 export const APP_MB = 5
+const FREE_DATABASES = 10
 
-export type Release = { title: string; html: string; release: string; viewers: string[] }
+export type AppFile = { path: string; body: Buffer }
+export type Release = { title: string; html: string; files?: AppFile[]; release: string; viewers: string[] }
 export type Team = { name?: string; website?: string; ours: Set<string | undefined> }
 export type Resources = { active?: string; members?: string[]; access?: string; database?: string; domain?: string; created?: boolean }
 
@@ -155,14 +160,31 @@ export function cloudflare(config: Hosting) {
 
   function worker(name: string, host: string) {
     const path = root + '/workers/scripts/' + name
-    async function upload(script: string, database?: string) {
+    async function assets(files: AppFile[]) {
+      const hashed = files.map((file) => ({ ...file, hash: createHash('sha256').update(extname(file.path)).update(file.body).digest('hex').slice(0, 32) }))
+      const manifest = Object.fromEntries(hashed.map(({ path: at, hash, body }) => ['/' + at, { hash, size: body.length }]))
+      const session = await api<{ jwt: string; buckets?: string[][] }>(path + '/assets-upload-session', 'POST', { manifest })
+      let { jwt } = session
+      for (const bucket of session.buckets ?? []) {
+        const form = new FormData()
+        for (const hash of bucket) {
+          const file = hashed.find((each) => each.hash === hash)
+          if (file) form.set(hash, new Blob([file.body.toString('base64')], { type: typeOf(file.path) }), hash)
+        }
+        jwt = (await cloudflareApi(session.jwt)<{ jwt?: string } | null>(root + '/workers/assets/upload?base64=true', 'POST', form))?.jwt ?? jwt
+      }
+      return { jwt, config: { run_worker_first: true, not_found_handling: 'none' } }
+    }
+
+    async function upload(script: string, database?: string, files?: AppFile[]) {
       const form = new FormData()
       form.set(
         'metadata',
         JSON.stringify({
           main_module: 'index.js',
           compatibility_date: '2026-06-01',
-          bindings: database ? [{ type: 'd1', name: 'DB', id: database }] : [],
+          bindings: [...(database ? [{ type: 'd1', name: 'DB', id: database }] : []), ...(files ? [{ type: 'assets', name: 'ASSETS' }] : [])],
+          ...(files && { assets: await assets(files) }),
         }),
       )
       form.set('index.js', new Blob([script], { type: 'application/javascript+module' }), 'index.js')
@@ -181,7 +203,13 @@ export function cloudflare(config: Hosting) {
       return probe?.status === 302 && !!location && URL.canParse(location, 'https://' + host) && new URL(location, 'https://' + host).origin === issuer
     }
 
-    async function deploy(resources: Resources, save: (state: Resources) => Promise<void>, release: Release) {
+    async function full(error: unknown): Promise<never> {
+      const databases = await api<unknown[]>(root + '/d1/database?per_page=' + FREE_DATABASES)
+      if (databases.length < FREE_DATABASES) throw error
+      throw new HttpError(409, `Cloudflare didn’t make a database for this app. A free Cloudflare account holds ${FREE_DATABASES}, and each app uses one. Delete one there or upgrade the account, then try again.`)
+    }
+
+    async function deploy(resources: Resources, save: (state: Resources) => Promise<void>, { files, ...release }: Release) {
       if (!resources.domain) {
         const dns = await api<unknown[]>('/zones/' + zone + '/dns_records?name=' + encodeURIComponent(host))
         if (dns.length) throw new HttpError(409, host + ' is already used by a DNS record in Cloudflare. Remove it there, then try again.')
@@ -228,7 +256,7 @@ export function cloudflare(config: Hosting) {
       if (domain.hostname !== host || domain.service !== name) throw new HttpError(409, host + ' points to something else in Cloudflare now. Set it back there, then try again.')
       if (!await ready()) return false
       if (!resources.database) {
-        const database = await api<{ uuid: string }>(root + '/d1/database', 'POST', { name })
+        const database = await api<{ uuid: string }>(root + '/d1/database', 'POST', { name }).catch(full)
         resources.database = database.uuid
         await save(resources)
       }
@@ -239,9 +267,9 @@ export function cloudflare(config: Hosting) {
         'CREATE TABLE IF NOT EXISTS grants (release TEXT PRIMARY KEY, viewers TEXT NOT NULL, expires INTEGER NOT NULL)',
       )
       await query(resources.database, 'DELETE FROM grants WHERE expires <= unixepoch()')
-      const settings = JSON.stringify({ ...release, host, issuer, aud })
+      const settings = JSON.stringify({ ...release, ...(files && { html: null }), host, issuer, aud })
       await renew(resources.database, release.release, release.viewers)
-      await upload('const SETTINGS = ' + settings + '\n' + gateway, resources.database)
+      await upload('const SETTINGS = ' + settings + '\n' + gateway, resources.database, files)
       if (await routesOff().then(ready, () => false)) return true
       await upload(closed)
       return false

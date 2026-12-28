@@ -75,7 +75,7 @@ test('an MCP app lists the bots, gives one a task and reads the answer', async (
   for (const [name] of (client.getInstructions() ?? '').matchAll(/\b[a-z]+_[a-z]+\b/g)) assert.ok(tools.some((tool) => tool.name === name), name)
   const create = tools.find((tool) => tool.name === 'create_bot')!
   assert.match(JSON.stringify(create.inputSchema.properties?.name), /name the person gave you.*job title/)
-  assert.deepEqual(tools.map((tool) => tool.name), ['list_bots', 'read_bot', 'create_bot', 'update_bot', 'list_connections', 'add_connection', 'list_computers', 'connect_computer', 'start_thread', 'reply_thread', 'read_thread', 'list_tools', 'describe_tool', 'call_tool', 'recall', 'remember', 'read_request', 'submit_feedback'])
+  assert.deepEqual(tools.map((tool) => tool.name), ['list_bots', 'read_bot', 'create_bot', 'update_bot', 'list_connections', 'add_connection', 'list_apps', 'read_app', 'create_app', 'deploy_app', 'list_computers', 'connect_computer', 'start_thread', 'reply_thread', 'read_thread', 'list_tools', 'describe_tool', 'call_tool', 'recall', 'remember', 'read_request', 'submit_feedback'])
   assert.match(await call('list_bots', {}), /"name":"Growth"/)
   assert.match(await call('update_bot', { bot: 'ag_growthbt', apps: [] }), /apps/, 'an input it does not know is an error, never ignored')
   const first = await call('start_thread', { bot: 'ag_growthbt', message: 'Ship the page' })

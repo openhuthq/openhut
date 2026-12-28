@@ -8,7 +8,7 @@ type Tab = { slug: string; name: string; icon: IconSvgElement; hue: string; subt
 const YOU: Tab[] = [
   { slug: 'profile', name: 'Profile', icon: UserCircleIcon, hue: 'text-hue-slate', subtitle: 'Your name and how OpenHut looks', group: 'You' },
   { slug: 'security', name: 'Security', icon: SecurityCheckIcon, hue: 'text-hue-green', subtitle: 'A second step when you sign in', group: 'You' },
-  { slug: 'mcp', name: 'MCP', icon: McpServerIcon, hue: 'text-hue-violet', subtitle: 'Run your bots from T3 Code, Claude Code and Codex', group: 'You' },
+  { slug: 'mcp', name: 'MCP', icon: McpServerIcon, hue: 'text-hue-violet', subtitle: 'Run bots and deploy apps from T3 Code, Claude Code and Codex', group: 'You' },
   { slug: 'notifications', name: 'Notifications', icon: Notification01Icon, hue: 'text-hue-blue', subtitle: 'Pushes to your phone when a bot messages you and you haven’t seen it', group: 'You' },
   { slug: 'phone', name: 'Phone', icon: DEVICE_ICONS.iphone, hue: DEVICE_HUE, subtitle: 'Chat with your bots on your iPhone', group: 'You' },
 ]

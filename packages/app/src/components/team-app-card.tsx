@@ -2,26 +2,36 @@ import { appState } from '@openhut/common/team-app.ts'
 import { Face } from '@/components/bot-face'
 import { Button, type ButtonVariants } from '@/components/ui/button'
 import { CopyButton } from '@/components/copy-button'
+import { PersonFace } from '@/components/person-face'
 import { artifactPath } from '@/config/paths'
 import { useBots } from '@/db/bots'
 import { useIsAdmin } from '@/db/people'
 import { useTeamApps, type TeamApp } from '@/db/team-apps'
+import { personName } from '@/lib/format'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
+export function useAppBy(app?: TeamApp, size = 18) {
+  const bots = useBots().data
+  const bot = bots?.find((each) => each.id === app?.bot)
+  if (bot) return { bot, name: bot.name, face: <Face bot={bot} size={size} state="idle" still /> }
+  if (!app?.owner || (app.bot && !bots)) return undefined
+  const name = app.owner.name || personName(app.owner.email)
+  return { name, face: <PersonFace name={name} email={app.owner.email} size={size} /> }
+}
+
 export function TeamAppCard({ app }: { app: TeamApp }) {
-  const bot = useBots().data?.find(b => b.id === app.bot)
+  const by = useAppBy(app)
   const { url, status } = appState(app, useTeamApps().data?.base)
-  const path = usePath()
-  const href = url ?? (app.artifact ? artifactPath({ botId: app.bot, threadId: app.bot, artifactId: app.artifact }) : manageApp(path, app.id))
+  const href = url ?? (by?.bot && app.artifact ? artifactPath({ botId: app.bot, threadId: app.bot, artifactId: app.artifact }) : `/apps/${app.id}`)
   const target = url ? '_blank' : undefined
   return <div className="grid w-full min-w-0 max-w-[460px] gap-3 rounded-lg border border-hair bg-card p-3 text-left text-ink">
     <a href={href} target={target} rel="noopener noreferrer" className="flex min-w-0 items-center gap-2.5 text-ink no-underline">
       <AppIcon app={app} className="size-10 rounded-lg text-base" />
       <span className="grid min-w-0 gap-0.5">
         <span className="truncate text-sm font-medium">{app.title}</span>
-        <span className="flex min-w-0 items-center gap-1 text-caption text-mute">{bot && <Face bot={bot} size={18} state="idle" still />}<span className="truncate">{status}{bot && ' · ' + bot.name}</span></span>
+        <span className="flex min-w-0 items-center gap-1 text-caption text-mute">{by?.face}<span className="truncate">{status}{by && ' · ' + by.name}</span></span>
       </span>
     </a>
     {url && <span className="text-caption text-mute">Sign in with your invited email.</span>}
@@ -49,7 +59,7 @@ export function ManageApp({ app, variant }: { app: TeamApp; variant: ButtonVaria
 
 export function AppIcon({ app, className }: { app: TeamApp; className: string }) {
   if (app.icon) return <img src={app.icon} alt="" draggable={false} className={cn('block shrink-0', className)} />
-  return <span aria-hidden className={cn('grid shrink-0 place-items-center bg-soft font-medium text-mute', className)}>{Array.from(app.title)[0]?.toUpperCase()}</span>
+  return <span aria-hidden className={cn('grid shrink-0 place-items-center bg-mid font-semibold text-ink', className)}>{Array.from(app.title)[0]?.toUpperCase()}</span>
 }
 
 export function AppTitle({ app, as: Name = 'span' }: { app: TeamApp; as?: 'h1' | 'span' }) {

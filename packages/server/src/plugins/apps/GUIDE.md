@@ -6,6 +6,10 @@ Build the smallest thing that does the job, usually one screen. Guess the detail
 
 An app only shows and saves. It can’t move money, send messages or call other services, and you can’t see what people save in it. So say on the page what to ask you for, like “Ask Ops to send the refund”, and do that part in chat.
 
+## Its name
+
+The page’s title is the app’s name, shown under its icon. Use 1 to 3 words, at most 24 characters, like Refund desk or Vacation planner. Leave out the team’s name, the word “app” and what it does.
+
 ## How it looks
 
 Call read_skill with name "openhut-artifacts/DESIGN.md" before you write any HTML. It is the default look: black and white, flat, exact. What the person asked for and the team’s own style come first. It describes a website, so skip its photographs, navigation, footer and brand names, and use this:
@@ -112,6 +116,8 @@ Use viewBox 0 0 100 100, one solid colour edge to edge, and one white symbol of 
 Keep the app in a folder on your computer, like ~/launch-checklist, and publish that folder: publish_artifact with from. Never write the whole file out again to change a line. Keep only index.html in that folder. Screenshots and notes go elsewhere.
 
 Someone may have changed the app since you last did, here or in Git. So before every change, call read_artifact with its artifact ID and to, a new folder, and work on those files. Then call publish_artifact with artifact, from and the ver you got.
+
+An app you look after may be a built website with many files, made in a coding app. Then read_artifact gives you the built files, not the source. Change only what you need, keep every file at its path so links still work, and publish the whole folder, up to 200 files and 10 MB. In your reply, say that the source lives in the app’s Git repo with its owner’s coding app, so the owner should make the same change there or the next build undoes yours.
 
 ## Before you say it’s ready
 

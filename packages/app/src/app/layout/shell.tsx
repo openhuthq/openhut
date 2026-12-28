@@ -138,6 +138,7 @@ function FirstBot() {
       <h1 className="m-0 mt-8 text-[24px]/[32px] font-semibold">Create your first bot</h1>
       <p className="m-0 mt-2 max-w-80 text-base text-balance text-mute">Start with a template or tell your bot what you want it to do.</p>
       <div className="mt-6"><Button size="block" onClick={() => open('templates')}><I icon={PlusSignIcon} size={16} />New bot</Button></div>
+      <Button variant="quiet" href="/apps" className="mt-4">Deploy an app instead</Button>
     </main>
   </div>
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { hasParentEntry, linkToken, routeOf } from '../../src/app/routes.ts'
+import { hasParentEntry, linkToken, needsNoModel, routeOf } from '../../src/app/routes.ts'
 import { askPath, botPath, artifactPath, goneBotPath, threadRoute } from '../../src/config/paths.ts'
 
 test('every screen has one path and the dialog lives in it', () => {
@@ -21,6 +21,11 @@ test('every screen has one path and the dialog lives in it', () => {
   assert.deepEqual(routeOf('/settings/updates'), { page: 'settings', tab: 'updates' })
   assert.deepEqual(routeOf('/bots/ag_1/does/x'), { page: 'missing' })
   assert.deepEqual(routeOf('/people'), { page: 'missing' })
+})
+
+test('a team without a model can still reach its apps and settings', () => {
+  for (const path of ['/apps', '/apps/app_1', '/settings', '/settings/mcp', '/connections/new/postgres']) assert.ok(needsNoModel(routeOf(path)), path)
+  for (const path of ['/', '/new', '/inbox', '/bots/ag_1']) assert.ok(!needsNoModel(routeOf(path)), path)
 })
 
 test('asking for a change opens the bot\'s chat with the app in the address', () => {

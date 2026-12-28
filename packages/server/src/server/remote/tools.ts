@@ -9,6 +9,7 @@ import type { Skill } from '@openhut/common/bots/skill.ts'
 import { SIGN_IN_KINDS, type Connection, type ConnectionAuthorization } from '@openhut/common/connections/connection.ts'
 import type { Computer, ConnectCommand } from '@openhut/common/computers.ts'
 import type { Provider } from '@openhut/common/models/provider.ts'
+import { appState } from '@openhut/common/team-app.ts'
 import type { Me, Person } from '@openhut/common/team/team.ts'
 import { EFFORTS } from '@openhut/common/models/provider.ts'
 import type { ChatMessage, Thread, ThreadWithMessages } from '@openhut/common/threads/thread.ts'
@@ -23,7 +24,7 @@ import { botService } from '../bots/bot-service.ts'
 import type { McpTool } from '../mcp/serve.ts'
 import { publicAddress } from '../platform/address.ts'
 import { config } from '../platform/config.ts'
-import { HttpError } from '../platform/http-error.ts'
+import { HttpError, messageOf } from '../platform/http-error.ts'
 import { threadService } from '../threads/thread-service.ts'
 import { cardIn, cardText } from '../../plugins/cards/card-service.ts'
 import { chat } from '../../plugins/chat/flush.ts'
@@ -41,6 +42,7 @@ const POLL_MS = 500
 const Id = z.string().max(100).regex(/^\w[\w-]*$/, 'That isn’t an id.')
 const BotId = Id.describe('Its id from list_bots, like ag_ab12cd34.')
 const ThreadId = Id.describe('Its id, like th_ab12cd34.')
+const AppId = Id.describe('Its id from list_apps, like app_ab12cd34.')
 const ToolName = z.string().min(1).max(100).describe('Its name from list_tools.')
 const HOME = 'home'
 const Text = z.string().max(20_000)
@@ -57,8 +59,18 @@ const INSTRUCTIONS = Text.describe('The whole text, not a diff. To pass work to 
 const TALKS: McpTool['annotations'] = { destructiveHint: true, openWorldHint: true }
 const WAITS = 'Waits up to 45 seconds for the answer, and for bots it tags; if it’s still working, use read_thread later. When it needs the person, give them the link.'
 const READS: McpTool['annotations'] = { readOnlyHint: true }
+const BUILD_RULES = [
+  'Clone the Git address, sending the key as a header: git -c http.extraHeader="Authorization: Bearer <key>" clone <address>. Fetch and push the same way. Never save the key in the repo.',
+  'Commit the source and what it builds to on main. The app is the dist folder (at most 200 files, 10 MB together), opened from dist/index.html. A page with no build step is one index.html at the top, up to 5 MB, with its styles, scripts and images inside.',
+  'Build with relative paths, like ./assets/app.js (in Vite, base: \'./\'), and use # links between screens. Requests to other sites are blocked, so bring fonts, images and scripts along. There is no server code and there are no API keys.',
+  'People sign in before the app opens. What everyone shares is one JSON value up to 64 KB at /api/shared: GET it and keep its ETag, then PUT the whole value as application/json with If-Match. A 412 means someone saved first: take the value it returns, make your change again and retry. /api/state is the same for each person alone, without the ETag. A draft opened in OpenHut can’t save, so say so on the page when location.origin is "null".',
+  'Give it an icon: <link rel="icon" href="data:image/svg+xml,..."> in the head, one solid colour with one white symbol, no letters.',
+  'Pushing never puts anything live. Call deploy_app with the full hash of the commit. To go back, deploy an older commit.',
+]
 
 type Tool = McpTool & { scope: McpScope }
+type App = { id: string; title: string; bot: string; owner: { name: string; email: string } | null; version: number; live: number | null; slug: string }
+type AppSummary = Pick<App, 'id' | 'title' | 'bot' | 'owner'> & { url?: string; status: string; canDeploy: boolean; commit?: string; people?: string[] }
 type Listed<T> = { data: T[]; hasMore: boolean }
 type Actor = McpAccess['caller']
 const tool = <S extends z.ZodRawShape>(made: Omit<Tool, 'input' | 'run' | 'scope'> & { scope?: McpScope; input: S; run: (input: z.infer<z.ZodObject<S>>) => ReturnType<Tool['run']> }): Tool => ({ scope: 'read', annotations: { destructiveHint: true, openWorldHint: false }, ...made }) as unknown as Tool
@@ -102,6 +114,14 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
     for (const connectionId of connections) if (!grants.some((grant) => grant.connectionId === connectionId)) await api({ method: 'POST', path: '/api/connection-access', body: { agentId: id, connectionId } })
     for (const grant of grants) if (!connections.includes(grant.connectionId)) await api({ method: 'DELETE', path: `/api/connection-access/${enc(grant.id)}` })
     return bot
+  }
+
+  const appKey = (id: string) => api<{ address: string; key: string; expiresAt: string }>({ method: 'POST', path: `/api/team-apps/${enc(id)}/keys`, scope: 'deploy' })
+  const appFull = async (id: string) => {
+    const app = await api<AppSummary>({ path: `/api/team-apps/${enc(id)}/summary` })
+    if (!app.canDeploy || !scopes.has('deploy')) return shown(app)
+    const git = await appKey(id).catch((err: unknown) => ({ problem: messageOf(err) }))
+    return shown({ ...app, git, rules: BUILD_RULES })
   }
 
   const using = (bot: string) => botService.requireUse({ actor, id: bot })
@@ -171,6 +191,38 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
       run: async (body) => shown({ openToSignIn: (await api<ConnectionAuthorization>({ method: 'POST', path: '/api/connection-authorizations', body })).authorizationUrl }),
     }),
 
+    list_apps: tool({
+      annotations: READS,
+      description: 'List the team apps this person can open, and the drafts they look after, with each one’s link, status, owner and bot.',
+      input: {},
+      run: async () => {
+        const { base, apps } = await api<{ base: string | null; apps: App[] }>({ path: '/api/team-apps/' })
+        return shown({ apps: apps.map((app) => ({ id: app.id, title: app.title, ...appState(app, base), update: undefined, owner: app.owner, bot: app.bot })) })
+      },
+    }),
+    read_app: tool({
+      annotations: READS,
+      description: 'Read one team app: its link, its status, the commit that is live and who can open it. If this person may deploy it, also its Git address, a key for that repo that lasts an hour, and the rules for building it. Read them before you write code.',
+      input: { app: AppId },
+      run: ({ app }) => appFull(app),
+    }),
+    create_app: tool({
+      scope: 'deploy',
+      annotations: { destructiveHint: false, openWorldHint: false },
+      description: 'Create a team app that this person owns, with its own Git repo in the team’s Cloudflare account. No bot is needed. Returns the same as read_app. Nothing opens for anyone until deploy_app. Check list_apps first, so you don’t make it twice.',
+      input: { name: z.string().trim().min(1).max(24).describe('What people call it, in 1 to 3 words, like "Vacation planner". It sits under the icon, so leave out the team’s name and what the app does.') },
+      run: async ({ name }) => appFull((await api<{ id: string }>({ method: 'POST', path: '/api/team-apps/', body: { name }, scope: 'deploy' })).id),
+    }),
+    deploy_app: tool({
+      scope: 'deploy',
+      description: 'Deploy one pushed commit of a team app. When the person is an admin it goes live at once, so be sure they asked for that. Otherwise it waits for an admin, and you get the link to give them. A new app opens only for the person who deploys it, until you send people. The first deploy can take a few minutes: read_app says when it is live.',
+      input: {
+        app: AppId,
+        commit: z.string().regex(/^[a-f0-9]{40}$/, 'Send the full 40-character hash.').describe('The full hash of a commit you pushed to main. An older one takes the app back to it.'),
+        people: z.array(z.email()).min(1).max(50).optional().describe('The emails of every teammate who can open it: the whole list, not only new ones. Leave out to keep it as it is.'),
+      },
+      run: async ({ app, ...body }) => shown(await api({ method: 'POST', path: `/api/team-apps/${enc(app)}/deploys`, body: { ...body, from: access.app }, scope: 'deploy' })),
+    }),
     list_computers: tool({
       annotations: READS,
       description: 'List the computers bots can run on, how each is doing, and the bots on it. Move a bot with update_bot.',

@@ -12,29 +12,7 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { addPeople } from '../../server/people.ts'
 import { botTools } from '../../helpers/bot-tools.ts'
 import { publish, refreshCode, review } from '../../../src/plugins/apps/apps.ts'
-
-const ARTIFACTS = `export default { async fetch(request, { ARTIFACTS }) {
-  const url = new URL(request.url)
-  const [, name, action] = url.pathname.split('/repos')[1]?.split('/') ?? []
-  const { ref, path } = Object.fromEntries(url.searchParams)
-  const ok = (result) => Response.json({ success: true, result })
-  try {
-    if (url.pathname.endsWith('/tokens')) {
-      const { repo, scope, ttl } = await request.json()
-      return ok(await (await ARTIFACTS.get(repo)).createToken(scope, ttl))
-    }
-    if (request.method === 'DELETE') return ok(await ARTIFACTS.delete(name))
-    if (request.method === 'POST') return ok(await ARTIFACTS.create((await request.json()).name))
-    if (!name) return ok((await ARTIFACTS.list({ limit: 200 })).repos.map((repo) => ({ name: repo.name, last_push_at: repo.lastPushAt })))
-    const repo = await ARTIFACTS.get(name)
-    if (action === 'refs') return ok({ refs: (await repo.log({ ref: 'main', limit: 1 })).map(({ hash }) => ({ name: 'refs/heads/main', hash })) })
-    if (action === 'tree') return ok({ entries: (await repo.readTree((await repo.readCommit(ref)).treeHash)).map((file) => ({ ...file, path: file.name })) })
-    if (action === 'file') return new Response(await repo.readFile({ ref, path }), { headers: { 'content-type': 'application/octet-stream' } })
-    return ok(await repo.info())
-  } catch (error) {
-    return Response.json({ success: false, errors: [{ code: 10200 }] }, { status: error.code === 'NOT_FOUND' ? 404 : 500 })
-  }
-} }`
+import { ARTIFACTS } from './fake-git.ts'
 
 const real = globalThis.fetch
 process.env.OPENHUT_CLOUDFLARE_CLIENT_ID = 'test'

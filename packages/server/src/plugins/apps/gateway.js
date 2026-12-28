@@ -39,6 +39,8 @@ const headers = {
   'Referrer-Policy': 'no-referrer',
   'Cross-Origin-Opener-Policy': 'same-origin',
 }
+const site =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 const deny = () => new Response('Access denied', { status: 403, headers })
 const tagged = (version) => ({ ...headers, 'Cache-Control': 'private, no-store, no-transform', ETag: '"' + version + '"' })
 
@@ -56,6 +58,13 @@ export default {
     if (!email) return deny()
     const grant = await env.DB.prepare('SELECT viewers FROM grants WHERE release = ? AND expires > unixepoch()').bind(app.release).first()
     if (!grant || !JSON.parse(grant.viewers).includes(email)) return deny()
+    if (env.ASSETS && !url.pathname.startsWith('/api/') && request.method === 'GET') {
+      const file = await env.ASSETS.fetch(request)
+      const own = { ...headers, 'Cache-Control': 'private, no-cache', 'Content-Security-Policy': site, 'X-OpenHut-Release': app.release }
+      const answer = new Response(file.body, file)
+      for (const [name, value] of Object.entries(own)) answer.headers.set(name, value)
+      return answer
+    }
     if (url.pathname === '/' && request.method === 'GET') {
       return new Response(app.html, { headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'X-OpenHut-Release': app.release } })
     }

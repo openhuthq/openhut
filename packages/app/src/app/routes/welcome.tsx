@@ -51,7 +51,7 @@ export function Welcome() {
     if (picked) report({ id: picked, failed: error instanceof RequestError && error.status < 500 ? 'refused' : 'unreachable' })
   }
   const forms = { onStage: setStage, onFail: fail, onDone: finish }
-  return <EntryScreen centered icon={<div className="mb-5"><BotTrio /></div>} title="Connect a model" line="Choose a provider for your team. You’ll create your first bot next.">
+  return <EntryScreen centered icon={<div className="mb-5"><BotTrio /></div>} title="Connect a model" line="Choose a provider for your team. You’ll create your first bot next." foot={<Button variant="quiet" href="/apps">Deploy an app instead</Button>}>
     <ToggleGroup variant="tile" aria-label="Provider" value={brain?.id ?? ''} disabled={stage === 'waking'} onPick={(value) => { const id = ProviderId.safeParse(value); if (id.success) pick(id.data) }}>
       {BRAINS.map((each) => <ToggleGroupItem key={each.id} value={each.id}>{each.mark}{each.name}</ToggleGroupItem>)}
     </ToggleGroup>

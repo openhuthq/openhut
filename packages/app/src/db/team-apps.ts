@@ -1,10 +1,13 @@
-import { useQuery } from '@tanstack/react-query'
+import { mutationOptions, useQuery } from '@tanstack/react-query'
 import * as z from 'zod/mini'
+import { client } from '@/db/client'
 import { request } from '@/lib/api-client'
+import { notice } from '@/lib/toast'
 
 export const app = {
   id: z.string(),
   bot: z.string(),
+  owner: z.nullable(z.object({ name: z.string(), email: z.string() })),
   title: z.string(),
   version: z.number(),
   live: z.nullable(z.number()),
@@ -13,10 +16,12 @@ const directory = z.object({
   base: z.nullable(z.string()),
   apps: z.array(z.object({ ...app, artifact: z.optional(z.string()), slug: z.string(), icon: z.nullable(z.string()) })),
 })
+const assigned = z.object({ id: z.string(), bot: z.string() })
+const KEY = ['team-apps']
 
 export function useTeamApps(enabled = true) {
   return useQuery({
-    queryKey: ['team-apps'],
+    queryKey: KEY,
     enabled,
     queryFn: () => request({ schema: directory, path: '/api/team-apps/' }),
     retry: false,
@@ -24,7 +29,27 @@ export function useTeamApps(enabled = true) {
   })
 }
 
-export type TeamApp = z.infer<typeof directory>['apps'][number]
+type Directory = z.infer<typeof directory>
+export type TeamApp = Directory['apps'][number]
+
+export const assigning = ({ id, title }: TeamApp) => {
+  const show = (bot: string) => client.setQueryData<Directory>(KEY, (data) => data && { ...data, apps: data.apps.map((each) => each.id === id ? { ...each, bot } : each) })
+  return mutationOptions({
+    scope: { id: 'team-app-bot-' + id },
+    mutationFn: (bot: string) => request({ schema: assigned, path: '/api/team-apps/' + id, method: 'PATCH', body: { bot } }),
+    onMutate: async (bot) => {
+      await client.cancelQueries({ queryKey: KEY })
+      const before = client.getQueryData<Directory>(KEY)?.apps.find((each) => each.id === id)?.bot
+      show(bot)
+      return before
+    },
+    onError: (error, _, before) => {
+      if (before !== undefined) show(before)
+      notice({ title, note: error.message, failure: true })
+    },
+    onSettled: () => void client.invalidateQueries({ queryKey: KEY }),
+  })
+}
 
 export function useAppForPage(id?: string) {
   const { data } = useTeamApps(!!id)

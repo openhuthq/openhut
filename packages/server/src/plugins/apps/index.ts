@@ -5,20 +5,22 @@ import { definePlugin, defineTool } from '../../core/plugin.ts'
 import { sitePath } from '../../server/platform/address.ts'
 import { defineController, securityAccess } from '../../server/platform/security-access.ts'
 import { finishHosting, startHosting } from '../connections/cloudflare.ts'
-import { startRenewal, botApps, listApps, choices, connect, publish, publishStatus, requestPublish, review, setSignIn, signInWays } from './apps.ts'
+import { APP_NAME, assignBot, botApps, choices, connect, createApp, deployCommit, listApps, publish, publishStatus, requestPublish, review, setSignIn, signInWays, startRenewal, summary, writeKey } from './apps.ts'
 
 const id = z.string().regex(/^app_[a-z0-9]{8}$/)
 const params = z.object({ id })
 const draft = z.union([id, z.literal('')])
 const ticket = z.string().startsWith('zones_').max(100)
 const config = { security: securityAccess.admin() }
+const member = { security: securityAccess.member() }
 const release = z.object({ release: z.string().max(100), host: z.hostname() })
 
 export const appsController = defineController(async (app) => {
   app.addHook('onSend', async (_, reply) => {
     reply.header('cache-control', 'no-store').header('referrer-policy', 'no-referrer')
   })
-  app.get('/', { config: { security: securityAccess.member() } }, req => listApps(req.actor))
+  app.get('/', { config: member }, req => listApps(req.actor))
+  app.post('/', { config: member, schema: { body: z.object({ name: z.string().trim().min(1).max(APP_NAME) }).strict() } }, (req) => createApp({ actor: req.actor, name: req.body.name }))
   app.post('/authorize', { config, schema: { body: z.object({ id: draft }) } }, (req) =>
     startHosting(req.actor.id, req.body.id),
   )
@@ -45,6 +47,16 @@ export const appsController = defineController(async (app) => {
   app.get('/sign-in', { config }, () => signInWays())
   app.get('/:id/status', { config, schema: { params } }, (req) => publishStatus(req.params.id))
   app.get('/:id', { config, schema: { params } }, (req) => review(req.params.id))
+  app.patch('/:id', { config: member, schema: { params, body: z.object({ bot: z.string().max(60).regex(/^(?:ag_[a-z0-9]+)?$/) }).strict() } }, (req) =>
+    assignBot({ actor: req.actor, id: req.params.id, bot: req.body.bot }),
+  )
+  app.get('/:id/summary', { config: member, schema: { params } }, (req) => summary({ actor: req.actor, id: req.params.id }))
+  app.post('/:id/keys', { config: member, schema: { params } }, (req) => writeKey({ actor: req.actor, id: req.params.id }))
+  app.post(
+    '/:id/deploys',
+    { config: member, schema: { params, body: z.object({ commit: z.string().regex(/^[a-f0-9]{40}$/), people: z.array(z.email().toLowerCase()).min(1).max(50).optional(), from: z.string().trim().min(1).max(60).default('a coding app') }).strict() } },
+    (req) => deployCommit({ actor: req.actor, id: req.params.id, ...req.body }),
+  )
   app.post(
     '/:id/publish',
     { config, schema: { params, body: release.extend({ viewers: z.array(z.email()).min(1).max(50) }).strict() } },
@@ -65,7 +77,7 @@ export const apps = definePlugin({
     )
     await sql`create table if not exists app_hosting (id text primary key, config text not null)`.execute(db)
     await sql`create table if not exists team_app (
-      id text primary key, artifact text not null unique, bot text not null, slug text not null unique,
+      id text primary key, artifact text unique, bot text not null, owner text, slug text not null unique,
       title text not null, version integer not null, html text not null, release text not null, viewers text[] not null,
       live integer, resources text not null, lease text, locked_until timestamptz)`.execute(db)
   },
@@ -80,7 +92,7 @@ export const apps = definePlugin({
       run: async (_, { bot }) => JSON.stringify(await botApps(bot.id)),
     }),
     request_publish: defineTool({
-      description: 'Prepare a private draft for an admin to publish. Returns one app link.',
+      description: 'Prepare a private draft for an admin to publish. Its title is the app’s name: 1 to 3 words, like "Refund desk". Returns one app link.',
       input: { artifact: z.string().max(60), ver: z.number().int().positive() },
       run: ({ artifact, ver }, { bot }) => requestPublish({ bot: bot.id, artifact, version: ver }),
     }),

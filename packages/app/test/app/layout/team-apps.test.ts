@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { MutationObserver, QueryClient, QueryObserver } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import { createServer } from 'vite'
 
 test('publishing again after a failure follows its progress only once the server has taken it', async (t) => {
@@ -35,6 +38,50 @@ test('publishing again after a failure follows its progress only once the server
     assert.deepEqual(status.getCurrentResult().data, { publishing: true })
   } finally {
     client.clear()
+    await vite.close()
+  }
+})
+
+test('a picked bot shows at once, and goes back with the server’s reason when it says no', async (t) => {
+  const root = new URL('../../../', import.meta.url).pathname
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { assigning } = await vite.ssrLoadModule('/src/db/team-apps.ts')
+    const { client } = await vite.ssrLoadModule('/src/db/client.ts')
+    const said = t.mock.method(toast, 'error', () => 0)
+    const app = { id: 'app_1', title: 'Refund desk', bot: '' }
+    client.setQueryData(['team-apps'], { base: null, apps: [app, { ...app, id: 'app_2' }] })
+    const bots = () => client.getQueryData(['team-apps']).apps.map((each: { bot: string }) => each.bot)
+    const seen: unknown[] = []
+    const answers = [Response.json({ id: app.id, bot: 'ag_nora' }), Response.json({ error: { type: 'invalid_request_error', message: 'You can’t use that bot.' } }, { status: 403 })]
+    t.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
+      seen.push([init.method, path, init.body, bots()])
+      return answers.shift()
+    })
+    await new MutationObserver(client, assigning(app)).mutate('ag_nora')
+    assert.deepEqual(bots(), ['ag_nora', ''])
+    await assert.rejects(new MutationObserver(client, assigning(app)).mutate('ag_milo'))
+    assert.deepEqual(bots(), ['ag_nora', ''])
+    assert.deepEqual(seen, [
+      ['PATCH', '/api/team-apps/app_1', '{"bot":"ag_nora"}', ['ag_nora', '']],
+      ['PATCH', '/api/team-apps/app_1', '{"bot":"ag_milo"}', ['ag_milo', '']],
+    ])
+    assert.deepEqual(said.mock.calls.map(({ arguments: [title, options] }) => [title, options.description]), [['Refund desk', 'You can’t use that bot.']])
+    client.clear()
+  } finally {
+    await vite.close()
+  }
+})
+
+test('code a person pushed says how many files and who pushed them', async () => {
+  const root = new URL('../../../', import.meta.url).pathname
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { Code } = await vite.ssrLoadModule('/src/app/layout/team-apps.tsx')
+    const code = { remote: null, note: null, files: 12, pushed: null }
+    assert.match(renderToStaticMarkup(createElement(Code, { ...code, pushed: 'Omar pushed them with Claude Code.' })), />12 files\. Omar pushed them with Claude Code\.<\/p><\/div>$/)
+    assert.equal(renderToStaticMarkup(createElement(Code, code)), '')
+  } finally {
     await vite.close()
   }
 })

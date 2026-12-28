@@ -27,6 +27,7 @@ export function AppsEmpty({ bots, admin, connected }: { bots: Bot[]; admin: bool
     <div className="mt-7 w-fit phone:w-full">
       {connect && <Button size="block" onClick={connectCloudflare}><Glyph name="cloudflare" size={20} />Connect Cloudflare</Button>}
       {!connect && bot && <Button size="block" {...toChat('ask-for-app')}>Ask {bot.name} for an app</Button>}
+      {connected && !bot && <Button size="block" href="/settings/mcp">Connect a coding app</Button>}
     </div>
     <div className="mt-9 flex items-center gap-1 text-caption text-mute phone:mt-6 phone:gap-0">
       <span className="mr-1.5">Build with any agent</span>

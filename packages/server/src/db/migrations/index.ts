@@ -6,6 +6,7 @@ import { recreateHeadlessComputers } from './001-recreate-headless-computers.ts'
 import { mainReports } from './003-main-reports.ts'
 import { answersInMain } from './004-answers-in-main.ts'
 import { appsToConnections } from './005-apps-to-connections.ts'
+import { appsWithoutABot } from './006-apps-without-a-bot.ts'
 import { followDefaultSoul } from './002-follow-default-soul.ts'
 
 export type Migration = { id: string; run(): Promise<void> }
@@ -16,6 +17,7 @@ export const MIGRATIONS: Migration[] = [
   mainReports,
   answersInMain,
   appsToConnections,
+  appsWithoutABot,
 ]
 
 export async function runMigrations(list: Migration[] = MIGRATIONS): Promise<void> {
