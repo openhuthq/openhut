@@ -63,6 +63,17 @@ test('apps open at their live or draft address and offer only the actions each p
     assert.doesNotMatch(waiting, /<a id="app_launch"[^>]*href=/)
     assert.match(waiting, /More options for Launch check/)
     assert.doesNotMatch(render('member'), /Connect Cloudflare/)
+    client.setQueryData(['team-apps'], { base: 'internal.example.test', apps: [
+      { ...app, id: 'app_wait', title: 'Tracker', slug: 'tracker', live: null, deployment: 'domain' },
+      { ...app, id: 'app_failed', title: 'Report', slug: 'report', live: 1, deployment: 'failed' },
+    ] })
+    const progress = render('admin')
+    assert.match(progress, /Publishing · Checking link/)
+    assert.match(progress, /Waiting for the domain and sign-in/)
+    assert.doesNotMatch(progress, />Draft<|Update ready/)
+    assert.match(progress, /Publish failed for Report. Review and retry/)
+    assert.match(progress, /https:\/\/report.internal.example.test/)
+    assert.doesNotMatch(render('member', omar.email), /Review and retry/)
     const empty = (connected: boolean) => renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(AppsEmpty, { bots: [], admin: false, connected })))
     assert.match(empty(true), /href="\/settings\/mcp"[^>]*>Connect a coding app</)
     assert.ok(!empty(false).includes('Connect a coding app'))

@@ -36,6 +36,12 @@ export function CloudflareSetup({
   const [chosen, choose] = useState<boolean>()
   const client = useQueryClient()
   const domain = base?.slice(base.indexOf('.') + 1)
+  const git = useQuery({
+    queryKey: ['app-git-access'],
+    enabled: !!domain && !ticket,
+    retry: false,
+    queryFn: () => request({ schema: z.object({ problem: z.optional(z.string()) }), path: '/api/team-apps/git' }),
+  })
   const list = useQuery({
     queryKey: ['app-zones', ticket],
     enabled: !!ticket,
@@ -65,7 +71,7 @@ export function CloudflareSetup({
   })
   const start = (zone?: string) => connect.mutate(zone, { onSuccess: ({ url }) => url ? window.location.assign(url) : onReady() })
   const goTo = (text: string, variant?: 'ghost' | 'secondary') => (
-    <Button variant={variant} disabled={connect.isPending} focusableWhenDisabled onClick={() => start()}>
+    <Button variant={variant} disabled={connect.isPending || git.isFetching} focusableWhenDisabled onClick={() => start()}>
       {connect.isPending && !connect.variables ? 'Opening Cloudflare…' : text}
     </Button>
   )
@@ -136,18 +142,25 @@ export function CloudflareSetup({
       <p data-autofocus tabIndex={-1} className="m-0 text-sm text-body outline-none">{left}</p>
     </ConnectionSetup>
   )
+  const gitProblem = git.data?.problem ?? (git.isError ? 'OpenHut couldn’t check Git permissions with Cloudflare.' : undefined)
   const stopped = canceled && <p className="m-0">Sign-in canceled. Nothing changed.</p>
   if (domain) return (
     <ConnectionSetup
       {...sheet}
       title={id ? 'Reconnect Cloudflare' : 'Cloudflare is connected'}
       blurb="Every app gets its own address on your domain."
-      foot={goTo('Reconnect', id ? undefined : 'secondary')}
+      foot={gitProblem ? <>
+        {goTo('Hosting only', 'secondary')}
+        <Button disabled={git.isFetching || connect.isPending} onClick={() => void git.refetch()}>{git.isFetching ? 'Checking…' : 'Check again'}</Button>
+      </> : goTo('Reconnect', id ? undefined : 'secondary')}
     >
       <div data-autofocus tabIndex={-1} className="grid gap-3 text-sm text-body outline-none">
         {stopped}
         <span className="rounded-lg bg-soft px-3 py-2.5 font-medium text-ink wrap-anywhere">{domain}</span>
-        <p className="m-0">To reconnect, sign in to the Cloudflare account that has it. Your apps keep their addresses.</p>
+        {gitProblem ? <>
+          <p role="status" className="m-0">{gitProblem}</p>
+          <p className="m-0">You can still reconnect for hosting only. Your apps keep their addresses.</p>
+        </> : <p className="m-0">To reconnect, sign in to the Cloudflare account that has it. Your apps keep their addresses.</p>}
       </div>
     </ConnectionSetup>
   )

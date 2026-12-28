@@ -146,9 +146,10 @@ export function cloudflare(config: Hosting) {
     if (!certs.ok || !((await certs.json()) as { keys?: unknown[] }).keys?.length) throw new HttpError(400, 'Set up Cloudflare Access first.')
   }
 
-  async function query(database: string, sql: string, params: string[] = []) {
-    const result = await api<{ success: boolean }[]>(root + '/d1/database/' + database + '/query', 'POST', { sql, params })
+  async function query<Row = unknown>(database: string, sql: string, params: string[] = []) {
+    const result = await api<{ success: boolean; results: Row[] }[]>(root + '/d1/database/' + database + '/query', 'POST', { sql, params })
     if (!result[0]?.success) throw new HttpError(424, 'Cloudflare could not prepare the app database.')
+    return result[0].results
   }
 
   // A disconnected publisher must never turn an old membership list into indefinite access.
@@ -304,5 +305,5 @@ export function cloudflare(config: Hosting) {
 
     return { deploy, ready, close: () => upload(closed) }
   }
-  return { check, worker, renew }
+  return { check, worker, renew, query }
 }

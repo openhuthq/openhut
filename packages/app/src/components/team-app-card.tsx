@@ -53,7 +53,7 @@ export function ManageApp({ app, variant }: { app: TeamApp; variant: ButtonVaria
   const path = usePath()
   if (!admin) return null
   return <Button size="sm" variant={variant} onClick={() => navigate(manageApp(path, app.id), true)}>
-    <span>{update ? <>Review<span className="@max-[480px]:hidden"> update</span></> : url ? 'Access' : 'Publish'}</span>
+    <span>{app.deployment === 'domain' ? 'Publishing…' : app.deployment === 'failed' ? 'Review and retry' : update ? <>Review<span className="@max-[480px]:hidden"> update</span></> : url ? 'Access' : 'Publish'}</span>
   </Button>
 }
 

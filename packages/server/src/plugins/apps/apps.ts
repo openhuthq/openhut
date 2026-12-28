@@ -17,12 +17,13 @@ import { settings } from '../../server/platform/settings.ts'
 import { artifactService } from '../artifacts/service.ts'
 import { exchange, gitRegistered, pendingGrant, signInRegistered, startHosting, type Grant } from '../connections/cloudflare.ts'
 import { APP_MB, cloudflare, cloudflareApi, Rejected, signInPage, type AppFile, type Hosting, type Resources, type Team } from './cloudflare.ts'
+import { privateSnapshot, type Replacement } from './snapshots.ts'
 import { repos, type Code } from './git.ts'
 import { chooseAddress, firstAddress, readable } from './addresses.ts'
 
 type Pending = { actor: string; host: string; release: string; viewers: string[]; members: string[]; until: number }
 type Sent = { ver: number; commit: string; by: string }
-type Deployment = Resources & { address?: string; pending?: Pending; publishedTitle?: string; code?: Code; sent?: Sent; asked?: string[] }
+type Deployment = Resources & { address?: string; pending?: Pending; failed?: string; publishedTitle?: string; code?: Code; sent?: Sent; asked?: string[] }
 type Saved = Hosting & Grant
 type Zone = { id: string; name: string; account: { id: string; name: string } }
 const ADDRESS = sql<string>`coalesce(resources::json ->> 'address', slug)`.as('slug')
@@ -203,18 +204,24 @@ export async function botApps(bot: string) {
   }))
 }
 
+function deployment({ release, resources }: { release: string; resources: string }) {
+  const { pending, failed }: Deployment = JSON.parse(resources)
+  if (pending?.release === release) return pending.until > Date.now() ? 'domain' as const : 'failed' as const
+  if (failed === release) return 'failed' as const
+}
+
 export async function listApps(actor: Caller) {
   const row = await hosting()
   const base = row ? (JSON.parse(unseal(row.config)) as Saved).base : null
   const owners = await teammates()
   const shown = <T extends { artifact: string | null; owner: string | null }>({ artifact, owner, ...app }: T) => ({ ...app, ...(artifact && { artifact }), owner: (owner && owners.get(owner)) || null })
-  const query = db.selectFrom('team_app').select(['id', 'bot', 'owner', 'artifact', 'title', ADDRESS, 'version', 'live', ICON]).orderBy('title')
+  const query = db.selectFrom('team_app').select(['id', 'bot', 'owner', 'artifact', 'title', ADDRESS, 'version', 'live', 'release', 'resources', ICON]).orderBy('title')
   if (!isAdmin(actor)) {
     const viewer = actor.id
     const person = await people().where('member.id', '=', viewer).executeTakeFirst()
-    const rows = await query.select(['viewers', 'resources']).execute()
-    const apps = rows.flatMap(({ viewers, resources, ...app }) => {
-      if (app.owner === viewer) return [shown(app)]
+    const rows = await query.select('viewers').execute()
+    const apps = rows.flatMap(({ viewers, resources, release, ...app }) => {
+      if (app.owner === viewer) return [shown({ ...app, deployment: deployment({ resources, release }) })]
       const { members, publishedTitle }: Deployment = JSON.parse(resources)
       const index = members?.indexOf(viewer) ?? -1
       if (!base || !person || index < 0 || viewers[index] !== person.email || !app.live) return []
@@ -222,13 +229,18 @@ export async function listApps(actor: Caller) {
     })
     return { base: apps.length ? base : null, apps }
   }
-  return { base, apps: (await query.select('release').execute()).map(shown) }
+  return { base, apps: (await query.execute()).map(({ resources, ...app }) => shown({ ...app, deployment: deployment({ resources, release: app.release }) })) }
 }
 
 export async function review(id: string) {
   let reconnect = false
+  let problem: string | undefined
   const synced = syncCode({ id }).catch(async (error) => {
-    reconnect = denied(error) && await gitRegistered()
+    if (denied(error)) {
+      const git = await gitAccess()
+      reconnect = git.reconnect
+      problem = git.problem
+    }
     gitFailed(id)(error)
   })
   await Promise.race([synced, sleep(8000, undefined, { ref: false })])
@@ -240,6 +252,7 @@ export async function review(id: string) {
   const { pending, code, sent, asked, address }: Deployment = JSON.parse(app.resources)
   const pushed = sent?.ver === app.version ? sent : undefined
   const notes = [
+    problem,
     code?.refused,
     code?.tried && unsaved(app.live, code) && `Version ${app.live} isn’t in Git yet. OpenHut will try again.`,
     app.version !== app.live && code?.draft === app.version && 'This draft came from Git.',
@@ -456,6 +469,7 @@ export async function publish(actor: string, id: string, release: string, host: 
   if (!claimed) throw new HttpError(409, 'This app changed, or someone else is publishing it. Reopen the app and try again.')
   const { app, resources, update, save, free } = claimed
   const held = { ...claimed, config }
+  let attempted = false
   try {
     const original = (resources.address ?? app.slug) + '.' + config.base
     if (!resume && original !== host) throw new HttpError(409, 'The destination changed.')
@@ -490,6 +504,8 @@ export async function publish(actor: string, id: string, release: string, host: 
       const label = address ?? target.split('.')[0]!
       if (target !== label + '.' + config.base) throw new HttpError(409, 'The destination changed.')
       const reserved = target !== original && await chooseAddress({ db, id, name: label })
+      attempted = true
+      delete resources.failed
       const deployed = await worker.deploy(resources, save, { title: app.title, release, html: app.html, files, viewers }, original).catch(async (error) => {
         if (reserved && !resources.links?.some((link) => link.host === target && link.access)) {
           await db.deleteFrom('team_app_address').where('app', '=', id).where('name', '=', label).execute()
@@ -519,7 +535,8 @@ export async function publish(actor: string, id: string, release: string, host: 
     if (viewers && unsaved(app.version, resources.code)) void syncCode({ id }).catch(gitFailed(id))
     return { url: viewers ? 'https://' + target : null }
   } catch (error) {
-    if (resume) {
+    if (attempted || resume) {
+      resources.failed = release
       delete resources.pending
       await update().set({ resources: JSON.stringify(resources) }).execute()
     }
@@ -529,9 +546,17 @@ export async function publish(actor: string, id: string, release: string, host: 
   }
 }
 
-const GIT_OFF = 'OpenHut can’t use Git in the team’s Cloudflare account yet. An admin reconnects Cloudflare once, under Apps in OpenHut.'
-const needsGit = (error: unknown): never => {
-  throw denied(error) ? new HttpError(409, GIT_OFF) : error
+export async function gitAccess() {
+  const registered = await gitRegistered()
+  if (registered === false) return { reconnect: false, problem: 'The OpenHut operator needs to enable Artifacts Read and Write on the Cloudflare OAuth client. Reconnecting won’t give you Git access until then.' }
+  if (!registered) return { reconnect: false, problem: 'OpenHut couldn’t check Git permissions with Cloudflare. Try again before reconnecting.' }
+  return { reconnect: true }
+}
+
+const needsGit = async (error: unknown): Promise<never> => {
+  if (!denied(error)) throw error
+  const { problem } = await gitAccess()
+  throw new HttpError(409, problem ?? 'Cloudflare supports Git, but the team hasn’t granted access. An admin reconnects Cloudflare once under Apps in OpenHut and approves Artifacts Read and Write.')
 }
 
 async function managed({ actor, id }: { actor: Caller; id: string }) {
@@ -586,12 +611,43 @@ export async function summary({ actor, id }: { actor: Caller; id: string }) {
   const { base, apps } = await listApps(actor)
   const app = apps.find((each) => each.id === id)
   if (!app) throw new HttpError(404, 'That app doesn’t exist, or you can’t open it.')
-  const { url, status } = appState(app, base)
+  const { url, status, step } = appState(app, base)
   const row = await managed({ actor, id }).catch(() => undefined)
   if (!row) return { id, title: app.title, url, status, owner: app.owner, bot: app.bot, canDeploy: false }
   const { code }: Deployment = JSON.parse(row.resources)
-  const { publishing } = await publishStatus(id)
-  return { id, title: app.title, url, status: publishing ? 'Publishing' : status, owner: app.owner, bot: app.bot, canDeploy: true, commit: row.live && code?.ver === row.live ? code.head : undefined, people: row.viewers }
+  return { id, title: app.title, url, status, step, owner: app.owner, bot: app.bot, canDeploy: true, commit: row.live && code?.ver === row.live ? code.head : undefined, people: row.viewers }
+}
+
+export async function appSnapshot({ actor, id, write }: { actor: Caller; id: string; write?: Replacement }) {
+  const app = await managed({ actor, id })
+  const { database, active, members }: Deployment = JSON.parse(app.resources)
+  const index = members?.indexOf(actor.id) ?? -1
+  if (app.owner !== actor.id || !app.live || !database || !active || index < 0 || app.viewers[index] !== actor.email) {
+    throw new HttpError(403, 'Only the owner with access to the live app can manage a private snapshot.')
+  }
+  const verify = async () => {
+    const person = await people().where('member.id', '=', actor.id).executeTakeFirst()
+    if (person?.email !== actor.email) throw new HttpError(403, 'The app owner needs an active account with a verified email.')
+  }
+  await verify()
+  const store = { query: cloudflare(await provider()).query, database, release: active, email: actor.email }
+  if (!write) return privateSnapshot(store)
+  const held = await claim({ id, release: app.release, exclusive: true })
+  if (!held) throw new HttpError(409, 'The app is changing. Check app_snapshot_info and try again.')
+  try {
+    const result = await privateSnapshot(store, {
+      expected: write.expected,
+      load: async () => {
+        const snapshot = await write.load()
+        await verify()
+        return snapshot
+      },
+    })
+    emit({ name: 'app.snapshot_saved', actor, target: { type: 'team_app', id } })
+    return result
+  } finally {
+    await held.free()
+  }
 }
 
 export async function assignBot({ actor, id, bot }: { actor: Caller; id: string; bot: string }) {
@@ -637,6 +693,7 @@ export async function deployCommit({ actor, id, commit, people: asked, from }: {
 async function saveDraft({ actor, id, commit, viewers, from, files, folder }: { actor: Caller; id: string; commit: string; viewers: string[]; from: string; files: AppFile[]; folder: boolean }) {
   const { app, lease, resources, free } = await claimSoon(id)
   try {
+    if (deployment(app) === 'domain') throw new HttpError(409, 'This app is already publishing. Check its status in Apps or with read_app.')
     const bot = app.bot || null
     const old = app.artifact ? (await artifactService.files({ botId: bot, artifact: app.artifact })).files : []
     const sent = new Set(files.map((file) => file.path))

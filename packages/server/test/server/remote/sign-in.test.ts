@@ -23,7 +23,7 @@ test('an AI app signs in, gets only what was ticked, and shows up with its devic
   const page = await claude.ask({ address, cookie })
   assert.equal(page.pathname, '/allow-app')
   const asked = await api<McpRequest>({ url: `${origin}/api/mcp-requests?query=${encodeURIComponent(page.search.slice(1))}`, cookie })
-  assert.deepEqual(asked, { object: 'mcp_request', name: 'Claude Code', host: null, scopes: ['read', 'deploy', 'chat', 'manage', 'apps', 'feedback', 'memory_read', 'memory_write'] })
+  assert.deepEqual(asked, { object: 'mcp_request', name: 'Claude Code', host: null, scopes: ['read', 'deploy', 'chat', 'manage', 'apps', 'feedback', 'memory_read', 'memory_write', 'app_data'] })
   const { url } = await claude.answer({ page, cookie, scopes: ['chat'] })
   assert.equal(url!.origin, 'http://localhost:33418')
   await claude.finish({ address, url: url! })

@@ -233,6 +233,8 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   denyDns = false
   assert.deepEqual((await call(path, v1)).json(), { publishing: true })
   assert.equal((await call('/' + id)).json().publishing, true)
+  const phase = async () => (await call('/')).json().apps.find((item: { id: string }) => item.id === id).deployment
+  assert.equal(await phase(), 'domain')
   assert.equal((await call(path, v1)).statusCode, 409)
   await resumePublish(id)
   assert.equal(uploads.length, 1)
@@ -241,6 +243,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   await resumePublish(id)
   const status = await call('/' + id + '/status')
   assert.deepEqual(status.json(), { publishing: false, published: v1.release })
+  assert.equal(await phase(), undefined)
   await resumePublish(id)
   assert.equal(host, 'expenses.internal.example.com')
   assert.match(uploads.at(-1)!, /Expenses/)
@@ -351,6 +354,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   await db.updateTable('member').set({ removed_at: new Date() }).where('id', '=', 'usr_maya').execute()
   await assert.rejects(resumePublish(id), /Only active teammates/)
   await db.updateTable('member').set({ removed_at: null }).where('id', '=', 'usr_maya').execute()
+  assert.equal(await phase(), 'failed')
   await resumePublish(id)
   assert.equal((await call('/' + id)).json().publishing, false)
   assert.match(uploads.at(-1)!, /Offline/)

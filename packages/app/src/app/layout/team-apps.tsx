@@ -82,6 +82,7 @@ export const publishing = ({ client, app, address }: { client: QueryClient; app:
     void client.invalidateQueries({ queryKey: ['team-apps'] })
   },
   onError: (error, viewers) => {
+    void client.invalidateQueries({ queryKey: ['team-apps'] })
     if (!client.getQueryCache().find({ queryKey: ['team-app', app.id] })?.isActive()) notice({ title: app.title, note: failure({ app, error, viewers }), failure: true })
   },
 })
@@ -229,7 +230,7 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
           <span>
             <span className="font-medium text-ink">{online ? success : working}</span>
             {online && ` Only ${who(viewers)} can open it.`}
-            {waiting && ' You can close this window.'}
+            {waiting && ' Waiting for the domain and sign-in. You can close this window.'}
           </span>
         </p>
       </div>

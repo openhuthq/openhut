@@ -5,7 +5,7 @@ import { definePlugin, defineTool } from '../../core/plugin.ts'
 import { sitePath } from '../../server/platform/address.ts'
 import { defineController, securityAccess } from '../../server/platform/security-access.ts'
 import { finishHosting, startHosting } from '../connections/cloudflare.ts'
-import { APP_NAME, assignBot, botApps, choices, connect, createApp, deleteApp, deployCommit, listApps, publish, publishStatus, requestPublish, review, setSignIn, signInWays, startRenewal, summary, writeKey } from './apps.ts'
+import { APP_NAME, assignBot, botApps, choices, connect, createApp, deleteApp, deployCommit, gitAccess, listApps, publish, publishStatus, requestPublish, review, setSignIn, signInWays, startRenewal, summary, writeKey } from './apps.ts'
 
 const id = z.string().regex(/^app_[a-z0-9]{8}$/)
 const params = z.object({ id })
@@ -44,6 +44,7 @@ export const appsController = defineController(async (app) => {
     { config, schema: { body: z.object({ ticket, zone: z.string().regex(/^[a-f0-9]{32}$/), id: draft.default(''), signIn: z.boolean().default(false) }) } },
     (req) => connect(req.actor.id, req.body),
   )
+  app.get('/git', { config }, gitAccess)
   app.get('/sign-in', { config }, () => signInWays())
   app.get('/:id/status', { config, schema: { params } }, (req) => publishStatus(req.params.id))
   app.get('/:id', { config, schema: { params } }, (req) => review(req.params.id))

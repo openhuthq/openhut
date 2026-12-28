@@ -41,7 +41,7 @@ function editApp({ bot, artifact }: TeamApp) {
 }
 
 export function AppsPage({ appId }: { appId?: string }) {
-  const apps = useTeamApps()
+  const apps = useTeamApps(true, true)
   const bots = useBots().data
   const known = !!useMe().data
   const admin = useIsAdmin()
@@ -138,7 +138,7 @@ function ConnectCard() {
 }
 
 function AppTile({ app, admin, base, onDelete }: { app: TeamApp; admin: boolean; base?: string | null; onDelete: (app: TeamApp) => void }) {
-  const { url, update, status } = appState(app, base)
+  const { url, update, status, step } = appState(app, base)
   const by = useAppBy(app, 20)
   const assign = useAssignLabel(app)
   const deployed = app.version > 0
@@ -148,8 +148,9 @@ function AppTile({ app, admin, base, onDelete }: { app: TeamApp; admin: boolean;
   const who = by && (by.bot ? `${by.name} looks after this app` : `${by.name} owns this app`)
   const link = { href: deployed ? url ?? `/apps/${app.id}` : undefined, target: url && '_blank', rel: url && 'noopener noreferrer' }
   const manage = () => navigate(manageApp('/apps', app.id), true)
-  const review = access && update
-  const dot = <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', url ? 'bg-hue-green' : 'bg-mute-2', review && 'bg-hue-amber')} />
+  const failed = app.deployment === 'failed'
+  const review = access && update && !app.deployment
+  const dot = <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', url ? 'bg-hue-green' : 'bg-mute-2', (review || app.deployment) && 'bg-hue-amber', failed && 'bg-hue-red')} />
   return <div className={cn('relative flex min-w-0 items-center gap-4 rounded-xl border border-hair py-4 pr-2.5 pl-4 select-none phone:pr-1', deployed && 'transition-colors hover:border-mid')}>
     <div className="relative shrink-0">
       <AppIcon app={app} className="size-11 rounded-lg text-lg" />
@@ -163,7 +164,9 @@ function AppTile({ app, admin, base, onDelete }: { app: TeamApp; admin: boolean;
         {who && <span className="sr-only">, {who}</span>}
         {url && <span className="sr-only">, opens in a new tab</span>}
       </a>
-      {review ? <Button variant="quiet" className="z-1 w-fit" aria-label={`Update ready for ${app.title}. Review it`} onClick={manage}>{dot}Update ready</Button>
+      {failed && admin ? <Button variant="quiet" className="z-1 w-fit" aria-label={`Publish failed for ${app.title}. Review and retry`} onClick={manage}>{dot}Publish failed · Retry</Button>
+        : step ? <span role="status" title={step} className="flex min-w-0 items-center gap-1.5 text-caption text-mute">{dot}<span>{status} · {failed ? 'Ask an admin to retry' : 'Checking link'}</span></span>
+        : review ? <Button variant="quiet" className="z-1 w-fit" aria-label={`Update ready for ${app.title}. Review it`} onClick={manage}>{dot}Update ready</Button>
         : <span className="flex items-center gap-1.5 text-caption text-mute">{dot}{url ? 'Live' : status}</span>}
     </div>
     {(edit || assign || access || canDelete) && <DropdownMenu>

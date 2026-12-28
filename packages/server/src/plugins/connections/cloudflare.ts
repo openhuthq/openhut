@@ -51,16 +51,20 @@ function authorizeUrl({ state, verifier, scope }: { state: string; verifier: str
 }
 
 export const signInRegistered = () => registered(signInScopes)
-export const gitRegistered = () => registered(gitScopes)
+export const gitRegistered = () => registered(gitScopes).catch(() => undefined)
 
 async function hostingScopes() {
-  return (await gitRegistered()) ? `${scopes} ${gitScopes}` : scopes
+  return (await gitRegistered()) !== false ? `${scopes} ${gitScopes}` : scopes
 }
 
 async function registered(scope: string) {
   const url = authorizeUrl({ state: newToken('host'), verifier: newToken('host'), scope })
   const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) }).catch(() => undefined)
-  return !response?.headers.get('location')?.includes('error=invalid_scope')
+  if (!response || response.status >= 400) return
+  const location = response.headers.get('location')
+  if (!location) return response.ok || undefined
+  const error = new URL(location, url).searchParams.get('error')
+  return error === 'invalid_scope' ? false : error ? undefined : true
 }
 
 export async function startHosting(actor: string, app: string, signIn = false) {

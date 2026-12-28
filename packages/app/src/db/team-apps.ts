@@ -15,17 +15,18 @@ export const app = {
 }
 const directory = z.object({
   base: z.nullable(z.string()),
-  apps: z.array(z.object({ ...app, release: z.optional(z.string()), artifact: z.optional(z.string()), slug: z.string(), icon: z.nullable(z.string()) })),
+  apps: z.array(z.object({ ...app, deployment: z.optional(z.enum(['domain', 'failed'])), release: z.optional(z.string()), artifact: z.optional(z.string()), slug: z.string(), icon: z.nullable(z.string()) })),
 })
 const assigned = z.object({ id: z.string(), bot: z.string() })
 const KEY = ['team-apps']
 
-export function useTeamApps(enabled = true) {
+export function useTeamApps(enabled = true, watch = false) {
   return useQuery({
     queryKey: KEY,
     enabled,
     queryFn: () => request({ schema: directory, path: '/api/team-apps/' }),
     retry: false,
+    refetchInterval: watch ? (q) => q.state.data?.apps.some((app) => app.deployment === 'domain') ? 5000 : 30000 : false,
     refetchOnWindowFocus: true,
   })
 }

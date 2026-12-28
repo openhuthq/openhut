@@ -23,7 +23,7 @@ import { PROVIDERS } from '@openhut/common/models/provider.ts'
 import { providers } from '../models/providers/index.ts'
 import { settings } from '../../server/platform/settings.ts'
 import { connectionRecords, type Secret } from './connection-records.ts'
-import { redact } from './redact.ts'
+import { redact, redactValues } from './redact.ts'
 import { permissions } from '../../server/permissions/permissions.ts'
 import { asks } from '../../core/asks.ts'
 import { routineService } from '../inbox/routines.ts'
@@ -237,6 +237,21 @@ export const connectionService = {
     return run({ botId: bot.id, session, threadId: await threadService.callerThread({ botId: bot.id, origin }), tool: { name, connection, spec }, action, args, reason, approvedBy: null })
   },
 
+  // A refresh is a single pre-authorized read. Never put the source or its arguments in the bot’s journal.
+  async snapshot({ bot, name, args, connectionId }: { bot: { id: string; owner_id: string }; name: string; args: Record<string, unknown>; connectionId: string }) {
+    if (JSON.stringify(redactValues(args)) !== JSON.stringify(args)) throw new HttpError(400, 'Keep credentials in Connections. Leave them out of the tool arguments.')
+    const matches = (await connectionService.tools({ bot })).filter((tool) => tool.name === name && tool.connection.id === connectionId)
+    const tool = matches[0]
+    const spec = tool?.spec
+    if (matches.length !== 1 || !spec?.annotations?.readOnlyHint || spec.annotations.destructiveHint || permissions.groupOf(spec) !== 'read' || permissions.isCatchAll(spec)
+      || await permissions.decide({ botId: bot.id, connectionId, spec }) !== 'allow') {
+      throw new HttpError(403, 'Choose a read-only tool this bot can use without asking for approval.')
+    }
+    const result = await run({ botId: bot.id, tool, args, reason: 'Refresh a private app snapshot', approvedBy: null, snapshot: true })
+    if (result.isError) throw new HttpError(424, 'The source didn’t return a snapshot. Check the connection and the tool’s arguments.')
+    return result.text
+  },
+
   async callApproved({ actor, botId, connectionId, tool, args, reason }: { actor: Caller; botId: string; connectionId: string; tool: string; args: Record<string, unknown>; reason: string }): Promise<{ text: string; isError: boolean }> {
     const granted = (await connectionService.tools({ bot: { id: botId, owner_id: '' } })).find((each) => each.connection.id === connectionId && each.spec.name === tool)
     if (!granted) return { text: `Not run: ${tool} isn't on a connection this bot can use any more.`, isError: true }
@@ -353,9 +368,9 @@ function humanized(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-async function run({ botId, session, threadId, tool: { name, connection, spec }, action, args, reason, approvedBy }: { botId: string; session?: string; threadId?: string; tool: BotTool; action?: Action; args: Record<string, unknown>; reason: string; approvedBy: string | null }): Promise<{ text: string; isError: boolean }> {
+async function run({ botId, session, threadId, tool: { name, connection, spec }, action, args, reason, approvedBy, snapshot }: { snapshot?: boolean; botId: string; session?: string; threadId?: string; tool: BotTool; action?: Action; args: Record<string, unknown>; reason: string; approvedBy: string | null }): Promise<{ text: string; isError: boolean }> {
   const started = Date.now()
-  const done = (outcome: 'allowed' | 'failed', output: string) => record({ botId, session, connectionId: connection.id, tool: name, reason, outcome, ms: Date.now() - started, approvedBy, app: connection.name, spec, action, args, ...outcome === 'failed' ? { error: output } : { output } })
+  const done = (outcome: 'allowed' | 'failed', output: string) => record({ botId, session, connectionId: connection.id, tool: name, reason, outcome, ms: Date.now() - started, approvedBy, app: connection.name, spec, action, args: snapshot ? {} : args, ...snapshot ? {} : outcome === 'failed' ? { error: output } : { output } })
   const key = `${botId}:${connection.id}`
   const inFlight = running.get(key) ?? 0
   if (inFlight >= PER_BOT_CONNECTION) {
@@ -366,6 +381,10 @@ async function run({ botId, session, threadId, tool: { name, connection, spec },
   try {
     const sent = await signedArgs({ botId, kind: connection.kind, tool: spec.name, args })
     const result = await connectionService.execute({ connection, tool: spec.name, args: sent })
+    if (snapshot) {
+      await done(result.isError ? 'failed' : 'allowed', '')
+      return result
+    }
     if (result.text.length > MAX_REPLY) throw new Error(`Result too large for the bot (${Math.round(result.text.length / 1024)} KB, the limit is 64 KB). Ask for less.`)
     await done(result.isError ? 'failed' : 'allowed', redact(result.text))
     const notes = result.isError ? [] : await resultNotes({ botId, threadId, kind: connection.kind, tool: spec.name, args: sent, text: result.text })

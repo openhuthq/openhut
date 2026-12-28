@@ -168,7 +168,9 @@ test('Git being down or not allowed never stops a release, and the live code lan
   assert.equal((await row(app.id)).live, 1)
   assert.deepEqual(await app.code(), { remote: null, note: null, reconnect: true })
   registered = false
-  assert.deepEqual(await app.code(), { remote: null, note: null, reconnect: false })
+  const problem = await app.code()
+  assert.equal(problem.reconnect, false)
+  assert.match(problem.note!, /Artifacts Read and Write on the Cloudflare OAuth client/)
   registered = true
   git = 'down'
   await app.draft('<h1>Two</h1>', 'Second')

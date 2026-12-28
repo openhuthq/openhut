@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import Fastify from 'fastify'
@@ -16,6 +17,7 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { removal } from '../../../src/server/bots/removal.ts'
 import { apiFor } from '../../../src/server/remote/api.ts'
 import { remoteTools } from '../../../src/server/remote/tools.ts'
+import { connectionService } from '../../../src/plugins/connections/connection-service.ts'
 import { appsController } from '../../../src/plugins/apps/index.ts'
 import { artifactController } from '../../../src/plugins/artifacts/routes.ts'
 import type { Caller } from '../../../src/server/team/identity.ts'
@@ -31,13 +33,16 @@ const real = globalThis.fetch
 const sent = new Map<string, string>()
 const access: string[][] = []
 const databases: string[] = []
+const stores = new Map<string, DatabaseSync>()
 const domains = new Map<string, string>()
 const policies = new Map<string, string>()
 let unavailable = ''
 let waitingFor = ''
 const app = Fastify()
 let mf: Miniflare
+process.env.OPENHUT_CLOUDFLARE_CLIENT_ID = 'test'
 let gitAllowed = true
+let registration = 'login'
 let full = false
 let live: { script: string; metadata: { bindings: { type: string }[]; assets?: { jwt: string; config: object } } } | undefined
 let manifest: Record<string, { hash: string; size: number }> = {}
@@ -67,7 +72,14 @@ async function cloudflare(path: string, init?: RequestInit): Promise<Response> {
     const hostname = path.slice('/workers/domains/'.length)
     return answer({ hostname, service: domains.get(hostname) })
   }
-  if (path.startsWith('/d1/database') && path.endsWith('/query')) return answer([{ success: true }])
+  if (path.startsWith('/d1/database') && path.endsWith('/query')) {
+    const id = path.split('/')[3]!
+    if (!stores.has(id)) stores.set(id, new DatabaseSync(':memory:'))
+    const { sql, params }: { sql: string; params: string[] } = JSON.parse(String(init!.body))
+    const statement = stores.get(id)!.prepare(sql)
+    const results = sql.includes('?1') ? statement.all(Object.fromEntries(params.map((value, i) => ['?' + (i + 1), value]))) : statement.all(...params)
+    return answer([{ success: true, results }])
+  }
   if (path.startsWith('/d1/database?')) return answer(Array.from({ length: full ? 10 : 1 }, () => ({})))
   if (path === '/d1/database') return full ? refuse(400, 7406) : answer({ uuid: 'db' + databases.push(name) })
   if (path.endsWith('/subdomain')) return answer({ enabled: false, previews_enabled: false })
@@ -99,6 +111,7 @@ before(async () => {
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input))
     if (url.hostname === '127.0.0.1') return real(input, init)
+    if (url.pathname === '/oauth2/auth') return Response.redirect('https://app.example/callback?' + registration)
     if (url.hostname === waitingFor) return new Response('Waiting', { status: 403 })
     if (url.pathname.endsWith('/dns_records') && url.searchParams.get('name') === unavailable) return answer([{}])
     if (url.hostname.endsWith(org.base)) return Response.redirect(org.issuer + '/login')
@@ -111,6 +124,7 @@ before(async () => {
 })
 after(async () => {
   globalThis.fetch = real
+  for (const store of stores.values()) store.close()
   await app.close()
   await mf.dispose()
 })
@@ -219,6 +233,93 @@ test('a coding app creates, pushes and deploys an app with no bot; an admin’s 
   assert.equal((await review()).pushed, 'Maya pushed it with Claude Code.')
 })
 
+test('only a live owner can replace private state, directly or through an approved read, without losing later edits', async (t) => {
+  const { id, git } = await as(omar).call('create_app', { name: 'Snapshot test' })
+  const mine = as(omar, ['read', 'app_data', 'apps'])
+  const info = () => mine.call('app_snapshot_info', { app: id })
+  assert.equal(as(omar).tools.import_app_snapshot, undefined)
+  assert.equal(as(omar, ['read', 'app_data']).tools.refresh_app_snapshot, undefined)
+  await assert.rejects(info(), /live app/)
+  const files = checkout(git)
+  const commit = files.push(site('Private report'))
+  const publish = (people: string[]) => as(admin).call('deploy_app', { app: id, commit, people })
+  waitingFor = 'snapshot-test.' + org.base
+  assert.equal((await publish([omar.email, sam.email, admin.email])).status, 'publishing')
+  assert.equal((await mine.call('read_app', { app: id })).status, 'Publishing')
+  await assert.rejects(publish([omar.email]), /already publishing/)
+  assert.equal((await mine.call('list_apps')).apps.find((a: { id: string }) => a.id === id).status, 'Publishing')
+  assert.equal((await as(sam).call('list_apps')).apps.some((a: { id: string }) => a.id === id), false)
+  waitingFor = ''
+  const { resumePublish } = await import('../../../src/plugins/apps/apps.ts')
+  await resumePublish(id)
+  await settled(id)
+  const app = await row(id)
+  const store = stores.get(JSON.parse(app.resources).database)!
+  const state = (email = omar.email) => store.prepare('SELECT value FROM state WHERE owner = ?').get(email)?.value
+  store.prepare('INSERT INTO state VALUES (?, ?)').run(sam.email, '42')
+  assert.deepEqual(await info(), { revision: 'empty', bytes: 0, maxBytes: 65536 })
+  const asOf = '2025-01-01T00:00:00.000Z'
+  const data = { orders: 120, name: 'Fictional shop' }
+  const first = { app: id, expected: 'empty', asOf, data }
+  for (const caller of [admin, sam]) await assert.rejects(as(caller, ['app_data']).call('import_app_snapshot', first), /owner/)
+  const put = (args: object) => mine.call('import_app_snapshot', { ...first, ...args })
+  await assert.rejects(put({ asOf: 'tomorrow' }), /time zone/)
+  await assert.rejects(put({ asOf: '2999-01-01T00:00:00Z' }), /future/)
+  await assert.rejects(put({ data: { text: 'é'.repeat(32768) } }), /65,536/)
+  await assert.rejects(put({ data: { service_token: 'private' } }), /credentials/)
+  const initial = await put({})
+  assert.equal(initial.lastImportedAsOf, asOf)
+  assert.equal(initial.bytes, Buffer.byteLength(JSON.stringify(data)))
+  assert.equal(state(), JSON.stringify(data))
+  assert.equal(state(sam.email), '42')
+  assert.deepEqual(await info(), initial)
+  assert.doesNotMatch(JSON.stringify(initial), /Fictional/)
+  await assert.rejects(put({}), /private copy changed/)
+  await assert.rejects(put({ expected: initial.revision }), /already this recent/)
+  await assert.rejects(put({ expected: initial.revision, asOf: '2024-12-31T23:00:00Z' }), /already this recent/)
+
+  const bot = 'ag_ops'
+  const connectionId = 'cn_snapshot1'
+  await db.insertInto('connection').values({ id: connectionId, kind: 'postgres', name: 'Source', owner_id: admin.id, config: seal(JSON.stringify({ dsn: 'test' })) }).execute()
+  await db.insertInto('connection_access').values({ id: 'gr_snapshot1', connection_id: connectionId, agent_id: bot, created_at: new Date() }).execute()
+  const source = { app: id, expected: initial.revision, bot, connectionId, name: 'postgres_query', arguments: { sql: 'select snapshot' } }
+  const refresh = (args: object = {}) => mine.call('refresh_app_snapshot', { ...source, ...args })
+  const fresh = { asOf: '2025-02-01T00:00:00.000Z', data: { orders: 151 } }
+  let output = JSON.stringify({ rows: [fresh], truncated: false })
+  let race = false
+  const execute = t.mock.method(connectionService, 'execute', async () => {
+    if (race) store.prepare('UPDATE state SET value = ? WHERE owner = ?').run('{"edited":true}', omar.email)
+    return { text: output, isError: false }
+  })
+  await assert.rejects(refresh({ bot: 'ag_secret' }), /give you access/)
+  await assert.rejects(refresh({ connectionId: 'cn_other' }), /read-only/)
+  await db.insertInto('tool_rule').values({ agent_id: bot, connection_id: connectionId, tool: 'query', state: 'ask', changed_by: admin.id }).execute()
+  await assert.rejects(refresh(), /without asking/)
+  assert.equal(execute.mock.callCount(), 0)
+  await db.deleteFrom('tool_rule').where('connection_id', '=', connectionId).execute()
+  const updated = await refresh()
+  assert.equal(updated.lastImportedAsOf, fresh.asOf)
+  assert.equal(state(), JSON.stringify(fresh.data))
+  assert.equal(state(sam.email), '42')
+  assert.doesNotMatch(JSON.stringify(connectionService.callsSince({ botId: bot, since: 0 })), /orders|select snapshot/)
+  await assert.rejects(refresh(), /private copy changed/)
+  assert.equal(execute.mock.callCount(), 1)
+  output = 'private error response'
+  await assert.rejects(refresh({ expected: updated.revision }), /return JSON/)
+  output = JSON.stringify({ ...fresh, asOf: '2025-03-01T00:00:00Z' })
+  race = true
+  await assert.rejects(refresh({ expected: updated.revision }), /private copy changed/)
+  assert.equal(state(), '{"edited":true}')
+  assert.notEqual((await info()).revision, updated.revision)
+  assert.equal((await row(id)).resources, app.resources)
+  assert.equal(files.run('ls-remote', 'origin', 'main').split('\t')[0], commit)
+  store.exec('UPDATE grants SET expires = 0')
+  await assert.rejects(info(), /access to the live app/)
+  await publish([sam.email])
+  await settled(id)
+  await assert.rejects(info(), /owner with access/)
+})
+
 test('a bot can be assigned, changes the built files, and the app outlives it', async () => {
   const mine = as(omar)
   const { id, git } = await mine.call('create_app', { name: 'Lunch' })
@@ -295,7 +396,13 @@ test('an admin can give a legacy app a readable address without replacing its li
   const fresh = 'ops.' + org.base
   waitingFor = fresh
   assert.deepEqual(await change('ops'), { publishing: true })
-  assert.equal((await mine.call('read_app', { app: id })).url, before.url)
+  const waiting = await mine.call('read_app', { app: id })
+  assert.equal(waiting.url, before.url)
+  const listing = (await mine.call('list_apps')).apps.find((item: { id: string }) => item.id === id)
+  assert.equal(listing.status, 'Publishing')
+  assert.equal(listing.step, 'Waiting for the domain and sign-in')
+  assert.equal(waiting.status, listing.status)
+  assert.equal(waiting.step, listing.step)
   waitingFor = ''
   const { resumePublish } = await import('../../../src/plugins/apps/apps.ts')
   await resumePublish(id)
@@ -320,9 +427,17 @@ test('it says plainly when Cloudflare has no room, no Git or no connection', asy
   full = true
   await assert.rejects(as(admin).call('deploy_app', { app: id, commit: checkout(git).push(site('No room')) }), /free Cloudflare account holds 10/)
   full = false
+  const failure = await as(admin).call('read_app', { app: id })
+  assert.equal(failure.status, 'Publish failed')
+  assert.match(failure.step, /retry/)
   gitAllowed = false
   await assert.rejects(as(admin).call('create_app', { name: 'No Git' }), /reconnects Cloudflare once/)
   assert.match((await as(admin).call('read_app', { app: id })).git.problem, /reconnects Cloudflare once/)
+  registration = 'error=invalid_scope'
+  await assert.rejects(as(admin).call('create_app', { name: 'No Git' }), /Artifacts Read and Write on the Cloudflare OAuth client/)
+  assert.match((await as(admin).call('read_app', { app: id })).git.problem, /Reconnecting won’t/)
+  registration = 'error=server_error'
+  await assert.rejects(as(admin).call('create_app', { name: 'No Git' }), /couldn’t check Git permissions/)
   gitAllowed = true
   await db.deleteFrom('app_hosting').execute()
   await assert.rejects(as(admin).call('create_app', { name: 'Not connected' }), /Connect Cloudflare first/)

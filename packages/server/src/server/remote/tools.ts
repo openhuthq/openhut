@@ -26,6 +26,8 @@ import { publicAddress } from '../platform/address.ts'
 import { config } from '../platform/config.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { threadService } from '../threads/thread-service.ts'
+import { appSnapshot } from '../../plugins/apps/apps.ts'
+import { sourceSnapshot } from '../../plugins/apps/snapshots.ts'
 import { cardIn, cardText } from '../../plugins/cards/card-service.ts'
 import { chat } from '../../plugins/chat/flush.ts'
 import { inbox } from '../../plugins/inbox/inbox.ts'
@@ -43,6 +45,7 @@ const Id = z.string().max(100).regex(/^\w[\w-]*$/, 'That isn’t an id.')
 const BotId = Id.describe('Its id from list_bots, like ag_ab12cd34.')
 const ThreadId = Id.describe('Its id, like th_ab12cd34.')
 const AppId = Id.describe('Its id from list_apps, like app_ab12cd34.')
+const Expected = z.string().regex(/^(empty|[a-f0-9]{64})$/).describe('The revision returned by app_snapshot_info. Check before replacing an existing copy.')
 const ToolName = z.string().min(1).max(100).describe('Its name from list_tools.')
 const HOME = 'home'
 const Text = z.string().max(20_000)
@@ -69,7 +72,7 @@ const BUILD_RULES = [
 ]
 
 type Tool = McpTool & { scope: McpScope }
-type App = { id: string; title: string; bot: string; owner: { name: string; email: string } | null; version: number; live: number | null; slug: string }
+type App = { id: string; title: string; bot: string; owner: { name: string; email: string } | null; version: number; live: number | null; slug: string; deployment?: 'domain' | 'failed' }
 type AppSummary = Pick<App, 'id' | 'title' | 'bot' | 'owner'> & { url?: string; status: string; canDeploy: boolean; commit?: string; people?: string[] }
 type Listed<T> = { data: T[]; hasMore: boolean }
 type Actor = McpAccess['caller']
@@ -215,13 +218,36 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
     }),
     deploy_app: tool({
       scope: 'deploy',
-      description: 'Deploy one pushed commit of a team app. When the person is an admin it goes live at once, so be sure they asked for that. Otherwise it waits for an admin, and you get the link to give them. A new app opens only for the person who deploys it, until you send people. The first deploy can take a few minutes: read_app says when it is live.',
+      description: 'Deploy one pushed commit of a team app. When the person is an admin it goes live at once, so be sure they asked for that. Otherwise it waits for an admin, and you get the link to give them. A new app opens only for the person who deploys it, until you send people. The first deploy can take a few minutes. Check list_apps or read_app for progress. Don’t deploy again while publishing.',
       input: {
         app: AppId,
         commit: z.string().regex(/^[a-f0-9]{40}$/, 'Send the full 40-character hash.').describe('The full hash of a commit you pushed to main. An older one takes the app back to it.'),
         people: z.array(z.email()).min(1).max(50).optional().describe('The emails of every teammate who can open it: the whole list, not only new ones. Leave out to keep it as it is.'),
       },
       run: async ({ app, ...body }) => shown(await api({ method: 'POST', path: `/api/team-apps/${enc(app)}/deploys`, body: { ...body, from: access.app }, scope: 'deploy' })),
+    }),
+    app_snapshot_info: tool({
+      scope: 'app_data', annotations: READS,
+      description: 'Check the size, revision and last imported date of the owner’s private /api/state. Returns no contents. The owner must have access to the live app.',
+      input: { app: AppId },
+      run: async ({ app }) => shown(await appSnapshot({ actor, id: app })),
+    }),
+    import_app_snapshot: tool({
+      scope: 'app_data',
+      description: 'Replace your own private /api/state in an app you own, only when asked. Send the complete JSON object or array, up to 65,536 UTF-8 bytes, without credentials. Use the actual source timestamp. Never commit private data. If the revision changed, stop and check with the owner.',
+      input: { app: AppId, expected: Expected, asOf: z.iso.datetime({ offset: true }), data: z.union([z.record(z.string(), z.unknown()), z.array(z.unknown())]) },
+      run: async ({ app, expected, asOf, data }) => shown(await appSnapshot({ actor, id: app, write: { expected, load: async () => ({ asOf, data }) } })),
+    }),
+    refresh_app_snapshot: tool({
+      scope: 'app_data', annotations: TALKS,
+      description: 'Replace your private /api/state from one approved read-only tool in OpenHut. Choose a tool from list_tools that returns {asOf, data} or one such Postgres row. Use an ISO timestamp with time zone. Never pass keys. Only metadata comes back. Stop on a revision conflict.',
+      input: { app: AppId, expected: Expected, bot: BotId, connectionId: Id, name: ToolName, arguments: z.record(z.string(), z.unknown()).default({}) },
+      run: async ({ app, expected, bot, connectionId, name, arguments: args }) => shown(await appSnapshot({
+        actor, id: app, write: {
+          expected,
+          load: async () => sourceSnapshot(await connectionService.snapshot({ bot: await using(bot), connectionId, name, args })),
+        },
+      })),
     }),
     list_computers: tool({
       annotations: READS,
@@ -336,6 +362,7 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
       },
     }),
   }
+  if (!scopes.has('apps')) delete tools.refresh_app_snapshot
   return Object.fromEntries(Object.entries(tools).filter(([, each]) => scopes.has(each.scope)))
 }
 

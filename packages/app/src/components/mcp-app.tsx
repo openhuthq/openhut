@@ -12,6 +12,7 @@ const HOSTS: Record<string, BrandName> = { 'claude.ai': 'claude', 'claude.com': 
 
 export const MCP_SCOPES: Record<McpScope, { long: string; short: string }> = {
   read: { long: 'See your apps, bots, chats, connections, costs and teammates', short: 'see' },
+  app_data: { long: 'Replace your private data in apps you own', short: 'save snapshots' },
   deploy: { long: 'Create and deploy apps', short: 'deploy apps' },
   chat: { long: 'Chat with your bots and give them work', short: 'chat' },
   manage: { long: 'Create and change bots, and add connections', short: 'build' },
