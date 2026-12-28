@@ -26,7 +26,7 @@ async function viewer(request, app) {
   if (!(await crypto.subtle.verify(alg, key, decode(signature), new TextEncoder().encode(head + '.' + body)))) return
   const claims = parse(body)
   const now = Date.now() / 1000
-  if (claims.iss !== app.issuer || !Array.isArray(claims.aud) || !claims.aud.includes(app.aud)) return
+  if (claims.iss !== app.issuer || ![claims.aud].flat().includes(app.aud)) return
   if (!Number.isFinite(claims.exp) || claims.exp <= now || claims.nbf > now || claims.type !== 'app') return
   if (app.bot && claims.common_name === app.bot) return BOT
   const email = claims.email?.toLowerCase()

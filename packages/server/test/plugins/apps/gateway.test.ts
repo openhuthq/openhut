@@ -283,11 +283,11 @@ test('server code is reached only through the sign-in, and never sees what prove
   }
   const call = (path: string, headers: object = {}, method = 'GET') => mf.dispatchFetch(origin + path, { method, headers: { ...headers }, ...(method !== 'GET' && { body: '{}' }) })
   const person = as({ email: 'a@example.com' })
-  const bot = as({ common_name: 'bot.access' })
+  const bot = as({ aud: 'app', common_name: 'bot.access' })
 
   assert.equal((await call('/api/app/posts')).status, 403)
   assert.equal((await call('/api/app/posts', as({ email: 'other@example.com' }))).status, 403)
-  assert.equal((await call('/api/app/posts', as({ common_name: 'another.access' }))).status, 403)
+  for (const who of [{ aud: 'app', common_name: 'another.access' }, { aud: 'application', common_name: 'bot.access' }]) assert.equal((await call('/api/app/posts', as(who))).status, 403)
   const said = await call('/api/app/posts?month=1', { ...person, Cookie: 'CF_Authorization=secret', Authorization: 'secret', 'X-OpenHut-Viewer': 'bot', 'CF-Access-Client-Secret': 'secret' })
   const seen = await said.json() as { path: string; headers: Record<string, string> }
   assert.equal(seen.path, '/posts?month=1')
