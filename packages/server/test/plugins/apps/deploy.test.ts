@@ -31,6 +31,10 @@ const real = globalThis.fetch
 const sent = new Map<string, string>()
 const access: string[][] = []
 const databases: string[] = []
+const domains = new Map<string, string>()
+const policies = new Map<string, string>()
+let unavailable = ''
+let waitingFor = ''
 const app = Fastify()
 let mf: Miniflare
 let gitAllowed = true
@@ -44,15 +48,25 @@ const refuse = (status: number, code = 10000) => Response.json({ success: false,
 async function cloudflare(path: string, init?: RequestInit): Promise<Response> {
   const method = init?.method ?? 'GET'
   const leased = await db.selectFrom('team_app').select(['id', 'slug']).where('lease', 'is not', null).executeTakeFirst()
-  const host = leased?.slug + '.' + org.base
   const name = 'oh-' + leased?.id.replace('_', '-')
   if (path.startsWith('/access/apps')) {
     if (method === 'GET' && path.includes('?')) return answer([])
-    if (method !== 'GET') access.push(JSON.parse(String(init!.body)).policies[0].include.map((each: { email: { email: string } }) => each.email.email))
-    return answer({ id: 'access', aud: 'aud', domain: host })
+    if (method === 'GET') return answer({ domain: policies.get(path.slice('/access/apps/'.length)) })
+    const { domain, policies: rules } = JSON.parse(String(init!.body))
+    access.push(rules[0].include.map((each: { email: { email: string } }) => each.email.email))
+    policies.set(domain, domain)
+    return answer({ id: domain, aud: 'aud-' + domain, domain })
   }
-  if (path === '/workers/domains' && method === 'PUT') return answer({ id: 'domain' })
-  if (path === '/workers/domains/domain') return answer({ hostname: host, service: name })
+  if (path === '/workers/domains' && method === 'PUT') {
+    const { hostname, service } = JSON.parse(String(init!.body))
+    assert.equal(domains.has(hostname), false)
+    domains.set(hostname, service)
+    return answer({ id: hostname })
+  }
+  if (path.startsWith('/workers/domains/')) {
+    const hostname = path.slice('/workers/domains/'.length)
+    return answer({ hostname, service: domains.get(hostname) })
+  }
   if (path.startsWith('/d1/database') && path.endsWith('/query')) return answer([{ success: true }])
   if (path.startsWith('/d1/database?')) return answer(Array.from({ length: full ? 10 : 1 }, () => ({})))
   if (path === '/d1/database') return full ? refuse(400, 7406) : answer({ uuid: 'db' + databases.push(name) })
@@ -85,6 +99,8 @@ before(async () => {
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input))
     if (url.hostname === '127.0.0.1') return real(input, init)
+    if (url.hostname === waitingFor) return new Response('Waiting', { status: 403 })
+    if (url.pathname.endsWith('/dns_records') && url.searchParams.get('name') === unavailable) return answer([{}])
     if (url.hostname.endsWith(org.base)) return Response.redirect(org.issuer + '/login')
     assert.equal(url.hostname, 'api.cloudflare.com')
     const path = url.href.split('/accounts/a')[1] ?? ''
@@ -244,6 +260,59 @@ test('a bot can be assigned, changes the built files, and the app outlives it', 
   assert.deepEqual([left.bot, left.owner, !!left.live], ['', omar.id, true])
   assert.equal((await mine.api<{ canManage: boolean }>({ path: '/api/artifacts/' + left.artifact })).canManage, true)
   assert.equal((await as(admin).call('deploy_app', { app: id, commit: code.push(site('Salad')) })).status, 'live')
+})
+
+test('an admin can give a legacy app a readable address without replacing its links, Git or data', async () => {
+  const mine = as(admin)
+  const { id, git } = await mine.call('create_app', { name: 'Ops' })
+  const { slug, resources } = await row(id)
+  const repo = JSON.parse(resources)
+  delete repo.address
+  await db.deleteFrom('team_app_address').where('app', '=', id).execute()
+  await db.updateTable('team_app').set({ resources: JSON.stringify(repo) }).where('id', '=', id).execute()
+  const code = checkout(git)
+  const before = await mine.call('deploy_app', { app: id, commit: code.push(site('Ops')) })
+  await settled(id)
+  const prior = await row(id)
+  const saved = JSON.parse(prior.resources)
+  const [legacy] = saved.links
+  delete saved.links
+  await db.updateTable('team_app').set({ resources: JSON.stringify({ ...saved, access: legacy.access, domain: legacy.domain }) }).where('id', '=', id).execute()
+  const host = slug + '.' + org.base
+  assert.equal(before.url, 'https://' + host)
+  const path = '/api/team-apps/' + id
+  const change = (address: string, actor = admin) => as(actor).api({ path: path + '/publish', method: 'POST', body: { host, release: prior.release, address, viewers: [admin.email] } })
+  await assert.rejects(change('ops', sam), /owner or an admin/)
+  await assert.rejects(change('www'), /reserved/)
+  await assert.rejects(change('ops.other'), /hyphens|destination/)
+  const duplicate = await mine.call('create_app', { name: 'Other project' })
+  await assert.rejects(change('other-project'), /Another app/)
+  assert.notEqual(duplicate.id, id)
+  unavailable = 'occupied.' + org.base
+  await assert.rejects(change('occupied'), /already in use/)
+  assert.ok(!policies.has(unavailable))
+  assert.equal(await db.selectFrom('team_app_address').select('app').where('name', '=', 'occupied').executeTakeFirst(), undefined)
+  const fresh = 'ops.' + org.base
+  waitingFor = fresh
+  assert.deepEqual(await change('ops'), { publishing: true })
+  assert.equal((await mine.call('read_app', { app: id })).url, before.url)
+  waitingFor = ''
+  const { resumePublish } = await import('../../../src/plugins/apps/apps.ts')
+  await resumePublish(id)
+  const updated = await mine.call('read_app', { app: id })
+  assert.equal(updated.url, 'https://' + fresh)
+  assert.equal(updated.git.address, git.address)
+  assert.equal((await row(id)).slug, slug)
+  assert.equal(JSON.parse((await row(id)).resources).database, saved.database)
+  assert.equal(domains.get(fresh), domains.get(host))
+  assert.ok(live!.script.includes('aud-' + host))
+  assert.ok(live!.script.includes('aud-' + fresh))
+  const next = await mine.call('deploy_app', { app: id, commit: code.push(site('Changed')), people: [omar.email] })
+  assert.equal(next.url, updated.url)
+  assert.deepEqual(access.slice(-2), [[omar.email], [omar.email]])
+  const other = await as(sam).call('create_app', { name: 'Ops' })
+  assert.equal(JSON.parse((await row(other.id)).resources).address, 'ops-2')
+  assert.notEqual(other.git.address, git.address)
 })
 
 test('it says plainly when Cloudflare has no room, no Git or no connection', async () => {

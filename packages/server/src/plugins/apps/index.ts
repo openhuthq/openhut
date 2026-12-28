@@ -62,8 +62,8 @@ export const appsController = defineController(async (app) => {
   )
   app.post(
     '/:id/publish',
-    { config, schema: { params, body: release.extend({ viewers: z.array(z.email()).min(1).max(50) }).strict() } },
-    (req) => publish(req.actor.id, req.params.id, req.body.release, req.body.host, [...new Set(req.body.viewers)]),
+    { config, schema: { params, body: release.extend({ address: z.string().trim().toLowerCase().min(1).max(63).optional(), viewers: z.array(z.email()).min(1).max(50) }).strict() } },
+    (req) => publish(req.actor.id, req.params.id, req.body.release, req.body.host, [...new Set(req.body.viewers)], undefined, req.body.address),
   )
   app.post('/:id/unpublish', { config, schema: { params, body: release.strict() } }, (req) =>
     publish(req.actor.id, req.params.id, req.body.release, req.body.host, null),
@@ -83,6 +83,8 @@ export const apps = definePlugin({
       id text primary key, artifact text unique, bot text not null, owner text, slug text not null unique,
       title text not null, version integer not null, html text not null, release text not null, viewers text[] not null,
       live integer, resources text not null, lease text, locked_until timestamptz)`.execute(db)
+    await sql`create table if not exists team_app_address (
+      org_id text not null, name text not null, app text not null references team_app(id) on delete cascade, primary key (org_id, name))`.execute(db)
   },
   skill: {
     description: 'How to make an app for your team, like a checklist, a tracker or a dashboard: how it looks, how it works, its icon and its link. Read it before you build or change one.',

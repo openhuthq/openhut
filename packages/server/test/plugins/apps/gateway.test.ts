@@ -10,7 +10,8 @@ test('workerd enforces Access identity, audience, host, origin, private storage 
   const issuer = 'https://acme.cloudflareaccess.com'
   const host = 'expenses.internal.example.com'
   const origin = 'https://' + host
-  const settings = { issuer, host, aud: 'app', html: '<h1>Private</h1>', release: 'v1', viewers: ['a@example.com', 'b@example.com'] }
+  const alias = 'https://old.internal.example.com'
+  const settings = { issuer, host, aliases: [{ host: new URL(alias).host, aud: 'old' }], aud: 'app', html: '<h1>Private</h1>', release: 'v1', viewers: ['a@example.com', 'b@example.com'] }
   const source = (name: string) => readFileSync(new URL('../../../src/plugins/apps/' + name, import.meta.url), 'utf8')
   const gateway = source('gateway.js')
   const worker = (more: object = {}) => new Miniflare(
@@ -54,6 +55,11 @@ test('workerd enforces Access identity, audience, host, origin, private storage 
   }
   const a = headers(jwt())
   assert.equal((await mf.dispatchFetch('https://other.workers.dev/', { headers: a })).status, 403)
+  const old = headers(jwt({ aud: ['old'] }))
+  assert.equal((await mf.dispatchFetch(alias, { headers: old })).status, 200)
+  assert.equal((await mf.dispatchFetch(alias, { headers: a })).status, 403)
+  assert.equal((await mf.dispatchFetch(origin, { headers: old })).status, 403)
+  assert.equal((await mf.dispatchFetch(alias)).status, 403)
   const allowed = await mf.dispatchFetch(origin, { headers: a })
   assert.equal(allowed.status, 200)
   assert.equal(await allowed.text(), settings.html)

@@ -51,9 +51,10 @@ async function shared(db, status) {
 
 export default {
   async fetch(request, env) {
-    const app = SETTINGS
     const url = new URL(request.url)
-    if (url.origin !== 'https://' + app.host) return deny()
+    const address = [SETTINGS, ...(SETTINGS.aliases ?? [])].find((link) => url.origin === 'https://' + link.host)
+    if (!address) return deny()
+    const app = { ...SETTINGS, aud: address.aud }
     const email = await viewer(request, app).catch(() => undefined)
     if (!email) return deny()
     const grant = await env.DB.prepare('SELECT viewers FROM grants WHERE release = ? AND expires > unixepoch()').bind(app.release).first()

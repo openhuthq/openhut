@@ -242,7 +242,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   const status = await call('/' + id + '/status')
   assert.deepEqual(status.json(), { publishing: false, published: v1.release })
   await resumePublish(id)
-  assert.match(host, /^expenses-[a-z0-9]+\.internal\.example\.com$/)
+  assert.equal(host, 'expenses.internal.example.com')
   assert.match(uploads.at(-1)!, /Expenses/)
   assert.ok(!uploads.at(-1)!.includes('confidential-test-value'))
   assert.equal((await call(path, v1)).statusCode, 409)

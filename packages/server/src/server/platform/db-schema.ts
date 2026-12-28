@@ -80,6 +80,7 @@ export interface Database {
   webhook_thread: { org_id: Generated<string>; webhook_id: string; group_key: string; thread_id: string }
   app_signin: { org_id: Generated<string>; id: string; actor: string; secret: string; expires: Date }
   app_hosting: { org_id: Generated<string>; id: string; config: string }
+  team_app_address: { org_id: Generated<string>; name: string; app: string }
   team_app: {
     org_id: Generated<string>; id: string; artifact: string | null; bot: string; owner: string | null; slug: string; title: string; version: number; html: string
     release: string; viewers: string[]; live: number | null; resources: string; lease: string | null; locked_until: Timestamp | null

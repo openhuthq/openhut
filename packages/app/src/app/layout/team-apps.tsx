@@ -14,6 +14,7 @@ import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { Combobox, ComboboxChip, ComboboxChips, ComboboxChipsInput, ComboboxContent, ComboboxEmpty, ComboboxItem, ComboboxItemIndicator, ComboboxList } from '@/components/ui/combobox'
 import { MENU_TICK } from '@/components/ui/dropdown-menu'
 import { I } from '@/components/ui/icon'
+import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
@@ -35,6 +36,8 @@ const review = z.object({
   host: z.nullable(z.string()),
   html: z.string(),
   publishing: z.optional(z.boolean()),
+  suggested: z.optional(z.string()),
+  publishingHost: z.optional(z.string()),
   viewers: z.array(z.string()),
   members: z.array(z.string()),
   files: z.number(),
@@ -60,7 +63,7 @@ function failure({ app, error, viewers }: { app: TeamApp; error?: Error | null; 
   return error.message.startsWith('Cloudflare ') ? left + ' Try again, or reconnect Cloudflare.' : said(error)
 }
 
-export const publishing = ({ client, app }: { client: QueryClient; app: Draft }) => mutationOptions({
+export const publishing = ({ client, app, address }: { client: QueryClient; app: Draft; address?: string }) => mutationOptions({
   mutationKey: ['publish', app.id, app.release],
   networkMode: 'always',
   mutationFn: (viewers: string[] | null) =>
@@ -71,7 +74,7 @@ export const publishing = ({ client, app }: { client: QueryClient; app: Draft })
       body: {
         release: app.release,
         host: app.host,
-        ...(viewers && { viewers }),
+        ...(viewers && { viewers, address }),
       },
     }),
   onSuccess: () => {
@@ -181,7 +184,11 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
   const client = useQueryClient()
   const [picked, setPicked] = useState<string[]>()
   const watch = ['publish', app.id, app.release]
-  const change = useMutation(publishing({ client, app }))
+  const [editing, edit] = useState<string>()
+  const original = app.host?.split('.')[0]
+  const address = editing === original ? undefined : editing
+  const destination = address && app.host ? address + app.host.slice(app.host.indexOf('.')) : app.host
+  const change = useMutation(publishing({ client, app, address }))
   const last = useMutationState<MutationState<z.infer<typeof result>, Error, string[] | null>>({ filters: { mutationKey: watch }, select: (each) => each.state }).at(-1)
   const cache = client.getMutationCache()
   useEffect(() => () => cache.findAll({ mutationKey: ['publish', app.id], status: 'error' }).forEach((old) => cache.remove(old)), [cache, app.id])
@@ -203,28 +210,33 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
     if (watching && online) void client.invalidateQueries({ queryKey: ['team-apps'] })
   }, [watching, online, client])
   const current = app.live === app.version
+  const moving = current && !!(address || (app.publishingHost && app.publishingHost !== app.host))
+  const submit = current ? 'Save access' : 'Publish'
   if (busy || online) {
+    const host = app.publishingHost ?? destination
     const doing = current ? 'Saving access…' : 'Publishing…'
     const finished = current ? 'Access saved.' : 'Published.'
+    const working = moving ? 'Changing address…' : doing
+    const success = moving ? 'Address changed.' : finished
     return <>
-      <Head app={app} title={app.title} onClose={onClose} subtitle={app.host && <p className="m-0 mt-1 flex items-start gap-1 text-caption text-mute">
+      <Head app={app} title={app.title} onClose={onClose} subtitle={host && <p className="m-0 mt-1 flex items-start gap-1 text-caption text-mute">
         <span className="grid h-lh shrink-0 place-items-center">{ICONS.lock}</span>
-        <span className="min-w-0 wrap-anywhere"><Host host={app.host} /></span>
+        <span className="min-w-0 wrap-anywhere"><Host host={host} /></span>
       </p>} />
       <div className={cn('min-h-0 overflow-y-auto px-5', online ? 'pb-1' : 'pb-5')}>
         <p role="status" className="m-0 flex items-start gap-2 border-t border-hair pt-4 text-sm text-body wrap-anywhere">
           <span aria-hidden className="grid h-lh shrink-0 place-items-center">{online ? <I icon={Tick02Icon} size={16} /> : <Spinner />}</span>
           <span>
-            <span className="font-medium text-ink">{online ? finished : doing}</span>
+            <span className="font-medium text-ink">{online ? success : working}</span>
             {online && ` Only ${who(viewers)} can open it.`}
             {waiting && ' You can close this window.'}
           </span>
         </p>
       </div>
       {online && <Foot>
-        {app.host ? <>
-          <CopyButton label="Copy link" size="block" className="w-auto flex-1" text={'https://' + app.host} />
-          <Button size="block" className="w-auto flex-1" href={'https://' + app.host} target="_blank" rel="noopener noreferrer">Open app</Button>
+        {host ? <>
+          <CopyButton label="Copy link" variant="secondary" size="block" className="w-auto flex-1" text={'https://' + host} />
+          <Button size="block" className="w-auto flex-1" href={'https://' + host} target="_blank" rel="noopener noreferrer">Open app</Button>
         </> : <Button size="block" onClick={onClose}>Done</Button>}
       </Foot>}
     </>
@@ -243,11 +255,23 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
         <div className="grid gap-4 px-5 pt-1 pb-2 text-sm">
           {app.live && !current && <p className="m-0 text-mute">Version {app.live} stays live for the same people until you publish this one.</p>}
           {!app.host ? <p className="m-0 text-mute">Connect Cloudflare to choose who can open it. Your draft stays private.</p> : <>
-            <div className="flex min-w-0 items-center gap-2 rounded-lg bg-soft px-3 py-2.5">
+            {editing === undefined ? <div className="flex min-w-0 items-center gap-2">
               <Glyph name="cloudflare" size={20} />
               <span className="min-w-0 flex-1 text-caption tracking-tight text-body wrap-anywhere"><Host host={app.host} /></span>
+              <Button variant="ghost" size="sm" disabled={sending} aria-label="Edit address" onClick={() => edit(app.suggested ?? original)}>Edit</Button>
               {app.live && <CopyButton label="Copy link" variant="ghost" text={'https://' + app.host} />}
-            </div>
+            </div> : <div className="grid gap-1.5">
+              <div className="flex items-center justify-between">
+                <label htmlFor="app-address" className="font-medium">App address</label>
+                <Button variant="ghost" size="sm" disabled={sending} onClick={() => edit(undefined)}>Reset</Button>
+              </div>
+              <div className="flex min-w-0 items-center gap-1">
+                <Input id="app-address" autoFocus autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={63} value={editing} disabled={sending}
+                  onChange={(event) => edit(event.target.value.toLowerCase())} aria-describedby="app-address-note" />
+                <span className="max-w-3/5 shrink-0 text-caption text-mute wrap-anywhere">{app.host.slice(app.host.indexOf('.'))}</span>
+              </div>
+              <p id="app-address-note" className="m-0 text-caption text-mute">{app.live ? 'The old link will keep working for the same people.' : 'Use letters, numbers and single hyphens.'}</p>
+            </div>}
             {!app.members.length ? <p className="m-0 text-mute">Apps open only for verified emails, and your team has none yet. Sign out, then sign in with an email code or Google.</p>
               : <Viewers members={app.members} value={viewers} onChange={setPicked} disabled={sending} />}
           </>}
@@ -269,7 +293,7 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
         {!current && !draftOpen && <Button size="block" className="w-auto flex-1" variant="secondary" onClick={() => { onClose(); navigate('/apps/' + app.id) }}>Try draft</Button>}
         {!app.host && <Button size="block" className="w-auto flex-[2]" onClick={reconnect}>Connect Cloudflare</Button>}
         {app.host && error === CHANGED && <Button size="block" className="w-auto flex-[2]" onClick={() => void client.resetQueries({ queryKey: ['team-app', app.id] })}>Load latest</Button>}
-        {app.host && error !== CHANGED && <Button size="block" className="w-auto flex-[2]" disabled={!viewers.length || viewers.length > 50 || sending} onClick={() => send(viewers)}>{current ? 'Save access' : 'Publish'}</Button>}
+        {app.host && error !== CHANGED && <Button size="block" className="w-auto flex-[2]" variant="default" disabled={!viewers.length || viewers.length > 50 || sending || editing === ''} onClick={() => send(viewers)}>{moving ? 'Change address' : submit}</Button>}
       </Foot>
     </>
   )
@@ -281,14 +305,14 @@ function Review({ html, onRead }: { html: string; onRead: (open: boolean) => voi
   const close = () => setOpen(false)
   const code = <pre tabIndex={0} role="region" aria-label="App code" className="m-0 max-h-64 overflow-auto rounded-lg border border-transparent p-3 text-xs break-all whitespace-pre-wrap outline-none focus-visible:border-ink phone:max-h-none phone:min-h-0 phone:flex-1 phone:px-4">{html}</pre>
   if (phone) return <>
-    <Button variant="quiet" size="sm" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>Review code{ICONS.chevd}</Button>
+    <Button variant="ghost" size="sm" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>Review code{ICONS.chevd}</Button>
     {open && <Dialog size="full" nested label="Review code" onClose={close} className="flex-col">
       <PhoneHeader title="Review code" label="Review code" onClose={close} />
       {code}
     </Dialog>}
   </>
   return <Popover onOpenChange={onRead}>
-    <PopoverTrigger render={<Button variant="quiet" size="sm" />}>Review code{ICONS.chevd}</PopoverTrigger>
+    <PopoverTrigger render={<Button variant="ghost" size="sm" />}>Review code{ICONS.chevd}</PopoverTrigger>
     <PopoverContent align="start" aria-label="Review code" className="w-105 max-w-none p-0">{code}</PopoverContent>
   </Popover>
 }

@@ -13,7 +13,8 @@ const FREE_DATABASES = 10
 export type AppFile = { path: string; body: Buffer }
 export type Release = { title: string; html: string; files?: AppFile[]; release: string; viewers: string[] }
 export type Team = { name?: string; website?: string; ours: Set<string | undefined> }
-export type Resources = { active?: string; members?: string[]; access?: string; database?: string; domain?: string; created?: boolean }
+type Link = { host: string; access?: string; domain?: string; live?: boolean }
+export type Resources = { links?: Link[]; active?: string; members?: string[]; access?: string; database?: string; domain?: string; created?: boolean }
 
 export class Rejected extends HttpError {
   readonly upstream: number
@@ -209,52 +210,75 @@ export function cloudflare(config: Hosting) {
       throw new HttpError(409, `Cloudflare didn’t make a database for this app. A free Cloudflare account holds ${FREE_DATABASES}, and each app uses one. Delete one there or upgrade the account, then try again.`)
     }
 
-    async function deploy(resources: Resources, save: (state: Resources) => Promise<void>, { files, ...release }: Release) {
-      if (!resources.domain) {
-        const dns = await api<unknown[]>('/zones/' + zone + '/dns_records?name=' + encodeURIComponent(host))
-        if (dns.length) throw new HttpError(409, host + ' is already used by a DNS record in Cloudflare. Remove it there, then try again.')
+    async function deploy(resources: Resources, save: (state: Resources) => Promise<void>, { files, ...release }: Release, original = host) {
+      const target = host
+      const links = resources.links ??= []
+      if (resources.access || resources.domain) {
+        links.push({ host: original, access: resources.access, domain: resources.domain, live: !!resources.active })
+        delete resources.access
+        delete resources.domain
       }
-      if (!resources.access) {
-        const existing = await api<{ domain: string }[]>(root + '/access/apps?domain=' + encodeURIComponent(host))
-        if (existing.some((a) => a.domain === host)) throw new HttpError(409, host + ' already has an Access application in Cloudflare. Remove it there, then try again.')
+      let selected = links.find((link) => link.host === target)
+      if (!selected) {
+        selected = { host: target }
+        links.push(selected)
       }
-      const appPath = root + '/access/apps'
-      const policy = { name, decision: 'allow', precedence: 1, include: release.viewers.map((email) => ({ email: { email } })) }
-      if (resources.access) {
-        const prior = await api<{ domain: string }>(appPath + '/' + resources.access)
-        if (prior.domain !== host) throw new HttpError(409, 'This app’s Access application in Cloudflare moved away from ' + host + '. Set it back there, then try again.')
-      }
-      const access = await api<{ id: string; aud: string }>(
-        resources.access ? appPath + '/' + resources.access : appPath,
-        resources.access ? 'PUT' : 'POST',
-        { name: release.title, type: 'self_hosted', domain: host, session_duration: '1h', app_launcher_visible: false, policies: [policy] },
-      )
-      if (!access.id || !access.aud) throw new HttpError(424, 'Cloudflare Access did not confirm the application.')
-      resources.access = access.id
-      await save(resources)
-      const aud = access.aud
-      if (!resources.created) {
-        const domains = await api<{ hostname: string }[]>(root + '/workers/domains?hostname=' + encodeURIComponent(host))
-        if (domains.some((d) => d.hostname === host)) throw new HttpError(409, host + ' is already used by another Worker in Cloudflare. Remove it there, then try again.')
-        await upload(closed)
-        resources.created = true
+      async function bind(link: Link) {
+        const { host } = link
+        const taken = () => new HttpError(409, host + ' is already in use. Choose another address.')
+        if (!link.domain) {
+          const dns = await api<unknown[]>('/zones/' + zone + '/dns_records?name=' + encodeURIComponent(host))
+          if (dns.length) throw taken()
+          const domains = await api<{ hostname: string }[]>(root + '/workers/domains?hostname=' + encodeURIComponent(host))
+          if (domains.some((d) => d.hostname === host)) throw taken()
+        }
+        if (!link.access) {
+          const existing = await api<{ domain: string }[]>(root + '/access/apps?domain=' + encodeURIComponent(host))
+          if (existing.some((a) => a.domain === host || a.domain?.startsWith(host + '/'))) throw taken()
+        }
+        const appPath = root + '/access/apps'
+        const policy = { name, decision: 'allow', precedence: 1, include: release.viewers.map((email) => ({ email: { email } })) }
+        if (link.access) {
+          const prior = await api<{ domain: string }>(appPath + '/' + link.access)
+          if (prior.domain !== host) throw new HttpError(409, 'This app’s Access application in Cloudflare moved away from ' + host + '. Set it back there, then try again.')
+        }
+        const access = await api<{ id: string; aud: string }>(
+          link.access ? appPath + '/' + link.access : appPath,
+          link.access ? 'PUT' : 'POST',
+          { name: release.title, type: 'self_hosted', domain: host, session_duration: '1h', app_launcher_visible: false, policies: [policy] },
+        )
+        if (!access.id || !access.aud) throw new HttpError(424, 'Cloudflare Access did not confirm the application.')
+        link.access = access.id
         await save(resources)
+        const aud = access.aud
+        if (!resources.created) {
+          await upload(closed)
+          resources.created = true
+          await save(resources)
+        }
+        if (host === target) await routesOff()
+        if (!link.domain) {
+          const domain = await api<{ id: string }>(root + '/workers/domains', 'PUT', {
+            hostname: host,
+            service: name,
+            environment: 'production',
+            zone_id: zone,
+            previews_enabled: false,
+          })
+          if (!domain.id) throw new HttpError(424, 'Cloudflare did not confirm the app address.')
+          link.domain = domain.id
+          await save(resources)
+        }
+        const domain = await api<{ hostname: string; service: string }>(root + '/workers/domains/' + link.domain)
+        if (domain.hostname !== host || domain.service !== name) throw new HttpError(409, host + ' points to something else in Cloudflare now. Set it back there, then try again.')
+        return { host, aud }
       }
-      await routesOff()
-      if (!resources.domain) {
-        const domain = await api<{ id: string }>(root + '/workers/domains', 'PUT', {
-          hostname: host,
-          service: name,
-          environment: 'production',
-          zone_id: zone,
-          previews_enabled: false,
-        })
-        resources.domain = domain.id
-        await save(resources)
-      }
-      const domain = await api<{ hostname: string; service: string }>(root + '/workers/domains/' + resources.domain)
-      if (domain.hostname !== host || domain.service !== name) throw new HttpError(409, host + ' points to something else in Cloudflare now. Set it back there, then try again.')
+      const { aud } = await bind(selected)
       if (!await ready()) return false
+      const aliases = []
+      for (const link of links) {
+        if (link !== selected && link.live) aliases.push(await bind(link))
+      }
       if (!resources.database) {
         const database = await api<{ uuid: string }>(root + '/d1/database', 'POST', { name }).catch(full)
         resources.database = database.uuid
@@ -267,10 +291,13 @@ export function cloudflare(config: Hosting) {
         'CREATE TABLE IF NOT EXISTS grants (release TEXT PRIMARY KEY, viewers TEXT NOT NULL, expires INTEGER NOT NULL)',
       )
       await query(resources.database, 'DELETE FROM grants WHERE expires <= unixepoch()')
-      const settings = JSON.stringify({ ...release, ...(files && { html: null }), host, issuer, aud })
+      const settings = JSON.stringify({ ...release, ...(files && { html: null }), host, issuer, aud, aliases })
       await renew(resources.database, release.release, release.viewers)
       await upload('const SETTINGS = ' + settings + '\n' + gateway, resources.database, files)
-      if (await routesOff().then(ready, () => false)) return true
+      if (await routesOff().then(ready, () => false)) {
+        selected.live = true
+        return true
+      }
       await upload(closed)
       return false
     }

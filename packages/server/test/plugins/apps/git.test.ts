@@ -32,7 +32,7 @@ let worker = ''
 const answer = (result: unknown) => Response.json({ success: true, result })
 const cloudflare = async (path: string, init?: RequestInit) => {
   const method = init?.method ?? 'GET'
-  const host = await db.selectFrom('team_app').select('slug').where('lease', 'is not', null).executeTakeFirst().then((app) => app?.slug + '.' + org.base)
+  const host = await db.selectFrom('team_app').select('resources').where('lease', 'is not', null).executeTakeFirst().then((app) => app && JSON.parse(app.resources).address + '.' + org.base)
   if (path.startsWith('/access/apps')) return answer(method === 'GET' && path.includes('?') ? [] : { id: 'access', aud: 'aud', domain: host, name: worker })
   if (path === '/workers/domains' && method === 'PUT') return answer({ id: 'domain' })
   if (path === '/workers/domains/domain') return answer({ hostname: host, service: worker })
@@ -101,17 +101,18 @@ async function newApp(html: string) {
   const save = (text: string, more: object = {}) => call('publish_artifact', { artifact, files: page(text), ...more })
   const submit = async () => call('request_publish', { artifact, ver: (await latest()).ver })
   await submit()
-  const { id, slug } = await db.selectFrom('team_app').select(['id', 'slug']).where('artifact', '=', artifact).executeTakeFirstOrThrow()
+  const { id, slug, resources } = await db.selectFrom('team_app').select(['id', 'slug', 'resources']).where('artifact', '=', artifact).executeTakeFirstOrThrow()
+  const host = JSON.parse(resources).address + '.' + org.base
   worker = 'oh-' + id.replace('_', '-')
   return {
-    id, slug, artifact, save, latest,
+    id, slug, host, artifact, save, latest,
     code: async () => (await review(id)).code,
     draft: async (text: string, note?: string) => {
       await save(text, { note })
       await submit()
     },
     approve: async () => {
-      await publish('usr_maya', id, (await row(id)).release, slug + '.' + org.base, viewers)
+      await publish('usr_maya', id, (await row(id)).release, host, viewers)
       await settled(id)
     },
     versions: async () => (await latest()).versions,
@@ -343,7 +344,7 @@ test('Git that hangs holds up neither the bot nor a release', async () => {
   const stuck = review(app.id)
   while (!(await row(app.id)).lease) await sleep(10)
   await app.draft('<h1>Two</h1>')
-  await publish('usr_maya', app.id, (await row(app.id)).release, app.slug + '.' + org.base, viewers)
+  await publish('usr_maya', app.id, (await row(app.id)).release, app.host, viewers)
   assert.match(live, /Two/)
   answer()
   await stuck
@@ -377,7 +378,7 @@ test('our own slow push is never taken for a person\'s edit, even after the next
   const release = async (html: string) => {
     slow.push(new Promise((resolve) => arrive.push(resolve)))
     await app.draft(html)
-    await publish('usr_maya', app.id, (await row(app.id)).release, app.slug + '.' + org.base, viewers)
+    await publish('usr_maya', app.id, (await row(app.id)).release, app.host, viewers)
     while (slow.length) await sleep(20)
   }
   await release('<h1>Two</h1>')

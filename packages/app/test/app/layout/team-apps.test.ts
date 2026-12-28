@@ -116,3 +116,30 @@ test('code a person pushed says how many files and who pushed them', async () =>
     await vite.close()
   }
 })
+
+test('changing the address keeps the reviewed host and viewers, and unpublishing ignores the edit', async (t) => {
+  const root = new URL('../../../', import.meta.url).pathname
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const client = new QueryClient()
+  try {
+    const { publishing } = await vite.ssrLoadModule('/src/app/layout/team-apps.tsx')
+    const reviewed = { release: 'rev_1', host: 'ops-12345678.internal.example.test' }
+    const app = { ...reviewed, id: 'app_1', title: 'Ops' }
+    const viewers = ['maya@example.test']
+    const requests: unknown[] = []
+    t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+      requests.push([url, JSON.parse(String(init.body))])
+      return Response.json({ url: null })
+    })
+    const change = new MutationObserver(client, publishing({ client, app, address: 'ops' }))
+    await change.mutate(viewers)
+    await change.mutate(null)
+    assert.deepEqual(requests, [
+      ['/api/team-apps/app_1/publish', { ...reviewed, viewers, address: 'ops' }],
+      ['/api/team-apps/app_1/unpublish', reviewed],
+    ])
+  } finally {
+    client.clear()
+    await vite.close()
+  }
+})
