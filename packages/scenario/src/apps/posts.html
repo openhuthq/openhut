@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Post planner</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Cpath%20fill='%232456D6'%20d='M0%200h100v100H0z'/%3E%3Crect%20x='23'%20y='28'%20width='54'%20height='50'%20rx='8'%20fill='%23fff'/%3E%3Cpath%20d='M23%2045.5h54'%20stroke='%232456D6'%20stroke-width='5'/%3E%3Cpath%20d='M37.5%2024v10M62.5%2024v10'%20fill='none'%20stroke='%232456D6'%20stroke-width='14'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3Cpath%20d='M37.5%2025.5v8M62.5%2025.5v8'%20fill='none'%20stroke='%23fff'%20stroke-width='7'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3Cpath%20d='M32%2053h8v7h-8zM46%2053h8v7h-8zM60%2053h8v7h-8zM32%2065h8v7h-8zM46%2065h8v7h-8z'%20fill='%232456D6'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light;--bg:#fff;--fg:#000;--quiet:#5a5a5f;--line:#e0e0e8}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "D-DIN","Inter",system-ui,sans-serif;letter-spacing:.32px;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+main{max-width:848px;margin:0 auto;padding:48px 24px}
+h1{margin:0;font-size:28px;line-height:1.1;letter-spacing:.6px;text-transform:uppercase}
+h2{margin:40px 0 0;padding-bottom:12px;font-size:12px;line-height:1.5;font-weight:400;letter-spacing:1px;text-transform:uppercase;color:var(--quiet)}
+p{margin:8px 0 0;text-wrap:pretty}
+ul,ol{list-style:none;margin:0;padding:0}
+.quiet{color:var(--quiet)}
+.row{border-top:1px solid var(--line)}
+.row:last-child{border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:104px 1fr auto;column-gap:24px;align-items:center;min-height:64px;padding:16px 0}
+.when{display:flex;justify-content:space-between}
+.where{text-align:right}
+#none{padding:24px 0;border:solid var(--line);border-width:1px 0;margin:0}
+@media (max-width:600px){.row{grid-template-columns:96px 1fr;column-gap:20px}.where{grid-column:2;text-align:left}}
+@media (max-width:600px){main{padding:24px 16px}h2{margin-top:32px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Post planner</h1>
+<p class="quiet">Example posts. To add or move one, ask the bot that made this app.</p>
+<h2 id="label">Next two weeks</h2>
+<ol id="posts" aria-labelledby="label"></ol>
+<p id="none" hidden>Nothing planned yet. To add a post, ask the bot that made this app.</p>
+</main>
+<script>
+const POSTS = [
+  { day: 'Mon', time: '9:00', what: 'Signups for the week', where: '#growth' },
+  { day: 'Wed', time: '14:00', what: 'Customer story: Northwind', where: 'Blog' },
+  { day: 'Fri', time: '10:00', what: 'Release notes', where: '#general' },
+];
+
+const el = (tag, className, ...kids) => { const e = document.createElement(tag); e.className = className; e.append(...kids); return e; };
+document.getElementById('none').hidden = POSTS.length > 0;
+document.getElementById('posts').append(...POSTS.map(p => el('li', 'row',
+  el('span', 'when', el('span', '', p.day), ' ', el('span', '', p.time)),
+  el('span', '', p.what),
+  el('span', 'where quiet', p.where))));
+</script>
+</body>
+</html>

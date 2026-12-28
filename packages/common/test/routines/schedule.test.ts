@@ -1,0 +1,12 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { scheduleOf } from '../../src/routines/schedule.ts'
+
+test('a schedule reads as a time, and one that has no short name just repeats', () => {
+  const said = {
+    '*/15 * * * *': 'Every 15 minutes', '0 */2 * * *': 'Every 2 hours', '0 9 * * *': 'Every day at 9:00', '5 9 * * 1-5': 'Weekdays at 9:05',
+    '30 14 * * 1,3,5': 'Mondays, Wednesdays and Fridays at 14:30', '0 8 1 * *': 'Monthly on the 1st at 8:00', '0 8 12 * *': 'Monthly on the 12th at 8:00',
+    '0 8 1 6 *': 'Repeats', x: 'Repeats',
+  }
+  for (const [cron, words] of Object.entries(said)) assert.equal(scheduleOf(cron), words)
+})

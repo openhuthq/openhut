@@ -19,8 +19,8 @@
     "demo": "node scripts/demo.ts",
     "seed": "node scripts/seed-ui.ts",
     "reset": "rm -rf .data && echo Wiped .data.",
-    "check": "TURBO_SCM_BASE=${TURBO_SCM_BASE:-origin/main} turbo run typecheck test --affected && npm run check:mobile",
-    "check:mobile": "cd packages/mobile && ([ -d node_modules ] || npm ci --workspaces=false --no-audit --no-fund) && npm run typecheck && npm test",
+    "check": "TURBO_SCM_BASE=${TURBO_SCM_BASE:-origin/main} turbo run typecheck test --affected && npm run check:mobile -- --cached",
+    "check:mobile": "node packages/mobile/scripts/check.mts",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck && tsc -p scripts",
     "build": "turbo run build"

@@ -2,7 +2,7 @@ import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { progress } from '../../../src/plugins/progress/index.ts'
 import { checksOf, prWatch } from '../../../src/plugins/progress/prs.ts'
-import { ownerOf, PR_FAILS, settle } from '../../../src/plugins/progress/service.ts'
+import { PR_FAILS, settle } from '../../../src/plugins/progress/service.ts'
 import { github } from '../../../src/plugins/github/broker.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
@@ -53,33 +53,30 @@ test('checks read failing over pending over passing; an open PR is review, all c
   assert.deepEqual(settle([{ number: 3, state: 'gone' }]), { state: 'needs_you', waitingOn: '#3 can\'t be found on GitHub anymore' })
 })
 
-test('an owner is one teammate, by email, full name or first name', () => {
-  const people = [{ name: 'Mo Saleh', email: 'Mo@acme.com' }, { name: 'Hazem Adel', email: 'hazem@acme.com' }, { name: 'Hazem Ali', email: 'ha@acme.com' }]
-  assert.equal(ownerOf({ people, said: 'mo' }), 'mo@acme.com')
-  assert.equal(ownerOf({ people, said: 'Hazem Ali' }), 'ha@acme.com')
-  assert.equal(ownerOf({ people, said: 'hazem@acme.com' }), 'hazem@acme.com')
-  assert.equal(ownerOf({ people, said: ' ' }), null)
-  assert.throws(() => ownerOf({ people, said: 'Hazem' }), /More than one/)
-  assert.throws(() => ownerOf({ people, said: 'Zed' }), /Mo Saleh, Hazem Adel, Hazem Ali/)
-})
-
 test('a thread gets state, steps and links, and shows them in its view', async () => {
   const { id, ctx } = await thread()
   await assert.rejects(update({ state: 'needs_you' }, ctx), /waiting_on/)
-  assert.equal(await update({ steps: [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }] }, ctx), '"Work 1" is Working.')
-  assert.equal(await update({ state: 'needs_you', waiting_on: 'Mo to pick a date' }, ctx), '"Work 1" is waiting for input: Mo to pick a date.')
-  assert.equal(await update({ issue: 'https://linear.app/acme/issue/ap-12' }, ctx), 'Linked AP-12. "Work 1" is waiting for input: Mo to pick a date.')
+  assert.equal(await update({ steps: [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }] }, ctx), '"Work 1": Working.')
+  assert.equal(await update({ state: 'needs_you', waiting_on: 'Mo to pick a date' }, ctx), '"Work 1": Waiting for a person (Mo to pick a date).')
+  assert.equal(await update({ issue: 'https://linear.app/acme/issue/ap-12' }, ctx), 'Linked AP-12. "Work 1": Waiting for a person (Mo to pick a date).')
   const view = await threadService.view({ actor: OWNER, id })
-  assert.deepEqual({ ...view.progress, at: undefined, links: view.progress?.links.map(({ at: _, ...link }) => link) }, { at: undefined, state: 'needs_you', waitingOn: 'Mo to pick a date', owner: null, steps: [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }], links: [{ url: 'https://linear.app/acme/issue/AP-12', kind: 'issue', label: 'AP-12', title: null, state: null, checks: null }] })
-  assert.deepEqual((await threadService.list({ actor: OWNER, progress: true })).map((each) => each.id), [], 'a thread with nothing said stays off the board')
-  await db.insertInto('message').values({ id: `msg_${id}`, thread_id: id, body: JSON.stringify({ id: `msg_${id}`, role: 'user', parts: [{ type: 'text', text: 'Pick a date' }], metadata: { author: 'pr@example.com' } }) }).execute()
-  threadService.reread()
-  assert.deepEqual((await threadService.list({ actor: OWNER, progress: true })).map((each) => each.id), [id])
-  assert.match(await progress.tools!.list_work!.run({}, { bot: { id: 'ag_progone1' } } as never) as string, /yours · Waiting for input · Work 1 · waits on Mo to pick a date · AP-12/)
-  await threadService.update({ actor: OWNER, id, progress: 'done' })
-  assert.deepEqual(await stateOf(id), { progress_state: 'done', waiting_on: null })
-  await threadService.archive({ actor: OWNER, id, archived: true })
-  assert.deepEqual((await threadService.list({ actor: OWNER, progress: true })).map((each) => [each.id, each.archived]), [[id, true]], 'a settled thread stays on the board, in Settled')
+  assert.deepEqual({ ...view.progress, at: undefined, links: view.progress?.links.map(({ at: _, ...link }) => link) }, { at: undefined, state: 'needs_you', waitingOn: 'Mo to pick a date', steps: [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }], links: [{ url: 'https://linear.app/acme/issue/AP-12', kind: 'issue', label: 'AP-12', title: null, state: null, checks: null }] })
+  assert.match(await progress.tools!.list_work!.run({}, { bot: { id: 'ag_progone1' } } as never) as string, new RegExp(`thread ${id} "Work 1": Waiting for a person \\(Mo to pick a date\\)`))
+})
+
+test('a plan whose steps were never ticked reads Working only while something runs', async () => {
+  const { id, ctx } = await thread()
+  await update({ state: 'working', steps: [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }] }, ctx)
+  const shown = async () => {
+    const { activeWork, progress: plan } = await threadService.view({ actor: OWNER, id })
+    return [activeWork, plan?.state]
+  }
+  assert.deepEqual(await shown(), [false, 'done'])
+  const worker = await threadService.openRun({ botId: 'ag_progone1', parentId: id, title: 'Fix it' })
+  await db.insertInto('delegation').values({ thread_id: worker, parent_id: id, lead_id: 'ag_progone1', coder: 'codex', status: 'working' }).execute()
+  assert.deepEqual(await shown(), [true, 'working'])
+  await db.updateTable('delegation').set({ status: 'done' }).where('thread_id', '=', worker).execute()
+  assert.deepEqual(await shown(), [false, 'done'])
 })
 
 test('a linked PR puts the thread in review; the watcher moves it to done once every PR merges or closes', async (t) => {
@@ -115,46 +112,42 @@ test('a PR that disappears puts its thread in needs you and wakes Main; 403 stop
   assert.deepEqual(await threadService.unanswered({ threadId: gone.id, botId: 'ag_progone1' }), [])
 })
 
-test('a bot\'s main chat holds its own progress: the checklist shows in its view and the progress API, never as a second chat, and the next work replaces finished work', async () => {
+test('a bot\'s main chat holds its own progress: the checklist shows in its view, never as a second chat, and the next work replaces finished work', async () => {
   await db.insertInto('agent').values({ id: 'ag_progmain', name: 'Builder', owner_id: 'usr_prown', shared: false, instructions: '#', model: 'sonnet', net: 151, channel_key: seal('m'.repeat(48)) }).execute()
   const main = { bot: { id: 'ag_progmain' }, origin: { platform: 'api_server', chat_id: 'ag_progmain' } }
-  assert.equal(await update({ title: 'Ship the login fix', steps: [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }] }, main), '"Ship the login fix" is Working.')
-  assert.equal(await update({ issue: 'https://linear.app/acme/issue/ap-77' }, main), 'Linked AP-77. "Ship the login fix" is Working.')
+  assert.equal(await update({ title: 'Ship the login fix', steps: [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }] }, main), '"Ship the login fix": Working.')
+  assert.equal(await update({ issue: 'https://linear.app/acme/issue/ap-77' }, main), 'Linked AP-77. "Ship the login fix": Working.')
   const view = await threadService.view({ actor: OWNER, id: 'ag_progmain' })
   assert.equal(view.title, 'Builder')
   assert.deepEqual(view.progress?.steps, [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }])
   assert.deepEqual(view.progress?.links.map((each) => each.label), ['AP-77'])
-  assert.equal((await threadService.list({ actor: OWNER, progress: true })).find((each) => each.id === 'ag_progmain')?.title, 'Ship the login fix')
   await db.insertInto('message').values({ id: 'msg_progmain01', thread_id: 'ag_progmain', body: JSON.stringify({ id: 'msg_progmain01', role: 'user', parts: [{ type: 'text', text: 'Fix the login' }], metadata: { author: 'pr@example.com' } }) }).execute()
   threadService.reread()
   const listed = (await threadService.list({ actor: OWNER })).filter((each) => each.agentId === 'ag_progmain')
-  assert.deepEqual(listed.map((each) => [each.id, each.progress?.state]), [['ag_progmain', 'working']])
+  assert.deepEqual(listed.map((each) => [each.id, each.progress?.state]), [['ag_progmain', 'done']], 'nothing runs')
   assert.equal((await threadService.all()).filter((id) => id === 'ag_progmain').length, 1)
-  assert.ok(!(await threadService.archiveIdle({ now: Date.now() + 400 * 86_400_000 })).includes('ag_progmain'))
-  await assert.rejects(threadService.update({ actor: OWNER, id: 'ag_progmain', title: 'New name' }), /Rename the bot/)
-  await threadService.update({ actor: OWNER, id: 'ag_progmain', progress: 'done' })
+  await update({ state: 'done' }, main)
   assert.equal((await threadService.view({ actor: OWNER, id: 'ag_progmain' })).progress?.state, 'done')
-  assert.equal(await update({ steps: [{ text: 'Write the release notes', done: false }] }, main), '"Builder" is Working.')
+  assert.equal(await update({ steps: [{ text: 'Write the release notes', done: false }] }, main), '"Builder": Working.')
   const next = await threadService.view({ actor: OWNER, id: 'ag_progmain' })
-  assert.deepEqual({ ...next.progress, at: undefined }, { at: undefined, state: 'working', waitingOn: null, owner: null, steps: [{ text: 'Write the release notes', done: false }], links: [] })
+  assert.deepEqual({ ...next.progress, at: undefined }, { at: undefined, state: 'done', waitingOn: null, steps: [{ text: 'Write the release notes', done: false }], links: [] })
 })
 
-test('Work rolls a legacy worker into its parent and preserves the log after archiving the session', async () => {
+test('a task shows its worker\'s plan and reason, and keeps the worker\'s log in its history', async () => {
   const botId = 'ag_progone1'
   const parentId = await threadService.open({ botId, title: 'Timer', origin: { platform: 'app', label: 'OpenHut' } })
   const worker = await threadService.openRun({ botId, parentId, title: 'Check iOS' })
   for (const id of [parentId, worker]) await threadService.add({ threadId: id, messages: [{ id: threadService.newMessageId(), role: 'assistant', parts: [{ type: 'text', text: 'Checking' }] }] })
   await db.insertInto('delegation').values({ thread_id: worker, parent_id: parentId, lead_id: botId, coder: 'codex', status: 'working' }).execute()
   await db.updateTable('thread').set({ progress_state: 'working', steps: JSON.stringify([{ text: 'Check on iOS', done: false }]) }).where('id', '=', worker).execute()
-  const board = async () => (await threadService.list({ actor: OWNER, progress: true })).filter(row => row.id === worker || row.id === parentId)
-  assert.deepEqual((await board()).map(row => [row.id, row.progress?.state]), [[parentId, 'working']])
+  const shown = async () => (await threadService.list({ actor: OWNER, agentId: botId })).filter((row) => row.id === worker || row.id === parentId).map((row) => [row.id, row.progress?.state, row.progress?.waitingOn, row.progress?.steps[0]?.text])
+  assert.deepEqual(await shown(), [[parentId, 'working', null, 'Check on iOS']])
   await db.updateTable('delegation').set({ status: 'failed' }).where('thread_id', '=', worker).execute()
   await db.updateTable('thread').set({ progress_state: 'needs_you', waiting_on: 'Approve' }).where('id', '=', worker).execute()
-  assert.equal((await board())[0]?.progress?.waitingOn, 'Approve')
+  assert.deepEqual(await shown(), [[parentId, 'needs_you', 'Approve', 'Check on iOS']])
   await db.updateTable('thread').set({ progress_state: 'blocked', waiting_on: 'Computer unavailable', progress_at: new Date() }).where('id', '=', worker).execute()
-  assert.equal((await threadService.list({ actor: OWNER, agentId: botId })).find(t => t.id === parentId)?.progress?.state, 'blocked')
-  await db.updateTable('thread').set({ archived_at: new Date() }).where('id', '=', worker).execute()
-  assert.equal((await board()).length, 0)
+  await db.updateTable('thread').set({ progress_state: 'working', progress_at: new Date(Date.now() - 60_000) }).where('id', '=', parentId).execute()
+  assert.deepEqual(await shown(), [[parentId, 'blocked', 'Computer unavailable', 'Check on iOS']])
   const history = await threadService.history(parentId)
   assert.deepEqual(history.runs.map(({ id, coder, steps }) => [id, coder, steps[0]?.text]), [[worker, 'codex', 'Check on iOS']])
 })

@@ -18,7 +18,7 @@ export function SidebarAccess({ bot, tile = false }: { bot: Bot; tile?: boolean 
   if (useMedia(TOUCH)) return null
   return <TooltipRoot open={open} onOpenChange={setOpen}>
     <TooltipTrigger aria-label={`${bot.name} · ${access}`} aria-describedby={open ? tooltipId : undefined} delay={250} closeOnClick={false} onClick={() => setOpen(true)}
-      className={cn('grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-mute-2 opacity-0 hover:text-ink group-hover/bot:opacity-100 group-focus-within/bot:opacity-100 data-popup-open:opacity-100 pointer-coarse:hidden', tile ? 'absolute top-0.5 right-0.5 size-5' : 'relative mr-1.5 size-6')}>
+      className={cn('absolute grid shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-mute-2 opacity-0 hover:text-ink group-hover/bot:opacity-100 group-focus-within/bot:opacity-100 data-popup-open:opacity-100 pointer-coarse:hidden', tile ? 'top-0.5 right-0.5 size-5' : 'top-1/2 right-1.5 size-6 -translate-y-1/2')}>
       <I icon={accessIcons[access]} size={12} />
     </TooltipTrigger>
     <TooltipContent id={tooltipId} role="tooltip" side="right" sideOffset={8} className="w-[200px] flex-col items-stretch gap-1 rounded-lg border border-hair bg-card px-2.5 py-2 text-ink">

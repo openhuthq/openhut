@@ -20,6 +20,7 @@ import { adapters, nameOf } from './adapters.ts'
 const DIR = '$HOME/.openhut/coder'
 const CHECK_MS = 10 * 60_000
 const RESTARTS = 1
+const TRIES_ALONE = 2
 const SETTLE_MS = 10 * 60_000
 const LOST_MS = 30 * 60_000
 const READ_BYTES = 4 << 20
@@ -67,6 +68,8 @@ export const runOf = async ({ threadId, botId }: { threadId: string; botId?: str
   return (botId ? query.where('lead_id', '=', botId) : query).executeTakeFirst() as Promise<Run | undefined>
 }
 
+export const spent = ({ restarts, status }: Pick<Run, 'restarts' | 'status'>): boolean => restarts >= TRIES_ALONE && (status === 'paused' || status === 'failed')
+
 const waitingOn = (ended: Ended): string | null => {
   if (ended.status === 'done') return null
   if (ended.reason) return ended.reason
@@ -74,13 +77,17 @@ const waitingOn = (ended: Ended): string | null => {
   return ended.text || 'a message to try again'
 }
 
+const refresh = ({ thread_id, parent_id, lead_id }: Run): void => {
+  for (const id of [thread_id, parent_id]) emit({ name: 'thread.updated', target: { type: 'thread', id, agentId: lead_id } })
+}
+
 async function progress({ row, status, waiting = null, plan }: { row: Run; status: keyof typeof PROGRESS | 'approval'; waiting?: string | null; plan?: Step[] }): Promise<void> {
   const threadId = row.thread_id
   const changed = await db.updateTable('thread').set({ progress_state: status === 'approval' ? 'needs_you' : PROGRESS[status], waiting_on: waiting, progress_at: new Date(), ...plan && { steps: JSON.stringify(plan) } })
     .where('id', '=', threadId)
     .where(eb => eb.exists(eb.selectFrom('delegation').select('thread_id').where('thread_id', '=', threadId).where('reply_id', '=', row.reply_id).where('status', '=', row.status)))
-    .returning('agent_id').executeTakeFirst()
-  if (changed) emit({ name: 'thread.updated', target: { type: 'thread', id: threadId, agentId: changed.agent_id } })
+    .returning('id').executeTakeFirst()
+  if (changed) refresh(row)
 }
 
 const textsOf = (message: ChatMessage | undefined): string[] => (message?.parts ?? []).flatMap((part) => part.type === 'text' && typeof part.text === 'string' ? [part.text] : [])
@@ -123,11 +130,12 @@ function updated({ coder, message, notes, working, asks = [] }: { coder: Coder; 
   return next
 }
 
-async function closeReply(row: Run, text: string, asks: string[] = []) {
+async function closeReply({ row, text, asks = [], stoppedBy }: { row: Run; text: string; asks?: string[]; stoppedBy?: string }) {
   if (!row.reply_id) return
   const previous = await threadService.message({ threadId: row.thread_id, messageId: row.reply_id })
   if (!previous) return
-  const message = updated({ coder: row.coder, message: previous, asks, notes: text ? [{ type: 'error', text }] : [], working: false })
+  const ended = updated({ coder: row.coder, message: previous, asks, notes: text ? [{ type: 'error', text }] : [], working: false })
+  const message = stoppedBy ? { ...ended, metadata: { ...ended.metadata as object, stoppedBy } } : ended
   await threadService.save({ threadId: row.thread_id, message })
   return message
 }
@@ -137,11 +145,13 @@ function keepFiles({ row, text, at }: { row: Run; text: string; at: string }): v
     .catch((err: unknown) => log.warn({ event: 'coder.files_not_kept', run: row.thread_id, error: messageOf(err) }))
 }
 
-async function carryOn({ row, prompt }: { row: Run; prompt: string }): Promise<void> {
+async function carryOn({ row, prompt, person }: { row: Run; prompt: string; person: boolean }): Promise<void> {
   const replyId = threadService.newMessageId()
   const session = row.session || adapters[row.coder].newSession?.() || ''
+  const again = !!row.reply_id && (row.status === 'paused' || row.status === 'failed')
+  const restarts = person ? 0 : row.restarts + Number(again)
   const started = await db.transaction().execute(async tx => {
-    const claim = await tx.updateTable('delegation').set({ status: 'working', outcome: null, reply_id: replyId, session, read_to: -1, restarts: 0, finished_at: null, answered_at: new Date() })
+    const claim = await tx.updateTable('delegation').set({ status: 'working', outcome: null, reply_id: replyId, session, read_to: -1, restarts, finished_at: null, answered_at: new Date() })
       .where('thread_id', '=', row.thread_id).where('status', '=', row.status).where('reply_id', 'is not distinct from', row.reply_id).executeTakeFirst()
     if (!Number(claim.numUpdatedRows)) return false
     const message = replyOf({ id: replyId, coder: row.coder, texts: [], work: { calls: [], ms: 0 }, working: true })
@@ -151,12 +161,12 @@ async function carryOn({ row, prompt }: { row: Run; prompt: string }): Promise<v
   if (!started) return
   threadService.reread(row.thread_id)
   await kill(row)
-  const next = { ...row, status: 'working' as const, reply_id: replyId, read_to: -1, session }
+  const next = { ...row, status: 'working' as const, reply_id: replyId, read_to: -1, session, restarts }
   await progress({ row: next, status: 'working' })
   try {
     await sleep.awake(row.lead_id, row.thread_id)
   } catch (err) {
-    return end({ row: next, ended: { status: 'failed', reason: 'The workspace didn’t start.', text: `Didn't start: ${messageOf(err).slice(-500)}` } })
+    return end({ row: next, ended: { status: 'failed', reason: 'Its computer didn’t start.', text: `Didn't start: ${messageOf(err).slice(-500)}` } })
   }
   if (!await db.selectFrom('delegation').select('thread_id').where('thread_id', '=', row.thread_id)
     .where('reply_id', '=', replyId).where('status', '=', 'working').executeTakeFirst()) return
@@ -166,11 +176,17 @@ async function carryOn({ row, prompt }: { row: Run; prompt: string }): Promise<v
   keepFiles({ row: next, text: prompt, at: `brief-${Date.now()}` })
 }
 
+const byPerson = ({ metadata }: ChatMessage): boolean => {
+  const { personId, asked } = (metadata ?? {}) as { personId?: string; asked?: { person?: boolean } }
+  return !!personId || asked?.person === true
+}
+
 async function answer(row: Run): Promise<boolean> {
   const waiting = await threadService.unanswered({ threadId: row.thread_id, botId: row.lead_id })
   const prompt = waiting.map((each) => textsOf(each.message).join('\n')).filter((text) => text.trim()).join('\n\n')
   if (!prompt) return false
-  await carryOn({ row, prompt })
+  const person = waiting.some(({ message }) => byPerson(message))
+  if (person || !spent(row)) await carryOn({ row, prompt, person })
   return true
 }
 
@@ -228,6 +244,7 @@ async function follow(row: Run): Promise<void> {
 
 function nextFor({ row, status, held }: { row: Run; status: Ended['status']; held: string }): string {
   if (held) return `It isn't finished: it waits for an approval (${held}). It carries on by itself once that is answered, and you get another message then. Tell the person in one line what it waits for.`
+  if (spent({ ...row, status })) return 'It tried twice more on its own and stopped again, so OpenHut won\'t start it again by itself. Tell the person in one or two lines what keeps failing and ask if it should try again. Don\'t start another run for it before they answer.'
   if (status === 'paused') return `It was cut off. To carry on, call delegate with id ${row.thread_id} and a message like "${GO_ON}".`
   if (status === 'failed') return 'Explain the failure and the next step. Do not claim the task succeeded.'
   return `Read the diff and verify the checks before you call it done, then tell the person the result here. If it made a page, publish it with run: "${row.thread_id}" so it shows in its thread.`
@@ -236,7 +253,7 @@ function nextFor({ row, status, held }: { row: Run; status: Ended['status']; hel
 async function end({ row, ended }: { row: Run; ended: Ended }): Promise<void> {
   if (!row.reply_id) return
   const asks = await openAsks(row)
-  const message = await closeReply(row, ended.text, asks.map(ask => ask.id))
+  const message = await closeReply({ row, text: ended.text, asks: asks.map(ask => ask.id) })
   if (ended.status === 'done' && await answer(row)) return
   const held = ended.status === 'done' ? asks.map(ask => ask.title).join('; ') : ''
   const status = held ? 'paused' : ended.status
@@ -257,6 +274,7 @@ async function end({ row, ended }: { row: Run; ended: Ended }): Promise<void> {
     await inbox.receive({ botId, where: row.parent_id, said: [{ ref: `coder:${row.reply_id}`, at: new Date(), author: nameOf(row.coder), text: summary, meta: { wake: true, silent: true } }] })
     if (!await finish(row, status)) return
   }
+  refresh(row)
   if (said) keepFiles({ row, text: said, at: `end-${Date.now()}` })
 }
 
@@ -293,11 +311,11 @@ export const runs = {
     return true
   },
 
-  async stop(row: Run): Promise<string> {
+  async stop({ row, by }: { row: Run; by?: string }): Promise<string> {
     if (row.status !== 'working' || !row.reply_id || !await finish(row, 'paused')) return `${nameOf(row.coder)} isn't running in ${row.thread_id}.`
     await kill(row)
-    await closeReply(row, 'Stopped.')
-    await progress({ row: { ...row, status: 'paused' }, status: 'paused', waiting: 'Stopped.' })
+    await closeReply({ row, text: 'Stopped.', stoppedBy: by })
+    await progress({ row: { ...row, status: 'paused' }, status: 'paused' })
     return `Stopped ${nameOf(row.coder)} in ${row.thread_id}. Its session is kept: send it a message with id to carry on.`
   },
 

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowDown01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { Tick02Icon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
 import { I } from '@/components/ui/icon'
 import { PhoneHeader } from '@/components/push-list'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,7 @@ export function SettingsPicker({ label, value, icon, disabled, multiple, options
   const style = multiple ? 'w-full max-w-[420px]' : 'w-[260px] min-w-0 max-w-full phone:w-full'
   const content = <>
     {icon}<span className="min-w-0 flex-1 truncate">{value}</span>
-    <I icon={ArrowDown01Icon} className="text-mute group-aria-expanded/button:rotate-180" />
+    <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
   </>
   if (phone) return <>
     <Button variant="field" className={style} aria-label={name} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => setOpen(true)}>{content}</Button>

@@ -30,7 +30,7 @@ export const connectionAuthorizationService = {
     const url = kind === 'mcp' ? pasted : knownServer(kind)
     if (kind === 'mcp' && !url) throw new HttpError(400, 'Paste the MCP server URL.', { param: 'url' })
     const state = broker.newState()
-    if (askId && (await asks.get({ actor, id: askId })).kind !== 'connect_app') throw new HttpError(400, 'That ask isn\'t for connecting an app.', { param: 'askId' })
+    if (askId && (await asks.get({ actor, id: askId })).kind !== 'add_connection') throw new HttpError(400, 'That ask isn\'t for adding a connection.', { param: 'askId' })
     const base = { kind, name: existing?.name ?? name ?? TITLES[kind], actor, connectionId: existing?.id, expires: Date.now() + SIGN_IN_MS, askId, permissions }
     if (kind === 'github') {
       const app = github.app()

@@ -78,7 +78,7 @@ test('unified split panel glides outer width with fixed inner content, keeps res
   }
 })
 
-test('exit copies have no active identifiers or field values, Work errors stay in the header', async () => {
+test('exit copies have no active identifiers or field values', async () => {
   const root = new URL('../../', import.meta.url).pathname
   const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
   try {
@@ -101,45 +101,7 @@ test('exit copies have no active identifiers or field values, Work errors stay i
     assert.deepEqual([...ghost.attrs], [['aria-hidden', 'true']])
     assert.equal(input.attrs.size + label.attrs.size, 0)
     assert.equal(input.value + input.textContent, '')
-
-    const { BoardView } = await vite.ssrLoadModule('/src/features/work/board.tsx')
-    const render = (work: object, roster: object) => renderToStaticMarkup(createElement(BoardView, {
-      work, roster, filter: { status: ['working'], agent: [] },
-    }))
-    const pending = { isPending: true }
-    const loaded = { data: [{ id: 'one', agentId: 'absent', progress: { state: 'working' } }] }
-    const error = { error: new Error('Try later') }
-    assert.match(render(pending, pending), /Loading work/)
-    assert.match(render(loaded, pending), /Loading work/)
-    for (const html of [render(error, pending), render(loaded, error), render({ ...error, isFetching: true }, pending)]) {
-      assert.match(html, /<header class="[^"]*h-\[44px\][^"]*".*Try later.*Try again.*<\/header><div[^>]*><section aria-label="Working"/)
-      assert.doesNotMatch(html, /No one’s working/)
-    }
-    assert.match(render(loaded, error), /Bot unavailable/)
-    assert.match(render(loaded, { data: [] }), /Bot unavailable/)
   } finally {
-    await vite.close()
-  }
-})
-
-test('Work cards and paused task links open dialogs on the filtered board', async () => {
-  const root = new URL('../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
-  const client = new QueryClient()
-  try {
-    const { BoardView } = await vite.ssrLoadModule('/src/features/work/board.tsx')
-    const data = ['working', 'blocked'].map(state => ({
-      id: 'th_' + state, agentId: 'ag_1', title: state, updatedAt: new Date().toISOString(), progress: { state, steps: [], links: [] },
-    }))
-    const board = createElement(BoardView, {
-      work: { data }, roster: { data: [{ id: 'ag_1', name: 'Support', instructions: '' }] },
-      filter: { status: ['working', 'blocked'], agent: ['ag_1'] },
-    })
-    const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, board))
-    for (const task of data) assert.ok(html.includes('href="/work?status=working,blocked&amp;agent=ag_1&amp;task=' + task.id + '" aria-haspopup="dialog"'))
-    assert.doesNotMatch(html, /href="\/bots\//)
-  } finally {
-    client.clear()
     await vite.close()
   }
 })

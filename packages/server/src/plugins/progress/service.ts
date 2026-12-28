@@ -2,24 +2,22 @@ import type { Selectable } from 'kysely'
 import type { Checks, PrState, ProgressState, Step } from '@openhut/common/threads/progress.ts'
 import { main } from '../inbox/main.ts'
 import { inbox } from '../inbox/inbox.ts'
-import { botService } from '../../server/bots/bot-service.ts'
 import { Origin } from '../inbox/routines.ts'
 import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
 import { emit, log } from '../../server/platform/events.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
-import { teamService } from '../../server/team/team-service.ts'
 import { MAIN_KEY, threadService } from '../../server/threads/thread-service.ts'
 
-const MAX_LISTED = 50
 const MAX_LINKS = 20
 const DAY_MS = 86_400_000
 const ISSUE_URL = /^https:\/\/linear\.app\/([\w-]+)\/issue\/([a-z][a-z0-9]*-\d+)(?:[/?#].*)?$/i
 const ISSUE_IN = /https:\/\/linear\.app\/[\w-]+\/issue\/[a-z][a-z0-9]*-\d+/i
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)\/?(?:[?#].*)?$/i
+const ASK_FIRST = 'No open question belongs to this job. Ask with send_card first, so the answer comes back to this job, then set needs_you. For anything else you wait on, use blocked.'
 const NO_THREAD = 'This chat can\'t hold progress. Call update_thread from the OpenHut chat the work is in.'
 
-export const STATE_NAMES: Record<ProgressState, string> = { working: 'Working', needs_you: 'Waiting for input', blocked: 'Paused', in_review: 'In review', done: 'Done' }
+export const STATE_NAMES: Record<ProgressState, string> = { working: 'Working', needs_you: 'Waiting for a person', blocked: 'Stopped', in_review: 'Pull request open', done: 'Done' }
 export const PR_FAILS = 30
 export const FRESH_POLL_MS = 2 * 60_000
 export const OLD_POLL_MS = 15 * 60_000
@@ -27,16 +25,7 @@ export const OLD_POLL_MS = 15 * 60_000
 type ThreadRow = Selectable<Database['thread']>
 type LinkRow = Selectable<Database['thread_link']>
 export type PrCheck = { state: PrState; title?: string | null; checks?: Checks; head?: string | null; etag?: string | null; mergedAt?: string | null }
-type Change = { state?: 'working' | 'blocked' | 'needs_you' | 'done'; waiting_on?: string; owner?: string; title?: string; steps?: Step[]; pr?: string; issue?: string }
-
-export function ownerOf({ people, said }: { people: { name: string; email: string }[]; said: string }): string | null {
-  const want = said.trim().toLowerCase()
-  if (!want) return null
-  const found = people.filter((person) => [person.email, person.name, person.name.split(' ')[0]].some((name) => name?.toLowerCase() === want))
-  if (found.length === 1 && found[0]) return found[0].email.toLowerCase()
-  const names = people.map((person) => person.name).join(', ')
-  throw new HttpError(400, found.length ? `More than one teammate is "${said}". Pass their email.` : `No teammate is "${said}". Pass one of: ${names}.`, { param: 'owner' })
-}
+type Change = { state?: 'working' | 'blocked' | 'needs_you' | 'done'; waiting_on?: string; title?: string; steps?: Step[]; pr?: string; issue?: string }
 
 export function parsePr(url: string): { url: string; repo: string; number: number } {
   const match = PR_URL.exec(url.trim())
@@ -81,7 +70,6 @@ const changed = (row: Pick<ThreadRow, 'id' | 'agent_id'>): void => emit({ name: 
 async function move({ row, state, waitingOn = null }: { row: ThreadRow; state: ProgressState; waitingOn?: string | null }): Promise<ThreadRow> {
   const waiting = state === 'needs_you' || state === 'blocked' ? waitingOn : null
   if (row.progress_state === state && row.waiting_on === waiting) return row
-  if (state === 'needs_you') await db.updateTable('thread_member').set({ snoozed_until: null }).where('thread_id', '=', row.id).where('snoozed_until', 'is not', null).execute()
   return db.updateTable('thread').set({ progress_state: state, waiting_on: waiting, progress_at: new Date() }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
 }
 
@@ -124,7 +112,7 @@ async function linkIssue({ row, url, title, state }: { row: ThreadRow; url: stri
 async function fresh(row: ThreadRow): Promise<ThreadRow> {
   await db.deleteFrom('thread_link').where('thread_id', '=', row.id).execute()
   const bot = await db.selectFrom('agent').select('name').where('id', '=', row.agent_id).executeTakeFirstOrThrow()
-  return db.updateTable('thread').set({ title: bot.name, steps: JSON.stringify([]), owner: null, waiting_on: null, progress_state: null }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
+  return db.updateTable('thread').set({ title: bot.name, steps: JSON.stringify([]), waiting_on: null, progress_state: null }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
 }
 
 async function room(threadId: string): Promise<void> {
@@ -144,17 +132,17 @@ async function tellBot({ row, text }: { row: ThreadRow; text: string }): Promise
 }
 
 export const progressService = {
-  async update({ botId, origin, state, waiting_on, owner, title, steps, pr, issue }: { botId: string; origin: unknown } & Change): Promise<string> {
+  async update({ botId, origin, state, waiting_on, title, steps, pr, issue }: { botId: string; origin: unknown } & Change): Promise<string> {
     if ((state === 'needs_you' || state === 'blocked') && !waiting_on?.trim()) throw new HttpError(400, 'Say what you wait on in waiting_on, like "Mo to pick a launch date".', { param: 'waiting_on' })
     if (pr) parsePr(pr)
     if (issue) parseIssue(issue)
-    const owned = owner === undefined ? undefined : ownerOf({ people: await teamService.listPeople(), said: owner })
     const turn = await threadService.turnOf({ botId, origin })
-    const task = turn?.threadId === botId && turn.askedId ? await threadService.threadFor({ botId, origin, title: title || 'Task' }) : undefined
+    const task = turn?.threadId === botId && turn.askedId ? await threadService.threadFor({ botId, origin, title: title?.trim() || undefined }) : undefined
     let row = task ? await db.selectFrom('thread').selectAll().where('id', '=', task).executeTakeFirstOrThrow() : await threadOf({ botId, origin })
+    if (task && state === 'needs_you' && !await threadService.isAsked(task)) throw new HttpError(409, ASK_FIRST, { param: 'state' })
     if (row.key === MAIN_KEY && row.progress_state === 'done' && state !== 'done') row = await fresh(row)
-    if (title?.trim() || steps || owned !== undefined) {
-      row = await db.updateTable('thread').set({ ...title?.trim() && { title: title.trim(), title_by: 'person' as const }, ...steps && { steps: JSON.stringify(steps) }, ...owned !== undefined && { owner: owned }, progress_at: new Date() })
+    if (title?.trim() || steps) {
+      row = await db.updateTable('thread').set({ ...title?.trim() && { title: title.trim(), title_by: 'person' as const }, ...steps && { steps: JSON.stringify(steps) }, progress_at: new Date() })
         .where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
     }
     if (state) row = await move({ row, state, waitingOn: waiting_on?.trim() ?? null })
@@ -163,8 +151,7 @@ export const progressService = {
     row = linked?.row ?? row
     const key = issue ? await linkIssue({ row, url: issue }) : undefined
     changed(row)
-    const where = row.progress_state === 'needs_you' ? `is waiting for input: ${row.waiting_on}` : `is ${STATE_NAMES[row.progress_state ?? 'working']}`
-    return `${linked ? `Linked #${linked.number}. ` : ''}${key ? `Linked ${key}. ` : ''}"${row.title}" ${where}.`
+    return `${linked ? `Linked #${linked.number}. ` : ''}${key ? `Linked ${key}. ` : ''}"${row.title}": ${STATE_NAMES[row.progress_state ?? 'working']}${row.waiting_on ? ` (${row.waiting_on})` : ''}.`
   },
 
   async opened({ botId, threadId, text }: { botId: string; threadId?: string; text: string }): Promise<string | undefined> {
@@ -177,7 +164,7 @@ export const progressService = {
     if (!row) return `OpenHut: #${pr.number} isn't on a thread yet. Pass ${pr.url} as pr to update_thread in the thread it belongs to.`
     const linked = await link({ row, url: pr.url })
     changed(linked.row)
-    return `OpenHut linked #${pr.number} to this thread, now ${STATE_NAMES[linked.row.progress_state ?? 'working']}.`
+    return `OpenHut linked #${pr.number} to this thread: ${STATE_NAMES[linked.row.progress_state ?? 'working']}.`
   },
 
   async merged({ botId, args }: { botId: string; args: Record<string, unknown> }): Promise<string | undefined> {
@@ -214,24 +201,6 @@ export const progressService = {
     await linkIssue({ row, url: found.url, title: found.title, state: found.state })
     changed(row)
     return `OpenHut linked ${found.key} to this thread.`
-  },
-
-  async list({ botId, state, bot }: { botId: string; state?: ProgressState; bot?: string }): Promise<string> {
-    const only = bot === undefined ? undefined : await botService.named({ from: botId, name: bot })
-    let query = db.selectFrom('thread').selectAll().where('progress_state', 'is not', null)
-      .where('id', 'not in', db.selectFrom('delegation').select('thread_id').where('coder', 'is not', null))
-    if (only) query = query.where('agent_id', '=', only.id)
-    query = state ? query.where('progress_state', '=', state) : query.where('progress_state', '!=', 'done')
-    const rows = await query.orderBy('progress_at', 'desc').limit(MAX_LISTED + 1).execute()
-    const whose = only ? `${only.id === botId ? 'You have' : `${only.name} has`}` : 'Nobody has'
-    if (!rows.length) return state ? `${whose} no threads in ${STATE_NAMES[state]}.` : `${whose} open work.`
-    const names = new Map((await db.selectFrom('agent').select(['id', 'name']).execute()).map((row) => [row.id, row.name]))
-    const links = await db.selectFrom('thread_link').select(['thread_id', 'label', 'state']).where('thread_id', 'in', rows.map((row) => row.id)).execute()
-    const lines = rows.slice(0, MAX_LISTED).map((row) => {
-      const linked = links.filter((each) => each.thread_id === row.id).map((each) => `${each.label}${each.state ? ` ${each.state}` : ''}`).join(', ')
-      return [row.id, row.agent_id === botId ? 'yours' : names.get(row.agent_id), STATE_NAMES[row.progress_state ?? 'working'], row.title, row.waiting_on && `waits on ${row.waiting_on}`, linked].filter(Boolean).join(' · ')
-    })
-    return rows.length > MAX_LISTED ? [...lines, `Only the ${MAX_LISTED} most recently changed are shown.`].join('\n') : lines.join('\n')
   },
 
   async watched({ now = Date.now() }: { now?: number } = {}): Promise<(LinkRow & { agent_id: string })[]> {

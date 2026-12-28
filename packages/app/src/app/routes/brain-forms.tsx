@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { KEY_PROVIDERS, type ProviderId } from '@openhut/common/models/provider.ts'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/copy-button'
+import { ErrorNote } from '@/components/error-note'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useCodexSignIn, useCompleteAntigravitySignIn, useCompleteSeatSignIn, useConnectProvider, useStartAntigravitySignIn, useStartSeatSignIn } from '@/features/models'
@@ -35,11 +36,11 @@ function PasteForm({ name, note, start, complete, onStage, onFail, onDone }: Pro
   })
   const url = start.isPending ? undefined : start.data?.url
   if (start.error) return <>
-    <Problem>{start.error.message}</Problem>
+    <ErrorNote message={start.error.message} />
     <Button size="entry" onClick={() => { onStage('trying'); begin() }}>Try again</Button>
   </>
   if (!opened) return <>
-    {refused ? <Problem>That didn’t take. Try a fresh code.</Problem> : <Note>{note}</Note>}
+    {refused ? <ErrorNote message="That didn’t take. Try a fresh code." /> : <Note>{note}</Note>}
     {url
       ? <Button size="entry" href={url} target="_blank" rel="noreferrer" onClick={() => { setOpened(true); onStage('waiting') }}>Open {name}</Button>
       : <Button size="entry" role="status" disabled>Getting ready…</Button>}
@@ -69,7 +70,7 @@ export function ChatGPTForm({ onStage, onFail, onDone }: Props) {
   const { signIn, error, restart } = useCodexSignIn(onDone)
   useEffect(() => { if (error) onFail(error) }, [error])
   if (error) return <>
-    <Problem>{error.message}</Problem>
+    <ErrorNote message={error.message} />
     <Button size="entry" onClick={() => { onStage('trying'); restart() }}>Try again</Button>
   </>
   return <>
@@ -103,14 +104,10 @@ export function KeyForm({ id, onPick, onStage, onFail, onDone }: Props & { id: P
     </ToggleGroup>
     {provider.id === 'compatible' && <Input type="url" required name="baseUrl" placeholder="Address, like https://api.x.ai/v1" aria-label="Address" />}
     <Input key={provider.id} name="key" type="password" autoComplete="off" required placeholder={provider.keyHint ?? 'Paste the key'} aria-label="API key" />
-    {connect.error && <Problem>{connect.error.message}</Problem>}
+    <ErrorNote message={connect.error?.message} />
     <Note>Billed to your API account. {provider.keysAt && <a className="text-body underline underline-offset-2 hover:text-ink" href={`https://${provider.keysAt}`} target="_blank" rel="noreferrer">Get a key</a>}</Note>
     <Button size="entry" type="submit" disabled={connect.isPending}>{connect.isPending ? 'Connecting…' : 'Connect'}</Button>
   </form>
-}
-
-function Problem({ children }: { children: ReactNode }) {
-  return <p role="alert" className="m-0 text-base text-fail">{children}</p>
 }
 
 function Note({ children }: { children: ReactNode }) {

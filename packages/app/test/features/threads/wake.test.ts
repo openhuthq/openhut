@@ -24,3 +24,9 @@ test('a partial reply survives Stop only until its own saved row arrives', () =>
   stored.add(partial.id)
   assert.equal(unsavedReply(partial, stored), undefined)
 })
+
+test('a reply from an archived chat never shows in the new one', () => {
+  const reply = { id: 'msg_0my7n1sk9Zu' }
+  assert.equal(unsavedReply(reply, new Set(['msg_0my7n1sh6', 'msg_0my7n24us'])), reply)
+  assert.equal(unsavedReply(reply, new Set(['msg_0my7n24us'])), undefined)
+})

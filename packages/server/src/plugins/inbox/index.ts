@@ -19,7 +19,7 @@ const THREADS = z.enum(WebhookThreads.options).describe('group (the default) kee
 
 export const inbox = definePlugin({
   name: 'inbox',
-  skill: { description: 'Share a quiet finding from Main, schedule a follow-up, or set up a webhook.', guide: `${ROUTINE_PROMPT}\n\n${WEBHOOK_SETUP_PROMPT}` },
+  skill: { description: 'Share a quiet finding, schedule a follow-up, or set up a webhook.', guide: `${ROUTINE_PROMPT}\n\n${WEBHOOK_SETUP_PROMPT}` },
   migrate: createTables,
   bot: () => ({ instructions: briefing.instructions }),
   routes: () => ({ '/api/briefings': briefing.controller, '/api/routines': routineController, '/api/webhooks': webhookController, '/inbox': inboxReceiver }),

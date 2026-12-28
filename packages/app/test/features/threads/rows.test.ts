@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { asCoder, askerOf, coderOf, deliveryOf, messageRef, queuedDelivery, leadAsked, senderOf, threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
+import { answeredLater, asCoder, askerOf, coderOf, dayStarts, detailsBy, messageRef, neverStarted, leadAsked, senderOf, threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
+import { lateTask } from '@openhut/common/threads/activity.ts'
 
 type Said = { id: string; role: string; metadata?: unknown }
 const ask: Said = { id: 'm1', role: 'user', metadata: { to: ['chief', 'ops'] } }
@@ -84,23 +85,13 @@ test('a persisted follow-up replaces its queued copy in the same row', () => {
   const stored = { id: 'm3', role: 'user', metadata: { ref: local.id, followUp: true, read: false } }
   const rows = threadRows<Said>({ stored: [{ id: 'm1', role: 'user' }, stored], live: chief('m2'), queued: [local], optimistic: [], lead: 'chief', turns: [], busy: true })
   assert.deepEqual(show(rows), ['chief:live', 'user:m3'])
+  assert.deepEqual(show(threadRows<Said>({ stored: [{ id: 'm1', role: 'user' }, { ...stored, metadata: { ref: local.id } }], optimistic: [local], lead: 'chief', turns: [], busy: true })), ['user:m3', 'chief:starting'])
   assert.equal(messageRef(stored), messageRef(local))
-  assert.equal(deliveryOf(local, true, false), 'queued')
-  assert.equal(deliveryOf(stored, false, false), 'waiting')
-  assert.equal(deliveryOf(stored, true, true), 'steering')
+  assert.equal(answeredLater(stored), true)
+  assert.equal(answeredLater(ask), false)
   const read = { ...stored, metadata: { ...stored.metadata, read: true } }
-  assert.equal(deliveryOf(read, true, true), 'steered')
-  assert.equal(deliveryOf(read, false, false), 'read')
-  assert.equal(deliveryOf(ask, false, false), undefined)
-})
-
-test('a lost queue response only allows resend after the message is absent from a refreshed thread', () => {
-  const ref = 'local-message'
-  const saved = { id: 'm1', role: 'user', metadata: { ref } }
-  assert.equal(queuedDelivery({ ref }), 'unknown')
-  assert.equal(queuedDelivery({ messages: [saved], ref }), 'sent')
-  assert.equal(queuedDelivery({ messages: [{ ...saved, role: 'assistant' }], ref }), 'failed')
-  assert.equal(queuedDelivery({ messages: [], ref }), 'failed')
+  assert.equal(answeredLater(read), false)
+  assert.deepEqual(show(threadRows<Said>({ stored: [{ id: 'm1', role: 'user' }, read], live: chief('m2'), optimistic: [], lead: 'chief', turns: [], busy: true })), ['user:m3', 'chief:live'])
 })
 
 test('a chat app message belongs to the team member it matched, and keeps its own name when it matched nobody', () => {
@@ -117,4 +108,50 @@ test('two saved coder follow-ups stay queued, without a duplicate local echo or 
   const second = { id: 'm4', role: 'user' }
   const rows = threadRows({ stored: [{ id: 'm1', role: 'user' }, chief('m2'), first, second], runId: 'm2', optimistic: [], queued: [{ id: 'local', role: 'user' }], lead: 'chief', turns: [], busy: true })
   assert.deepEqual(rows.map(row => row.kind === 'message' && [row.message.id, !!row.queued]), [['m1', false], ['m2', false], ['m3', true], ['m4', true]])
+})
+
+test('an answer names its job only when other messages came in between, or its question left the chat', () => {
+  const tasks = [{ id: 'th_1', root: 'q1' }, { id: 'th_2', root: 'gone' }]
+  const question: Said = { id: 'q1', role: 'user' }
+  const other: Said = { id: 'q2', role: 'user' }
+  const started: Said = { id: 'a1', role: 'assistant', metadata: { answered: 'q1' } }
+  const answer = (taskId: string): Said => ({ id: `${taskId}-main`, role: 'assistant', metadata: { mainWork: taskId, taskId } })
+  const late = (said: Said[]) => lateTask({ said, at: said.length - 1, tasks })?.id
+  assert.equal(late([question, answer('th_1')]), undefined)
+  assert.equal(late([question, started, answer('th_1')]), undefined)
+  assert.equal(late([question, started, other, answer('th_1')]), 'th_1')
+  assert.equal(late([question, answer('th_2'), answer('th_1')]), 'th_1')
+  assert.equal(late([question, answer('th_2')]), 'th_2')
+  assert.equal(late([question, other, started]), undefined)
+})
+
+test('Details sits under the question while the work runs, and under its answer once there is one', () => {
+  const said: Said[] = [{ id: 'q1', role: 'user' }, { id: 'q2', role: 'user' }, { id: 'a1', role: 'assistant', metadata: { taskId: 'th_1' } }, { id: 'a2', role: 'assistant', metadata: { answers: ['q2', 'q3'] } }]
+  const task = (id: string, root: string | null) => ({ id, root })
+  const at = (open: string[], tasks = [task('th_1', 'q1'), task('th_2', 'q2'), task('th_3', null)]) => [...detailsBy({ said, tasks, open: ({ id }) => open.includes(id) })].map(([id, each]) => [id, each.map((one) => one.id)])
+  assert.deepEqual(at([]), [['a1', ['th_1']], ['a2', ['th_2']]])
+  assert.deepEqual(at(['th_1']), [['q1', ['th_1']], ['a2', ['th_2']]])
+  assert.deepEqual(at([], [task('th_9', 'q9')]), [['q9', ['th_9']]])
+  assert.equal(detailsBy({ said, tasks: [task('th_1', 'q1')], current: 'th_1', open: () => false }).size, 0)
+})
+
+const idAt = (time: string, tail = 'x') => `msg_${Date.parse(time).toString(36).padStart(9, '0')}${tail}`
+
+test('a line names the day where it changes, and what is not saved yet belongs to today', () => {
+  const now = new Date(2026, 11, 28, 12).getTime()
+  const at = (day: number, hour: number) => idAt(new Date(2026, 11, day, hour).toISOString())
+  const message = (id: string): ThreadRow<Said> => ({ kind: 'message', message: { id, role: 'user' }, live: false })
+  const rows = [message(at(26, 9)), message(at(26, 18)), message(at(28, 8)), message('q1'), { kind: 'pending', agentId: 'ops', state: 'starting' } as const]
+  assert.deepEqual([...dayStarts({ rows, now }).entries()].map(([row, day]) => [row, new Date(day).getDate()]), [[0, 26], [2, 28]])
+})
+
+test('a stopped reply to messages that only waited was never started', () => {
+  const said: Said[] = [{ id: 'q1', role: 'user' }, { id: 'q2', role: 'user', metadata: { followUp: true } }, { id: 'q3', role: 'user', metadata: { followUp: true } }]
+  const never = (metadata: object) => neverStarted({ said, message: { id: 'a1', role: 'assistant', metadata } })
+  assert.equal(never({ stopped: true, answered: 'q2' }), true)
+  assert.equal(never({ stopped: true, answered: 'q3', answers: ['q2', 'q3'] }), true)
+  assert.equal(never({ stopped: true, answered: 'q2', answers: ['q1', 'q2'] }), false)
+  assert.equal(never({ stopped: true, answered: 'q1' }), false)
+  assert.equal(never({ stopped: true }), false)
+  assert.equal(never({ answered: 'q2' }), false)
 })

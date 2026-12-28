@@ -45,7 +45,7 @@ const toolCache = new Map<string, { at: number; tools: ToolSpec[] }>()
 const actionCache = new Map<string, Map<string, ToolSpec>>()
 const JOURNAL = 100
 const JOURNAL_TEXT = 4000
-const journal = new Map<string, AppCall[]>()
+const journal = new Map<string, ConnectionCall[]>()
 const down = new Map<string, string>()
 const flagged = new Set<string>()
 const redirectUrl = (): string => broker.redirectUrl()
@@ -209,13 +209,14 @@ export const connectionService = {
   },
 
   async call({ bot, name, args, connectionId, reason, origin }: { bot: { id: string; owner_id: string }; name: string; args: Record<string, unknown>; connectionId?: string; reason: string; origin?: unknown }): Promise<{ text: string; isError: boolean }> {
+    const session = sessionIn(origin)
     const matches = (await connectionService.tools({ bot })).filter((tool) => tool.name === name && (!connectionId || tool.connection.id === connectionId))
     if (!matches.length) {
-      await record({ botId: bot.id, connectionId: null, tool: name, reason, outcome: 'denied', args, error: `This bot has no app with ${name}.` })
+      await record({ botId: bot.id, session, connectionId: null, tool: name, reason, outcome: 'denied', args, error: `This bot has no connection with ${name}.` })
       return { text: `Denied: no connection grants ${name} to this bot.`, isError: true }
     }
     if (matches.length > 1) {
-      await record({ botId: bot.id, connectionId: null, tool: name, reason, outcome: 'failed', args, error: `More than one app has ${name}.` })
+      await record({ botId: bot.id, session, connectionId: null, tool: name, reason, outcome: 'failed', args, error: `More than one connection has ${name}.` })
       return { text: `More than one connection has ${name}; pass connectionId (${matches.map((m) => m.connection.id).join(', ')}).`, isError: true }
     }
     const [{ connection, spec }] = matches
@@ -224,16 +225,16 @@ export const connectionService = {
     if (state === 'ask') {
       const invalid = action && schemaError({ spec: action.spec, args: innerArgs({ spec, args }) })
       if (invalid) {
-        await record({ botId: bot.id, connectionId: connection.id, tool: name, reason, outcome: 'failed', app: connection.name, spec, action, args, error: invalid })
+        await record({ botId: bot.id, session, connectionId: connection.id, tool: name, reason, outcome: 'failed', app: connection.name, spec, action, args, error: invalid })
         return { text: `Not asked: the arguments for ${action.spec.name} don't match its schema, so it would fail. ${invalid}\nFix them (check its schema) and call again.`, isError: true }
       }
       const inner = action && { name: action.spec.name, label: action.label }
       const destructive = action ? permissions.undoable(action.spec, innerArgs({ spec, args })) : permissions.undoable(spec, args)
       const asked = await asks.create({ botId: bot.id, kind: 'call_tool', input: { connectionId: connection.id, tool: spec.name, name, arguments: args, action: inner, destructive }, description: reason, origin, unattended: await routineService.inRun(bot.id, origin) })
-      await record({ botId: bot.id, connectionId: connection.id, tool: name, reason, outcome: 'asked', app: connection.name, spec, action, args })
+      await record({ botId: bot.id, session, connectionId: connection.id, tool: name, reason, outcome: 'asked', app: connection.name, spec, action, args })
       return { text: asked, isError: false }
     }
-    return run({ botId: bot.id, threadId: await threadService.callerThread({ botId: bot.id, origin }), tool: { name, connection, spec }, action, args, reason, approvedBy: null })
+    return run({ botId: bot.id, session, threadId: await threadService.callerThread({ botId: bot.id, origin }), tool: { name, connection, spec }, action, args, reason, approvedBy: null })
   },
 
   async callApproved({ actor, botId, connectionId, tool, args, reason }: { actor: Caller; botId: string; connectionId: string; tool: string; args: Record<string, unknown>; reason: string }): Promise<{ text: string; isError: boolean }> {
@@ -243,8 +244,8 @@ export const connectionService = {
     return run({ botId, tool: granted, action, args, reason, approvedBy: actor.id })
   },
 
-  callsSince({ botId, since }: { botId: string; since: number }): AppCall[] {
-    return (journal.get(botId) ?? []).filter((call) => call.at >= since)
+  callsSince({ botId, session, since }: { botId: string; session?: string; since: number }): ConnectionCall[] {
+    return (journal.get(botId) ?? []).filter((call) => call.at >= since && (!session || !call.session || call.session === session))
   },
 
   toolsOf: (connection: { id: string; kind: ConnectionKind }): Promise<ToolSpec[]> => toolsOf(connection),
@@ -253,6 +254,8 @@ export const connectionService = {
     return withConnector(connection, (ctx) => CONNECTORS[connection.kind].call({ ...ctx, tool, args }))
   },
 }
+
+const sessionIn = (origin: unknown): string | undefined => origin && typeof origin === 'object' && 'chat_id' in origin && typeof origin.chat_id === 'string' ? origin.chat_id : undefined
 
 async function actionOf({ connection, spec, args }: { connection: ReachableConnection; spec: ToolSpec; args: Record<string, unknown> }): Promise<{ spec: ToolSpec; label: string } | undefined> {
   if (!permissions.isCatchAll(spec)) return undefined
@@ -350,13 +353,13 @@ function humanized(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-async function run({ botId, threadId, tool: { name, connection, spec }, action, args, reason, approvedBy }: { botId: string; threadId?: string; tool: BotTool; action?: Action; args: Record<string, unknown>; reason: string; approvedBy: string | null }): Promise<{ text: string; isError: boolean }> {
+async function run({ botId, session, threadId, tool: { name, connection, spec }, action, args, reason, approvedBy }: { botId: string; session?: string; threadId?: string; tool: BotTool; action?: Action; args: Record<string, unknown>; reason: string; approvedBy: string | null }): Promise<{ text: string; isError: boolean }> {
   const started = Date.now()
-  const done = (outcome: 'allowed' | 'failed', output: string) => record({ botId, connectionId: connection.id, tool: name, reason, outcome, ms: Date.now() - started, approvedBy, app: connection.name, spec, action, args, ...outcome === 'failed' ? { error: output } : { output } })
+  const done = (outcome: 'allowed' | 'failed', output: string) => record({ botId, session, connectionId: connection.id, tool: name, reason, outcome, ms: Date.now() - started, approvedBy, app: connection.name, spec, action, args, ...outcome === 'failed' ? { error: output } : { output } })
   const key = `${botId}:${connection.id}`
   const inFlight = running.get(key) ?? 0
   if (inFlight >= PER_BOT_CONNECTION) {
-    await done('failed', 'Too many calls to this app at once.')
+    await done('failed', 'Too many calls to this connection at once.')
     return { text: `Busy: ${inFlight} calls to this connection are already running for this bot. Wait for them to finish.`, isError: true }
   }
   running.set(key, inFlight + 1)
@@ -389,9 +392,9 @@ async function signedArgs({ botId, kind, tool, args }: { botId: string; kind: Co
   return sent
 }
 
-async function record({ botId, connectionId, tool, reason, outcome, ms = 0, approvedBy = null, app, spec, action, args, output, error }: { botId: string; connectionId: string | null; tool: string; reason: string; outcome: Outcome; ms?: number; approvedBy?: string | null; app?: string; spec?: ToolSpec; action?: Action; args: Record<string, unknown>; output?: string; error?: string }): Promise<void> {
+async function record({ botId, session, connectionId, tool, reason, outcome, ms = 0, approvedBy = null, app, spec, action, args, output, error }: { botId: string; session?: string; connectionId: string | null; tool: string; reason: string; outcome: Outcome; ms?: number; approvedBy?: string | null; app?: string; spec?: ToolSpec; action?: Action; args: Record<string, unknown>; output?: string; error?: string }): Promise<void> {
   const calls = journal.get(botId) ?? []
-  calls.push({ at: Date.now(), name: tool, reason, connectionId, app: app ?? null, spec, action, args, outcome, ms, output: output?.slice(0, JOURNAL_TEXT), error: error?.slice(0, JOURNAL_TEXT) })
+  calls.push({ at: Date.now(), session, name: tool, reason, connectionId, app: app ?? null, spec, action, args, outcome, ms, output: output?.slice(0, JOURNAL_TEXT), error: error?.slice(0, JOURNAL_TEXT) })
   journal.set(botId, calls.slice(-JOURNAL))
   await db.insertInto('tool_call').values({ agent_id: botId, connection_id: connectionId, tool, reason: reason.slice(0, 500), outcome, ms, approved_by: approvedBy, problem: outcome === 'failed' ? problemOf(error) : null }).execute()
 }
@@ -489,7 +492,7 @@ export const problemOf = (error?: string): 'auth' | null => error && SIGNED_OUT.
 const isSignIn = (kind: ConnectionKind): boolean => (SIGN_IN_KINDS as readonly string[]).includes(kind)
 
 export type ReachableConnection = { id: string; kind: ConnectionKind; name: string }
-export type AppCall = { at: number; name: string; reason?: string; connectionId: string | null; app: string | null; spec?: ToolSpec; action?: Action; args: Record<string, unknown>; outcome: Outcome; ms: number; output?: string; error?: string }
+export type ConnectionCall = { at: number; session?: string; name: string; reason?: string; connectionId: string | null; app: string | null; spec?: ToolSpec; action?: Action; args: Record<string, unknown>; outcome: Outcome; ms: number; output?: string; error?: string }
 type Outcome = 'allowed' | 'asked' | 'denied' | 'failed'
 type Action = { spec: ToolSpec; label: string }
 export type BotTool = { name: string; connection: ReachableConnection; spec: ToolSpec }

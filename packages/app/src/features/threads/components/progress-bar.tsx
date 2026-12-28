@@ -1,13 +1,14 @@
 import { GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
-import type { Checks, Link, PrState, Progress, ProgressState } from '@openhut/common/threads/progress.ts'
+import { workLine } from '@openhut/common/threads/destination.ts'
+import type { Checks, Link, PrState } from '@openhut/common/threads/progress.ts'
 import { Glyph } from '@/components/glyph'
 import { I } from '@/components/ui/icon'
-import { StatusMark } from '@/components/status-mark'
+import { StatusMark, type Mark } from '@/components/status-mark'
+import { usePersonName } from '@/db/people'
+import type { SourcedThread } from '@/lib/places'
 import { cn } from '@/lib/utils'
 
-const MARK = { needs_you: 'needs', blocked: 'stopped', working: 'working', in_review: 'review', done: 'done' } as const
-const WORD: Record<ProgressState, string> = { needs_you: 'Waiting for input', blocked: 'Paused', working: 'Working', in_review: 'In review', done: 'Done' }
 const PR_ICON: Record<PrState, { icon: IconSvgElement; tone: string }> = {
   open: { icon: GitPullRequestIcon, tone: 'text-hue-green' },
   merged: { icon: GitMergeIcon, tone: 'text-hue-violet' },
@@ -16,18 +17,21 @@ const PR_ICON: Record<PrState, { icon: IconSvgElement; tone: string }> = {
 }
 const CHECKS: Record<Exclude<Checks, null>, { word: string; tone: string }> = { passing: { word: 'Checks pass', tone: 'text-[#1f9d5c]' }, failing: { word: 'Checks fail', tone: 'text-fail' }, pending: { word: 'Checks running', tone: 'text-mute' } }
 
-export function PlanCard({ progress, main }: { main?: boolean; progress: Progress }) {
+export function PlanCard({ thread, main }: { main?: boolean; thread: SourcedThread }) {
+  const nameOf = usePersonName()
+  const { progress } = thread
   if (!progress?.steps.length) return null
+  const line = workLine({ thread, nameOf })
   const now = progress.steps.findIndex((step) => !step.done)
   const done = progress.steps.filter((step) => step.done).length
   return <section aria-label="Plan" className={cn('w-full max-w-[560px] overflow-hidden rounded-lg border border-hair bg-card py-1', !main && 'ml-[38px] w-[calc(100%-38px)] phone:ml-0 phone:w-full')}>
     <header className="flex h-9 items-center gap-2 px-3.5 text-caption">
       <span className="font-medium text-ink">Plan</span>
-      {(progress.state !== 'done' || done === progress.steps.length) && <span className="text-mute-2">{WORD[progress.state]}</span>}
-      <span className="ml-auto text-xs text-mute-2 tabular-nums">{done} of {progress.steps.length}</span>
+      {line && <span className="text-mute">{line.state === 'working' ? 'Working' : line.text}</span>}
+      <span className="ml-auto text-xs text-mute tabular-nums">{done} of {progress.steps.length}</span>
     </header>
-    <ul className="m-0 list-none p-0 text-[13.5px]">
-      {progress.steps.map((step, index) => <Step key={index} progress={progress} text={step.text} done={step.done} now={index === now} />)}
+    <ul className="m-0 list-none p-0 text-caption">
+      {progress.steps.map((step, index) => <Step key={index} text={step.text} mark={step.done ? 'done' : index === now && line ? line.state : 'todo'} reason={index === now ? progress.waitingOn : null} />)}
     </ul>
   </section>
 }
@@ -49,11 +53,10 @@ export function LinkLine({ link, main }: { main?: boolean; link: Link }) {
   </a>
 }
 
-function Step({ progress, text, done, now }: { progress: Progress; text: string; done: boolean; now: boolean }) {
-  const mark = done ? 'done' : now ? MARK[progress.state] : 'todo'
-  return <li className={cn('flex min-h-8 items-center gap-2.5 px-3.5 py-1', done ? 'text-mute' : 'text-ink')}>
+function Step({ text, mark, reason }: { text: string; mark: Mark; reason: string | null }) {
+  return <li className={cn('flex min-h-8 items-center gap-2.5 px-3.5 py-1', mark === 'done' ? 'text-mute' : 'text-ink')}>
     <StatusMark mark={mark} size={14} />
-    <span className="min-w-0 flex-1 wrap-anywhere">{text}{now && progress.waitingOn && <span className="mt-1 block text-xs text-mute">{progress.state === 'blocked' ? '' : 'Waiting on '}{progress.waitingOn}</span>}</span>
+    <span className="min-w-0 flex-1 wrap-anywhere">{text}{reason && <span className="mt-1 block text-xs text-mute">{reason}</span>}</span>
   </li>
 }
 

@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { ConfirmButton } from '@/components/confirm-button'
 import { CopyButton } from '@/components/copy-button'
 import { ErrorNote, LoadError } from '@/components/error-note'
-import { Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
+import { ListNote, Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
 import { I } from '@/components/ui/icon'
 import { Step } from '@/components/window'
 import { QrCode } from '@/components/qr-code'
@@ -21,7 +21,7 @@ type Action = 'enable' | 'disable' | 'codes'
 
 const ACTION_LABEL: Record<Action, string> = { enable: 'Continue', disable: 'Turn off', codes: 'Make new codes' }
 
-const OFF_NOTE = 'Ask for a code from your phone each time you sign in on a new browser.'
+const OFF_NOTE = 'Ask for a code from your phone each time you sign in on a new browser'
 
 export function SecuritySettings() {
   const session = useQuery({ queryKey: AUTH_SESSION_KEY, queryFn: async () => ({ session: await authCall<AuthSession>('/get-session'), accounts: await authCall<{ providerId: string }[]>('/list-accounts').catch(() => []) }) })
@@ -37,7 +37,7 @@ export function SecuritySettings() {
     if (setup || codes) return afterPageChange(() => nextStep.current?.focus())
   }, [setup, codes])
   const user = session.data?.session?.user
-  if (session.data && !user) return <Section title="Two-factor authentication"><p className="m-0 px-2.5 text-sm text-mute">Sign in with your email to set up two-factor authentication.</p></Section>
+  if (session.data && !user) return <Section title="Two-factor authentication"><ListNote>Sign in with your email to set up two-factor authentication.</ListNote></Section>
   if (!user) return session.error ? <LoadError of={session} /> : <Section title="Two-factor authentication"><SettingsSkeleton rows={[{ icon: <I icon={SquareLock02Icon} size={20} className="text-hue-slate" />, title: 'Authenticator app', note: OFF_NOTE, action: 'button' }]} /></Section>
   const hasPassword = !!session.data?.accounts.some((account) => account.providerId === 'credential')
   const refresh = () => client.invalidateQueries({ queryKey: AUTH_SESSION_KEY })
@@ -60,7 +60,7 @@ export function SecuritySettings() {
     {!codes && !asking && !setup && <Rows>
       <Row wide={user.twoFactorEnabled} icon={<I icon={user.twoFactorEnabled ? SecurityCheckIcon : SquareLock02Icon} size={20} className={user.twoFactorEnabled ? 'text-hue-green' : 'text-hue-slate'} />}
         title={user.twoFactorEnabled ? 'Authenticator app · On' : 'Authenticator app'}
-        note={user.twoFactorEnabled ? 'Signing in asks for a code from your phone, or a backup code.' : OFF_NOTE}>
+        note={user.twoFactorEnabled ? 'Signing in asks for a code from your phone, or a backup code' : OFF_NOTE}>
         {user.twoFactorEnabled
           ? <>
             <Button size="sm" variant="ghost" className="phone:min-w-[9.5rem]!" ref={codesButton} onClick={() => start('codes')}>New backup codes</Button>
@@ -76,7 +76,7 @@ export function SecuritySettings() {
 }
 
 function PasswordStep({ action, onPassword, onCancel }: { action: string; onPassword: (password: string) => void; onCancel: () => void }) {
-  return <form className="flex max-w-[360px] flex-col gap-3 px-2.5" onSubmit={(event) => { event.preventDefault(); onPassword(formValues(event)('password')) }}>
+  return <form className="flex max-w-[360px] flex-col gap-3 px-2.5 phone:px-4" onSubmit={(event) => { event.preventDefault(); onPassword(formValues(event)('password')) }}>
     <label className="flex flex-col gap-1.5 text-caption font-medium">Your password<Input name="password" type="password" required autoFocus autoComplete="current-password" /></label>
     <div className="flex gap-2"><Button type="submit" size="sm">{action}</Button><Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button></div>
   </form>
@@ -86,7 +86,7 @@ function ScanStep({ enabled, onVerified, onCancel }: { enabled: Enabled; onVerif
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const secret = new URL(enabled.totpURI).searchParams.get('secret') ?? ''
-  return <div className="flex flex-col gap-6 px-2.5">
+  return <div className="flex flex-col gap-6 px-2.5 phone:px-4">
     <Step n={1} state="now" title="Scan this code with an authenticator app">
       <p className="m-0 text-caption text-mute">1Password, Google Authenticator, Authy or your iPhone’s Passwords app all work.</p>
       <div className="flex items-center gap-5 max-[840px]:flex-col">
@@ -114,7 +114,7 @@ function ScanStep({ enabled, onVerified, onCancel }: { enabled: Enabled; onVerif
 }
 
 function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
-  return <div className="flex flex-col gap-4 px-2.5">
+  return <div className="flex flex-col gap-4 px-2.5 phone:px-4">
     <div className="flex flex-col gap-1">
       <span className="text-sm font-medium">Save your backup codes</span>
       <span className="text-caption text-mute">If you lose your phone, each code signs you in once. Keep them in your password manager. You won’t see them again.</span>

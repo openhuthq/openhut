@@ -5,6 +5,7 @@ import { bots } from '@/db/bots'
 import { defineStore } from '@/db/store'
 import { request } from '@/lib/api-client'
 import { skillKey } from '@/lib/query-keys'
+import { notice } from '@/lib/toast'
 
 const SKILL_LIST = List(Skill)
 const DELETED_SKILL = Deleted('skill')
@@ -38,11 +39,10 @@ export function useUpdateSkill({ skillId, botId }: { skillId: string; botId: str
 
 export function useDeleteSkill({ skillId, botId }: { skillId: string; botId: string }) {
   const client = useQueryClient()
-  return useMutation({
-    mutationFn: () => request({ schema: DELETED_SKILL, of: botId, path: pathOf(skillId), method: 'DELETE' }),
-    onSuccess: async () => {
-      client.removeQueries({ queryKey: skillKey(skillId) })
-      await skills.drop(skillId)
-    },
+  return skills.useChange({
+    to: () => ({ id: skillId, patch: null }),
+    send: () => request({ schema: DELETED_SKILL, of: botId, path: pathOf(skillId), method: 'DELETE' }).then(() => null),
+    after: () => client.removeQueries({ queryKey: skillKey(skillId) }),
+    onError: () => notice({ title: 'Couldn’t delete the skill', note: 'It’s back on the list. Try again.', failure: true }),
   })
 }

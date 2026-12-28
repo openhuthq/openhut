@@ -86,7 +86,7 @@ test('the Main turn adopts the task it started and releases it on completion', (
   const botId = 'ag_task'
   const start = (turnId: string) => liveThreads.turn({ botId, thread: botId, turnId, answering: [] })
   const first = start('a')
-  liveThreads.task(botId, 'th_abc')
+  liveThreads.task({ thread: botId, botId, taskId: 'th_abc' })
   assert.equal(liveThreads.board().get(botId)?.threads[0].taskId, 'th_abc')
   const next = start('b')
   first.end()

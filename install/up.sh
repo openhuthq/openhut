@@ -44,7 +44,7 @@ HOST_ADDRESSES=$(docker run --rm --network host --entrypoint ip "$IMAGE" -o addr
 (umask 077
 { echo "IMAGE=$IMAGE"; echo "PROXY_IMAGE=$PROXY_IMAGE"; echo "PROXY_SETUP=$SETUP"; echo "COMPOSE_PROFILES=$PROFILE"
   echo "OPENHUT_URL=${OPENHUT_URL:-https://openhut.dev}"; echo "PROXY_PORT=${OPENHUT_PROXY:-8787}"; echo "BIND=${OPENHUT_BIND:-127.0.0.1}"; echo "HOST_ADDRESSES=$HOST_ADDRESSES"; } > "$D/.env"
-for v in OPENHUT_NAME OPENHUT_URL OPENHUT_MODEL RESOLVER OPENHUT_PROXY OPENHUT_PROXY_NETWORK OPENHUT_BIND OPENHUT_ADMIN_TOKEN OPENHUT_MAX_TURNS; do
+for v in OPENHUT_NAME OPENHUT_URL OPENHUT_MODEL RESOLVER OPENHUT_PROXY OPENHUT_PROXY_NETWORK OPENHUT_BIND OPENHUT_ADMIN_TOKEN OPENHUT_MAX_TURNS OPENHUT_CLOUDFLARE_CLIENT_ID; do
   val=$(printenv "$v" || true); [ -z "$val" ] || echo "$v=$val"
 done > "$D/app.env")
 cp /opt/openhut/install/compose.yml "$D/compose.yml"

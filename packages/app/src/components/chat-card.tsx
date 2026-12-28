@@ -8,14 +8,13 @@ import { cn } from '@/lib/utils'
 export type CardTone = 'needs' | 'done' | 'info' | 'failed'
 
 const TILE: Record<CardTone, string> = {
-  needs: 'bg-tone-amber-subtle text-tone-amber',
-  done: 'bg-tone-green-subtle text-tone-green',
+  needs: 'bg-wait/12 text-wait',
+  done: 'bg-pass/12 text-pass',
   info: 'bg-soft text-ink',
-  failed: 'bg-tone-red-subtle text-tone-red',
+  failed: 'bg-fail/12 text-fail',
 }
 
-const LINE: Record<CardTone, string> = { needs: 'text-tone-amber', done: 'text-tone-green', info: 'text-mute', failed: 'text-tone-red' }
-const DOT: Record<CardTone, string> = { needs: 'bg-amber', done: 'bg-tone-green', info: 'bg-mute-2', failed: 'bg-tone-red' }
+const DOT: Record<CardTone, string> = { needs: 'bg-wait', done: 'bg-pass', info: 'bg-mute-2', failed: 'bg-fail' }
 
 const SHELL = 'flex w-full max-w-[560px] min-w-0 flex-col overflow-hidden rounded-lg border border-hair bg-card text-ink'
 
@@ -29,7 +28,7 @@ export function CardHead({ icon, media, tone = 'info', title, status, aside, ope
     {icon && <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', TILE[tone])}>{icon}</span>}
     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       <span className="truncate text-sm font-medium text-ink">{title}</span>
-      {status && <span className={cn('flex min-w-0 items-center gap-1.5 text-xs font-medium', LINE[tone])}>{tone !== 'info' && <span className={cn('size-1.5 shrink-0 rounded-full', DOT[tone])} />}<span className="truncate">{status}</span></span>}
+      {status && <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-mute">{tone !== 'info' && <span className={cn('size-1.5 shrink-0 rounded-full', DOT[tone])} />}<span className="truncate">{status}</span></span>}
     </span>
     {aside}
     {opens && <I icon={ArrowRight01Icon} size={16} className="shrink-0 text-mute" />}

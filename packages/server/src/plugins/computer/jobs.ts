@@ -43,7 +43,7 @@ export const jobs = {
     if (owned) {
       const turn = threadId === botId ? await threadService.turnOf({ botId, origin }) : undefined
       const taskId = threadId !== botId ? threadId : turn?.privateTask ? undefined : turn?.taskId
-      await main.receive({ kind: 'start', botId, jobId: id, at: startedAt, workId: turn?.workId, taskId, privateDraft: turn?.privateTask })
+      await main.receive({ kind: 'start', botId, jobId: id, at: startedAt, description, workId: turn?.workId, taskId, privateDraft: turn?.privateTask })
     }
     // A transport error can arrive after launch. Let the durable check resolve it.
     const ran = await agentd.exec({ id: botId, timeoutMs: 30_000, command: `${NEEDS_NODE}mkdir -p ${DIR} && cd ~ && (${start})` })

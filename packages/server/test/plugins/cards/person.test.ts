@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { chosenIn } from '@openhut/common/asks/chosen.ts'
 import { asks } from '../../../src/core/asks.ts'
 import { botService } from '../../../src/server/bots/bot-service.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
@@ -7,6 +8,7 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/bots/signed-in.ts'
 import { addPeople } from '../../server/people.ts'
+import { progressService } from '../../../src/plugins/progress/service.ts'
 import { fakeLoop } from '../../helpers/fake-loop.ts'
 
 fakeAgentd()
@@ -83,14 +85,19 @@ test('on a shared bot, a card is only for the person whose message it was answer
   await threadService.answer({ threadId })
   assert.deepEqual(await readers(other.id), [ana.email], 'the next card after her answer is hers too')
   for (const actor of [admin, mo, bob]) {
-    assert.doesNotMatch(JSON.stringify(await asks.list({ actor, botId: ops.id })), /4417/)
+    const traces = (await asks.list({ actor, botId: ops.id })).filter((each) => each.id === id)
+    assert.deepEqual(traces, [await asks.view({ actor, id })])
+    assert.deepEqual(traces.map(({ title, status, answeredBy, yours, form, note }) => ({ title, status, answeredBy, yours, form, note })), [{ title: 'Accept the offer?', status: 'done', answeredBy: ana.email, yours: false, form: undefined, note: null }], 'everybody sees that she answered, not her own words')
+    assert.doesNotMatch(JSON.stringify(traces), /4417|It pays 100/)
     assert.doesNotMatch(JSON.stringify(await threadService.get({ actor, id: threadId })), /4417|Accept the offer/)
   }
 })
 
-test('without one person the server saw, the card is for the bot\'s owner', async () => {
-  assert.deepEqual(await readers((await told({ by: [ana, bob] })).id), [mo.email], 'two people in one go')
-  await db.deleteFrom('ask').execute()
+test('when two people write, each gets a turn of their own, so a card is for the one whose turn it is', async () => {
+  assert.deepEqual(await readers((await told({ by: [ana, bob] })).id), [ana.email])
+})
+
+test('without a person the server saw, the card is for the bot\'s owner', async () => {
   assert.deepEqual(await readers(await send({ botId: ops.id, origin: { platform: 'api_server', chat_id: ops.id } })), [mo.email], 'no turn running')
   await db.deleteFrom('ask').execute()
   assert.deepEqual(await readers(await send({ botId: ops.id, origin: { platform: 'slack', chat_id: 'C1', user_id: 'U1' } })), [mo.email], 'Slack')
@@ -110,4 +117,57 @@ test('a private bot\'s asks are only in its owner\'s Inbox, though an admin may 
   assert.deepEqual(await asks.waiting({ actor: admin }), [])
   const [webhook] = (await asks.waiting({ actor: mo })).filter((each) => each.kind === 'add_webhook')
   assert.equal((await asks.decline({ actor: admin, id: webhook!.id })).status, 'declined')
+})
+
+test('the answer to a card goes to the job that asked: only the person asked is waited for, and the job stops waiting at once', async () => {
+  const jobs = async (actor: typeof mo) => (await threadService.get({ actor, id: ops.id, includeTasks: true })).tasks ?? []
+  const origin = (session: string) => ({ platform: 'api_server', chat_id: session })
+  let card = ''
+  let job = ''
+  during = async (session) => {
+    job = await threadService.threadFor({ botId: ops.id, origin: origin(session), title: 'Offer letter' })
+    const wait = () => progressService.update({ botId: ops.id, origin: origin(session), state: 'needs_you', waiting_on: 'Mo to pick' })
+    await assert.rejects(wait(), /No open question belongs to this job\. Ask with send_card first/, 'a job can wait for a person only on a question they can answer')
+    card = await send({ botId: ops.id, origin: origin(session) })
+    await wait()
+  }
+  await inbox.receive({ botId: ops.id, where: ops.id, said: [{ ref: 'offer', at: new Date(), author: mo.email, text: 'Please look at the offer they sent over', meta: { personId: mo.id } }] })
+  const seenBy = async (actor: typeof mo) => (await jobs(actor)).filter((each) => each.id === job).map(({ title, waiting, waitingFor }) => ({ title, waiting, waitingFor }))
+  assert.deepEqual(await seenBy(mo), [{ title: 'Offer letter', waiting: true, waitingFor: mo.email }])
+  assert.deepEqual(await seenBy(ana), [{ title: 'Offer letter', waiting: false, waitingFor: mo.email }], 'a teammate is not told it waits for them')
+
+  let atOnce: unknown
+  during = async (session) => {
+    const [now] = (await jobs(mo)).filter((each) => each.id === job)
+    atOnce = [now?.waiting, now?.waitingFor, now?.progress?.state, now?.activeWork]
+    await progressService.update({ botId: ops.id, origin: origin(session), state: 'done', steps: [{ text: 'Send it', done: true }] })
+  }
+  await asks.approve({ actor: mo, id: card, answer: { reply: 'Accept it.' } })
+  assert.deepEqual(atOnce, [false, null, 'working', true], 'the job works on again before the bot said anything')
+  const [after] = (await jobs(mo)).filter((each) => each.id === job)
+  assert.deepEqual([after?.waiting, after?.progress?.state, after?.progress?.steps], [false, 'done', [{ text: 'Send it', done: true }]])
+  assert.equal(await db.selectFrom('thread').select('id').where('id', '=', ops.id).where('progress_state', 'is not', null).executeTakeFirst(), undefined, 'the chat itself got no progress')
+  assert.equal(((await threadService.messages(ops.id)).at(-1)?.message.metadata as { taskId?: string }).taskId, job)
+})
+
+test('a card from before cards knew their job still goes to the job whose reply shows it', async () => {
+  const origin = (session: string) => ({ platform: 'api_server', chat_id: session })
+  let card = ''
+  let job = ''
+  during = async (session) => {
+    job = await threadService.threadFor({ botId: ops.id, origin: origin(session), title: 'Old offer' })
+    card = await send({ botId: ops.id, origin: origin(session) })
+    await progressService.update({ botId: ops.id, origin: origin(session), state: 'needs_you', waiting_on: 'Mo to pick' })
+  }
+  await inbox.receive({ botId: ops.id, where: ops.id, said: [{ ref: 'old', at: new Date(), author: mo.email, text: 'Look at the old offer', meta: { personId: mo.id } }] })
+  await db.updateTable('ask').set({ about: null }).where('id', '=', card).execute()
+  during = async (session) => { await progressService.update({ botId: ops.id, origin: origin(session), state: 'done' }) }
+  await asks.approve({ actor: mo, id: card, answer: { reply: 'Accept it.' } })
+  const { progress_state: state } = await db.selectFrom('thread').select('progress_state').where('id', '=', job).executeTakeFirstOrThrow()
+  assert.equal(state, 'done')
+  for (const actor of [mo, ana]) {
+    const seen = await asks.view({ actor, id: card })
+    const { actions } = seen.input as Pick<typeof CARD, 'actions'>
+    assert.deepEqual([chosenIn({ actions, note: seen.note }), seen.answeredBy], ['Yes', mo.email], 'everybody in the chat reads which button was pressed, and by whom')
+  }
 })

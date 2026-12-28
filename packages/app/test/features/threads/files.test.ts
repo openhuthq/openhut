@@ -53,6 +53,17 @@ test('a file named mid-sentence shows its name, and its card moves to a line of 
   ])
 })
 
+test('in a list without blank lines the card stays in the same paragraph, which is drawn as one run of text', () => {
+  const card = { type: 'inlineCode', value: '/opt/data/home/out.zip' }
+  const list = (loose: boolean): MdNode => ({ type: 'list', loose, items: [{ type: 'listItem', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'Download ' }, card] }] }] })
+  const counts = [false, true].map((loose) => {
+    const tree = { type: 'root', children: [list(loose)] }
+    fileLines()(tree)
+    return tree.children[0].items?.[0].children?.map((each) => each.children?.length)
+  })
+  assert.deepEqual(counts, [[3], [2, 1]])
+})
+
 test('in your own message a file is only its name, and the files it names are listed once', () => {
   const tree: MdNode = { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'See ' }, { type: 'inlineCode', value: '/opt/data/home/a.zip' }] }] }
   fileNames()(tree)

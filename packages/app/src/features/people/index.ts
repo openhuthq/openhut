@@ -1,1 +1,1 @@
-export { PeopleSettings } from './people'
+export { InviteButton, PeopleSettings } from './people'

@@ -43,9 +43,9 @@ export function livePose(state: BotLive['state']) {
   return state
 }
 
-export function poseOf({ status, board, waiting = board?.activity === 'waiting' }: { status: BotStatus; board: LiveBotBoard | undefined; waiting?: boolean }): { pose: 'idle' | 'thinking' | 'working' | 'waiting' | 'sleep'; step?: string } {
+export function poseOf({ status, board, waiting = board?.waiting || board?.activity === 'waiting' }: { status: BotStatus; board: LiveBotBoard | undefined; waiting?: boolean }): { pose: 'idle' | 'thinking' | 'working' | 'waiting' | 'sleep'; step?: string } {
   const active = board?.threads.find((thread) => thread.agent.state !== 'idle')?.agent
+  if (waiting) return { pose: 'waiting' }
   if (active) return { pose: livePose(active.state), step: active.step }
-  if ((board?.status ?? status) !== 'running') return { pose: 'sleep' }
-  return { pose: waiting ? 'waiting' : 'idle' }
+  return { pose: (board?.status ?? status) === 'paused' ? 'sleep' : 'idle' }
 }

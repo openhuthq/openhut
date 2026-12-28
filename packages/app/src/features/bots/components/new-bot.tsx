@@ -1,12 +1,13 @@
-import { PageHeader, DesktopNav } from '@/components/ui/page-header'
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useState, type ComponentType } from 'react'
+import { AiMagicIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { DEFAULT_EFFORT, type Effort, type ProviderId } from '@openhut/common/models/provider.ts'
 import { Button } from '@/components/ui/button'
 import { useIsAdmin, useMe } from '@/db/people'
-import { PersonFace } from '@/components/person-face'
 import { PhoneHeader } from '@/components/push-list'
-import { Dialog, DialogTitle } from '@/components/ui/dialog'
+import { Dialog } from '@/components/ui/dialog'
+import { I } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
+import { Row, Rows } from '@/components/rows'
 import { ErrorNote } from '@/components/error-note'
 import { DialogCard } from '@/components/window'
 import { useCreateBot, useBots } from '@/db/bots'
@@ -20,9 +21,6 @@ import { AccessPicker, type Access } from '@/features/bots/components/access'
 import { formValues } from '@/lib/form'
 import { PHONE, TOUCH, useMedia } from '@/lib/media'
 import { open, useOpen } from '@/lib/router'
-import { cn } from '@/lib/utils'
-
-const PICKER = cn('inline-flex h-7 w-[200px] min-w-0 max-w-full items-center justify-between gap-2 rounded-lg bg-soft px-2.5 text-caption font-medium text-ink hover:bg-mid focus-visible:bg-mid disabled:opacity-50 w-[270px] phone:h-11 phone:w-auto phone:min-w-0 phone:max-w-[70%] phone:justify-end phone:border-0 phone:bg-transparent phone:px-0 phone:text-[16px] phone:text-mute phone:shadow-none phone:[&>span]:flex-initial phone:[&>span]:text-right')
 
 type ModelSteps = ComponentType<{ step: ProviderId | undefined; signing: boolean; prepare: boolean; onSigned: () => void }>
 
@@ -30,8 +28,7 @@ export function NewBotDialog({ onClose, modelSteps }: { onClose: () => void; mod
   if (useMedia(PHONE)) return <Dialog size="full" label="New bot" onClose={onClose} className="flex-col">
     <BotForm modelSteps={modelSteps} onClose={onClose} />
   </Dialog>
-  return <DialogCard onClose={onClose} className="max-h-[calc(100vh-32px)] w-[480px] p-6 phone:bg-sidebar phone:px-4 phone:pt-2">
-    <PageHeader as={DialogTitle} trailing={<DesktopNav onClick={onClose} />} title="New bot" className="mb-0 w-full px-0 text-left" />
+  return <DialogCard title="New bot" onClose={onClose} className="max-h-[calc(100vh-32px)] w-[480px]">
     <BotForm modelSteps={modelSteps} onClose={onClose} />
   </DialogCard>
 }
@@ -71,7 +68,7 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
     if (model && name) createBot.mutate({ name, face: field('face'), model, effort, ...access })
   }}>
     <div className="hidden shrink-0 phone:block">
-      <PhoneHeader title="New bot" label="New bot" onClose={onClose} action={<Button type="submit" variant="action" disabled={createBot.isPending || !model}>Create</Button>} />
+      <PhoneHeader title="New bot" label="New bot" onClose={onClose} action={<Button type="submit" variant="action" disabled={createBot.isPending || !model}>{createBot.isPending ? 'Creating…' : 'Create'}</Button>} />
     </div>
     <div className="contents phone:flex phone:min-h-0 phone:flex-1 phone:flex-col phone:items-center phone:gap-4 phone:overflow-y-auto phone:overscroll-contain phone:pb-4 phone:px-4 phone:[&>*]:shrink-0">
       <ModelSetup value={selection}><Steps step={setup} signing={signing} prepare={none && admin} onSigned={() => setSigning(false)} /></ModelSetup>
@@ -81,20 +78,18 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
           onChange={(event) => { setEditedName(event.currentTarget.value); checkName(event.currentTarget) }} autoFocus={!touch && !phone} autoComplete="off" spellCheck={false} enterKeyHint="go"
           className="h-auto w-full rounded-none border-0 bg-transparent p-0 text-center text-[22px]/[1.3] font-semibold shadow-none focus-visible:ring-0 text-ink outline-none placeholder:text-mute-2" />
       }}</FacePicker>
-      <div className="flex w-full flex-col divide-y divide-hair border-y border-hair text-left phone:overflow-hidden phone:rounded-2xl phone:border-0 phone:bg-card phone:px-0 dark:phone:bg-raised/75">
-        <Row title="Model"><ModelPicker ref={selection.trigger} providers={providers} value={model} phoneTitle="New bot model" onPick={(key, draft) => { setPicked(key); if (draft) setEffort(draft) }} effort={effort} onEffort={setEffort} onSetUp={admin ? setUp : undefined} label="Model" className={PICKER} /></Row>
-        <Row title="Access"><AccessPicker owner={me?.email ?? ''} value={access} onChange={setAccess} className={PICKER} /></Row>
-        <Row title="Owner"><span className={cn(PICKER, 'pointer-events-none')}>{me && <PersonFace name={me.name} email={me.email} size={16} />}<span className="min-w-0 flex-1 truncate text-left">{me?.name ?? ''}</span></span></Row>
+      <div className="-mx-2.5 self-stretch phone:mx-0">
+        <Rows>
+          <Row icon={<I icon={AiMagicIcon} size={20} className="text-hue-violet" />} title="Model" wide>
+            <ModelPicker ref={selection.trigger} variant="field" providers={providers} value={model} phoneTitle="New bot model" onPick={(key, draft) => { setPicked(key); if (draft) setEffort(draft) }} effort={effort} onEffort={setEffort} onSetUp={admin ? setUp : undefined} label="Model" />
+          </Row>
+          <Row icon={<I icon={UserMultipleIcon} size={20} className="text-hue-amber" />} title="Who can use it" wide>
+            <AccessPicker owner={me?.email ?? ''} value={access} onChange={setAccess} />
+          </Row>
+        </Rows>
       </div>
-      <Button type="submit" size="block" className="phone:hidden" disabled={createBot.isPending || !model}>Create bot</Button>
+      <Button type="submit" size="block" className="phone:hidden" disabled={createBot.isPending || !model}>{createBot.isPending ? 'Creating…' : 'Create bot'}</Button>
       <ErrorNote message={createBot.error?.message} />
     </div>
   </form>
-}
-
-function Row({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="flex min-h-12 items-center justify-between gap-3 py-2 phone:ml-3.5 phone:min-h-11 phone:py-0 phone:pr-3.5">
-    <span className="w-[72px] shrink-0 text-caption font-medium whitespace-nowrap phone:w-auto phone:text-[16px] phone:font-normal">{title}</span>
-    {children}
-  </div>
 }

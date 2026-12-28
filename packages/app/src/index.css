@@ -19,6 +19,7 @@
 
 @theme {
   --font-weight-book: 450;
+  --font-weight-normal: 450;
   --text-xs: 12px;
   --text-xs--line-height: 1.5;
   --text-sm: 14px;
@@ -39,30 +40,18 @@
   --color-badge-destructive: oklch(.577 .245 27.325);
   --color-badge-outline: oklch(.922 0 0);
   --color-badge-outline-foreground: oklch(.145 0 0);
-  --color-success-subtle: #ecfdf5;
-  --color-success-foreground: #047857;
-  --color-success-strong: #0b6b3a;
-  --color-warning-subtle: #fff7e6;
-  --color-warning-foreground: #a15c00;
-  --color-warning-strong: #7a4500;
-  --color-amber: #d98314;
-  --color-tone-green: #1f7a4d;
-  --color-tone-green-subtle: #e6f4ec;
-  --color-tone-red: #b91c1c;
-  --color-tone-red-subtle: #fdecec;
-  --color-tone-amber: #b7790f;
-  --color-tone-amber-subtle: #fdf3e1;
-  --animate-grow: grow .18s cubic-bezier(.2, .8, .2, 1);
-  --animate-slide: sheetin .2s cubic-bezier(.23, 1, .32, 1);
-  --animate-fade: fadein .15s ease-out;
-  --animate-fold: fold .2s cubic-bezier(.2, .8, .2, 1);
-  --animate-pop: pop .16s ease-out;
+  --ease-out: cubic-bezier(.2, 0, 0, 1);
+  --animate-grow: pop .15s var(--ease-out);
+  --animate-slide: sheetin .2s var(--ease-out);
+  --animate-fade: fadein .15s var(--ease-out);
+  --animate-fold: fold .15s var(--ease-out);
+  --animate-pop: pop .15s var(--ease-out);
   --animate-bubble: bubblein .22s ease-out;
   --animate-rise: none;
-  --animate-arrive: arrive .45s cubic-bezier(.2, .8, .2, 1) backwards;
+  --animate-arrive: arrive .45s var(--ease-out) backwards;
   --animate-float: float 4s 1s ease-in-out infinite;
   --animate-shake: shake .35s ease-in-out;
-  --animate-undo: undo-in .2s cubic-bezier(.2, .85, .25, 1);
+  --animate-undo: undo-in .2s var(--ease-out);
   --animate-countdown: undo-left 5s linear forwards;
   --animate-late: fadein 1ms .15s both;
   --animate-spin: spin .8s linear infinite;
@@ -70,9 +59,6 @@
   --animate-hop: hop .75s cubic-bezier(.3, 0, .3, 1);
   --animate-blink: blinkdot 1.2s ease-in-out infinite;
   --animate-shimmer: shimmer 1.6s linear infinite;
-  --animate-settled-pop: copy-pop .18s ease-out;
-  --animate-settled-tick: settled-tick .16s .04s ease-out backwards;
-  --animate-settled-away: settled-away .18s ease-out forwards;
 }
 
 @theme inline {
@@ -127,7 +113,6 @@
   --color-accent: var(--soft);
   --color-accent-foreground: var(--ink);
   --color-destructive: var(--fail);
-  --color-success: var(--pass);
   --color-border: var(--hair);
   --color-input: var(--mid);
   --color-ring: var(--breeze);
@@ -161,17 +146,11 @@
     --hair: #f5f5f512; --ink: #f5f5f5; --body: #f5f5f5d1; --mute: #f5f5f5ad; --mute-2: #f5f5f580;
     --tint: #f5f5f50d; --wait: #e0935f;
     --primary: #2a4a9a; --primary-hover: #34559f; --action: var(--ink); --on-primary: #fff;
-    --pass: oklch(72% .18 145); --fail: oklch(66% .19 25);
+    --pass: oklch(72% .18 145); --fail: oklch(68% .19 25);
     --hue-slate: oklch(72% .03 255); --hue-sky: oklch(76% .1 230); --hue-blue: oklch(76% .12 275); --hue-violet: oklch(72% .13 295);
     --hue-teal: oklch(74% .08 190); --hue-green: oklch(74% .12 150); --hue-amber: oklch(78% .11 70); --hue-red: oklch(70% .13 25);
     --color-badge-secondary: oklch(100% 0 0 / .08); --color-badge-secondary-foreground: #e8e8e6; --color-badge-destructive: oklch(60% .2 25);
     --color-badge-outline: oklch(100% 0 0 / .14); --color-badge-outline-foreground: #e8e8e6;
-    --color-success-subtle: oklch(72% .15 150 / .14); --color-success-foreground: #6fd39a; --color-success-strong: #8ee0b0;
-    --color-warning-subtle: oklch(78% .12 70 / .14); --color-warning-foreground: #e9b26a; --color-warning-strong: #f2c88e;
-    --color-amber: #e6973a;
-    --color-tone-green: #6fd39a; --color-tone-green-subtle: oklch(72% .15 150 / .14);
-    --color-tone-red: #f08a8a; --color-tone-red-subtle: oklch(66% .19 25 / .16);
-    --color-tone-amber: #e9b26a; --color-tone-amber-subtle: oklch(78% .12 70 / .14);
   }
 
   :root[data-theme='dark'] :is(.shadow-menu, .shadow-pop, .shadow-peek, .shadow-lift) { --tw-shadow-color: oklch(0% 0 0 / .5); --tw-ring-shadow: 0 0 0 1px oklch(100% 0 0 / .08) }
@@ -190,8 +169,8 @@
   @media (prefers-reduced-motion: reduce) {
     :root {
       --animate-grow: fadein .15s ease-out; --animate-slide: fadein .15s ease-out; --animate-pop: fadein .15s ease-out; --animate-fold: fadein .15s ease-out;
-      --animate-bubble: fadein .15s ease-out; --animate-rise: fadein .15s ease-out; --animate-undo: fadein .15s ease-out; --animate-settled-pop: fadein .15s ease-out;
-      --animate-arrive: fadein .15s ease-out backwards; --animate-float: none; --animate-shake: none; --animate-countdown: none; --animate-spin: none; --animate-spin-slow: none; --animate-hop: none; --animate-blink: none; --animate-shimmer: none; --animate-settled-tick: none; --animate-settled-away: none;
+      --animate-bubble: fadein .15s ease-out; --animate-rise: fadein .15s ease-out; --animate-undo: fadein .15s ease-out;
+      --animate-arrive: fadein .15s ease-out backwards; --animate-float: none; --animate-shake: none; --animate-countdown: none; --animate-spin: none; --animate-spin-slow: none; --animate-hop: none; --animate-blink: none; --animate-shimmer: none;
     }
     *, *::before, *::after { transition-property: opacity, color, background-color, border-color !important; scroll-behavior: auto !important }
   }
@@ -213,9 +192,11 @@
   &.said code { background: color-mix(in oklch, currentColor 16%, transparent) }
   &.said pre code { background: transparent }
   &.said a { text-decoration-color: currentColor }
+  &.said li::marker { color: inherit }
+  &.said ol > li::before { color: inherit }
   &.inline { display: inline; font-size: inherit; line-height: inherit }
-  & > :first-child, & > div > :first-child { margin-top: 0 }
-  & > :last-child, & > div > :last-child { margin-bottom: 0 }
+  & > :first-child, & > div > :first-child { margin-top: 0 !important }
+  & > :last-child, & > div > :last-child { margin-bottom: 0 !important }
   & :is(p, ul, ol) { margin: 0 0 16px }
   &.compact :is(p, ul, ol) { margin: 0 0 8px }
   & :is(blockquote, table, .table-scroll, pre, .code-block, img) { margin: 16px 0 }
@@ -246,8 +227,6 @@
   & :is(h1, h2, h3, h4, h5, h6) { margin: 24px 0 8px; font-weight: 600; line-height: 1.4 }
   & :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 0 }
   & :is(h1, h2, h3, h4, h5, h6) { font-size: var(--text-base) }
-  & h1 { font-size: 20px; letter-spacing: -0.01em }
-  & h2 { font-size: 18px; letter-spacing: -0.01em }
   &.compact :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; font-size: 14px }
   &.doc { font-size: 15px; line-height: 1.55 }
   &.doc h1 { font-size: 20px }
@@ -256,24 +235,26 @@
   & a { color: inherit; text-decoration: underline; text-decoration-color: var(--mid); text-decoration-thickness: 1px; text-underline-offset: 3px }
   & a[data-chip] { text-decoration: none }
   @media (hover: hover) and (pointer: fine) { & a:hover { text-decoration-color: currentColor } }
-  & a.link-chip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -5px; max-width: 100%; padding: 2px 8px 2px 6px; border-radius: 6px; background: var(--soft); font-size: .875em; line-height: 1.6; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  & a.link-chip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -3px; max-width: 100%; padding: 0 8px 0 6px; border-radius: 6px; background: var(--soft); font-size: .875em; line-height: 1.6; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   @media (hover: hover) and (pointer: fine) { & a.link-chip:hover { background: var(--mid) } }
   & blockquote { border-left: 2px solid color-mix(in oklch, var(--ink) 16%, transparent); padding-left: 14px; color: var(--mute) }
   & hr { border: 0; border-top: 1px solid var(--hair); margin: 24px 0 }
-  & img { display: block; max-width: 100%; border-radius: 10px }
-  & code { font-family: var(--mono); font-size: .875em; background: var(--soft); padding: 1px 5px; border-radius: 5px }
-  & pre { background: var(--wash); color: var(--ink); border: 1px solid var(--hair); border-radius: 10px; padding: 12px 14px; overflow-x: auto; font-size: 13px; line-height: 1.6 }
+  & img { display: block; max-width: 100%; border-radius: 8px }
+  & code { font-family: var(--mono); font-size: .875em; background: var(--soft); padding: 1px 5px; border-radius: 6px }
+  & pre { background: var(--wash); color: var(--ink); border: 1px solid var(--hair); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font-size: 13px; line-height: 1.6 }
   & pre code { background: transparent; color: inherit; padding: 0; border-radius: 0; font-size: inherit }
-  & .code-block { background: var(--wash); border: 1px solid var(--hair); border-radius: 10px; overflow: hidden }
+  & .code-block { background: var(--wash); border: 1px solid var(--hair); border-radius: 8px; overflow: hidden }
   & .code-head { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 4px 0 14px; font-size: 12px; line-height: 1; color: var(--mute); border-bottom: 1px solid var(--hair) }
   & .code-block pre { margin: 0; border: 0; border-radius: 0; padding: 12px 14px 14px }
   & .table-scroll { overflow-x: auto; border: 1px solid var(--hair); border-radius: 8px }
   & .table-scroll > table { margin: 0; width: 100% }
-  & .chat-table { margin: 10px 0 16px }
-  & .chat-table > .table-scroll { margin: 2px 0 0 }
+  & .thumb { margin: 8px 0 }
+  & .chat-table { margin: 16px 0 }
+  & .chat-table > .table-scroll { margin: 0 }
   & table { border-collapse: collapse; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums }
   & :is(th, td) { border-bottom: 1px solid var(--hair); padding: 8px 12px; text-align: left; vertical-align: top; overflow-wrap: break-word }
   & tr:last-child > td { border-bottom: 0 }
+  @container (width < 28rem) { & :is(th, td) { padding-inline: 8px } }
   @media (max-width: 640px), (pointer: coarse) and (max-height: 500px) { & pre { white-space: pre-wrap; overflow-wrap: anywhere } }
   & th { font-size: 13px; font-weight: 500; color: var(--mute) }
   & td code { white-space: nowrap }
@@ -289,10 +270,6 @@
 
 @keyframes hop { 0%, 100% { transform: none } 16% { transform: scale(1.1, .86) } 44% { transform: scale(.93, 1.1) translateY(-16%) } 62% { transform: scale(.97, 1.04) translateY(-4%) } 76% { transform: scale(1.08, .9) } }
 @keyframes pop { from { opacity: 0; scale: .95 } }
-@keyframes settled-tick { from { stroke-dashoffset: 1 } }
-@keyframes settled-away { to { grid-template-rows: 0fr; opacity: 0 } }
-@keyframes copy-pop { from { transform: scale(.6); opacity: 0 } }
-@keyframes grow { from { opacity: 0; transform: scale(.94) translateY(8px) } }
 @keyframes sheetin { from { opacity: 0; transform: translateX(2.5rem) } }
 @keyframes spin { to { rotate: 360deg } }
 @keyframes fadein { from { opacity: 0 } }
@@ -312,6 +289,10 @@
   }
 }
 
+@utility pops {
+  transition: opacity .15s var(--ease-out), scale .15s var(--ease-out), translate .2s var(--ease-out);
+  &[data-starting-style], &[data-ending-style] { opacity: 0; scale: .95 }
+}
 @utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none } }
 @utility fade-t { mask-image: linear-gradient(to bottom, transparent, #000 12px) }
 @utility fade-tb { mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 64px), transparent calc(100% - 8px)) }
@@ -321,11 +302,11 @@
 @keyframes bubblein { from { opacity: 0; translate: 0 25px } }
 
 [data-ending-style] { pointer-events: none !important }
-:is(input, textarea)::placeholder { font-family: var(--sans); color: var(--mute); opacity: .8 }
+:is(input, textarea)::placeholder { font-family: var(--sans); color: var(--mute) }
 :is(input, textarea, select):user-invalid { border-color: var(--fail) }
 
 @media (pointer: coarse) {
-  @keyframes grow { from { transform: translateY(12px) } }
+  @keyframes pop { from { transform: translateY(12px) } }
   @keyframes sheetin { from { transform: translateX(2.5rem) } }
   @keyframes fadein { from { opacity: 1 } }
   :is([data-starting-style], [data-ending-style]) { opacity: 1 !important; scale: none !important }
@@ -344,15 +325,6 @@
     }
   }
   html[data-keyboard], .rides-keyboard[data-keyboard] { --safe-bottom: 0px }
-}
-
-@media (max-width: 560px) {
-  [data-computer-sheet] > [data-page-header] {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 4px;
-    padding-inline: 12px 4px;
-    & > h2 { justify-content: flex-start; white-space: nowrap }
-  }
 }
 
 /* A landscape keyboard can leave less than two rows of space. Keep the

@@ -5,6 +5,7 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { routineService } from '../../../src/plugins/inbox/routines.ts'
+import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { inboxService } from '../../../src/plugins/inbox/inbox-service.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/bots/signed-in.ts'
 import { runs } from '../../../src/plugins/coders/run.ts'
@@ -44,10 +45,11 @@ const due = async (id: string) => {
   await inboxService.tick()
 }
 mock.method(chat, 'flush', async () => {})
-const answer = async (reply: string | (() => Promise<string>), id = botId) => {
-  const loop = fakeLoop(() => typeof reply === 'string' ? reply : reply())
+type From = { platform: string; chat_id: string }
+const answer = async (reply: string | ((from: From) => Promise<string>), id = botId, background = true) => {
+  const loop = fakeLoop(({ session }) => typeof reply === 'string' ? reply : reply({ platform: 'api_server', chat_id: session }))
   try {
-    assert.ok((await threadService.answer({ threadId: id, botId: id })).saved)
+    assert.ok((await threadService.answer({ threadId: id, botId: id, background })).saved)
   } finally {
     loop.mock.restore()
   }
@@ -69,7 +71,7 @@ test('a routine set up in a channel saves Main as the destination without creati
   const origin = { platform: 'discord', chat_id: '1234567890123456790', chat_type: 'group', chat_name: 'Acme / #on-call' }
   const reply = await routineService.schedule({ botId, input: { name: 'Watch postgres-eu', plan: 'Check slow queries. Post in #on-call.', cron: '0 * * * *', origin } })
   const id = idOf(reply)
-  assert.match(reply, /Main chat.*post_message.*No end date/)
+  assert.match(reply, /reports in your chat.*post_message.*No end date/)
   assert.deepEqual(JSON.parse((await rowOf(id))!.origin), { platform: 'api_server', chat_id: botId })
   assert.deepEqual(await db.selectFrom('thread').select('id').where('agent_id', '=', botId).execute(), [])
   await routineService.cancel({ botId, id, reason: 'done' })
@@ -84,10 +86,11 @@ test('a one-time check is consumed with its Main input and cannot create another
   assert.match(prompt, /Check Acme paid.*Look at Stripe/)
   assert.match(prompt, /post_message/)
   const origin = { platform: 'api_server', chat_id: botId }
-  await answer(async () => {
-    assert.equal(await routineService.inRun(botId, origin), true)
+  await answer(async (from) => {
+    assert.equal(await routineService.inRun(botId, from), true)
+    assert.equal(await routineService.inRun(botId, origin), false)
     assert.equal(await routineService.inRun(botId, { ...origin, chat_id: 'th_other' }), false)
-    await assert.rejects(routineService.schedule({ botId, input: { name: 'Copy me', plan: 'again', at: minutes(30).toISOString(), origin } }), /can't set up another routine/)
+    await assert.rejects(routineService.schedule({ botId, input: { name: 'Copy me', plan: 'again', at: minutes(30).toISOString(), origin: from } }), /can't set up another routine/)
     return 'Acme paid.'
   })
   assert.equal(await routineService.inRun(botId, origin), false)
@@ -102,7 +105,7 @@ test('a Telegram routine gets its result from Main and leaves unrelated chat tur
   assert.equal((await latest(id))?.status, 'open')
   assert.equal(await routineService.inRun(botId, slack), false)
   await threadService.add({ threadId: botId, messages: [{ id: threadService.newMessageId(), role: 'user', parts: [{ type: 'text', text: 'Lunch?' }] }] })
-  await answer('At noon.')
+  await answer('At noon.', botId, false)
   assert.equal((await latest(id))?.status, 'open')
   await answer('Acme asked for a PO number.')
   const after = await latest(id)
@@ -180,9 +183,9 @@ test('only the coder delegated by a scheduled turn inherits unattended approvals
   const id = idOf(await routineService.schedule({ botId, input: { name: 'Run tests', plan: 'Check CI.', at: minutes(1).toISOString(), origin } }))
   await routineService.runNow({ actor: owner, id })
   let worker = ''
-  await answer(async () => {
+  await answer(async (from) => {
     const title = 'Check CI'
-    const parentId = await threadService.threadFor({ botId, origin, title })
+    const parentId = await threadService.threadFor({ botId, origin: from, title })
     worker = await runs.start({ botId, parentId, coder: 'codex', title, cwd: '~', flags: [] })
     return 'Running tests.'
   })
@@ -196,8 +199,8 @@ test('a decision returns to the original scheduled work and updates the report i
   const origin = { ...app, chat_id: botId }
   const id = idOf(await routineService.schedule({ botId, input: { name: 'Review name', plan: 'Check name.', cron: '0 9 * * *', origin } }))
   await due(id)
-  await answer(async () => {
-    await asks.create({ botId, kind: 'update_self', input: { name: 'Developer' }, description: 'Clarify the name.', origin })
+  await answer(async (from) => {
+    await asks.create({ botId, kind: 'update_self', input: { name: 'Developer' }, description: 'Clarify the name.', origin: from })
     return 'Rename pending.'
   })
   const ask = await db.selectFrom('ask').select('id').where('agent_id', '=', botId).where('status', '=', 'open').executeTakeFirstOrThrow()
@@ -207,6 +210,26 @@ test('a decision returns to the original scheduled work and updates the report i
   assert.match((await pending())[0], /Keep the name/)
   await answer('The original name stays.')
   assert.equal((await latest(id))?.text, 'The original name stays.')
+  await routineService.cancel({ botId, id, reason: 'Done' })
+})
+
+test('typing never answers a question from scheduled work, so its button still reports back to the job', async () => {
+  const origin = { ...app, chat_id: botId }
+  const id = idOf(await routineService.schedule({ botId, input: { name: 'Pick a name', plan: 'Check name.', cron: '0 9 * * *', origin } }))
+  await due(id)
+  await answer(async (from) => {
+    await asks.create({ botId, kind: 'send_card', input: { title: 'Which name should I use?', actions: [{ label: 'Keep', reply: 'Keep the name.' }] }, description: 'Clarify the name.', origin: from })
+    return 'I asked which name to use.'
+  })
+  const ask = await db.selectFrom('ask').select('id').where('agent_id', '=', botId).where('status', '=', 'open').executeTakeFirstOrThrow()
+  await inbox.receive({ botId, where: botId, said: [{ ref: 'typed', at: new Date(), author: owner.email, text: 'Keep it', meta: { personId: owner.id } }] })
+  assert.deepEqual(await pending(), ['Keep it'])
+  await answer('Noted.', botId, false)
+  assert.equal((await asks.get({ actor: owner, id: ask.id })).status, 'open')
+  await asks.approve({ actor: owner, id: ask.id, answer: { reply: 'Keep the name.' } })
+  assert.match((await pending())[0], /^\[Work .*Keep the name\./s)
+  await answer('Final report: the name stays.')
+  assert.equal((await latest(id))?.text, 'Final report: the name stays.')
   await routineService.cancel({ botId, id, reason: 'Done' })
 })
 

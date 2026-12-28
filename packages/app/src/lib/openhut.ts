@@ -40,7 +40,7 @@ export async function requestBlob({ path, signal, headers }: Where & { path: str
 
 export const openhut = {
   fetch: async ({ path, init }: { path: string; init?: RequestInit }): Promise<Response> => {
-    const response = await throughWake({ send: () => fetch(withBase(path), init), signal: init?.signal })
+    const response = await throughWake({ send: () => fetch(withBase(path), init).catch(unreachable), signal: init?.signal })
     if (noteBuild(response.headers.get('x-openhut-build'))) sonner('OpenHut updated', { description: 'Save your drafts, then reload for the new version.', id: 'openhut-updated', duration: Infinity, dismissible: false, action: { label: 'Reload', onClick: () => location.reload() } })
     return response
   },
@@ -62,6 +62,10 @@ export const openhut = {
   },
 }
 
+function unreachable(error: unknown): never {
+  throw error instanceof TypeError ? new TypeError('Can’t reach OpenHut. Check your connection and try again.') : error
+}
+
 function payloadOf(body: unknown): RequestInit {
   if (body instanceof Blob) return { body, headers: { 'content-type': 'application/octet-stream' } }
   if (body === undefined) return {}
@@ -70,6 +74,6 @@ function payloadOf(body: unknown): RequestInit {
 
 function failure({ status, payload }: { status: number; payload: unknown }): RequestError {
   const parsed = ApiError.safeParse(payload)
-  if (!parsed.success) return new RequestError({ message: status === 413 ? 'That file is too big for the proxy in front of OpenHut. Raise its upload limit, or attach a smaller file.' : `OpenHut didn’t answer (${status}). Try again in a moment.`, status })
+  if (!parsed.success) return new RequestError({ message: status === 413 ? 'That file is too big for the proxy in front of OpenHut. Raise its upload limit, or attach a smaller file.' : 'OpenHut didn’t answer. Try again in a moment.', status })
   return new RequestError({ message: parsed.data.error.message, status, param: parsed.data.error.param })
 }

@@ -21,10 +21,7 @@ export const ICONS = {
 }
 
 export const SETUP_ICONS = {
-  globe: icon(Globe02Icon),
   users: icon(UserMultipleIcon),
-  bolt: icon(FlashIcon),
-  check: icon(Tick02Icon),
   lock: icon(SquareLock02Icon),
   hash: icon(HashtagIcon),
 }
@@ -34,7 +31,7 @@ export const STEP_ICONS = {
   web: icon(Globe02Icon, 13),
   file: icon(File01Icon, 13),
   memory: icon(AiBrain01Icon, 13),
-  app: icon(Link01Icon, 13),
+  connection: icon(Link01Icon, 13),
   find: icon(Search01Icon, 13),
   task: icon(CheckListIcon, 13),
   other: icon(Wrench01Icon, 13),
@@ -42,20 +39,20 @@ export const STEP_ICONS = {
 }
 
 const SKILL_ICONS = new Map(Object.entries({
-  'software-development': icon(CodeIcon),
-  devops: icon(GitBranchIcon),
-  productivity: icon(CheckListIcon),
-  creative: icon(PaintBoardIcon),
-  'autonomous-ai-agents': icon(AiBrain01Icon),
-  apple: icon(CommandIcon),
-  research: icon(BookOpen01Icon),
-  email: icon(Mail01Icon),
-  web: icon(Globe02Icon),
-  'note-taking': icon(Notebook01Icon),
-  'social-media': icon(Megaphone01Icon),
-  media: icon(Video01Icon),
+  'software-development': CodeIcon,
+  devops: GitBranchIcon,
+  productivity: CheckListIcon,
+  creative: PaintBoardIcon,
+  'autonomous-ai-agents': AiBrain01Icon,
+  apple: CommandIcon,
+  research: BookOpen01Icon,
+  email: Mail01Icon,
+  web: Globe02Icon,
+  'note-taking': Notebook01Icon,
+  'social-media': Megaphone01Icon,
+  media: Video01Icon,
 }))
 
 export function skillIcon(category: string) {
-  return SKILL_ICONS.get(category) ?? SETUP_ICONS.bolt
+  return SKILL_ICONS.get(category) ?? FlashIcon
 }

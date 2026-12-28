@@ -1,11 +1,10 @@
-import { createContext, useContext, useRef, useState, type ComponentType, type FormEvent } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { ArrowDown01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, LinkSquare02Icon, MoreHorizontalIcon, Share03Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { TeamAppCard } from '@/components/team-app-card'
-import { useAppForPage } from '@/db/team-apps'
-import { useSearch } from '@/lib/router'
+import { AppNote, AppTitle, ManageApp } from '@/components/team-app-card'
+import { useAppForPage, useTeamApps } from '@/db/team-apps'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PhoneHeader } from '@/components/push-list'
@@ -27,6 +26,7 @@ import { PHONE, useMedia } from '@/lib/media'
 import { request, RequestError } from '@/lib/api-client'
 import { openhut } from '@/lib/openhut'
 import { ago, personName, sizeOf } from '@/lib/format'
+import { useOpen } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
 import { ACCESS_WORD, ArtifactView, keptSrc, titleParts, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
@@ -51,22 +51,20 @@ export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, onEnlarg
     mutationFn: () => request({ schema: z.null(), path: `/api/artifacts/${encodeURIComponent(artifactId)}`, method: 'DELETE' }),
     onSuccess: () => { client.removeQueries({ queryKey: artifactKey(artifactId) }); onClose() },
   })
-  const latest = view.data
+  const latest = useTeamApps(view.data?.kind === 'page').isLoading ? undefined : view.data
   const old = latest?.versions?.find((version) => version.ver === picked && version.ver !== latest.ver)
   const data = latest && old ? { ...latest, src: old.src, ver: old.ver, title: old.title } : latest
   const gone = view.error instanceof RequestError && view.error.status === 404
   const phone = useMedia(PHONE)
   const compact = phone && sheet && data
   const confirmingInSheet = confirming && sheet
-  const app = useAppForPage(data?.kind === 'page' ? artifactId : undefined)
-  const draft = new URLSearchParams(useSearch()).has('draft')
-  if (app && data) return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
-    <PaneHead sheet={sheet} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} title={app.title} />
-    <div className="flex justify-center p-3"><TeamAppCard app={app} previewing /></div>
-    {(!app.live || (draft && app.live !== app.version)) && <>
-      <p className="m-0 px-3 pb-3 text-center text-caption text-mute">Draft · Changes here won’t be saved</p>
-      <div className="min-h-0 flex-1"><Viewer view={data} /></div>
-    </>}
+  const app = useAppForPage(!view.data || view.data.kind === 'page' ? artifactId : undefined)
+  const chatCovered = !!useOpen() || sheet || enlarged
+  if (app) return <div className="@container flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
+    {chatCovered && <title>{`${app.title} · OpenHut`}</title>}
+    <PaneHead sheet={sheet} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} title={<AppTitle app={app} />}><span className="contents"><ManageApp app={app} variant="secondary" /></span></PaneHead>
+    <p className={phone ? 'm-0 border-b border-hair px-4 pb-2 text-center' : 'sr-only'}><AppNote app={app} /></p>
+    <div className={cn('min-h-0 flex-1', still && 'pointer-events-none')}><RunningApp artifactId={artifactId} /></div>
   </div>
   const own = confirming
     ? <ConfirmPills box={box} question="Delete for everyone?" action="Delete" danger busy={remove.isPending} onCancel={() => setConfirming(false)} onConfirm={() => remove.mutate()} />
@@ -98,13 +96,16 @@ export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, onEnlarg
   </div>
 }
 
+const SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals'
+const FRAME = 'block size-full border-0 bg-card'
+
 export function Viewer({ view }: { view: Pick<ArtifactView, 'id' | 'kind' | 'src' | 'title'> & { ver?: number; size?: number } }) {
   const kept = useRef<ShownSrc>(undefined)
   kept.current = keptSrc({ kept: kept.current, key: `${view.id}:${view.ver ?? ''}`, src: withBase(view.src), now: Date.now() })
   const src = kept.current.src
   switch (view.kind) {
-    case 'page': return <iframe title={view.title} src={src} sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals" referrerPolicy="no-referrer" className="block size-full border-0 bg-card" />
-    case 'pdf': return <iframe title={view.title} src={src} referrerPolicy="no-referrer" className="block size-full border-0 bg-card" />
+    case 'page': return <iframe title={view.title} src={src} sandbox={SANDBOX} referrerPolicy="no-referrer" className={FRAME} />
+    case 'pdf': return <iframe title={view.title} src={src} referrerPolicy="no-referrer" className={FRAME} />
     case 'image': return <div className="grid size-full place-items-center overflow-auto p-4"><img src={src} alt={view.title} className="max-h-full max-w-full rounded-lg object-contain" /></div>
     case 'md': return <Notes src={src} />
     case 'file': return <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center">
@@ -228,4 +229,63 @@ function SharePopover({ bot, view, icon }: { bot: Bot; view: ArtifactView; icon?
 function CompactTitle({ title }: { title: string }) {
   const { start, end } = titleParts(title)
   return <span className="flex" title={title}><span className="truncate">{start}</span>{end && <span className="shrink-0">{end}</span>}</span>
+}
+
+export function RunningApp({ artifactId }: { artifactId: string }) {
+  const view = useQuery({ queryKey: artifactKey(artifactId), queryFn: () => fetchArtifact(artifactId), retry: retryUnlessGone })
+  return view.data ? <AppFrame view={view.data} /> : <LoadError of={view} />
+}
+
+type Running = { id: string; frame: HTMLIFrameElement; shown?: ShownSrc }
+
+const PARK_MS = 1000
+let parked: Running | undefined
+let dropping: ReturnType<typeof setTimeout> | undefined
+
+function drop() {
+  clearTimeout(dropping)
+  parked?.frame.remove()
+  parked = undefined
+}
+
+function started(id: string): Running {
+  const frame = document.createElement('iframe')
+  frame.setAttribute('sandbox', SANDBOX)
+  frame.referrerPolicy = 'no-referrer'
+  frame.className = FRAME
+  return { id, frame }
+}
+
+function move({ frame, to }: { frame: HTMLIFrameElement; to: HTMLElement }) {
+  try { to.moveBefore(frame, null) } catch { to.append(frame) }
+}
+
+function AppFrame({ view }: { view: ArtifactView }) {
+  const host = useRef<HTMLDivElement>(null)
+  const running = useRef<Running>(undefined)
+  useLayoutEffect(() => {
+    if (!host.current) return
+    const app = parked?.id === view.id ? parked : started(view.id)
+    if (app === parked) parked = undefined
+    running.current = app
+    move({ frame: app.frame, to: host.current })
+    return () => {
+      drop()
+      if (typeof document.body.moveBefore !== 'function') return app.frame.remove()
+      move({ frame: app.frame, to: document.body })
+      app.frame.hidden = true
+      parked = app
+      dropping = setTimeout(drop, PARK_MS)
+    }
+  }, [view.id])
+  useLayoutEffect(() => {
+    const app = running.current
+    if (!app) return
+    const shown = keptSrc({ kept: app.shown, key: `${view.id}:${view.ver}`, src: withBase(view.src), now: Date.now() })
+    app.frame.hidden = false
+    app.frame.title = view.title
+    if (shown.src !== app.shown?.src) app.frame.src = shown.src
+    app.shown = shown
+  })
+  return <div ref={host} className="size-full" />
 }

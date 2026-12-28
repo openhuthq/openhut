@@ -7,9 +7,11 @@ import { DatabaseSync } from 'node:sqlite'
 import { loop } from '../../src/loop/index.ts'
 import { codemode as described, library, longestSleep } from '../../src/loop/library.ts'
 import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode'
+import { agentd } from '../../src/computers/runtime.ts'
 import { sleep } from '../../src/server/bots/sleep.ts'
 import { gatewayServer } from '../../src/server/gateway/gateway-server.ts'
 import { seal } from '../../src/server/platform/secrets.ts'
+import { gate } from '../helpers/fake-loop.ts'
 import { fakeDigitalOcean } from '../server/gateway/fixtures/fake-digitalocean.ts'
 import { botService } from '../../src/server/bots/bot-service.ts'
 import { config } from '../../src/server/platform/config.ts'
@@ -92,6 +94,37 @@ test('code mode', { skip }, async (t) => {
       for await (const event of events) if (event.type === 'error') throw new Error(event.message)
     }
     assert.deepEqual(totals, [20, 20])
+  })
+
+  await t.test('a message sent while a command runs reaches the model right after it, in the same run, and the command is never cut', async (t) => {
+    const release = gate()
+    const running = gate()
+    let commands = 0
+    t.mock.method(agentd, 'exec', async () => {
+      commands++
+      running.open()
+      await release.opened
+      return { output: 'all green', code: 0, timedOut: false }
+    })
+    const agent = { id: CODER, name: CODER, net: 248, channel_key: 'x' }
+    const heard: string[] = []
+    const chat = (async () => {
+      for await (const event of loop.chat({ agent, session: 'steered', id: 'first', message: { role: 'user', content: `call: ${JSON.stringify({ tool: 'terminal', args: { command: 'npm test', description: 'Run the tests' } })}` }, system: '', signal: new AbortController().signal })) {
+        if (event.type === 'taken') heard.push(`taken ${event.id}`)
+        if (event.type === 'text') heard.push(event.delta)
+        if (event.type === 'done') heard.push(event.finish ?? '')
+      }
+    })()
+    await running.opened
+    const steer = (id: string) => loop.steer({ agent, session: 'steered', id, message: { role: 'user', content: `Then ${id}` } })
+    assert.deepEqual([steer('merge'), steer('tag')], [true, true])
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.deepEqual(heard, [], 'nothing changes until the command is done')
+    release.open()
+    await chat
+    assert.equal(commands, 1, 'it ran once, to its end')
+    assert.deepEqual(heard, ['taken merge', 'taken tag', 'ECHO: Then tag', 'end_turn'])
+    assert.equal(steer('late'), false, 'a run that ended takes nothing')
   })
 
   const invoke = (name: string) => `tools.call_tool({ description: 'Work on the clusters', name: 'mcp_mcp_invoke_tool', arguments: { name: 'databases/${name}', arguments: {} } })`

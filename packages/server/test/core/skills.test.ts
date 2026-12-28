@@ -29,12 +29,25 @@ test('publish_artifact points to the local design guide, served only on request'
   assert.match(readSkill({ name: 'openhut-artifacts/../DESIGN.md' }), /^No skill named/)
 })
 
+test('the skill for making apps names a design guide that opens, and says how to draw the icon', () => {
+  const skill = readSkill({ name: 'openhut-apps' }).split('## Tools')[0]!
+  const [, guide = ''] = /call read_skill with name "([^"]+)"/i.exec(skill) ?? []
+  assert.match(readSkill({ name: guide }), /^---\nversion/)
+  assert.match(skill, /one solid colour.+No gradients/s)
+})
+
 test('every OpenHut tool but the generic ones runs through call_tool, and the index names every skill', () => {
   const own = ownTools()
   for (const name of ['publish_artifact', 'send_card', 'update_thread', 'post_message']) assert.ok(own.has(name), name)
   assert.ok(![...GENERIC].some((name) => own.has(name)))
   for (const plugin of plugins().filter((each) => each.skill)) assert.match(skillIndex(), new RegExp(`\n- openhut-${plugin.name}: `))
   assert.match(skillIndex(), /Read one with read_skill/)
+})
+
+test('a plain ask for a checklist leads a bot to the apps skill, which covers building, changing and handing it over', () => {
+  assert.match(skillIndex(), /\n- openhut-apps: How to make an app for your team, like a checklist/)
+  const guide = readSkill({ name: 'openhut-apps' })
+  for (const rule of [/self-contained index\.html/, /publish_artifact with from/, /call read_artifact with its artifact ID and to/, /ver to request_publish/, /one app link from request_publish and one short sentence/, /admin publishes the app and picks who can open it/]) assert.match(guide, rule)
 })
 
 test('no bot can list, create, change or delete other bots', () => {

@@ -7,7 +7,7 @@ const Origin = ThreadOrigin
 type Origin = z.infer<typeof Origin>
 
 export const SourcedThread = z.extend(Thread, {
-  origin: z.optional(Origin), place: z.optional(z.nullable(Place)), waiting: z.optional(z.boolean()), readOnly: z.optional(z.boolean()), continueUrl: z.optional(z.nullable(z.string())),
+  origin: z.optional(Origin), place: z.optional(z.nullable(Place)), readOnly: z.optional(z.boolean()), continueUrl: z.optional(z.nullable(z.string())),
 })
 export type SourcedThread = z.infer<typeof SourcedThread>
 
@@ -28,11 +28,3 @@ export function placeName(place: Place): string {
 }
 
 export const PLATFORM_WORD: Record<string, string> = { discord: 'Discord', slack: 'Slack', telegram: 'Telegram' }
-
-const SOURCE_WORD: Record<Origin['platform'], string> = { app: 'Web', discord: 'Discord', slack: 'Slack', telegram: 'Telegram', webhook: 'Webhook', routine: 'Routine' }
-
-export function sourceOf(thread: SourcedThread): { platform: Origin['platform']; word: string; label: string } {
-  const origin = thread.origin ?? { platform: 'app', label: '' }
-  const label = origin.platform === 'discord' ? `#${origin.label.replace(/^#/, '')}` : origin.label
-  return { platform: origin.platform, word: SOURCE_WORD[origin.platform], label: origin.platform === 'app' ? 'Web' : label || SOURCE_WORD[origin.platform] }
-}

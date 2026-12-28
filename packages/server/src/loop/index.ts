@@ -1,4 +1,4 @@
-import { UsageDoc, type Conversation, type ConversationView, type LiveState, type Submission, type UsageState } from '@earendil-works/pi-durable'
+import { LiveDoc, UsageDoc, type Conversation, type ConversationView, type LiveState, type Submission, type UsageState } from '@earendil-works/pi-durable'
 import { DEFAULT_EFFORT, Effort, reasons } from '@openhut/common/models/provider.ts'
 import type { Slots } from '../plugins/models/model-slots.ts'
 import { config } from '../server/platform/config.ts'
@@ -7,6 +7,8 @@ import { plugins } from '../core/plugins.ts'
 import { botContext } from '../server/bots/bot-service.ts'
 import { agentd, forgetStates } from '../computers/runtime.ts'
 import { db } from '../server/platform/db.ts'
+import { log } from '../server/platform/events.ts'
+import { messageOf } from '../server/platform/http-error.ts'
 import { CA_GUEST } from '@openhut/runtime/contract.ts'
 import { vaultCa } from '../server/gateway/vault-ca.ts'
 import { library } from './library.ts'
@@ -19,6 +21,12 @@ const DESCRIBE = 'Give every terminal call and codemode script a description: on
 
 type Part = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
 type Block = { type: string; text?: string; thinking?: string; id?: string; name?: string; arguments?: Record<string, unknown> }
+
+type Held = { id: string; content: string | Part[] }
+
+const TAKEN = 'openhut.message'
+const working = new Map<string, (held: Held) => void>()
+const opened = new Set<string>()
 
 const totalTokens = (usage: UsageState) => Object.values(usage.models).reduce((sum, model) => sum + model.totalTokens, 0)
 
@@ -44,13 +52,16 @@ export const loop: Loop = {
     return change
   },
 
-  async *chat({ agent: bot, session, message, system, signal, webSearch, id, onTokens }) {
+  async *chat({ agent: bot, session, message, system, signal, webSearch, id, from, onTokens }) {
     const row = await db.selectFrom('agent').selectAll().where('id', '=', bot.id).executeTakeFirstOrThrow()
     const full = { ...await botContext(row), gateway: gatewayOf(row) }
     const gatewayBot = { id: row.id, owner_id: row.owner_id, net: row.net }
     const known = await sessions.get({ botId: bot.id, key: session })
-    const conversation = await library.conversation({ known, bot: gatewayBot, session })
-    if (String(conversation.id) !== known) await sessions.set({ botId: bot.id, key: session, session: String(conversation.id) })
+    const conversation = await library.conversation({ known, bot: gatewayBot, session, from: known || !from ? null : await sessions.get({ botId: bot.id, key: from }) })
+    const openedId = String(conversation.id)
+    if (openedId !== known) await sessions.set({ botId: bot.id, key: session, session: openedId })
+    else if (!opened.has(openedId)) await conversation.abort(ctx).catch((err: unknown) => log.warn({ event: 'agent.leftover_failed', agent: bot.id, error: messageOf(err) }))
+    opened.add(openedId)
     const search = webSearch && config.modelMode !== 'test' ? searchTool(full.agent.slots.primary) : undefined
     const model = library.model({ botId: bot.id, token: full.token, slots: full.agent.slots, search })
     const instructions = await promptOf({ ctx: full, system })
@@ -70,8 +81,22 @@ export const loop: Loop = {
     const shown = { text: 0, thinking: 0 }
     const tools = new Map<string, string>()
     let submission: Submission | undefined
+    const held: Held[] = []
+    let handing = Promise.resolve()
+    const hand = () => {
+      handing = handing.then(async () => {
+        while (held.length && await admit({ conversation, requestId: `${session}:${held[0].id}:steer`, held: held[0] })) held.shift()
+      }).catch((err: unknown) => log.warn({ event: 'agent.steer_failed', agent: bot.id, error: messageOf(err) }))
+    }
+    const key = `${bot.id}:${session}`
+    const take = (message: Held) => {
+      held.push(message)
+      hand()
+    }
+    working.set(key, take)
     watch.start(async (call) => {
       if (call.kind !== 'value') return
+      if (held.length && (call.value.docs['pi.live'] as LiveState | undefined)?.tools) hand()
       void unstick({ conversation, submission, live: call.value.docs['pi.live'] as LiveState | undefined })
       for (const event of eventsOf({ live: call.value.docs['pi.live'] as LiveState | undefined, entries: call.value.entries, seen, shown, tools })) push(event)
     })
@@ -105,9 +130,25 @@ export const loop: Loop = {
       }
     } finally {
       signal.removeEventListener('abort', stop)
+      if (working.get(key) === take) working.delete(key)
       await watch.stop()
     }
   },
+
+  steer({ agent, session, id, message }) {
+    const take = working.get(`${agent.id}:${session}`)
+    take?.({ id, content: contentOf(message) })
+    return !!take
+  },
+}
+
+async function admit({ conversation, requestId, held: { id, content } }: { conversation: Conversation; requestId: string; held: Held }): Promise<boolean> {
+  return conversation.commit(async (tx) => {
+    const live = await tx.doc(LiveDoc, conversation.id)
+    if (!live.run || !live.tools) return false
+    await conversation.admit(tx, { type: 'input', content, requestId, whenBusy: 'steer', whenIdle: 'reject', entry: { kind: TAKEN, data: { id } } })
+    return true
+  }, ctx)
 }
 
 function envOf(full: BotCtx): { env: Record<string, string>; caVars: Record<string, string>; proxyable: boolean } {
@@ -159,6 +200,13 @@ export function eventsOf({ live, entries, seen, shown, tools }: { live: LiveStat
   for (const entry of entries) {
     if (seen.has(entry.id)) continue
     seen.add(entry.id)
+    if (entry.kind === TAKEN) events.push({ type: 'taken', id: String((entry.data as { id?: unknown } | undefined)?.id) })
+    if (entry.kind === 'pi.tool-result') {
+      const { toolCallId, toolName, isError } = entry.model?.[0] as { toolCallId: string; toolName: string; isError: boolean }
+      if (!isError) continue
+      tools.set(toolCallId, 'failed')
+      events.push({ type: 'tool', progress: { tool: toolName, toolCallId, status: 'failed' } })
+    }
     if (entry.kind !== 'pi.assistant') continue
     finished = true
     const blocks = (entry.model?.[0] as { content?: Block[] } | undefined)?.content ?? []
@@ -176,7 +224,8 @@ export function eventsOf({ live, entries, seen, shown, tools }: { live: LiveStat
   if (live?.generation?.retry) events.push({ type: 'status', text: `The model failed; trying again (${live.generation.retry.error.slice(0, 120)})` })
   for (const slot of live?.tools ?? []) {
     const status = slot.status === 'done' ? 'completed' : 'in_progress'
-    if (tools.get(slot.callId) === status) continue
+    if ([status, 'failed'].includes(tools.get(slot.callId) ?? '')) continue
+    if (slot.name === 'call_tool' && !tools.has(slot.callId)) continue
     tools.set(slot.callId, status)
     events.push({ type: 'tool', progress: { tool: slot.name, toolCallId: slot.callId, status } })
   }

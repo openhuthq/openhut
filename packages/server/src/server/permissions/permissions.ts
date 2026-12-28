@@ -16,7 +16,7 @@ const ANY: Record<Exclude<ToolGroup, 'create'>, { description: string; annotatio
   read: { description: 'Any other lookup', annotations: { readOnlyHint: true } },
   update: { description: 'Any other change', annotations: { readOnlyHint: false, destructiveHint: false } },
   delete: { description: 'Any other delete or overwrite', annotations: { destructiveHint: true } },
-  other: { description: 'Any action the app doesn\'t label' },
+  other: { description: 'Any action the service doesn\'t label' },
 }
 
 const ruleOf = (state: 'allow' | 'ask' | 'deny'): Permission => state === 'allow' ? 'allow' : 'ask'

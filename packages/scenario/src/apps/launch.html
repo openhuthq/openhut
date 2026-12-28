@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Launch checklist</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Cpath%20fill='%231B2A4A'%20d='M0%200h100v100H0z'/%3E%3Crect%20x='26'%20y='27'%20width='48'%20height='51'%20rx='7'%20fill='%23fff'/%3E%3Crect%20x='37'%20y='20'%20width='26'%20height='16'%20rx='6'%20fill='%23fff'%20stroke='%231B2A4A'%20stroke-width='5'/%3E%3Cpath%20d='M38.5%2056.5l8%208%2015-17'%20fill='none'%20stroke='%231B2A4A'%20stroke-width='7.5'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark;--bg:#000;--fg:#fff;--quiet:#a0a0a8;--line:#3a3a3f}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "D-DIN","Inter",system-ui,sans-serif;letter-spacing:.32px;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+main{max-width:848px;margin:0 auto;padding:48px 24px}
+h1{margin:0;font-size:28px;line-height:1.1;letter-spacing:.6px;text-transform:uppercase}
+h2{margin:40px 0 0;padding-bottom:12px;font-size:12px;line-height:1.5;font-weight:400;letter-spacing:1px;text-transform:uppercase;color:var(--quiet)}
+p{margin:8px 0 0;text-wrap:pretty}
+ul,ol{list-style:none;margin:0;padding:0}
+.quiet{color:var(--quiet)}
+.row{border-top:1px solid var(--line)}
+.row:last-child{border-bottom:1px solid var(--line)}
+.status{position:sticky;bottom:0;margin:0;padding:16px 0;background:var(--bg);color:#ff6b6b}
+.status:empty{visibility:hidden}
+progress{display:block;width:100%;height:2px;border:0;appearance:none;background:var(--line);color:var(--fg)}
+progress::-webkit-progress-bar{background:var(--line)}
+progress::-webkit-progress-value{background:var(--fg)}
+progress::-moz-progress-bar{background:var(--fg)}
+.row:first-child{border-top:0}
+label{display:flex;align-items:center;gap:16px;min-height:64px;padding:12px 0;cursor:pointer}
+input{appearance:none;flex:none;display:grid;place-items:center;width:24px;height:24px;margin:0;border:1px solid var(--fg);border-radius:4px;cursor:pointer}
+input:checked{background:var(--fg)}
+input:checked::after{content:"";width:7px;height:13px;margin-top:-3px;border:solid var(--bg);border-width:0 2px 2px 0;transform:rotate(45deg)}
+input:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+input:checked+span{color:var(--quiet)}
+#none{padding:24px 0;border:solid var(--line);border-width:1px 0;margin:0}
+@media (max-width:600px){main{padding:24px 16px}h2{margin-top:32px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Launch checklist</h1>
+<p id="about" class="quiet">For Thursday. Ticks are shared with everyone who can open this.</p>
+<h2 id="count" aria-live="polite">Steps</h2>
+<progress id="progress" aria-labelledby="count" value="0"></progress>
+<ul id="steps" aria-labelledby="count"></ul>
+<p id="none" hidden>No steps yet. To add one, ask the bot that made this app.</p>
+<p id="status" class="status" role="status"></p>
+</main>
+<script>
+const STEPS = [
+  { id: 'announcement', text: 'Write the announcement', done: true },
+  { id: 'signup-page', text: 'Test the sign-up page', done: true },
+  { id: 'pricing-page', text: 'Update the pricing page' },
+  { id: 'support', text: 'Tell support what changed' },
+  { id: 'general', text: 'Post in #general' },
+];
+
+const draft = !origin.startsWith('http'); // a draft inside OpenHut has nowhere to save
+// Saved state holds only what people changed, so new rows in the list above still show up.
+let state, saved, shown, tag, failed = load, redrawn = 0, waiting = [], turn = Promise.resolve();
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const say = text => { $('status').textContent = text; };
+const at = (from, key) => from[key] ?? !!STEPS.find(s => s.id === key).done;
+const json = (value) => JSON.stringify(value ?? null);
+const moved = () => performance.now() - redrawn < 500;
+
+function draw(mine) {
+  if (!mine && document.querySelector(':active')) return setTimeout(draw, 200); // never under a press
+  const now = json(Object.assign({}, saved, ...waiting));
+  if (now === shown) return;
+  if (!mine && state) redrawn = performance.now();
+  render((state = JSON.parse((shown = now))));
+}
+function tell(row, words) {
+  failed = row;
+  say(words);
+}
+async function call(options) {
+  const res = await fetch('/api/shared', { signal: AbortSignal.timeout(9000), ...options });
+  if (!res.ok && res.status !== 412) throw new Error(res.status);
+  if (res.status !== 204) saved = (await res.json()) ?? {};
+  tag = res.headers.get('ETag');
+  return res.ok;
+}
+async function save(key, value, before) {
+  if (!draft && !tag) await call();
+  for (let tries = 0; tries < 50; tries++) {
+    if (at(saved, key) === value) return failed === key && tell(null, '');
+    if (at(saved, key) !== before) return failed === key || tell(save, 'That had already changed, so yours wasn’t saved.');
+    const next = { ...saved, [key]: value };
+    const headers = { 'Content-Type': 'application/json', 'If-Match': tag };
+    if (draft || (await call({ method: 'PUT', headers, body: JSON.stringify(next) }))) saved = next;
+  }
+  throw new Error('busy');
+}
+function change(key, value) {
+  if (!state) return tell(load, 'This hasn’t loaded. Wait a moment or reload the page.');
+  if (failed === save) tell(null, '');
+  const before = at(state, key);
+  waiting.push({ [key]: value });
+  draw(true);
+  turn = turn
+    .then(() => save(key, value, before))
+    .catch(async (error) => {
+      tell(key, error.message === '413' ? 'This app is full. Ask the bot that made it to clear old rows.' : 'That may not have saved. Check it and try again.');
+      tag = null;
+      await call();
+      if (at(saved, key) === value) tell(null, '');
+    })
+    .catch(() => {})
+    .then(() => { waiting.shift(); draw(); });
+}
+function load() {
+  turn = turn
+    .then(() => (draft ? (saved ??= {}) : call()))
+    .then(
+      () => { if (failed === load) tell(null, ''); draw(); },
+      () => { if (!failed || failed === load) tell(load, 'Couldn’t load this. Reload the page.'); },
+    );
+}
+
+const isDone = s => at(state, s.id);
+
+function build() {
+  $('steps').replaceChildren(...STEPS.map(s => el('li', { className: 'row' },
+    el('label', { onclick: e => { if (e.detail && moved()) e.preventDefault(); } }, // someone else just changed a tick under this press
+      el('input', { type: 'checkbox', id: s.id, onchange: e => change(s.id, e.target.checked) }),
+      el('span', {}, s.text)))));
+  $('none').hidden = STEPS.length > 0;
+  $('progress').hidden = !STEPS.length;
+}
+function render() {
+  if (!$('steps').children.length) build();
+  const done = STEPS.filter(isDone).length;
+  for (const s of STEPS) $(s.id).checked = isDone(s);
+  $('progress').max = STEPS.length || 1;
+  $('progress').value = done;
+  $('count').textContent = !STEPS.length ? 'Steps'
+    : done === STEPS.length ? `All ${done} done, ready for Thursday` : `${done} of ${STEPS.length} done`;
+}
+if (draft) $('about').textContent = 'For Thursday. This is a draft, so nothing is saved.';
+addEventListener('focus', load);
+load();
+</script>
+</body>
+</html>

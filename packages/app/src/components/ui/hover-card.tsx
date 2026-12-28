@@ -14,7 +14,7 @@ function HoverCardTrigger(props: PreviewCardPrimitive.Trigger.Props) {
 function HoverCardContent({ className, side = 'bottom', sideOffset = 4, align = 'center', alignOffset = 4, ...props }: PreviewCardPrimitive.Popup.Props & Pick<PreviewCardPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'>) {
   return <PreviewCardPrimitive.Portal data-slot="hover-card-portal">
     <PreviewCardPrimitive.Positioner align={align} alignOffset={alignOffset} side={side} sideOffset={sideOffset} className="isolate z-50">
-      <PreviewCardPrimitive.Popup data-slot="hover-card-content" className={cn('z-50 w-64 origin-(--transform-origin) rounded-lg border border-hair bg-card p-2.5 text-sm text-ink shadow-menu outline-hidden transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0', className as string)} {...props} />
+      <PreviewCardPrimitive.Popup data-slot="hover-card-content" className={cn('z-50 w-64 origin-(--transform-origin) rounded-lg border border-hair bg-card p-2.5 text-sm text-ink shadow-menu outline-hidden pops', className as string)} {...props} />
     </PreviewCardPrimitive.Positioner>
   </PreviewCardPrimitive.Portal>
 }

@@ -128,6 +128,7 @@ test('over HTTP: the owner opens and shares, others get 404 until it is shared, 
   const res = await app.inject({ url: view.src })
   assert.equal(res.body, withNewTabs(page))
   assert.match(res.body, /target="_blank"/)
+  assert.equal(withNewTabs(res.body), res.body)
   assert.equal(res.headers['content-security-policy'], 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals; frame-ancestors \'self\'')
   assert.equal(res.headers['x-content-type-options'], 'nosniff')
   assert.equal(res.headers['cache-control'], 'private, no-cache')

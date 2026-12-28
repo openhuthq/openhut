@@ -4,6 +4,8 @@ import { log } from '../../server/platform/events.ts'
 import { orgScope } from '../../server/platform/org-scope.ts'
 import { recreateHeadlessComputers } from './001-recreate-headless-computers.ts'
 import { mainReports } from './003-main-reports.ts'
+import { answersInMain } from './004-answers-in-main.ts'
+import { appsToConnections } from './005-apps-to-connections.ts'
 import { followDefaultSoul } from './002-follow-default-soul.ts'
 
 export type Migration = { id: string; run(): Promise<void> }
@@ -12,6 +14,8 @@ export const MIGRATIONS: Migration[] = [
   recreateHeadlessComputers,
   followDefaultSoul,
   mainReports,
+  answersInMain,
+  appsToConnections,
 ]
 
 export async function runMigrations(list: Migration[] = MIGRATIONS): Promise<void> {

@@ -8,17 +8,21 @@ import { threadService } from '../../server/threads/thread-service.ts'
 import { askOf } from '../coders/index.ts'
 import { nameOf } from '../coders/adapters.ts'
 import { delegations } from '../delegations/service.ts'
+import { checkText, readChecks } from './checks.ts'
 
 const DM_RULES = `## One conversation
 
-Answer in the current conversation. For longer work call update_thread here and share meaningful milestones. When coding help is needed, delegate directly to the coder once. Keep the person informed and take responsibility for approvals. Continue the same task for corrections. If several tasks match, ask which one. A private follow-up about an external conversation is not permission to publish there.`
+Answer in the current conversation. For longer work call update_thread here: the person sees the current step, so answer once, when there is a result. When coding help is needed, delegate directly to the coder once. Take responsibility for approvals. Continue the same task for corrections. If several tasks match, ask which one. A private follow-up about an external conversation is not permission to publish there.`
 
-const GUIDE = `Use delegate to start one worker on the task you own.
+const GUIDE = `Use delegate to read an existing GitHub check or start one worker on the task you own.
+- For "strix" or "decepticon", send only to, repo (OWNER/REPO) and sha (full commit SHA). For a GitHub push, use the event's after field. This returns published GitHub checks immediately. Report the publisher, status and link. A matching job name alone does not verify the publisher. Missing or skipped checks never mean a scan passed. This lookup never starts a scan.
+
+For coding work, choose a worker.
 - to "claude", "codex" or "gemini": Claude Code, Codex or Gemini works on your computer in cwd, the folder it works in. args adds its own command-line flags, like ["--model", "opus"]. It shows as a card in your thread as it goes. When the person names one, use it, even for a small edit. Read the diff before you call it done.
-- Claude Code and Codex can use your connected apps themselves, with your permissions: name the app in the brief instead of pasting what's in it. They can't use your other OpenHut tools, and Gemini has neither.
-- It returns at once. Don't wait, sleep or poll: end your turn. For app work you review the result in Main. Tell the person what changed, what you checked, and what still needs action. Channel work stays in its original conversation.
-- id checks one. id with message sends more instructions to it (a run carries on in its session). Keep planning, implementation, review and merge for one task in its original thread. For follow-ups like "implement it" or "merge it", use that task's id and message; list_work shows your threads. If you are already in that task's thread, continue here. If the target is unclear, ask which task. id with stop: true stops it.
-- A new brief to "claude", "codex" or "gemini" from a thread that already has a run carries on that run, in the same session and folder. Pass fresh: true for unrelated work.
+- Claude Code and Codex can use your connections themselves, with your permissions: name the connection in the brief instead of pasting what's in it. They can't use your other OpenHut tools, and Gemini has neither.
+- It returns at once. Don't wait, sleep or poll: end your turn. For work from your chat the result comes back to that chat: review it, then tell the person. Channel work stays in its original conversation.
+- id checks one. id with message sends more instructions to it (a run carries on in its session). Keep planning, implementation, review and merge for one task in its original thread. For follow-ups like "implement it" or "merge it", use that task's id and message; list_work shows the ids of recent ones. If you are already in that task's thread, continue here. If the target is unclear, ask which task. id with stop: true stops it.
+- A new brief to "claude", "codex" or "gemini" from a thread with a run from the last day carries on that run, in the same session and folder. Pass fresh: true for unrelated work.
 - Never start claude, codex or gemini in the terminal: only delegate shows its work.
 - If a run made a page, publish it with publish_artifact and run set to its thread id, so the page shows in that thread.`
 
@@ -35,13 +39,15 @@ const TITLE_CHARS = 40
 
 export const delegate = definePlugin({
   name: 'delegate',
-  skill: { description: 'Start a thread for a task, hand work to Claude Code, Codex or Gemini, and check, steer or stop it.', guide: GUIDE },
+  skill: { description: 'Delegate to Claude Code, Codex or Gemini, or read Strix and Decepticon checks on a GitHub commit.', guide: GUIDE },
   bot: () => ({ instructions: DM_RULES }),
   tools: {
     delegate: defineTool({
-      description: 'Start a coder ("claude", "codex" or "gemini"), or pass an id to check, steer or stop one.',
+      description: 'Read existing GitHub checks ("strix" or "decepticon"), start a coder ("claude", "codex" or "gemini"), or check, steer or stop a coder by id.',
       input: {
-        to: z.string().min(1).max(60).optional().describe('"claude", "codex" or "gemini". Needed to start one.'),
+        to: z.string().min(1).max(60).optional().describe('"claude", "codex" or "gemini" for coding. "strix" or "decepticon" for read-only GitHub checks.'),
+        repo: z.string().max(140).optional().describe('For strix or decepticon, the GitHub repository as OWNER/REPO.'),
+        sha: z.string().max(40).optional().describe('For strix or decepticon, the full GitHub commit SHA.'),
         brief: z.string().min(1).max(4000).optional().describe('The goal, how to check it\'s done and the facts it needs: it can\'t see this chat.'),
         title: z.string().trim().min(1).max(TITLE_CHARS).optional().describe(`Needed to start one: a short name, 2 to 4 words, at most ${TITLE_CHARS} characters, like "Thread search".`),
         cwd: z.string().max(500).optional().describe('For claude, codex or gemini: the folder it works in, like ~/openhut.'),
@@ -52,7 +58,7 @@ export const delegate = definePlugin({
         fresh: z.boolean().optional().describe('Start a new coder session even if this thread already has one.'),
         description: AskDescription.optional(),
       },
-      run: async ({ to, brief, title, cwd, args = [], id, message, stop, fresh }, { bot, origin }) => {
+      run: async ({ to, repo, sha, brief, title, cwd, args = [], id, message, stop, fresh }, { bot, origin }) => {
         const here = await threadService.callerThread({ botId: bot.id, origin })
         const turn = await threadService.turnOf({ botId: bot.id, origin })
         if (turn?.privateTask) {
@@ -61,19 +67,29 @@ export const delegate = definePlugin({
           if (target.place) return 'Keep the external conversation read-only. Answer privately here.'
           if (id && !await db.selectFrom('delegation').select('thread_id').where('parent_id', '=', turn.taskId).where('thread_id', '=', id).executeTakeFirst()) return 'That worker is outside the selected task.'
         }
-        if (id) return stop ? delegations.stop({ botId: bot.id, id }) : delegations.steer({ botId: bot.id, id, message, privateDraft: turn?.privateTask })
-        if (!to || !brief || !title) return 'To start one, send to ("claude", "codex" or "gemini"), a short title and brief. To check one, send its id.'
-        const where = to.trim().toLowerCase()
+        const where = to?.trim().toLowerCase()
+        if (where === 'strix' || where === 'decepticon') {
+          if (!repo || !sha || id || message || stop || fresh || cwd || args.length || brief || title) return 'For read-only GitHub checks, send only to, repo (OWNER/REPO) and sha (full commit SHA). This does not start a scan.'
+          const report = await readChecks({ botId: bot.id, to: where, repo, sha })
+          if (typeof report === 'string') return report
+          if (turn) {
+            turn.checks ??= new Map()
+            turn.checks.set(`${where}:${repo.toLowerCase()}:${sha.toLowerCase()}`, report)
+          }
+          return checkText(report)
+        }
+        if (repo || sha) return 'Use repo and sha with to "strix" or "decepticon" to read GitHub checks.'
+        if (id) return stop ? delegations.stop({ botId: bot.id, id }) : delegations.steer({ botId: bot.id, id, message, person: turn?.person, privateDraft: turn?.privateTask })
+        if (!where || !brief || !title) return 'To start one, send to ("claude", "codex" or "gemini"), a short title and brief. To check one, send its id.'
         const inDm = here === bot.id
         if (isCoder(where)) {
           if (!cwd) return 'Give cwd, the folder it works in.'
           const parentId = inDm ? await threadService.threadFor({ botId: bot.id, origin, title }) : here
-          const carried = fresh ? undefined : await delegations.carryOn({ botId: bot.id, parentId, privateDraft: turn?.privateTask, coder: where, brief })
+          const carried = await delegations.carryOn({ botId: bot.id, parentId, fresh, person: turn?.person, privateDraft: turn?.privateTask, coder: where, brief })
           if (carried) return carried
           const off = await offFor({ bot, coder: where, origin })
           if (off) return off
-          const started = await delegations.run({ botId: bot.id, parentId, privateDraft: turn?.privateTask, coder: where, brief, title, cwd, flags: flagsOf({ coder: where, args }) })
-          return inDm ? `${started} Give a short update here, including the first concrete step.` : started
+          return delegations.run({ botId: bot.id, parentId, privateDraft: turn?.privateTask, coder: where, brief, title, cwd, flags: flagsOf({ coder: where, args }) })
         }
         if (where !== 'thread') return `delegate can't hand work to ${to}. Tag @${to} in your reply to hand it over.`
         if (!inDm) return 'You\'re already in a thread. Do the work here.'

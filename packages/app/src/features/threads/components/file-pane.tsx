@@ -78,7 +78,7 @@ export function FilePane({ botId, botName, asleep, threadId, path, sheet, still,
         ? <LoadingState failed icon={File01Icon} line={`Couldn’t play ${name}`} sub={probe.isSuccess || probe.isError ? unplayable({ name, error: probe.error }) : undefined} onRetry={() => { probe.reset(); setBroken(false) }} />
         : <div className="absolute inset-0 flex items-center justify-center p-6">{video
           ? <video key={path} src={withBase(url)} controls playsInline preload="metadata" onError={() => { setBroken(true); probe.mutate() }} className="block max-h-full max-w-full rounded-lg" />
-          : <div className="flex flex-col items-center gap-4"><span className="grid size-20 place-items-center rounded-2xl bg-soft text-mute"><I icon={MusicNote01Icon} size={32} /></span><AudioPlayer key={path} src={withBase(url)} name={name} onError={() => { setBroken(true); probe.mutate() }} /></div>}</div>)}
+          : <div className="flex flex-col items-center gap-4"><span className="grid size-20 place-items-center rounded-lg bg-soft text-mute"><I icon={MusicNote01Icon} size={32} /></span><AudioPlayer key={path} src={withBase(url)} name={name} onError={() => { setBroken(true); probe.mutate() }} /></div>}</div>)}
       {!media && file.isPending && <LoadingState icon={File01Icon} line={`Loading ${name}…`} />}
       {file.error && !waking && <LoadingState failed icon={File01Icon} line={`Couldn’t load ${name}`} sub={file.error.message} onRetry={() => void file.refetch()} />}
       {data?.kind === 'image' && <div className="grid min-h-full place-items-center p-6"><img src={data.url} alt={name} className="block max-h-full max-w-full rounded-lg object-contain" /></div>}

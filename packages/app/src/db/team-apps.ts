@@ -11,7 +11,7 @@ export const app = {
 }
 const directory = z.object({
   base: z.nullable(z.string()),
-  apps: z.array(z.object({ ...app, artifact: z.optional(z.string()), slug: z.string() })),
+  apps: z.array(z.object({ ...app, artifact: z.optional(z.string()), slug: z.string(), icon: z.nullable(z.string()) })),
 })
 
 export function useTeamApps(enabled = true) {
@@ -21,7 +21,6 @@ export function useTeamApps(enabled = true) {
     queryFn: () => request({ schema: directory, path: '/api/team-apps/' }),
     retry: false,
     refetchOnWindowFocus: true,
-    gcTime: 0,
   })
 }
 

@@ -23,6 +23,24 @@ test('a streamed reply becomes deltas, tool calls and finished tools, each once'
   assert.deepEqual(step({}, [{ id: 5, kind: 'pi.assistant', model: [] }]), [])
 })
 
+test('a tool whose result is an error is reported as failed, never as completed', () => {
+  const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map([['c1', 'in_progress'], ['c2', 'in_progress']]) }
+  const slot = (callId: string) => ({ callId, name: 'terminal', status: 'done' })
+  const result = (id: number, toolCallId: string, isError: boolean) => ({ id, kind: 'pi.tool-result', model: [{ role: 'toolResult', toolCallId, toolName: 'terminal', isError }] })
+  const live = { tools: [slot('c1'), slot('c2')] } as never
+  const ended = (toolCallId: string, status: string) => ({ type: 'tool', progress: { tool: 'terminal', toolCallId, status } })
+  assert.deepEqual(eventsOf({ ...state, live, entries: [result(1, 'c1', true), result(2, 'c2', false)] as never }), [ended('c1', 'failed'), ended('c2', 'completed')])
+  assert.deepEqual(eventsOf({ ...state, live, entries: [] }), [])
+})
+
+test('a tool call that runs before its reply is saved waits for the name of what it calls', () => {
+  const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map<string, string>() }
+  const live = { tools: [{ callId: 'c1', name: 'call_tool', status: 'running' }] } as never
+  assert.deepEqual(eventsOf({ ...state, live, entries: [] }), [])
+  const saved = { id: 1, kind: 'pi.assistant', model: [{ content: [{ type: 'toolCall', id: 'c1', name: 'call_tool', arguments: { name: 'send_card', arguments: {} } }] }] }
+  assert.deepEqual(eventsOf({ ...state, live, entries: [saved] as never }).map((event) => event.type === 'tool' && [(event.progress as { status: string }).status, (event.progress as { label?: string }).label]), [['pending', 'send_card'], ['in_progress', undefined]])
+})
+
 test('a finished reply that lands with its last fragment is shown once', () => {
   const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map<string, string>() }
   const message = { content: [{ type: 'text', text: 'Hi there' }] }

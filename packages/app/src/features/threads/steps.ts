@@ -2,12 +2,12 @@ import type { ChatCall, ToolCall, ToolProgress, Work } from '@openhut/common/thr
 import type { BotLive } from '@openhut/common/live.ts'
 import { LIVE_WORD } from './stage.ts'
 import { toolLabel } from '../../lib/tool-label.ts'
-import { durationOf, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
+import { durationOf, plainStep, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
 
-export { durationOf, summaryOf, troubleOf }
+export { durationOf, plainStep, summaryOf, troubleOf }
 
 type Step = { key: string; tool: string; title: string; detail?: string; count: number; done: boolean; call?: ChatCall }
-export type StepKind = 'code' | 'web' | 'file' | 'memory' | 'app' | 'find' | 'task' | 'other'
+export type StepKind = 'code' | 'web' | 'file' | 'memory' | 'connection' | 'find' | 'task' | 'other'
 
 export function stepsOf(events: ToolProgress[]): Step[] {
   const steps: Step[] = []
@@ -49,7 +49,7 @@ export function orbOf(tool: string): 'searching' | 'working' {
 
 export function kindOf(tool: string): StepKind {
   if (/(^|_)(create|update|list|get)_tasks?$/.test(tool)) return 'task'
-  if (/call_tool/.test(tool)) return 'app'
+  if (/call_tool/.test(tool)) return 'connection'
   if (/code|terminal|process|shell/.test(tool)) return 'code'
   if (/web|browser|url|fetch/.test(tool)) return 'web'
   if (/list_tools|describe_tool|search/.test(tool)) return 'find'
@@ -91,9 +91,9 @@ export function splitLive({ work, live }: { work: Work; live: boolean }): { fini
 
 export function workSummary(work: Work, now?: ToolCall) {
   const { failed, blocked } = troubleOf(work)
-  const title = now?.label ?? summaryOf(work)
+  const title = now ? plainStep(now).label : summaryOf({ ...work, calls: work.calls.map(plainStep) })
   const count = now && work.calls.length > 1 ? `${work.calls.length} steps` : undefined
-  const duration = work.ms > 10_000 ? durationOf(work.ms) : undefined
+  const duration = work.ms >= 1000 ? durationOf(work.ms) : undefined
   const trouble = [failed && `${failed} failed`, blocked && `${blocked} blocked`].filter(Boolean).join(' · ')
   const label = [title, count, duration, trouble].filter(Boolean).join(' · ')
   return { title, count, duration, trouble, label }
@@ -125,10 +125,6 @@ export const CUT_OFF = 'This reply stopped before it finished. Ask again.'
 export function endedWork(work: Work): Work {
   if (!work.calls.some((call) => call.status === 'running')) return work
   return { ...work, error: work.error ?? CUT_OFF, calls: work.calls.map((call) => call.status === 'running' ? { ...call, status: 'failed' as const } : call) }
-}
-
-export function errorUnder({ work, answered }: { work: Work | undefined; answered: boolean }): string | undefined {
-  return answered && work?.calls.length ? undefined : work?.error
 }
 
 export function legacyWork({ events, calls }: { events: ToolProgress[]; calls: ChatCall[] }): Work | undefined {

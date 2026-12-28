@@ -147,7 +147,7 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
     summary text not null default '', face text, profile text, featured boolean not null default false,
     model text not null default 'claude:sonnet', fallback_model text, helper_models text not null default '{}',
     net integer unique not null check (net between 1 and 250), code_execution boolean not null default true,
-    web_browser boolean not null default false, browser_profile_id text, coders text[] not null default '{}', shared boolean not null default false, auto_archive_days integer default 1,
+    web_browser boolean not null default false, browser_profile_id text, coders text[] not null default '{}', shared boolean not null default false,
     awake boolean not null default false, channel_key text not null, token_epoch integer not null default 0,
     compute_usd real not null default 0, compute_seconds integer, compute_billed numeric not null default 0,
     compute_sent numeric not null default 0, compute_box text, compute_before_usd real not null default 0, compute_before_seconds integer not null default 0, last_active_at timestamptz, created_at timestamptz not null default now())`.execute(db)
@@ -166,7 +166,7 @@ const createAll = (): Promise<void> => orgScope.everywhere(async () => {
     id text primary key, thread_id text not null, body text not null, session text, created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists template (
     id text primary key, agent_id text not null unique, name text not null, face text, summary text not null, instructions text not null,
-    apps text[] not null default '{}', shared_by text not null, created_at timestamptz not null default now())`.execute(db)
+    connections text[] not null default '{}', shared_by text not null, created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists memory (
     agent_id text primary key references agent(id) on delete cascade, entries text[] not null default '{}', updated_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists chat_file (

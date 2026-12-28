@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { askDetails, changedLines, lineDiff, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, webhookOf } from '../../src/lib/asks.ts'
+import type { Ask } from '@openhut/common/asks/ask.ts'
+import { answeredBy, changedLines, lineDiff, mayAnswer, outcomeOf, toolAnswer, toolChoices, undoable, waitingFor } from '../../src/lib/asks.ts'
 
 test('update_self shows the instructions diff: removed lines struck, new lines added, kept lines plain', () => {
   assert.deepEqual(lineDiff({ before: '# Dev\nAnswer briefly.\n', after: '# Dev\nWatch the inbox.' }), [
@@ -22,38 +23,36 @@ test('update_self lists only the changed lines and counts them, hiding the kept 
 test('call_tool warns that a destructive action can\'t be undone and still offers Always allow', () => {
   assert.equal(undoable({ input: { tool: 'run', destructive: true } }), true)
   assert.equal(undoable({ input: { tool: 'delete_issue' } }), false)
-  assert.deepEqual(toolChoices(), ['once', 'always', 'decline'])
+  assert.deepEqual(toolChoices(), ['once', 'decline', 'always'])
 })
 
-test('add_webhook finds the newest webhook with the asked name, once approved', () => {
-  const webhooks = [{ id: 'wh_1', name: 'Alerts' }, { id: 'wh_2', name: 'Other' }, { id: 'wh_3', name: 'Alerts' }]
-  assert.equal(webhookOf({ ask: { status: 'done', input: { name: 'Alerts' } }, webhooks })?.id, 'wh_3')
-  assert.equal(webhookOf({ ask: { status: 'open', input: { name: 'Alerts' } }, webhooks }), undefined)
-})
-
-test('call_tool: Always allow approves and sets the permission to Always', () => {
+test('call_tool: Always allow approves for good, Allow once approves this time, Decline declines', () => {
   assert.deepEqual(toolAnswer('always'), { verb: 'approvals', body: { answer: { always: true } } })
-  assert.equal(toolOutcome({ status: 'done', input: { always: true } }), 'Always allowed')
-})
-
-test('call_tool: Allow approves once and leaves the permission alone', () => {
   assert.deepEqual(toolAnswer('once'), { verb: 'approvals', body: { answer: { always: false } } })
-  assert.equal(toolOutcome({ status: 'done', input: { always: false } }), 'Allowed once')
-})
-
-test('call_tool: Not now declines', () => {
   assert.deepEqual(toolAnswer('decline'), { verb: 'declines', body: {} })
-  assert.equal(toolOutcome({ status: 'declined', input: {} }), 'Declined')
-  assert.equal(toolOutcome({ status: 'open', input: {} }), undefined)
 })
 
-test('call_tool details: the raw tool id, then its arguments', () => {
-  assert.deepEqual(toolDetails({ input: { name: 'github_git_push', tool: 'git_push', arguments: {} } }), ['github_git_push'])
-  assert.deepEqual(toolDetails({ input: { name: 'mcp_db', arguments: { id: 'x' } } }), ['mcp_db', 'id: x'])
-  assert.deepEqual(toolDetails({ input: { name: 'slack_post', arguments: { text: 'Hi\nthere', to: ['#ops'] } } }), ['slack_post', 'text: Hi', 'there', 'to: [', '  "#ops"', ']'])
+test('an answered request says how it ended, in the same words everywhere', () => {
+  const ended = (given: Partial<Parameters<typeof outcomeOf>[0]>) => outcomeOf({ kind: 'send_card', status: 'done', note: null, input: {}, ...given })
+  assert.equal(ended({ status: 'open' }), undefined)
+  assert.deepEqual([ended({ note: 'Use blue' }), ended({}), ended({ kind: 'add_connection' }), ended({ kind: 'add_webhook' })], ['Use blue', 'Answered', 'Connected', 'Approved'])
+  assert.deepEqual([ended({ kind: 'call_tool' }), ended({ kind: 'call_tool', input: { always: true } })], ['Allowed once', 'Always allowed'])
+  assert.deepEqual([ended({ status: 'declined' }), ended({ status: 'declined', note: 'Make it shorter' }), ended({ status: 'expired' })], ['Declined', 'Declined: Make it shorter', 'Expired'])
 })
 
-test('an ask card lists what the person needs to judge, never internal ids', () => {
-  const shown = askDetails({ input: { threadId: 'ag_eggchief', connectionId: 'cn_1', id: 'x', repo: 'acme/api', name: 'Draft', note: undefined }, fields: ['name'] })
-  assert.deepEqual(shown, [['repo', 'acme/api']])
+test('an answer shows its own words on the tap, before the server replies', () => {
+  const ask = { id: 'ask_1', kind: 'send_card', status: 'open', yours: true, note: null, input: { title: 'Which colour?' } } as unknown as Ask
+  const said = (verb: 'approvals' | 'declines', body: object) => outcomeOf({ ...ask, ...answeredBy({ verb, body })(ask) })
+  assert.equal(said('approvals', { answer: { reply: 'Use blue' } }), 'Use blue')
+  assert.equal(said('declines', { note: 'Ask me on Monday' }), 'Declined: Ask me on Monday')
+  assert.deepEqual(answeredBy({ verb: 'approvals', body: { answer: { always: true } } })(ask).input, { title: 'Which colour?', always: true })
+})
+
+test('the server says who may answer a question, and the bot decides only when it did not', () => {
+  const may = (yours: boolean | undefined, canEdit: boolean, anyone = false) => mayAnswer({ bot: { canEdit }, ask: { yours, anyone } })
+  assert.equal(may(true, false), true)
+  assert.equal(may(false, true), false)
+  assert.deepEqual([may(undefined, true), may(undefined, false), may(undefined, false, true)], [true, false, true])
+  const waiting = (owner: string | null, anyone = false) => waitingFor({ bot: { name: 'Ops', owner }, ask: { anyone }, nameOf: () => 'Maya' })
+  assert.deepEqual([waiting('maya@acme.example'), waiting(null), waiting(null, true)], ['Waiting for Maya', 'Waiting for Ops’s owner', 'Waiting for the person who was asked'])
 })

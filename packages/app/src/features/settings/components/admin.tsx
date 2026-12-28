@@ -5,9 +5,8 @@ import { AllowedDomains, type InstallSettings } from '@openhut/common/team/team.
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
-import { ErrorNote } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { BoneRows, Line, Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
 import { Busy } from '@/components/status'
@@ -24,11 +23,10 @@ import { Feedback } from '@/components/feedback'
 import { useInstallSettings, useUpdateInstallSettings } from '@/db/install-settings'
 import { useTestEmail } from '@/features/settings/api/admin'
 
-const PHONE_SWITCH = 'phone:data-[size=default]:h-7 phone:data-[size=default]:w-12 phone:after:-inset-y-2.5 phone:[&>[data-slot=switch-thumb]]:size-6'
 
-const APP_BONES = [{ icon: <Glyph name="google_sign_in" size={20} />, title: 'Google', note: 'Gmail, Drive and Calendar', action: 'button' }] as const
+const CONNECTION_BONES = [{ icon: <Glyph name="google_sign_in" size={20} />, title: 'Google', note: 'Gmail, Drive and Calendar', action: 'button' }] as const
 const SETUP_BONES = [
-  { icon: <I icon={SquareLock02Icon} size={20} className="text-hue-violet" />, title: 'Sign-in', note: 'Any email domain', action: 'button' },
+  { icon: <I icon={SquareLock02Icon} size={20} className="text-hue-violet" />, title: 'Sign-in', note: 'Any email', action: 'button' },
   { icon: <I icon={Globe02Icon} size={20} className="text-hue-slate" />, title: 'Address', note: 'https://bots.example.com', action: 'button' },
   { icon: <I icon={Mail01Icon} size={20} className="text-hue-blue" />, title: 'Email', note: 'smtp.example.com:587', action: 'button' },
   { icon: <I icon={Analytics01Icon} size={20} className="text-hue-green" />, title: 'Share usage data', note: 'Includes your agent count and team name or work email domain', action: 'button' },
@@ -41,39 +39,39 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
   const opened = useOpen()
   const [asking, setAsking] = useState(false)
   const data = settings.data
-  if (!data && settings.error) return <ErrorNote message={settings.error.message} />
-  if (!data) return <><Section title="Apps"><Rows>{githubRow}<BoneRows rows={APP_BONES} /></Rows></Section><Section title="Setup"><SettingsSkeleton rows={SETUP_BONES} /></Section></>
+  if (!data && settings.error) return <LoadError of={settings} />
+  if (!data) return <><Section title="Connections"><Rows>{githubRow}<BoneRows rows={CONNECTION_BONES} /></Rows></Section><Section title="Setup"><SettingsSkeleton rows={SETUP_BONES} /></Section></>
   const hostname = telemetryHostname(data.address.url)
   const until = data.address.certificateUntil
   const https = until ? `Certificate until ${longDate.format(new Date(until))}` : 'No certificate yet'
   const edit = (step: string, label: string) => <Button size="sm" variant="ghost" data-admin-step={step} onClick={() => open(step)}>{label}</Button>
   return <>
-  <Section title="Apps">
+  <Section title="Connections">
     <Rows>
       {githubRow}
-      <Row icon={<Glyph name="google_sign_in" size={20} />} title="Google" note={data.google.set ? <Line>Gmail, Drive and Calendar{data.google.signIn && ', and sign-in'}</Line> : 'Not set up'}>{edit('google-sign-in', data.google.set ? 'Edit' : 'Set up')}</Row>
+      <Row icon={<Glyph name="google_sign_in" size={20} />} title="Google" note={data.google.set ? <Line>Gmail, Drive and Calendar{data.google.signIn && ', and sign-in'}</Line> : 'Gmail, Drive and Calendar'}>{edit('google-sign-in', data.google.set ? 'Edit' : 'Set up')}</Row>
     </Rows>
   </Section>
   <Section title="Setup">
   <Rows>
-    <Row icon={<I icon={SquareLock02Icon} size={20} className="text-hue-violet" />} title="Sign-in" note={<Line>{`${data.allowedDomains.length === 0 ? 'Any email domain' : data.allowedDomains.length === 1 ? data.allowedDomains[0] : `${data.allowedDomains.length} email domains`} · Passwords ${data.passwordSignIn ? 'on' : 'off'}`}</Line>}>{edit('sign-in', 'Edit')}</Row>
+    <Row icon={<I icon={SquareLock02Icon} size={20} className="text-hue-violet" />} title="Sign-in" note={`${data.allowedDomains.length === 0 ? 'Any email' : data.allowedDomains.length === 1 ? data.allowedDomains[0] : `${data.allowedDomains.length} email domains`} · Passwords ${data.passwordSignIn ? 'on' : 'off'}`}>{edit('sign-in', 'Edit')}</Row>
     <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-slate" />} title="Address" note={data.address.url ? <Line>{`${data.address.url} · ${data.address.proxy ? 'HTTPS by your proxy' : https}`}</Line> : 'Not set'}>{edit('address', 'Edit')}</Row>
-    <Row icon={<I icon={Mail01Icon} size={20} className="text-hue-blue" />} title="Email" note={data.smtp.set ? <Line>{`${data.smtp.host}:${data.smtp.port} · from ${data.smtp.from}`}</Line> : 'Not set up'}>{edit('email', data.smtp.set ? 'Edit' : 'Set up')}</Row>
+    <Row icon={<I icon={Mail01Icon} size={20} className="text-hue-blue" />} title="Email" note={data.smtp.set ? <Line>{`${data.smtp.host}:${data.smtp.port} · from ${data.smtp.from}`}</Line> : 'Sends sign-in links and invites'}>{edit('email', data.smtp.set ? 'Edit' : 'Set up')}</Row>
     <Row icon={<I icon={Analytics01Icon} size={20} className="text-hue-green" />} title="Share usage data" note={data.usageData ? 'Includes your agent count and team name or work email domain' : 'Off'}>
-      <Switch className={PHONE_SWITCH} disabled={update.isPending} checked={data.usageData} aria-label="Share usage data" onCheckedChange={(on) => on ? setAsking(true) : update.mutate({ usageData: false })} />
+      <Switch disabled={update.isPending} checked={data.usageData} aria-label="Share usage data" onCheckedChange={(on) => on ? setAsking(true) : update.mutate({ usageData: false })} />
     </Row>
     {data.usageData && hostname && <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-slate" />} title="Include server hostname" note={`Send ${hostname} to openhut.dev now and with usage events`}>
-      <Switch className={PHONE_SWITCH} disabled={update.isPending} checked={data.shareHostname} aria-label="Include server hostname" onCheckedChange={(on) => update.mutate({ shareHostname: on ? hostname : null })} />
+      <Switch disabled={update.isPending} checked={data.shareHostname} aria-label="Include server hostname" onCheckedChange={(on) => update.mutate({ shareHostname: on ? hostname : null })} />
     </Row>}
     {asking && <ShareDialog busy={update.isPending} onClose={() => setAsking(false)} onShare={() => update.mutate({ usageData: true }, { onSettled: () => setAsking(false) })} />}
-    <Feedback className="px-3 py-2" error={update.error} message="Couldn’t change usage sharing. Check the switch and try again." />
+    <Feedback className="px-2.5 py-2 phone:px-4" error={update.error} message="Couldn’t change usage sharing. Check the switch and try again." />
     {opened === 'sign-in' && <SignInSheet settings={data} />}
     {opened === 'address' && <AddressSheet settings={data} />}
     {opened === 'google-sign-in' && <GoogleSignInSheet settings={data} />}
     {opened === 'email' && <SmtpSheet settings={data} />}
     {githubDialog(<label className="flex flex-wrap items-center gap-3 border-t border-hair pt-4">
       <span className="grid min-w-0 flex-1 gap-0.5"><span className="text-caption text-ink">Sign bots’ work</span><span className="text-xs text-mute">{data.githubFooter ? 'Adds “Opened by <bot>, an AI bot” under their pull requests, issues and first comments' : 'Off · no footer'}</span></span>
-      <Switch className={PHONE_SWITCH} disabled={footer.isPending} checked={data.githubFooter} aria-label="Sign bots’ work on GitHub" onCheckedChange={(on) => footer.mutate({ githubFooter: on })} />
+      <Switch disabled={footer.isPending} checked={data.githubFooter} aria-label="Sign bots’ work on GitHub" onCheckedChange={(on) => footer.mutate({ githubFooter: on })} />
       <Feedback className="basis-full" error={footer.error} message="Couldn’t change the GitHub signature. Check the switch and try again." />
     </label>)}
   </Rows>
@@ -82,9 +80,8 @@ export function AdminSettings({ githubRow, githubDialog }: { githubRow: ReactNod
 }
 
 function ShareDialog({ busy, onClose, onShare }: { busy: boolean; onClose: () => void; onShare: () => void }) {
-  return <DialogCard phoneTitle="Share usage data with openhut.dev?" onClose={onClose} className="w-[440px] gap-4 p-6 whitespace-normal phone:px-4">
-    <DialogTitle className="text-base font-medium phone:hidden">Share usage data with openhut.dev?</DialogTitle>
-    <p>Shares how many agents you have and your team name. If the name is blank, OpenHut shares the owner’s work email domain instead.</p>
+  return <DialogCard title="Share usage data with openhut.dev?" onClose={onClose} className="w-[440px]">
+    <p className="m-0">Shares how many agents you have and your team name. If the name is blank, OpenHut shares the owner’s work email domain instead.</p>
     <div className="flex justify-end gap-2"><Button variant="secondary" disabled={busy} onClick={onClose}>Keep it off</Button><Button disabled={busy} onClick={onShare}>Share</Button></div>
   </DialogCard>
 }
@@ -114,7 +111,7 @@ function SignInSheet({ settings }: { settings: InstallSettings }) {
         <span className="text-sm font-medium text-ink">Email and password</span>
         <span className="text-caption text-mute">{alternatives ? `People can ${password ? 'also ' : ''}sign in with ${alternatives}.` : 'Set up Google sign-in or email links before turning this off.'}</span>
       </span>
-      <Switch className={PHONE_SWITCH} checked={password} disabled={!alternatives || update.isPending} aria-label="Email and password" onCheckedChange={setPassword} />
+      <Switch checked={password} disabled={!alternatives || update.isPending} aria-label="Email and password" onCheckedChange={setPassword} />
     </label>
   </SetupSheet>
 }
@@ -173,12 +170,10 @@ function SmtpSheet({ settings }: { settings: InstallSettings }) {
     <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2.5">
       <Field label="Host" error={fieldError(error, 'smtpHost')}><Input mono name="smtpHost" required defaultValue={smtp.host ?? ''} placeholder="e.g. smtp.example.com" autoComplete="off" /></Field>
       <Field label="Port" error={fieldError(error, 'smtpPort')}><Input mono name="smtpPort" defaultValue={String(smtp.port ?? 587)} inputMode="numeric" autoComplete="off" /></Field>
-      <Field label="Username"><Input mono name="smtpUser" defaultValue={smtp.user ?? ''} placeholder="e.g. apikey" autoComplete="off" /></Field>
-      <span />
-      <Field label="Password"><Input mono name="smtpPassword" type="password" placeholder={smtp.set ? 'Unchanged' : '••••••••'} autoComplete="off" /></Field>
-      <span />
-      <Field label="From address" error={fieldError(error, 'smtpFrom')}><Input name="smtpFrom" type="email" required defaultValue={smtp.from ?? ''} placeholder="openhut@example.com" autoComplete="off" /></Field>
     </div>
+    <Field label="Username"><Input mono name="smtpUser" defaultValue={smtp.user ?? ''} placeholder="e.g. apikey" autoComplete="off" /></Field>
+    <Field label="Password"><Input mono name="smtpPassword" type="password" placeholder={smtp.set ? 'Unchanged' : '••••••••'} autoComplete="off" /></Field>
+    <Field label="From address" error={fieldError(error, 'smtpFrom')}><Input name="smtpFrom" type="email" required defaultValue={smtp.from ?? ''} placeholder="openhut@example.com" autoComplete="off" /></Field>
     {phone && testButton}
     <Feedback error={test.error} message="Couldn’t send the test email. Check your email settings and try again." />
     {test.data && <Feedback message={`Test email sent. Check ${test.data.to}, including spam.`} />}

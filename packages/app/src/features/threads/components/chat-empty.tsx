@@ -9,8 +9,7 @@ import { useIsAdmin } from '@/db/people'
 import { botState } from '@/components/status-badge'
 import { useUpdateBot } from '@/db/bots'
 import { Face } from '@/components/bot-face'
-import { useSavedChats } from '@/db/threads'
-import { botPath, threadRoute } from '@/config/paths'
+import { botPath } from '@/config/paths'
 import { Feedback } from '@/components/feedback'
 
 export function ChatEmpty({ bot }: { bot: Bot }) {
@@ -41,21 +40,11 @@ function ModelStep({ bot }: { bot: Bot }) {
 }
 
 export function Welcome({ bot, children }: { bot: Bot; children?: ReactNode }) {
-  const saved = useSavedChats(bot.id)
   return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span className="-mt-1"><Face bot={bot} size={28} /></span><div className="flex min-w-0 flex-col gap-2">
-    <div className="msg-t text-sm/[22px]">
+    <div className="msg-t text-sm">
       <p>Hey! I’m {bot.name}.</p>
       <p>{bot.summary || 'Ask me anything, or tell me what my job is.'}</p>
     </div>
-    {!!saved.length && <details className="text-sm">
-      <summary className="w-fit cursor-pointer text-mute hover:text-ink">Previous chats ({saved.length})</summary>
-      <div className="mt-2 flex flex-col gap-1">
-        {saved.map(chat => <a key={chat.id} href={threadRoute({ botId: bot.id, threadId: chat.id })} className="flex items-center gap-2 py-1 text-hue-blue phone:min-h-11">
-          <span className="truncate">{chat.title}</span>
-          <span className="shrink-0 text-caption text-mute">{chat.archived ? 'Settled' : 'Open'} · {new Date(chat.updatedAt).toLocaleDateString()}</span>
-        </a>)}
-      </div>
-    </details>}
     {children}
   </div></div>
 }

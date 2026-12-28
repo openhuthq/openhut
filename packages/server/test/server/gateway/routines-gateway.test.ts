@@ -34,7 +34,7 @@ test('a routine scheduled over MCP from Telegram runs in Main', async () => {
   assert.equal(refused.isError, true)
   assert.match(textOf(refused), /chat you're in/)
   const scheduled = await client.callTool({ name: 'routine', arguments: { name: 'Remind Mo', plan: 'Board update. Post it in your Telegram.', cron: '0 9 * * 5', origin } })
-  assert.match(textOf(scheduled), /Each run goes to Main chat/)
+  assert.match(textOf(scheduled), /Each run reports in your chat/)
   const id = /rt_[a-z0-9]+/.exec(textOf(scheduled))?.[0] ?? ''
   assert.match(textOf(await client.callTool({ name: 'routine', arguments: {} })), new RegExp(`^Times are in \\S+\\.\\n${id} Remind Mo · 0 9 \\* \\* 5 · next `))
   await db.updateTable('routine').set({ next_run_at: new Date(Date.now() - 60_000) }).where('id', '=', id).execute()

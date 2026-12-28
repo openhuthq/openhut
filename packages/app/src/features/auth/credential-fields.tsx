@@ -9,7 +9,7 @@ const MIN_LENGTH = PASSWORD_MIN
 const LONG = 12
 const VERY_LONG = 16
 const KINDS = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^a-zA-Z0-9]/]
-const TONE = ['bg-mid', 'bg-fail', 'bg-amber', 'bg-pass', 'bg-pass']
+const TONE = ['bg-mid', 'bg-fail', 'bg-wait', 'bg-pass', 'bg-pass']
 const LABELS = [`Use ${PASSWORD_MIN} or more characters.`, '', 'Okay. Longer is stronger.', 'Good.', 'Strong.']
 
 export function CredentialFields({ error, email }: { error: Error | null; email?: string }) {

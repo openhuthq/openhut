@@ -9,6 +9,7 @@ import { request } from '@/lib/api-client'
 import { withBase } from '@/lib/base'
 import { openhut } from '@/lib/openhut'
 import { webhookSetupKey } from '@/lib/query-keys'
+import { notice } from '@/lib/toast'
 import { CallCard } from '@/lib/webhook-call'
 
 export const Webhook = z.extend(BaseWebhook, {
@@ -36,12 +37,13 @@ export function useWebhooks(botId: string, canEdit: boolean) {
 
 export const useCreateWebhook = (botId: string) => webhooks.useChange({ send: (body: Omit<CreateWebhook, 'agentId'>) => request({ schema: Webhook, of: botId, path: '/api/webhooks', method: 'POST', body: { ...body, agentId: botId } }) })
 
-export const useUpdateWebhook = (botId: string) => webhooks.useChange({ send: ({ id, ...body }: { id: string } & UpdateWebhook) => request({ schema: Webhook, of: botId, path: pathOf(id), method: 'PATCH', body }) })
+export const useUpdateWebhook = (botId: string) => webhooks.useChange({ to: ({ id, ...patch }: { id: string } & UpdateWebhook) => ({ id, patch }), send: ({ id, ...body }) => request({ schema: Webhook, of: botId, path: pathOf(id), method: 'PATCH', body }) })
 
 export function useDeleteWebhook(botId: string) {
-  return useMutation({
-    mutationFn: (id: string) => request({ schema: DELETED_WEBHOOK, of: botId, path: pathOf(id), method: 'DELETE' }),
-    onSuccess: (gone) => webhooks.drop(gone.id),
+  return webhooks.useChange({
+    to: (id: string) => ({ id, patch: null }),
+    send: (id) => request({ schema: DELETED_WEBHOOK, of: botId, path: pathOf(id), method: 'DELETE' }).then(() => null),
+    onError: () => notice({ title: 'Couldn’t delete the webhook', note: 'It may still get calls. Check it, then try again.', failure: true }),
   })
 }
 

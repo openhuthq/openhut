@@ -91,7 +91,7 @@ test('in Cloud a request finds its org by slug, and an org API without one is a 
   }
 })
 
-test('a refused response logs its path without the query, so a webhook secret stays out of the log', async () => {
+test('a refused response logs its route, so a secret in the address stays out of the log', async () => {
   const { default: Fastify } = await import('fastify')
   const { answerErrors } = await import('../../../src/server/platform/http-error.ts')
   orgScope.single = false
@@ -103,7 +103,7 @@ test('a refused response logs its path without the query, so a webhook secret st
     orgScope.hooks(app)
     app.post('/inbox/:id', async () => (await sql`select * from agent where id = 'ag_scopec1'`.execute(db)).rows)
     assert.equal((await app.inject({ method: 'POST', url: '/leaky/inbox/wh_leaky?secret=whsec_hidden' })).statusCode, 500)
-    assert.deepEqual([...new Set(logged.mock.calls.map((call) => (call.arguments[0] as { path?: string }).path))], ['/inbox/wh_leaky'])
+    assert.deepEqual([...new Set(logged.mock.calls.map((call) => (call.arguments[0] as { path?: string }).path))], ['/inbox/:id'])
     await app.close()
   } finally {
     logged.mock.restore()

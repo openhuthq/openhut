@@ -1,146 +1,70 @@
-import { CODER_LOOK } from '@openhut/common/bots/coder.ts'
-import { CoderMark } from '@/components/coder-mark'
-import { activityPreview } from '@openhut/common/threads/activity.ts'
-import type { BotMessage } from './messages'
-import { createContext, type ReactNode } from 'react'
-import { messageSource } from '@/features/threads/message-source'
-import { SourceLine } from '@/features/threads/components/message-source'
-import { ThreadAction } from '@/features/threads/components/thread-head'
-import { ArrowRight01Icon, Message01Icon, PanelRightIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import type { ReactNode } from 'react'
+import * as z from 'zod/mini'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { threadPreview } from '@/features/threads/run-activity'
-import { isAppBuild, replyText } from '@openhut/common/threads/reply.ts'
-import { threadActivity } from '@openhut/common/threads/destination.ts'
-import { Face } from '@/components/bot-face'
-import { PersonFace } from '@/components/person-face'
-import { Press } from '@/components/ui/button'
-import { I } from '@/components/ui/icon'
-import { TeamAppCard } from '@/components/team-app-card'
-import { useAppForPage } from '@/db/team-apps'
-import { threadRoute } from '@/config/paths'
-import { useBots } from '@/db/bots'
-import { usePeople } from '@/db/people'
-import { busyNow } from '@/db/presence'
-import { membersOf } from '@/features/threads/components/thread-list'
-import { markOf, type RowStatus, rowStatus, shownTitle, unread } from '@/features/threads/thread-row'
-import { ago, personName } from '@/lib/format'
-import { navigate, usePath } from '@/lib/router'
+import { scheduleOf } from '@openhut/common/routines/schedule.ts'
+import { workLine } from '@openhut/common/threads/destination.ts'
+import { useOwner, usePersonName } from '@/db/people'
+import { namesLine, usePresence } from '@/db/presence'
+import { routines } from '@/db/routines'
+import { Details } from '@/features/threads/components/details'
+import { LiveLine } from '@/features/threads/components/live'
+import type { BotMessage } from '@/features/threads/components/messages'
+import { ReplyButton } from '@/features/threads/components/reply'
+import { messageSource } from '@/features/threads/message-source'
+import { routineOf } from '@/features/threads/rows'
+import { shownTitle } from '@/features/threads/thread-row'
 import type { SourcedThread } from '@/lib/places'
 import { cn } from '@/lib/utils'
 
-export const SourceMessage = createContext(false)
+const Meta = z.object({ by: z.optional(z.string()), mainWork: z.optional(z.string()) })
 
-export const ReplyInThread = createContext<(() => void) | undefined>(undefined)
+const PREVIEW_MAX = 200
 
-export function MessageThread({ bot, message, children, select, thread }: { thread?: SourcedThread; select: (id: string) => void; bot: Bot; message: BotMessage; children: ReactNode }) {
-  const shown = thread && (thread.progress || thread.archived || !!thread.replies || !!thread.activeWork || thread.status === 'needs')
-  const source = message.role === 'user' && messageSource(message.metadata, thread?.origin)
-  const prompt = message.role === 'user'
-  const reply = shown ? () => navigate(threadRoute({ botId: thread.agentId, threadId: thread.id })) : undefined
-  if (source && source.kind === 'MCP' && thread && isAppBuild(replyText(message.parts))) {
-    return <BuildRow thread={thread} bot={bot} />
-  }
-  if (source && thread && thread.source !== 'app' && message.parts.every(part => part.type === 'text')) {
-    return <SourceGroup bot={bot} source={source} thread={thread} title={replyText(message.parts)} />
-  }
-  const grouped = prompt && shown && thread.source === 'app' && (thread.progress || thread.replyCoders?.length)
-  const content = source ? <SourceMessage value={true}>{children}</SourceMessage> : children
-  return <ReplyInThread value={reply}><div className="relative flex min-w-0 flex-col gap-1">
-    {source && <SourceLine source={source} at={thread?.createdAt} title={replyText(message.parts)} />}
-    <div className={cn('flex min-w-0 flex-col gap-1', source && 'ml-3.5 border-l border-mid pl-6')}>
-      {content}
-      {grouped && thread ? <SourceGroup bot={bot} thread={thread} title={replyText(message.parts)} />
-        : shown && <ThreadLine thread={thread} answers={prompt} />}
-      {!grouped && shown && prompt && !thread.archived && <Press className="self-start py-1 text-caption text-hue-blue" onClick={() => select(thread.id)}>Follow up</Press>}
-    </div>
-  </div></ReplyInThread>
-}
+type Labels = { bot: Bot; message: BotMessage; late?: SourcedThread; turned: boolean; askers: string[] }
 
-function ThreadLine({ thread, answers }: { thread: SourcedThread; answers: boolean }) {
-  const replies = thread.replies ?? 0
-  const bots = useBots().data ?? []
-  const people = usePeople().data ?? []
-  const href = threadRoute({ botId: thread.agentId, threadId: thread.id })
-  const path = usePath()
-  const open = path === href || path.startsWith(`${href}/`)
-  const status = rowStatus({ thread, working: busyNow(thread.id) })
-  const now = thread.archived ? 'Done' : threadActivity(thread) ?? (replies ? `Last reply ${ago(thread.lastReplyAt ?? thread.updatedAt)} ago` : 'Working')
-  const tag = tagOf({ thread, status, needs: status !== 'stopped' && markOf({ thread, status }) === 'needs' })
-  const { text, by } = threadPreview(thread)
-  const speaker = bots.find((bot) => bot.id === by)
-  const others = membersOf(thread).filter((id) => id !== thread.lead && (!answers || id !== by)).flatMap((id) => bots.find((bot) => bot.id === id) ?? [])
-  const count = `${replies} ${replies === 1 ? 'reply' : 'replies'}`
-  const label = [`Open thread: ${shownTitle(thread.title)}`, count, tag?.text ?? now].join(', ')
-  return <div className={cn('relative flex min-w-0 animate-bubble items-start gap-2.5', open && 'w-fit max-w-full rounded-lg bg-picked ring-[6px] ring-picked')}>
-    {answers && by !== thread.lead && (speaker ? <Face bot={speaker} size={28} /> : <PersonFace email={by} name={people.find((each) => each.email === by)?.name || personName(by)} size={28} />)}
-    <span className="flex min-w-0 flex-1 flex-col items-start">
-      {answers && thread.progress && thread.progress.state !== 'blocked' && !thread.archived && <span className="line-clamp-2 text-caption text-mute">{thread.progress.waitingOn || thread.progress.steps.find(step => !step.done)?.text}</span>}
-      {answers && text && <span className="line-clamp-2 max-w-[600px] text-sm text-body [overflow-wrap:anywhere]">{text}</span>}
-      <span className="flex max-w-full flex-wrap items-center gap-x-2">
-        <a href={href} aria-current={open || undefined} aria-label={label} className="flex h-7 min-w-0 max-w-full items-center gap-2 text-caption text-mute no-underline after:absolute after:inset-0 phone:min-h-10">
-          {others.length > 0 && <span className="flex shrink-0 items-center gap-1">
-            {others.slice(0, 4).map((bot) => <Face key={bot.id} bot={bot} size={18} />)}
-          </span>}
-          {(replies > 0 || thread.archived) && <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-hue-blue">{count}<I icon={open ? PanelRightIcon : ArrowRight01Icon} size={14} /></span>}
-          {open ? <span className="truncate text-xs">Viewing thread</span> : tag ? <span className={cn('truncate text-xs font-medium', tag.tone)}>{tag.text}</span> : !thread.archived && <span className="truncate">{now}</span>}
-          {unread(thread) && !open && !thread.archived && <i aria-label="New" className="size-1.5 shrink-0 rounded-full bg-unread" />}
-        </a>
-        {thread.archived && !open && <span className="relative"><ThreadAction thread={thread} onReopen={() => navigate(href)} /></span>}
-      </span>
-    </span>
+export function MessageThread({ work, details, live, other, linked, children, ...labels }: Labels & { work?: SourcedThread; details: SourcedThread[]; live: boolean; other: boolean; linked: boolean; children: ReactNode }) {
+  const { bot, message } = labels
+  const { mainWork } = z.safeParse(Meta, message.metadata).data ?? {}
+  const runs = mainWork || details.length || live ? [] : message.parts.flatMap((part) => part.type === 'data-runs' ? part.data : [])
+  const reply = message.role === 'assistant' && !live
+  const saved = message.role === 'user' && !work && details.find((task) => task.replies && task.preview)
+  const indent = other || (message.role === 'user' && !saved && !!messageSource(message.metadata))
+  const start = other ? 'left-8' : '-left-1.5'
+  return <div className="group/said relative flex min-w-0 flex-col gap-1">
+    {(labels.turned || labels.late || labels.askers.length > 0 || routineOf(message)) && <Label {...labels} indent={other} />}
+    {children}
+    {saved && <p className="mt-4 mb-0 text-sm text-pretty wrap-anywhere">{saved.preview}{saved.preview.length === PREVIEW_MAX && '…'}</p>}
+    {work || details.length || runs.length
+      ? <div className={cn('flex min-w-0 flex-wrap items-center gap-x-3', indent && 'pl-[38px]')}>
+        {work && <TaskLine bot={bot} task={work} />}
+        {details.map((task) => <Details key={task.id} task={task} />)}
+        {runs.map((run) => <Details key={run.id} task={{ ...run, agentId: bot.id }} />)}
+        {reply && <ReplyButton message={message} />}
+      </div>
+      : reply && <ReplyButton message={message} className={cn('absolute top-full', linked ? 'right-0' : start)} />}
   </div>
 }
 
-function tagOf({ thread, status, needs }: { thread: SourcedThread; status: RowStatus; needs: boolean }) {
-  if (thread.archived) return undefined
-  if (thread.progress?.state === 'blocked') return { text: 'Paused', tone: 'text-mute' }
-  if (status === 'failed') return { text: 'Couldn’t finish', tone: 'text-fail' }
-  return needs ? { text: 'Waiting for input', tone: 'text-hue-amber' } : undefined
+function TaskLine({ bot, task }: { bot: Bot; task: SourcedThread }) {
+  const { step } = usePresence(task.id).agent
+  const line = workLine({ thread: task, step, nameOf: usePersonName() })
+  return line && <LiveLine bot={bot} threadId={task.id} line={line} />
 }
 
-function SourceGroup({ bot, thread, source, title }: { bot: Bot; thread: SourcedThread; source?: NonNullable<ReturnType<typeof messageSource>>; title: string }) {
-  const state = thread.progress?.state
-  const coder = thread.replyCoders?.[0]
-  const label = thread.archived ? 'Settled' : thread.activeWork ? 'Working' : state === 'blocked' ? 'Paused' : state === 'needs_you' ? 'Waiting for input' : state === 'in_review' ? 'In review' : state === 'done' ? 'Finished' : 'Activity'
-  const step = thread.milestones?.[0]
-  const detail = thread.activeWork ? step ? `${step.done}/${step.total} · ${step.now}` : thread.progress?.steps.find(s => !s.done)?.text || thread.preview
-    : thread.progress?.waitingOn || activityPreview(thread)
-  const href = threadRoute({ botId: bot.id, threadId: thread.id })
-  const heading = shownTitle(source ? title || thread.title : thread.title)
-  return <Press onClick={() => navigate(href)}
-    className={cn(!source && 'mt-3', 'group/activity flex min-w-0 max-w-full flex-col items-stretch gap-2 self-start rounded-none py-1 text-left')}>
-    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-mute">
-      {source ? <SourceLine source={source} at={thread.source === 'routine' ? thread.lastReplyAt ?? thread.createdAt : thread.createdAt} title={heading} linked={false} /> : <>
-        <span className="grid w-7 shrink-0 place-items-center">{coder ? <CoderMark coder={coder} size={19} /> : <I icon={Message01Icon} size={18} />}</span>
-        <span className="text-sm font-medium text-ink">{coder ? CODER_LOOK[coder].name : bot.name}</span>
-      </>}
-      {label !== 'Activity' && <span className={cn('inline-flex shrink-0 items-center gap-1', label === 'Working' && 'font-medium text-hue-blue', label === 'In review' && 'font-medium text-hue-green')}>
-        {(state === 'done' || thread.archived) && <I icon={Tick02Icon} size={14} className="text-pass" />}{label}
-      </span>}
-      {!source && <span className="text-xs">{ago(thread.updatedAt)} ago</span>}
-      {unread(thread) && <span className="size-1.5 shrink-0 rounded-full bg-unread" aria-label="New" />}
-    </span>
-    <span className="ml-[13px] flex min-w-0 max-w-[68ch] flex-col gap-1.5 border-l-2 border-mid pl-[21px] transition-colors group-hover/activity:border-mute group-focus-visible/activity:border-mute">
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className="line-clamp-2 text-sm font-medium text-ink wrap-anywhere">{heading}</span>
-        <I icon={ArrowRight01Icon} size={14} className="shrink-0 text-mute group-hover/activity:text-ink" />
-      </span>
-      {detail && detail !== heading && detail !== title && <span className="line-clamp-2 text-sm text-body wrap-anywhere">{detail}</span>}
-      {!!thread.replies && (thread.replies > 1 || thread.source === 'routine') && <span className="text-caption text-hue-blue">{thread.replies === 1 ? '1 reply' : `${thread.replies} replies`}</span>}
-    </span>
-  </Press>
-}
-
-
-function BuildRow({ thread, bot }: { thread: SourcedThread; bot: Bot }) {
-  const app = useAppForPage(thread.replyArtifact?.id)
-  const history = threadRoute({ botId: thread.agentId, threadId: thread.id })
-  if (app) return <TeamAppCard app={app} history={history} />
-  return <Press onClick={() => navigate(history)} className="flex items-center gap-3 py-2 text-left">
-    <Face bot={bot} state="idle" size={32} still />
-    <span className="grid min-w-0">
-      <span className="truncate font-medium">{thread.replyArtifact?.title || 'Team app'}</span>
-      <span className="text-caption text-mute">{thread.activeWork ? 'Building…' : 'View build'}</span>
-    </span>
-  </Press>
+function Label({ bot, message, late, turned, askers, indent }: Labels & { indent: boolean }) {
+  const me = useOwner()
+  const named = usePersonName()
+  const nameOf = (email: string) => email === me ? 'you' : named(email)
+  const asked = late && (z.safeParse(Meta, message.metadata).data?.by ?? late.startedBy)
+  const id = routineOf(message)
+  const routine = routines.use(bot.id, { enabled: bot.canEdit }).data?.find((each) => each.id === id)
+  const words = [
+    turned && bot.name,
+    late && shownTitle(late.title),
+    asked && `asked by ${nameOf(asked)}`,
+    id && (routine ? routine.name : 'Routine'),
+    routine?.cron && scheduleOf(routine.cron),
+    !late && askers.length > 0 && `Answer to ${namesLine(askers.map(nameOf))}`,
+  ].filter(Boolean).join(' · ')
+  return words && <span title={words} className={cn('truncate text-xs text-mute', indent && 'pl-[38px]')}>{words}</span>
 }

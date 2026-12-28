@@ -9,7 +9,7 @@ import type { Work } from '@openhut/common/threads/thread.ts'
 import { adapters } from '../../../src/plugins/coders/adapters.ts'
 import { applied, folder, runOf, runs } from '../../../src/plugins/coders/run.ts'
 import { delegations } from '../../../src/plugins/delegations/service.ts'
-import { fakeLoop } from '../../helpers/fake-loop.ts'
+import { chatIn, fakeLoop } from '../../helpers/fake-loop.ts'
 import { chat } from '../../../src/plugins/chat/flush.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { routineService } from '../../../src/plugins/inbox/routines.ts'
@@ -37,7 +37,7 @@ const tool = (name, input) => say({ type: 'assistant', message: { content: [{ ty
 say({ type: 'system', subtype: 'init', session_id: 'ses_1' })
 if (mode === 'big') for (let i = 0; i < 3000; i++) { say({ type: 'user', message: { content: [{ type: 'tool_result', content: 'x'.repeat(2000) }] } }); tool('Read', { file_path: '/app/src/f' + i + '.ts' }) }
 if (!session) tool('TodoWrite', { todos: [{ content: 'Find the button', status: 'completed' }, { content: 'Fix it', status: 'in_progress' }] })
-if (mode === 'crash' && !session) process.exit(1)
+if (mode === 'crash' && !session || mode === 'always') process.exit(1)
 if (mode === 'killed' && !session) { say({ type: 'assistant', message: { content: [{ type: 'text', text: 'y'.repeat(2000) }] } }); process.exit(1) }
 if (mode === 'hang') { (await import('node:fs')).writeFileSync(process.env.HOME + '/coder.pid', String(process.pid)); setInterval(() => {}, 1000) }
 if (mode === 'writer') { console.log('Error: thread/resume: thread/resume failed: thread 01a2 already has an active writer (code -32600)'); process.exit(1) }
@@ -57,12 +57,12 @@ adapters.claude.line = ({ session, resume }) => `node ${fake} "${resume ? sessio
 const PARENT = 'ag_coderrun'
 const woken: string[] = []
 fakeLoop(async ({ session, text }) => {
-  if (session === PARENT && (text.endsWith('Check my repo permissions') || text.includes('Nightly permissions'))) {
+  if (chatIn(session) === PARENT && (text.endsWith('Check my repo permissions') || text.includes('Nightly permissions'))) {
     const outcome = await delegate.tools.delegate.run({ to: 'claude', brief: 'Check access', title: 'Repo access', cwd: home },
       { bot: { id: PARENT, owner_id: 'usr_coderown', net: 97 }, origin: { platform: 'api_server', chat_id: session } })
     return String(outcome).includes("didn't start") ? 'The worker could not start.' : 'Checking your repository access.'
   }
-  if (session === PARENT) woken.push(text)
+  if (chatIn(session) === PARENT) woken.push(text)
   return 'Reviewed the worker report.'
 })
 
@@ -256,6 +256,29 @@ test('a run cut off twice pauses and tells the bot how to carry on', async () =>
   assert.match(woken[0]!, /It was cut off\. To carry on, call delegate with id/)
 })
 
+test('a job that keeps failing stops after two tries of its own and says so, and goes on only when a person writes', async () => {
+  const { id } = await start('always', 'Keeps failing')
+  await settle(id)
+  assert.equal((await row(id)).restarts, 1, 'the first try of its own is the automatic one')
+  const again = { botId: PARENT, parentId: (await row(id)).parent_id, coder: 'claude' as const, brief: 'Keeps failing', fresh: true }
+  assert.match(await delegations.carryOn(again) ?? '', /^Sent to/, 'a fresh session is no way around the count')
+  await settle(id)
+  assert.equal((await row(id)).restarts, 2, 'the bot carrying on counts as the second')
+  assert.match(woken.at(-1)!, /OpenHut won't start it again by itself\. Tell the person/)
+  const replied = (await replies(id)).length
+  assert.match(await delegations.steer({ botId: PARENT, id, message: 'Once more' }), /^Not sent/)
+  assert.match(await delegations.carryOn(again) ?? '', /^Not sent/)
+  assert.equal(await delegations.carryOn({ ...again, person: true }), undefined, 'a person may ask for a fresh one')
+  await inbox.receive({ botId: PARENT, where: id, said: [{ ref: 'alone', at: new Date(), author: 'Builder', text: 'Go on' }] })
+  assert.equal((await row(id)).status, 'paused')
+  assert.equal((await replies(id)).length, replied, 'nothing starts it again by itself')
+  writeFileSync(join(home, 'mode'), 'ok')
+  assert.match(await delegations.steer({ botId: PARENT, id, message: 'Try again', person: true }), /Sent to/)
+  assert.deepEqual([(await row(id)).status, (await row(id)).restarts], ['working', 0])
+  await settle(id)
+  assert.equal((await row(id)).status, 'done')
+})
+
 test('a run killed mid-way is picked up again, even when its last log line is long', async () => {
   const { id } = await start('killed')
   await settle(id)
@@ -279,27 +302,31 @@ test('stop pauses a run, and a message carries on in the same thread and session
   assert.equal((await row(id)).status, 'paused')
   assert.equal(woken.length, 0, 'stopping is the bot\'s own doing, so no wake')
   assert.match(await delegations.steer({ botId: PARENT, id, message: 'Go on' }), /Sent to/)
-  await runs.stop(first)
+  await runs.stop({ row: first })
   assert.equal((await row(id)).status, 'working', 'a delayed stop for the old attempt cannot kill its replacement')
   await settle(id)
   assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.', 'resumed in its session')
   assert.deepEqual((await thread(id)).messages.filter((message) => message.role === 'user').map((message) => textOf(message)), ['Fix the button', 'Go on'])
 })
 
-test('stop and settle ends the reply and the run, then keeps the thread settled', async () => {
+test('stopping a task stops its coder and says so once in Main, without waking the bot', async () => {
   woken.length = 0
   const actor = { id: 'usr_coderown', email: 'coderown@example.com', role: 'owner' as const }
-  const parentId = await threadService.openRun({ botId: PARENT, parentId: PARENT, title: 'Ship the button' })
+  const parentId = await threadService.open({ botId: PARENT, title: 'Ship the button', origin: { platform: 'app', label: 'OpenHut' } })
   writeFileSync(join(home, 'mode'), 'hang')
   const said = await delegations.run({ botId: PARENT, parentId, coder: 'claude', brief: 'Fix it', title: 'Fix it', cwd: home, flags: [] })
   const id = said.match(/(th_\w+)/)![1]!
-  const reply = { id: `msg_${Date.now().toString(36)}stopall`, role: 'assistant' as const, parts: [{ type: 'text', text: 'Stopped.' }] }
-  void turns.start({ id: reply.id, thread: parentId, botId: PARENT, run: ({ signal }) => new Promise((resolve) => signal.addEventListener('abort', () => resolve())), save: async () => threadService.add({ threadId: parentId, messages: [reply] }) })
-  await assert.rejects(threadService.archive({ actor, id: parentId, archived: true }), /Wait for the running work/)
-  await delegations.stopAll({ actor, id: parentId })
-  assert.equal((await row(id)).status, 'paused')
-  assert.equal((await threadService.archive({ actor, id: parentId, archived: true })).archived, true)
-  assert.equal((await threadService.view({ actor, id: parentId })).activeWork, false)
+  const other = await delegations.run({ botId: PARENT, parentId, coder: 'codex', brief: 'Check it', title: 'Check it', cwd: home, flags: [] })
+  assert.equal((await threadService.view({ actor, id: parentId })).activeWork, true)
+  await delegations.stopRuns({ actor, id: PARENT })
+  assert.equal((await row(id)).status, 'working', 'stopping a reply in Main leaves the work running')
+  await delegations.stopRuns({ actor, id: parentId })
+  await delegations.stopRuns({ actor, id: parentId })
+  assert.deepEqual([(await row(id)).status, (await row(other.match(/(th_\w+)/)![1]!)).status], ['paused', 'paused'])
+  const view = await threadService.view({ actor, id: parentId })
+  assert.deepEqual([view.activeWork, view.progress?.state, view.progress?.waitingOn], [false, 'blocked', null])
+  assert.equal((await threadService.messages(PARENT)).filter((each) => textOf(each.message) === 'coderown@example.com stopped "Ship the button".').length, 1, 'one note, by the name of the work')
+  assert.equal(((await replies(id)).at(-1)!.metadata as { stoppedBy?: string }).stoppedBy, 'coderown@example.com')
   assert.equal(woken.length, 0)
 })
 
@@ -346,7 +373,7 @@ test('a run that ends with only a message with no words waiting reads as finishe
   assert.equal(woken.length, 1, 'the chat that started it hears it finished')
 })
 
-test('a new brief from the same thread carries on its last run, in the same session, until it is settled', async () => {
+test('a new brief from the same thread carries on its last run, in the same session, for a day', async () => {
   const { id } = await start('ok')
   await settle(id)
   const later = new Date()
@@ -358,9 +385,8 @@ test('a new brief from the same thread carries on its last run, in the same sess
   await settle(id)
   assert.deepEqual((await thread(id)).messages.filter((message) => message.role === 'user').map((message) => textOf(message)), ['Fix the button', 'Now the footer'])
   assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.', 'resumed in its session')
-  const runsHere = db.selectFrom('delegation').select('thread_id').where('parent_id', '=', PARENT)
-  await db.updateTable('thread').set({ archived_at: new Date() }).where('id', 'in', runsHere).execute()
-  assert.equal(await delegations.carryOn({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Something else' }), undefined, 'settled runs start fresh')
+  await db.updateTable('delegation').set({ finished_at: new Date(Date.now() - 25 * 60 * 60_000) }).where('parent_id', '=', PARENT).execute()
+  assert.equal(await delegations.carryOn({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Something else' }), undefined, 'a run finished more than a day ago starts fresh')
 })
 
 test('a Claude Code call takes its time from the log', () => {

@@ -1,11 +1,10 @@
-import { authoritative, settled } from '@/lib/grant-list'
+import { settled } from '@/lib/grant-list'
 import { overlayOpen } from '@/lib/overlay'
 import { usePhoneBack } from '@/lib/layout'
 import { SceneLoading } from '@/components/empty-art'
 import { PhoneHeader } from '@/components/push-list'
 import { stepOf } from '@/lib/models'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { WorkPopover } from '@/features/work'
 import { ComputerIcon } from '@hugeicons/core-free-icons'
 import { SplitPanel, type PaneProps } from '@/components/split-panel'
 import { PaneHead } from '@/components/window'
@@ -17,16 +16,17 @@ import { BOT_DIALOGS, botPath, artifactPath, goneBotPath, THREAD_PREFIX, threadR
 import { fromOtherPage, hasParentEntry } from '@/app/routes'
 import { useLast, usePresence } from '@/lib/motion'
 import { useBot, useBots } from '@/db/bots'
+import { useAppForPage } from '@/db/team-apps'
 import { ASKS } from '@/app/ask-slots'
 import { RequestError } from '@/lib/api-client'
 import { BOTS_KEY } from '@/lib/query-keys'
 import { PHONE, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
-import { navigate, open, Redirect, useOpen } from '@/lib/router'
+import { navigate, open, Redirect, useOpen, useSearch } from '@/lib/router'
 import { ArtifactCardLink, ArtifactName, ArtifactPane, NotesMarkdown } from '@/features/artifacts'
 import { ChannelDialog, CustomizeDialog, DoesDialog, NewBotDialog, SetupDialog, SyncFace } from '@/features/bots'
 import { BrowserFloat, COMPUTER_PANE, ComputerDot, ComputerEmpty, ComputerPane, ComputerView } from '@/features/computer'
-import { AddAppDialog, ForBot, ToolPermissionsDialog } from '@/features/connections'
+import { AddConnectionDialog, ForBot, ToolPermissionsDialog } from '@/features/connections'
 import { NewBotSteps } from '@/features/models'
 import { RoutinesDialog } from '@/features/routines'
 import { Chat, ChatMarkdown, ChatParts, FILE_PREFIX, FilePane, HeadIcon, TABLE_PREFIX, TablePane, type OpenTable, ThreadPane } from '@/features/threads'
@@ -34,12 +34,6 @@ import { WebhooksDialog } from '@/features/webhooks'
 
 
 const taskParts = { Artifact: ArtifactCardLink, ArtifactName }
-
-export function WorkTask({ bot, threadId, onClose }: { bot: Bot; threadId: string; onClose: () => void }) {
-  return <ErrorBoundary onBack={onClose}><NotesMarkdown value={ChatMarkdown}><ChatParts value={taskParts}>
-    <ThreadPane bot={bot} threadId={threadId} asks={ASKS} covered={false} onClose={onClose} />
-  </ChatParts></NotesMarkdown></ErrorBoundary>
-}
 
 const LAST_THREAD = new Map<string, string>()
 const LAST_ARTIFACT = new Map<string, string>()
@@ -58,8 +52,8 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const fetched = useBot(botId)
   const last = useLast(fetched.data)
   // A list placeholder or a previous bot cannot grant access to private data.
-  const bot = { ...fetched, data: last?.id !== botId ? undefined
-    : !authoritative(fetched) ? { ...last, canEdit: false, canManage: false } : last }
+  const known = settled(fetched) ? last : last && { ...last, canEdit: false, canManage: false }
+  const bot = { ...fetched, data: last?.id === botId ? known : undefined }
   const bots = useBots()
   const client = useQueryClient()
   const gone = bot.error instanceof RequestError && bot.error.status === 404
@@ -85,6 +79,9 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     if (hasParentEntry(history.state?.from, parent)) history.back()
     else navigate(parent, true)
   }
+  const asked = new URLSearchParams(useSearch()).get('app') ?? undefined
+  const app = useAppForPage(artifactId?.startsWith('art_') ? artifactId : asked)
+  const about = app?.artifact ? { id: app.artifact, title: app.title } : undefined
   const artifactPane = usePresence(!!artifactId)
   const shownArtifact = useLast(artifactId)
   const [browsing, setBrowsing] = useState(false)
@@ -133,14 +130,12 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     {phone && <PhoneHeader back label="Bot" title="Bot" onClose={back} />}
     <section className="grid flex-1 place-items-center bg-canvas">{bot.isPending && <SceneLoading />}{!gone && <LoadError of={fetched} />}</section>
   </div>
-  // Keep interactive bot dialogs and the live computer session mounted across background refetches while still rejecting placeholders and errors.
-  const canEdit = settled(fetched) && fetched.data?.id === botId && !!fetched.data.canEdit
-  const dialogs = dialog || !linked ? <Dialogs bot={bot.data} canEdit={canEdit} dialog={dialog} detail={detail} /> : <Dialogs bot={bot.data} canEdit={canEdit} dialog={linked} detail={linkedDetail} onClose={() => open()} />
+  const dialogs = dialog || !linked ? <Dialogs bot={bot.data} dialog={dialog} detail={detail} /> : <Dialogs bot={bot.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const pick = (id: string) => navigate(artifactPath({ botId, threadId: threadId ?? botId, artifactId: id }), !!artifactId)
   const computerOpen = artifactId === COMPUTER_PANE
   const toggleComputer = () => computerOpen ? close() : pick(COMPUTER_PANE)
   const data = bot.data
-  const watched = canEdit && !!fetched.data?.browser
+  const watched = data.canEdit && data.browser
   const modal = !!dialog || !!overlay
   const coveredByPreview = viewing && (phone || narrow || sheet || enlarged)
   const paneOf = (id: string) => {
@@ -153,20 +148,19 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
       const [leadId, tracked] = id.slice(THREAD_PREFIX.length).split('/')
       const lead = bots.data?.find((each) => each.id === leadId)
       if (!lead) return (props: PaneProps) => <div className="flex min-w-0 flex-1 flex-col">
-        {phone ? <PhoneHeader title="Thread" label="Thread" onClose={props.onClose} /> : <PaneHead {...props} title="Thread" />}
-        {!bots.isPending && <p className="px-4">This thread is unavailable.</p>}
+        {phone ? <PhoneHeader title="Details" label="Details" onClose={props.onClose} /> : <PaneHead {...props} title="Details" />}
+        {!bots.isPending && <p className="px-4">These details are unavailable.</p>}
       </div>
       return (props: PaneProps) => <ThreadPane covered={modal || artifactPane.closing} key={id} bot={lead} threadId={tracked} asks={ASKS} {...props} />
     }
     return (props: PaneProps) => <ArtifactPane key={id} bot={data} artifactId={id} {...props} />
   }
-  const threadOpen = artifactId?.startsWith(THREAD_PREFIX)
+  const threadOpen = shownArtifact?.startsWith(THREAD_PREFIX)
   const float = watched && !computerMounted && <BrowserFloat bot={data} forced={floating} onClearForced={clearFloating} onBrowsing={setBrowsing} onDock={() => pick(COMPUTER_PANE)} onFull={() => { setFull(COMPUTER_PANE); pick(COMPUTER_PANE) }} />
-  const chat = (id: string) => <ErrorBoundary key={id}><Chat covered={modal || coveredByPreview} bot={data} threadId={id} asks={ASKS} actions={actions} float={float}
+  const chat = (id: string) => <ErrorBoundary key={id}><Chat covered={modal || coveredByPreview} bot={data} threadId={id} about={coveredByPreview ? undefined : about} asks={ASKS} actions={actions} float={float}
     onTitle={phone ? () => navigate(botPath({ botId, dialog: 'setup' })) : undefined} /></ErrorBoundary>
   const actions = <>
-    <WorkPopover bot={data} />
-    {(data.browser || canEdit) && <HeadIcon icon={ComputerIcon} label="Computer" active={!phone && computerOpen} onClick={toggleComputer} badge={<ComputerDot bot={bot.data} browsing={browsing} />} />}
+    {(data.browser || data.canEdit) && <HeadIcon icon={ComputerIcon} label="Computer" active={!phone && computerOpen} onClick={toggleComputer} badge={<ComputerDot bot={bot.data} browsing={browsing} />} />}
   </>
   return <>
     <SyncFace bot={bot.data} />
@@ -182,15 +176,16 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   </>
 }
 
-function Dialogs({ bot, canEdit, dialog, detail, onClose }: { bot: Bot; canEdit: boolean; dialog: BotDialog | undefined; detail: string | undefined; onClose?: () => void }) {
+function Dialogs({ bot, dialog, detail, onClose }: { bot: Bot; dialog: BotDialog | undefined; detail: string | undefined; onClose?: () => void }) {
   const threadId = LAST_THREAD.get(bot.id) ?? bot.id
   const artifactId = LAST_ARTIFACT.get(bot.id)
-  const close = onClose ?? (() => fromOtherPage() ? history.back() : navigate(artifactId ? artifactPath({ botId: bot.id, threadId, artifactId }) : threadRoute({ botId: bot.id, threadId })))
+  const parent = artifactId ? artifactPath({ botId: bot.id, threadId, artifactId }) : threadRoute({ botId: bot.id, threadId })
+  const close = onClose ?? (() => fromOtherPage() || hasParentEntry(history.state?.from, parent) ? history.back() : navigate(parent))
   switch (dialog) {
-    case 'setup': return detail === 'memory' ? <Redirect to="/settings/memory" /> : <SetupDialog bot={bot} tab={detail} onClose={close}><SetupChild bot={bot} canEdit={canEdit} /></SetupDialog>
+    case 'setup': return detail === 'memory' ? <Redirect to="/settings/memory" /> : <SetupDialog bot={bot} tab={detail} onClose={close}><SetupChild bot={bot} /></SetupDialog>
     case 'new': return <NewBotDialog onClose={close} modelSteps={NewBotSteps} />
     case 'does': return <DoesDialog bot={bot} tab={detail === 'soul' ? 'soul' : 'instructions'} onClose={close} />
-    case 'customize': return canEdit ? <CustomizeDialog bot={bot} draft={detail === 'draft'} onClose={close} /> : null
+    case 'customize': return bot.canEdit ? <CustomizeDialog bot={bot} draft={detail === 'draft'} onClose={close} /> : null
     case 'routines': return <RoutinesDialog bot={bot} open={detail} onClose={close} />
     case 'memory': return <Redirect to="/settings/memory" />
     case 'skills': return <SetupDialog bot={bot} tab="skills" onClose={close} skill={{
@@ -199,22 +194,22 @@ function Dialogs({ bot, canEdit, dialog, detail, onClose }: { bot: Bot; canEdit:
     }} />
     case 'slack':
     case 'telegram':
-    case 'discord': return <ChannelDialog bot={canEdit ? { ...bot, canEdit: true } : bot} kind={dialog} onClose={close} />
-    case 'apps': return detail ? <ToolPermissionsDialog bot={bot} connectionId={detail} onClose={close} /> : null
+    case 'discord': return <ChannelDialog bot={bot} kind={dialog} onClose={close} />
+    case 'connections': return detail ? <ToolPermissionsDialog bot={bot} connectionId={detail} onClose={close} /> : null
     case 'activity':
-    case 'keys': return <SetupDialog bot={bot} tab={dialog} onClose={close}><SetupChild bot={bot} canEdit={canEdit} /></SetupDialog>
+    case 'keys': return <SetupDialog bot={bot} tab={dialog} onClose={close}><SetupChild bot={bot} /></SetupDialog>
     case 'webhooks': return <WebhooksDialog bot={bot} selected={detail} onClose={close} />
     case 'computer': return <Redirect to={artifactPath({ botId: bot.id, threadId, artifactId: COMPUTER_PANE })} />
     default: return null
   }
 }
 
-function SetupChild({ bot, canEdit }: { bot: Bot; canEdit: boolean }) {
+function SetupChild({ bot }: { bot: Bot }) {
   const [name = '', detail] = (useOpen() ?? '').split(':')
   const back = () => open()
   const step = stepOf(name)
   if (step) return <NewBotSteps step={step} signing={step === 'claude'} prepare={false} onSigned={back} />
-  if (name === 'add-app') return <ForBot.Provider value={bot.id}><AddAppDialog onClose={back} /></ForBot.Provider>
+  if (name === 'add-connection') return <ForBot.Provider value={bot.id}><AddConnectionDialog onClose={back} /></ForBot.Provider>
   const dialog = BOT_DIALOGS.find((each) => each === name && each !== 'setup')
-  return dialog ? <Dialogs bot={bot} canEdit={canEdit} dialog={dialog} detail={detail} onClose={back} /> : null
+  return dialog ? <Dialogs bot={bot} dialog={dialog} detail={detail} onClose={back} /> : null
 }

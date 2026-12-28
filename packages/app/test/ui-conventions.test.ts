@@ -66,7 +66,7 @@ test('picker Done keeps the primary focus pair in both themes and plain actions 
   assert.doesNotMatch(done, /variant=|className=/)
   const buttons = read('components/ui/button.tsx')
   assert.match(buttons, /default: 'bg-primary text-primary-foreground .*focus-visible:bg-primary-hover'/)
-  for (const variant of ['quiet', 'link']) assert.match(buttons, new RegExp(variant + ": '[^']*focus-visible:underline"))
+  assert.match(buttons, /cva\("[^"]*focus-visible:underline/)
   const themes = [...read('index.css').matchAll(/--primary-hover: #([\da-f]{6});[^\n]*--on-primary: #fff;/g)]
   assert.equal(themes.length, 2)
   for (const [, rgb] of themes) {

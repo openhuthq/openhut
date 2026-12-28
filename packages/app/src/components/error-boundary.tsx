@@ -63,7 +63,7 @@ if (typeof window !== 'undefined') setTimeout(() => { for (const load of preload
 function TabFallback({ title }: { title: string }) {
   return <section aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
     <header className="mb-2 hidden h-11 shrink-0 items-center px-4 phone:flex">
-      <h1 className="m-0 text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink">{title}</h1>
+      <h1 className="m-0 flex-1 text-center text-base font-semibold text-ink">{title}</h1>
     </header>
   </section>
 }

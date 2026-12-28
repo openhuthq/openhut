@@ -25,11 +25,22 @@ test('task activity renders before any visible chat rows and keeps the plan when
     assert.match(during, /Fix SEO/)
     assert.match(during, /Check redirects/)
     assert.match(during, /Inspecting the site/)
+    assert.deepEqual(['Inspecting the site', 'Working', 'Check redirects'].map((doing) => html(doing).includes('shimmer')), [true, false, false])
     client.setQueryData(['history', thread.id, thread.updatedAt, 'summary'], { answer: 'Redirects fixed' })
     const after = html()
     assert.match(after, /Redirects fixed/)
     assert.match(after, /Check redirects/)
     assert.doesNotMatch(after, /Inspecting the site/)
+
+    client.setQueryData(['history', thread.id, thread.updatedAt, 'summary'], { runs: [{ id: 'run', coder: 'codex', title: 'Fix SEO' }] })
+    client.setQueryData(['thread', 'run'], { id: 'run', title: 'Fix SEO', messages: [], progress: { ...thread.progress, steps: [...thread.progress.steps, { text: 'Run the tests', done: false }] } })
+    const steps = html()
+    assert.equal(steps.match(/Check redirects/g)?.length, 1)
+    assert.equal(steps.match(/Run the tests/g)?.length, 1)
+
+    const ended = { ...thread, id: 'ended', status: 'stopped', progress: null }
+    const stopped = renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(TaskHistory, { bot, thread: ended, children: 'Stopped.' })))
+    assert.equal(stopped.match(/Stopped/g)?.length, 1)
   } finally {
     client.clear()
     await vite.close()

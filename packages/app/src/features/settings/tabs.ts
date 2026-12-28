@@ -22,7 +22,7 @@ const ORG: Tab[] = [
   { slug: 'usage', name: 'Usage', icon: Analytics01Icon, hue: 'text-hue-sky', subtitle: 'All-time AI tokens and compute time by bot', group: 'Resources' },
   { slug: 'billing', name: 'Billing', icon: Coins01Icon, hue: 'text-hue-amber', subtitle: 'Compute credits for your team', group: 'Resources' },
   { slug: 'voice', name: 'Voice', icon: Mic01Icon, hue: 'text-hue-teal', subtitle: 'Talk to your bots instead of typing', group: 'Bots' },
-  { slug: 'apps', name: 'Apps', icon: PlugSocketIcon, hue: 'text-hue-red', subtitle: 'What your bots can read and use', group: 'Bots', href: '/connections' },
+  { slug: 'connections', name: 'Connections', icon: PlugSocketIcon, hue: 'text-hue-red', subtitle: 'What your bots can read and use', group: 'Bots', href: '/connections' },
 ]
 const ADMIN: Tab = { slug: 'admin', name: 'Admin', icon: ShieldUserIcon, hue: 'text-hue-green', subtitle: 'Updates and setup for the whole install', group: 'Organization' }
 

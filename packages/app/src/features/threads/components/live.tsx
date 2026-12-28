@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { cloneElement, useEffect, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
+import type { workLine } from '@openhut/common/threads/destination.ts'
 import { Press } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { PhoneHeader } from '@/components/push-list'
@@ -7,6 +8,7 @@ import { PHONE, useMedia } from '@/lib/media'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PersonFace } from '@/components/person-face'
 import { Face, FaceStack } from '@/components/bot-face'
+import { StatusMark } from '@/components/status-mark'
 import { useOwner } from '@/db/people'
 import { useBots } from '@/db/bots'
 import { namesLine, typingLine, usePresence, type BotLive, type LivePerson } from '@/db/presence'
@@ -37,35 +39,36 @@ export function PresenceFaces({ bot: viewed, threadId, members }: { bot: Bot; th
     ...bots.map((each) => ({ key: each.id, name: each.name, face: <Face bot={each} state={pose(each)} size={22} label={each.name} /> })),
     ...people.filter((person) => person.email !== me).map((person) => ({ key: person.id, name: nameOf(person), face: <PersonFace name={nameOf(person)} email={person.email} size={22} /> })),
   ]
-  const phone = useMedia(PHONE)
-  const [open, setOpen] = useState(false)
   if (!faces.length) return null
   const names = namesLine(faces.map((each) => each.name))
-  const trigger = { className: 'flex h-8 items-center rounded-full px-1 transition-opacity hover:opacity-75 phone:min-h-11 phone:min-w-11', 'aria-label': `Here: ${names}` }
-  const stack = <FaceStack faces={faces} size={22} max={3} label={names} />
-  const rows = <>
+  return <Peek title="In this chat" trigger={<Press aria-label={`Here: ${names}`} className="flex h-8 items-center rounded-full px-1 transition-opacity hover:opacity-75 phone:min-h-11 phone:min-w-11"><FaceStack faces={faces} size={22} max={3} label={names} /></Press>}>{() => <>
     {(bots.length ? bots : [bot]).map((each) => <Row key={each.id} face={<Face bot={each} state={pose(each)} size={24} />} name={each.name} state={each.id === bot.id ? BOT_WORD[live.state] : BOT_WORD.idle} tone={each.id === bot.id && live.state === 'replying' ? 'text-success-foreground' : undefined} />)}
     {people.map((person) => <Row key={person.id} face={<PersonFace name={nameOf(person)} email={person.email} size={24} />} name={nameOf(person)} you={person.email === me} state={PERSON_WORD[person.state]} />)}
-  </>
+  </>}</Peek>
+}
+
+export function Peek({ title, trigger, children }: { title: string; trigger: ReactElement<ComponentProps<typeof Press>>; children: (close: () => void) => ReactNode }) {
+  const phone = useMedia(PHONE)
+  const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
   if (phone) return <>
-    <Press {...trigger} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{stack}</Press>
-    {open && <Dialog size="full" label="In this thread" onClose={close} className="flex-col">
-      <PhoneHeader title="In this thread" label="In this thread" onClose={close} />
-      <div className="min-h-0 overflow-auto px-2 pb-2 text-sm">{rows}</div>
+    {cloneElement(trigger, { 'aria-haspopup': 'dialog', 'aria-expanded': open, onClick: () => setOpen(true) })}
+    {open && <Dialog size="full" label={title} onClose={close} className="flex-col">
+      <PhoneHeader title={title} label={title} onClose={close} />
+      <div className="min-h-0 overflow-auto px-2 pb-2 text-sm">{children(close)}</div>
     </Dialog>}
   </>
-  return <Popover>
-    <PopoverTrigger render={<Press {...trigger} />}>{stack}</PopoverTrigger>
-    <PopoverContent className="w-[280px] gap-0 p-2">
-      <p className="m-0 px-2 pt-1 pb-1.5 text-xs text-mute">In this thread</p>
-      {rows}
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger render={trigger} />
+    <PopoverContent className="max-h-[min(400px,var(--available-height))] w-[280px] gap-0 overflow-y-auto p-2">
+      <p className="m-0 px-2.5 pt-1 pb-1.5 text-xs text-mute">{title}</p>
+      {children(close)}
     </PopoverContent>
   </Popover>
 }
 
 function Row({ face, name, you, state, tone }: { face: ReactNode; name: string; you?: boolean; state: string; tone?: string }) {
-  return <div className="flex h-9 items-center gap-2.5 px-2 text-caption">
+  return <div className="flex h-9 items-center gap-2.5 px-2.5 text-caption">
     {face}
     <span className="min-w-0 flex-1 truncate text-ink">{name}{you && <span className="text-mute"> (you)</span>}</span>
     <span className={cn('shrink-0 text-mute', tone)}>{state}</span>
@@ -106,13 +109,22 @@ export function ActivityTime({ from, className }: { from: number; className?: st
 }
 
 export function WorkingFace({ bot }: { bot: Bot }) {
-  return <Face bot={bot} state="activity" size={32} label={bot.name} className="-my-1.5" />
+  return <Face bot={bot} state="activity" size={22} label={bot.name} />
+}
+
+export function LiveLine({ bot, threadId, line: { state, text, reason } }: { bot: Bot; threadId: string; line: NonNullable<ReturnType<typeof workLine>> }) {
+  const worker = useWorkingBot({ threadId, fallback: bot })
+  const working = state === 'working'
+  return <span role="status" className={cn('flex min-h-[22px] min-w-0 gap-2 text-sm text-mute', working ? 'items-center' : 'items-start')}>
+    {working ? <Face bot={worker} state="activity" size={22} label={worker.name} /> : <span className="grid h-[1lh] shrink-0 place-items-center"><StatusMark mark={state} label="" /></span>}
+    <span className="min-w-0 wrap-anywhere"><span className={working ? 'shimmer' : 'text-ink'}>{text}</span>{reason && ` · ${reason}`}</span>
+  </span>
 }
 
 export function WorkStatus({ description, from, busy }: { description: string; from: number; busy: boolean }) {
   const seconds = useSeconds(from)
   if (!busy && seconds >= QUIET_S) return <span className="min-w-0 truncate text-ink">No response for {elapsed(seconds)}</span>
-  return <span className="flex h-5 min-w-0 items-center gap-2 text-sm text-mute phone:h-auto phone:min-h-5 phone:text-base">
+  return <span className="flex h-5 min-w-0 items-center gap-2 text-sm text-mute phone:h-auto phone:min-h-5">
     <span className="min-w-0 truncate"><span className="shimmer">{description}</span></span>
     {seconds >= 5 && <span className="shrink-0 whitespace-nowrap tabular-nums">{elapsed(seconds)}</span>}
   </span>

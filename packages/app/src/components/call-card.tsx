@@ -14,18 +14,11 @@ import { ChatCard } from '@/components/chat-card'
 import { initialsOf } from '@/lib/format'
 import { brandColor, clockOf, payloadOf, pretty, statusLabel, tileOf, toneOf, type Call, type CallCard, type CallRow, type Tone } from '@/lib/webhook-call'
 
-const TONE: Record<Tone, string> = {
-  green: 'bg-tone-green-subtle text-tone-green',
-  red: 'bg-tone-red-subtle text-tone-red',
-  amber: 'bg-tone-amber-subtle text-tone-amber',
-  grey: 'bg-soft text-mute',
-}
+const DOT: Record<Tone, string> = { green: 'bg-pass', red: 'bg-fail', amber: 'bg-wait', grey: 'bg-mute-2' }
 
-const DOT: Record<Tone, string> = { green: 'bg-tone-green', red: 'bg-tone-red', amber: 'bg-tone-amber', grey: 'bg-mute-2' }
-
-function Pill({ tone = 'grey', dot, children }: { tone?: Tone; dot?: boolean; children: ReactNode }) {
-  return <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap', TONE[tone])}>
-    {dot && <span className="size-1.5 rounded-full bg-current" />}{children}
+function Pill({ tone, children }: { tone?: Tone; children: ReactNode }) {
+  return <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-soft px-2 py-0.5 text-xs font-medium whitespace-nowrap text-mute">
+    {tone && <span className={cn('size-1.5 rounded-full', DOT[tone])} />}{children}
   </span>
 }
 
@@ -46,7 +39,7 @@ function CallCardBody({ card, name, seen, calls, children }: { card: CallCard; n
         <span className="min-w-0 flex-1 text-sm font-semibold text-ink [overflow-wrap:anywhere]">{card.title}</span>
         {many && <Pill>{many.length} calls</Pill>}
         {!many && (seen ?? 0) > 1 && <Pill>Seen {seen}×</Pill>}
-        {card.status && <Pill tone={toneOf(card.status)} dot>{statusLabel(card.status)}</Pill>}
+        {card.status && <Pill tone={toneOf(card.status)}>{statusLabel(card.status)}</Pill>}
       </div>
       {card.details && <span className="text-caption text-mute [overflow-wrap:anywhere]">{card.details}</span>}
       {many && <div className="mt-1.5 grid w-fit grid-cols-[max-content_max-content_max-content] items-center gap-x-4 gap-y-1 border-l border-hair pl-2.5 text-caption">
@@ -102,7 +95,7 @@ export function PreviewCard({ card, name }: { card: CallCard; name: string }) {
   </>
   if (phone) return <>
     <Button variant="ghost" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{trigger}</Button>
-    {open && <Dialog size="full" nested label="Preview card" onClose={close} className="flex-col">
+    {open && <Dialog size="full" label="Preview card" onClose={close} className="flex-col">
       <PhoneHeader title="Preview card" label="Preview card" onClose={close} />
       <div className="flex min-h-0 flex-col gap-2 overflow-auto px-4 pb-4 text-sm">{content}</div>
     </Dialog>}

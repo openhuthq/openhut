@@ -6,6 +6,7 @@ import * as z from 'zod/mini'
 import { AddSecret } from '@openhut/common/bots/secret.ts'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
+import { askFields } from '@openhut/common/asks/words.ts'
 import { ConnectionKind, SIGN_IN_KINDS, type Connection, type Permission, type ToolGroup } from '@openhut/common/connections/connection.ts'
 import { Button } from '@/components/ui/button'
 import { PickRow } from '@/components/rows'
@@ -18,25 +19,25 @@ import { DialogCard } from '@/components/window'
 import { DialogTitle } from '@/components/ui/dialog'
 import { Face } from '@/components/bot-face'
 import { HoldAnswer, useAnswer, type Answer } from '@/db/asks'
-import { askLine, toolAnswer, toolChoices, toolDetails, toolOutcome, undoable, type AskExtra, type AskIcon, type AskRow, type ToolChoice } from '@/lib/asks'
+import { mayAnswer, toolAnswer, toolChoices, undoable, type AskIcon, type AskRow, type AskView } from '@/lib/asks'
 import { PHONE, useMedia } from '@/lib/media'
-import { Details, RequestCard } from '@/components/request-card'
-import { useGrants, useConnections } from '@/db/connections'
+import { AskFields, Details, RequestCard } from '@/components/request-card'
+import { useConnections } from '@/db/connections'
 import { openSignInTab, useAuthorizeConnection } from '@/features/connections/api/connections'
 import { connectionBrand, integration, titleOf } from '@/config/catalog'
 import { GroupIcon, GROUPS, PermissionPicker } from '@/features/connections/components/permissions'
 import { GitHubAskRow } from '@/features/connections/components/github-access'
 import { Field } from '@/components/sheet'
 import { formValues } from '@/lib/form'
-import { PhoneConnectionRow } from '@/features/connections/components/connection-row'
+import { ConnectionRow } from '@/features/connections/components/connection-row'
 import { openConnection, closeConnection } from '@/features/connections/connection-route'
 import { useOpen } from '@/lib/router'
-import { AppIcon } from '@/features/connections/components/app-icon'
+import { ConnectionIcon } from '@/features/connections/components/connection-icon'
 import { cn } from '@/lib/utils'
 
 const State = z.catch(z.enum(['allow', 'ask']), 'ask')
-const WantedApp = z.object({
-  app: ConnectionKind,
+const WantedConnection = z.object({
+  kind: ConnectionKind,
   url: z.optional(z.string()),
   name: z.optional(z.string()),
   token: z.optional(z.string()),
@@ -44,90 +45,37 @@ const WantedApp = z.object({
   link: z.optional(z.string()),
   permissions: z.optional(z.partialRecord(z.enum(['read', 'create', 'update', 'delete', 'other']), State)),
 })
-type Wanted = z.infer<typeof WantedApp>
+type Wanted = z.infer<typeof WantedConnection>
 const SHOWN: ToolGroup[] = ['read', 'create', 'update', 'delete']
 const ALL_ALLOWED: Record<ToolGroup, Permission> = { read: 'allow', create: 'allow', update: 'allow', delete: 'allow', other: 'allow' }
 const SUGGESTED: Record<ToolGroup, Permission> = { read: 'allow', create: 'ask', update: 'ask', delete: 'ask', other: 'ask' }
 
-const ConnectRow: AskRow = ({ bot, ask, compact }) => {
-  const wanted = z.safeParse(WantedApp, ask.input).data
-  const connections = useConnections().data ?? []
-  const grants = useGrants({ agentId: bot.id }).data ?? []
-  const phone = useMedia(PHONE)
+const ConnectRow: AskRow = ({ bot, ask, row }) => {
+  const wanted = z.safeParse(WantedConnection, ask.input).data
   const opened = useOpen() === `connect:${ask.id}`
-  const inbox = useContext(HoldAnswer)
   if (!wanted) return null
   const dialog = opened && ask.status === 'open' && <ConnectDialog bot={bot} ask={ask} wanted={wanted} onClose={closeConnection} />
-  if (wanted.app === 'github') return <GitHubAskRow bot={bot} ask={ask} compact={compact} connect={dialog} />
-  const done = ask.status === 'done'
-  const granted = done ? connections.find((each) => grants.some((grant) => grant.connectionId === each.id) && matches({ connection: each, wanted })) : undefined
-  const detail = granted ? granted.account.split(' · ')[0] || granted.name : detailOf(wanted)
-  if (inbox) return <>
-    <RequestCard bot={bot} change={ask} title={ask.title} actions={<Button size="xs" onClick={() => openConnection(ask.id)}>{wanted.token ? 'Add key' : `Connect ${nameOf(wanted)}`}</Button>} />
-    {dialog}
-  </>
-  const scope = wanted.token ? hostOf(wanted.url) ?? wanted.token : detail
-  const action = ask.status === 'open' && (bot.canEdit || ask.anyone
-    ? <Button size="sm" variant="secondary" onClick={() => openConnection(ask.id)}>{wanted.token ? 'Add key' : 'Connect'}</Button>
-    : <span className="text-caption text-mute phone:col-span-full">Waiting for {bot.name}’s owner</span>)
-  if (phone) return <>
-    <PhoneConnectionRow ask={ask} compact={compact} brand={brandOf(wanted)} name={nameOf(wanted)} detail={granted?.account || scope} action={action} />
-    {dialog}
-  </>
+  if (wanted.kind === 'github') return <GitHubAskRow bot={bot} ask={ask} row={row} connect={dialog} />
+  const connect = <Button size="sm" variant={row ? 'secondary' : 'default'} onClick={() => openConnection(ask.id)}>{wanted.token ? 'Add key' : 'Connect'}</Button>
   return <>
-    <div className={cn('flex min-w-0 items-center', compact ? 'h-7 gap-2' : 'min-h-11 gap-3 rounded-lg px-2')} data-ask={ask.id}>
-      <span className={cn('grid shrink-0 place-items-center', compact ? 'size-4' : 'size-6')}><Glyph name={brandOf(wanted)} size={compact ? 16 : 20} /></span>
-      <span className={cn('flex min-w-0 flex-1 flex-col', compact ? 'text-caption' : 'text-sm')}>
-        <span className="flex min-w-0 items-center gap-1 whitespace-nowrap"><span className="shrink-0 text-ink">{nameOf(wanted)}{typeof ask.input.agent === 'string' && <span className="text-mute"> for {ask.input.agent}</span>}</span>{(compact ? ask.description : detail) && <><span className="text-mute">·</span><span className="truncate text-mute">{compact ? askLine(ask) : detail}</span></>}</span>
-        {!compact && <span className="truncate text-caption text-mute">{askLine(ask)}</span>}
-      </span>
-      {done && <span className={cn('inline-flex items-center gap-1.5 text-ink', compact ? 'text-caption' : 'h-7 text-caption')}><I icon={CheckmarkCircle02Icon} size={compact ? 14 : 16} className="animate-pop text-hue-green" />{!compact && 'Connected'}</span>}
-      {ask.status === 'declined' && <span className="text-caption text-mute">Not now</span>}
-      {ask.status === 'expired' && <span className="text-caption text-mute">Expired</span>}
-      {action}
-    </div>
+    {row ? <ConnectionRow bot={bot} ask={ask} brand={brandOf(wanted)} name={nameOf(wanted)} detail={detailOf(wanted)} action={connect} />
+      : <RequestCard bot={bot} change={ask} actions={connect}><AskFields ask={ask} /></RequestCard>}
     {dialog}
   </>
 }
 
-export const rows = { connect_app: ConnectRow }
+export const rows = { add_connection: ConnectRow }
 
-const LABEL: Record<Exclude<ToolChoice, 'decline'>, string> = { always: 'Always allow', once: 'Allow once' }
-const BUTTON = { once: 'default', always: 'secondary', decline: 'ghost' } as const
+const LABEL = { once: 'Allow once', decline: 'Decline', always: 'Always allow' }
+const BUTTON = { once: 'default', decline: 'secondary', always: 'quiet' } as const
 
-const ToolAsk: AskExtra = ({ bot, ask }) => {
-  const phone = useMedia(PHONE)
+const ToolAsk: AskView = ({ bot, ask }) => {
   const answer = useAnswer(bot.id)
-  const connection = useConnections().data?.find((each) => each.id === ask.input.connectionId)
-  const brand = connection && connectionBrand(connection)
-  const outcome = toolOutcome(ask)
-  if (outcome) return <div className="flex max-w-[560px] min-w-0 items-center gap-2 py-1 text-caption" data-ask-answered>
-    <AppIcon brand={brand} size={18} />
-    <span className={cn('min-w-0 flex-1', ask.note ? '[overflow-wrap:anywhere]' : 'truncate')}><span className="text-ink">{ask.title}</span><span className="text-mute"> · {askLine(ask)}</span></span>
-    <span className={cn('inline-flex shrink-0 items-center gap-1.5', ask.status === 'done' ? 'text-ink' : 'text-mute')}>{ask.status === 'done' && <I icon={CheckmarkCircle02Icon} size={14} className="animate-pop text-hue-green" />}{outcome}</span>
-  </div>
-  const lines = toolDetails(ask)
-  const button = (choice: ToolChoice) => {
-    const label = choice === 'decline' ? 'Deny' : LABEL[choice]
-    return <Button size="xs" key={choice} variant={BUTTON[choice]} className={cn(choice === 'decline' && 'order-last ml-auto text-body phone:ml-0 phone:border-hair', 'phone:w-full phone:min-w-0 phone:[overflow-wrap:anywhere]')}
-      onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), ...choice !== 'decline' && { said: label } })} disabled={answer.isPending}>{label}</Button>
-  }
-  const action = ask.input.action
-  const scope = action && typeof action === 'object' && 'label' in action && typeof action.label === 'string' ? action.label : lines[0]
-  const actions = phone ? <div className="grid w-full min-w-0 grid-cols-2 gap-2.5">
-    {button('once')}
-    {button('decline')}
-    <div className="col-span-2 flex min-w-0 flex-col gap-2 border-t border-hair pt-3">
-      <span className="text-caption text-mute [overflow-wrap:anywhere]">Future requests from {bot.name} · {scope}</span>
-      {button('always')}
-    </div>
-  </div> : toolChoices().map(button)
-  return <RequestCard bot={bot} change={ask} error={answer.error?.message} title={ask.title} actions={actions} words={false}>
-    {undoable(ask) && <span className="inline-flex items-center gap-1.5 text-caption text-ink"><I icon={AlertCircleIcon} size={14} className="text-hue-red" />This can’t be undone.</span>}
-    <div className="phone:py-2.5"><Details>
-      <span className="flex items-center gap-1.5 text-ink"><AppIcon brand={brand} size={18} />{lines[0]}</span>
-      <span className="font-mono text-xs whitespace-pre-wrap">{lines.slice(1, 6).join('\n')}{lines.length > 6 && <span className="block text-mute-2">+{lines.length - 6} more lines</span>}</span>
-    </Details></div>
+  const actions = toolChoices().map((choice) => <Button size="sm" key={choice} variant={BUTTON[choice]} disabled={answer.isPending}
+    onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), ...choice !== 'decline' && { said: LABEL[choice] } })}>{LABEL[choice]}</Button>)
+  return <RequestCard bot={bot} change={ask} error={answer.error?.message} actions={actions} words={false}>
+    {undoable(ask) && <span className="inline-flex items-center gap-1.5 text-caption text-ink"><I icon={AlertCircleIcon} size={14} className="text-fail" />This can’t be undone.</span>}
+    {askFields(ask).length > 0 && <Details open={undoable(ask)}><AskFields ask={ask} /></Details>}
   </RequestCard>
 }
 
@@ -144,7 +92,7 @@ function useConnectionAnswer(botId: string) {
   return { answer, finish }
 }
 
-const KeyAsk: AskExtra = ({ bot, ask }) => {
+const KeyAsk: AskView = ({ bot, ask }) => {
   const opened = useOpen() === `connect:${ask.id}`
   const hold = useContext(HoldAnswer)
   const { answer, finish } = useConnectionAnswer(bot.id)
@@ -156,17 +104,11 @@ const KeyAsk: AskExtra = ({ bot, ask }) => {
     closeConnection()
   }
   return <>
-    <RequestCard bot={bot} change={ask} title={ask.title} actions={<Button disabled={!secret} onClick={() => openConnection(ask.id)}>Add key</Button>} />
-    {opened && secret && ask.status === 'open' && (bot.canEdit || ask.anyone) && <ConnectionSetup modal brand="mcp" icon={<I icon={Key01Icon} size={24} />} title="Add key" blurb={secret.name} onClose={closeConnection}
+    <RequestCard bot={bot} change={ask} actions={<Button size="sm" disabled={!secret} onClick={() => openConnection(ask.id)}>Add key</Button>}><AskFields ask={ask} /></RequestCard>
+    {opened && secret && ask.status === 'open' && mayAnswer({ bot, ask }) && <ConnectionSetup modal brand="mcp" icon={<I icon={Key01Icon} size={24} />} title="Add key" blurb={ask.description} onClose={closeConnection}
       error={answer.error?.message} onSubmit={(event) => submit(formValues(event)('value'))}
       foot={<Button type="submit" disabled={answer.isPending}>Save key</Button>}>
-      <p className="m-0 text-sm text-body">{ask.description}</p>
-      <dl className="m-0 grid gap-1 text-sm">
-        <dt className="text-mute">Sent only to</dt>
-        <dd className="m-0">{secret.hosts.join(', ')}</dd>
-        <dt className="mt-2 text-mute">{secret.placement === 'body' ? 'Sent in' : 'Header'}</dt>
-        <dd className="m-0 font-mono text-[14px]">{secret.placement === 'body' ? 'POST body (form or JSON)' : secret.header}</dd>
-      </dl>
+      <AskFields ask={ask} />
       <Field label="Key"><Input name="value" type="password" autoComplete="off" maxLength={4000} required /></Field>
     </ConnectionSetup>}
   </>
@@ -176,23 +118,23 @@ export const cards = { call_tool: ToolAsk, add_secret: KeyAsk }
 
 const ToolIcon: AskIcon = ({ ask }) => {
   const connection = useConnections().data?.find((each) => each.id === ask.input.connectionId)
-  return <AppIcon brand={connection && connectionBrand(connection)} size={18} />
+  return <ConnectionIcon brand={connection && connectionBrand(connection)} size={18} />
 }
 
 const ConnectIcon: AskIcon = ({ ask }) => {
-  const wanted = z.safeParse(WantedApp, ask.input).data
+  const wanted = z.safeParse(WantedConnection, ask.input).data
   return <Glyph name={wanted ? brandOf(wanted) : 'mcp'} size={20} />
 }
 
 const KeyIcon: AskIcon = () => <I icon={Key01Icon} size={20} />
 
-export const icons = { call_tool: ToolIcon, connect_app: ConnectIcon, add_secret: KeyIcon }
+export const icons = { call_tool: ToolIcon, add_connection: ConnectIcon, add_secret: KeyIcon }
 
 function ConnectDialog({ bot, ask, wanted, onClose }: { bot: Bot; ask: Ask; wanted: Wanted; onClose: () => void }) {
   const { answer, finish } = useConnectionAnswer(bot.id)
   const authorize = useAuthorizeConnection({ stay: true })
   const existing = (useConnections().data ?? []).filter((connection) => matches({ connection, wanted }))
-  const [permissions, setPermissions] = useState<Record<ToolGroup, Permission>>(wanted.app === 'composio' ? ALL_ALLOWED : { ...SUGGESTED, ...wanted.permissions, read: 'allow' })
+  const [permissions, setPermissions] = useState<Record<ToolGroup, Permission>>(wanted.kind === 'composio' ? ALL_ALLOWED : { ...SUGGESTED, ...wanted.permissions, read: 'allow' })
   const [choice, setChoice] = useState<string | null>()
   const chosen = choice === undefined ? existing[0]?.id : choice ?? undefined
   const name = nameOf(wanted)
@@ -204,9 +146,9 @@ function ConnectDialog({ bot, ask, wanted, onClose }: { bot: Bot; ask: Ask; want
   const connect = (fields: Record<string, string>) => {
     if (chosen) return approve({ connectionId: chosen })
     if (!signIn) return approve({ fields })
-    authorize.mutate({ kind: wanted.app === 'mcp' ? 'mcp' : signInKind(wanted.app), name, url: wanted.url, askId: ask.id, permissions, tab: openSignInTab() }, { onSuccess: (done) => { if (done) onClose() } })
+    authorize.mutate({ kind: wanted.kind === 'mcp' ? 'mcp' : signInKind(wanted.kind), name, url: wanted.url, askId: ask.id, permissions, tab: openSignInTab() }, { onSuccess: (done) => { if (done) onClose() } })
   }
-  if (signIn) return <LinkCard reason={ask.description} bot={bot} name={name} brand={brand} app={wanted.app} waiting={authorize.isPending ? authorize.url ?? '' : undefined} error={answer.error?.message ?? authorize.error?.message} busy={answer.isPending}
+  if (signIn) return <LinkCard reason={ask.description} bot={bot} name={name} brand={brand} kind={wanted.kind} waiting={authorize.isPending ? authorize.url ?? '' : undefined} error={answer.error?.message ?? authorize.error?.message} busy={answer.isPending}
     existing={existing} chosen={chosen} onChoose={setChoice}
     onConnect={() => connect({})} onCancel={() => authorize.reset()} onDecline={decline} onClose={onClose} />
   if (authorize.isPending) return <ConnectionSetup {...sheet} foot={<Button variant="secondary" onClick={() => { authorize.reset(); onClose() }}>Cancel</Button>}>
@@ -246,17 +188,17 @@ function ConnectDialog({ bot, ask, wanted, onClose }: { bot: Bot; ask: Ask; want
         <PermissionPicker value={permissions[group]} label={GROUPS[group].label} onPick={(permission) => setPermissions({ ...permissions, [group]: permission })} />
       </div>)}
     </div>
-    <p className="m-0 text-caption text-mute">Not now? <Button variant="link" className="phone:whitespace-normal" disabled={answer.isPending} onClick={decline}>Tell {bot.name} to do without it</Button></p>
+    <Button size="sm" variant="quiet" className="-ml-2.5 self-start phone:-ml-3" disabled={answer.isPending} onClick={decline}>Decline</Button>
   </ConnectionSetup>
 }
 
-function LinkCard({ reason, bot, name, brand, app, waiting, error, busy, existing, chosen, onChoose, onConnect, onCancel, onDecline, onClose }: {
-  reason: string; bot: Bot; name: string; brand: BrandName; app: string; waiting?: string; error?: string; busy: boolean; existing: Connection[]; chosen?: string; onChoose: (id: string | null) => void
+function LinkCard({ reason, bot, name, brand, kind, waiting, error, busy, existing, chosen, onChoose, onConnect, onCancel, onDecline, onClose }: {
+  reason: string; bot: Bot; name: string; brand: BrandName; kind: string; waiting?: string; error?: string; busy: boolean; existing: Connection[]; chosen?: string; onChoose: (id: string | null) => void
   onConnect: () => void; onCancel: () => void; onDecline: () => void; onClose: () => void
 }) {
   const phone = useMedia(PHONE)
-  const known = integration(app)
-  const use = app === 'mcp' || !known ? '' : `: ${known.short}`
+  const known = integration(kind)
+  const use = kind === 'mcp' || !known ? '' : `: ${known.short}`
   const using = existing.find((connection) => connection.id === chosen)
   const idle = use ? use.slice(2) : `${bot.name} wants to use it`
   const line = waiting === undefined ? idle : 'Finish in the tab we opened.'
@@ -281,7 +223,7 @@ function LinkCard({ reason, bot, name, brand, app, waiting, error, busy, existin
       ? <Button size="block" className="mt-14 phone:mt-0" disabled={busy} onClick={onConnect}>{using ? `Use ${using.name}` : `Connect ${name}`}</Button>
       : <Button variant="secondary" size="block" className="mt-14 phone:mt-0" disabled><Spinner />Waiting for {name}</Button>}
     {waiting === undefined
-      ? <Button variant="quiet" className="mt-4 phone:mt-0 phone:min-h-11" disabled={busy} onClick={onDecline}>{phone ? 'Decline request' : 'Not now'}</Button>
+      ? <Button variant="quiet" className="mt-4 phone:mt-0 phone:min-h-11" disabled={busy} onClick={onDecline}>Decline</Button>
       : <span className="mt-4 flex h-9 items-center gap-3 text-sm text-mute">{waiting && <a href={waiting} target="_blank" rel="noreferrer" className="text-ink underline underline-offset-2">Open again</a>}<Button variant="quiet" onClick={onCancel}>Cancel</Button></span>}
   </>
   if (phone) return <ConnectionPage modal title={title} onClose={onClose}>
@@ -306,11 +248,11 @@ function LinkCard({ reason, bot, name, brand, app, waiting, error, busy, existin
 
 function KeyFields({ wanted }: { wanted: Wanted }) {
   const phone = useMedia(PHONE)
-  if (wanted.app === 'postgres') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder={phone ? 'postgres://reader:…@host/db' : 'e.g. postgres://reader:…@host:5432/db'} /></Field>
-  if (wanted.app === 'clickhouse') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder="e.g. https://reader:…@host:8443/default" /></Field>
-  if (wanted.app === 'betterstack') return <Field label="Telemetry API token"><Input mono name="token" type="password" required autoComplete="off" placeholder="Paste the token" /></Field>
-  if (wanted.app === 'convex') return <Field label="Deploy key"><Input mono name="deployKey" type="password" required autoComplete="off" /></Field>
-  if (wanted.app !== 'mcp') return null
+  if (wanted.kind === 'postgres') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder={phone ? 'postgres://reader:…@host/db' : 'e.g. postgres://reader:…@host:5432/db'} /></Field>
+  if (wanted.kind === 'clickhouse') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder="e.g. https://reader:…@host:8443/default" /></Field>
+  if (wanted.kind === 'betterstack') return <Field label="Telemetry API token"><Input mono name="token" type="password" required autoComplete="off" placeholder="Paste the token" /></Field>
+  if (wanted.kind === 'convex') return <Field label="Deploy key"><Input mono name="deployKey" type="password" required autoComplete="off" /></Field>
+  if (wanted.kind !== 'mcp') return null
   return <div className="flex flex-col gap-2">
     {wanted.guide && <p className="m-0 text-caption/[19px] text-body">{wanted.guide}</p>}
     <Field label={wanted.token ?? 'Token'}><Input mono name="token" type="password" required autoComplete="off" placeholder={`Paste your ${wanted.token ?? 'token'}`} /></Field>
@@ -319,20 +261,20 @@ function KeyFields({ wanted }: { wanted: Wanted }) {
 }
 
 function fieldsOf({ wanted, field }: { wanted: Wanted; field: (name: string) => string }): Record<string, string> {
-  if (wanted.app === 'postgres') return { dsn: field('dsn') }
-  if (wanted.app === 'clickhouse') return { dsn: field('dsn') }
-  if (wanted.app === 'convex') return { deployKey: field('deployKey') }
-  if (wanted.app === 'mcp' || wanted.app === 'betterstack') return { token: field('token') }
+  if (wanted.kind === 'postgres') return { dsn: field('dsn') }
+  if (wanted.kind === 'clickhouse') return { dsn: field('dsn') }
+  if (wanted.kind === 'convex') return { deployKey: field('deployKey') }
+  if (wanted.kind === 'mcp' || wanted.kind === 'betterstack') return { token: field('token') }
   return {}
 }
 
 function isSignIn(wanted: Wanted): boolean {
-  if (wanted.app === 'mcp') return !wanted.token
-  return SIGN_IN_KINDS.some((kind) => kind === wanted.app)
+  if (wanted.kind === 'mcp') return !wanted.token
+  return SIGN_IN_KINDS.some((kind) => kind === wanted.kind)
 }
 
-function signInKind(app: Wanted['app']) {
-  return SIGN_IN_KINDS.find((kind) => kind === app)
+function signInKind(wanted: Wanted['kind']) {
+  return SIGN_IN_KINDS.find((kind) => kind === wanted)
 }
 
 function hostOf(url: string | undefined): string | undefined {
@@ -340,21 +282,21 @@ function hostOf(url: string | undefined): string | undefined {
 }
 
 function matches({ connection, wanted }: { connection: Connection; wanted: Wanted }): boolean {
-  return connection.kind === wanted.app && (wanted.app !== 'mcp' || connection.account.split(' · ')[0] === hostOf(wanted.url))
+  return connection.kind === wanted.kind && (wanted.kind !== 'mcp' || connection.account.split(' · ')[0] === hostOf(wanted.url))
 }
 
 function nameOf(wanted: Wanted): string {
-  return wanted.name ?? titleOf(wanted.app)
+  return wanted.name ?? titleOf(wanted.kind)
 }
 
 function brandOf(wanted: Wanted): BrandName {
-  const brand = connectionBrand({ kind: wanted.app, account: hostOf(wanted.url) ?? '', name: wanted.name })
+  const brand = connectionBrand({ kind: wanted.kind, account: hostOf(wanted.url) ?? '', name: wanted.name })
   return isBrand(brand) ? brand : 'mcp'
 }
 
 function detailOf(wanted: Wanted): string {
   if (wanted.token) return 'token'
-  if (wanted.app === 'clickhouse' || wanted.app === 'betterstack') return 'read only'
-  if (wanted.app === 'postgres') return wanted.permissions?.create === 'allow' || wanted.permissions?.update === 'allow' ? '' : 'read only'
+  if (wanted.kind === 'clickhouse' || wanted.kind === 'betterstack') return 'read only'
+  if (wanted.kind === 'postgres') return wanted.permissions?.create === 'allow' || wanted.permissions?.update === 'allow' ? '' : 'read only'
   return hostOf(wanted.url) ?? ''
 }

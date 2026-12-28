@@ -24,10 +24,17 @@ test('the latest addressed event wins across chats, independent of input order a
     { ...thread, id: 'lead', sends: [{ agentId: 'lead', at: at(3) }] },
     { ...thread, id: 'other', ends: [{ agentId: 'lead', at: at(4), outcome: 'answered' as const, failedInARow: 0 }] },
     { ...thread, id: 'old', archived: true, sends: [{ agentId: 'z', at: at(8) }] },
-    { ...thread, id: 'later', snoozedUntil: at(12), sends: [{ agentId: 'a', at: at(10) }] },
+    { ...thread, id: 'first', sends: [{ agentId: 'a', at: at(2) }] },
   ]
   for (const list of [threads, threads.toReversed()]) {
     const { compare } = botOrder({ threads: list, boards: new Map() })
     assert.deepEqual([...bots].sort(compare).map(bot => bot.id), ['helper', 'lead', 'a', 'z'])
   }
+})
+
+test('a bot you just made starts at the top, under the ones that are working', () => {
+  const made = { id: 'made', createdAt: at(9), featured: false }
+  const threads = [{ ...thread, id: 'lead', sends: [{ agentId: 'lead', at: at(5) }] }]
+  const boards = new Map([['a', { ...board, id: 'a', activity: 'working' as const }]])
+  assert.deepEqual([...bots, made].sort(botOrder({ threads, boards }).compare).map(bot => bot.id), ['a', 'made', 'lead', 'helper', 'z'])
 })

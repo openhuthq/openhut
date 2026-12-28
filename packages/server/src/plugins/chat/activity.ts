@@ -1,6 +1,8 @@
 import { STATE_NAMES } from '../progress/service.ts'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
+import { isCoder } from '@openhut/common/bots/coder.ts'
+import { nameOf } from '../coders/adapters.ts'
 import { mainTurns } from '../../server/threads/main-work.ts'
 import { sql } from 'kysely'
 import { db } from '../../server/platform/db.ts'
@@ -24,9 +26,24 @@ export async function activity({ botId, since, name }: { botId: string; since?: 
   const ids = [...names.keys()]
   const lines = [...await posts({ ids, from, names }), ...await routines({ ids, from, names }), ...await webhooks({ ids, from, names }), ...await moved({ ids, from, names })]
   const shown = lines.sort((a, b) => b.at - a.at).slice(0, MAX_LINES)
-  const head = `Since ${timeOf(from.getTime())} (${settings.timeZone()}), newest first.`
+  const running = await runningNow({ botId, ids, names })
+  const head = `${running.length ? `Running now:\n${running.map((line) => `- ${clip(line.text)} Since ${timeOf(line.at)}.`).join('\n')}\n\n` : ''}Since ${timeOf(from.getTime())} (${settings.timeZone()}), newest first.`
   if (!shown.length) return `${head}\nNothing happened.`
   return [head, ...shown.map((line) => `- ${timeOf(line.at)} ${clip(line.text)}`), ...lines.length > MAX_LINES ? [`${lines.length - MAX_LINES} older lines left out. Pass a later since to see less.`] : []].join('\n')
+}
+
+async function runningNow({ botId, ids, names }: { botId: string; ids: string[]; names: Map<string, string> }): Promise<Line[]> {
+  const runs = await db.selectFrom('delegation as d').innerJoin('thread as t', 't.id', 'd.thread_id').select(['d.lead_id', 'd.thread_id', 'd.coder', 'd.created_at', 't.title'])
+    .where('d.lead_id', 'in', ids).where('d.status', '=', 'working').where((eb) => eb.or([eb('d.lead_id', '=', botId), eb('d.private_draft', '=', false)])).execute()
+  const commands = await db.selectFrom('message').select(['thread_id', 'body', 'created_at']).where('thread_id', 'in', ids).where(sql<string>`body::json #>> '{metadata,state}'`, '=', 'running').execute()
+  return [
+    ...runs.map((row) => ({ at: new Date(row.created_at).getTime(), text: `${names.get(row.lead_id)}: ${row.coder && isCoder(row.coder) ? nameOf(row.coder) : 'a worker'} on "${row.title}" (${row.thread_id}).` })),
+    ...commands.flatMap((row) => {
+      const { doing, ref, privateDraft } = (JSON.parse(row.body) as ChatMessage).metadata as { doing?: string; ref?: string; privateDraft?: boolean }
+      if (privateDraft && row.thread_id !== botId) return []
+      return [{ at: new Date(row.created_at).getTime(), text: `${names.get(row.thread_id)}: a command in the background, ${doing ?? 'started earlier'} (${String(ref).replace('job:', '')}).` }]
+    }),
+  ].sort((a, b) => a.at - b.at)
 }
 
 async function posts({ ids, from, names }: { ids: string[]; from: Date; names: Map<string, string> }): Promise<Line[]> {
@@ -72,9 +89,9 @@ async function webhooks({ ids, from, names }: { ids: string[]; from: Date; names
 }
 
 async function moved({ ids, from, names }: { ids: string[]; from: Date; names: Map<string, string> }): Promise<Line[]> {
-  const rows = await db.selectFrom('thread').select(['agent_id', 'title', 'progress_state', 'waiting_on', 'progress_at'])
+  const rows = await db.selectFrom('thread').select(['id', 'agent_id', 'title', 'progress_state', 'waiting_on', 'progress_at'])
     .where('agent_id', 'in', ids).where('progress_at', '>=', from).where('progress_state', 'is not', null).execute()
-  return rows.map((row) => ({ at: new Date(row.progress_at ?? from).getTime(), text: `${names.get(row.agent_id)}'s thread "${row.title}": ${STATE_NAMES[row.progress_state ?? 'working']}${row.waiting_on ? ` (${row.waiting_on})` : ''}` }))
+  return rows.map((row) => ({ at: new Date(row.progress_at ?? from).getTime(), text: `${names.get(row.agent_id)}'s thread ${row.id} "${row.title}": ${STATE_NAMES[row.progress_state ?? 'working']}${row.waiting_on ? ` (${row.waiting_on})` : ''}` }))
 }
 
 const clip = (text: string): string => {

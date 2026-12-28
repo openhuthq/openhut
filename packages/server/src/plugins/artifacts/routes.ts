@@ -9,6 +9,7 @@ const SANDBOX = 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-
 const NEW_TAB = '<script>addEventListener("click",(e)=>{const a=e.target.closest&&e.target.closest("a[href]");if(a&&!a.target&&a.origin!==location.origin){a.target="_blank";a.rel="noopener"}},true)</script>'
 
 export function withNewTabs(html: string): string {
+  if (html.includes(NEW_TAB)) return html
   const at = /<head[^>]*>|<!doctype[^>]*>/i.exec(html)
   return at ? html.slice(0, at.index + at[0].length) + NEW_TAB + html.slice(at.index + at[0].length) : NEW_TAB + html
 }

@@ -8,5 +8,5 @@ export function Field({ label, error, children }: { label: string; error?: strin
 }
 
 export function Success({ children }: { children: string }) {
-  return <div className="flex animate-grow items-center gap-2 rounded-lg bg-success-subtle px-3 py-2.5 text-caption font-medium text-success-foreground"><I icon={CheckmarkCircle02Icon} size={15} />{children}</div>
+  return <div className="flex animate-grow items-center gap-2 rounded-lg bg-soft px-3 py-2.5 text-caption font-medium text-ink"><I icon={CheckmarkCircle02Icon} size={15} className="text-pass" />{children}</div>
 }

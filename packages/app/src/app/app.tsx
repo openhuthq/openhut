@@ -38,7 +38,7 @@ export function App() {
 function SignedIn({ path }: { path: string }) {
   const route = routeOf(path)
   const background = useRef<Background>({ path: '/', route: { page: 'home', adding: false } })
-  const inShell = route.page === 'home' || route.page === 'bot' || route.page === 'inbox' || route.page === 'work'
+  const inShell = route.page === 'home' || route.page === 'bot' || route.page === 'inbox' || route.page === 'apps'
   if (inShell) background.current = { path, route }
   const me = useMe()
   const setup = useSetup()
@@ -49,10 +49,10 @@ function SignedIn({ path }: { path: string }) {
     if (hasParentEntry(history.state?.from, background.current.path)) history.back()
     else navigate(background.current.path, true)
   }
-  // One SettingsView for /settings/* and /connections, so moving to Apps swaps content instead of closing and reopening.
+  // One SettingsView for /settings/* and /connections, so moving to Connections swaps content instead of closing and reopening.
   let settings: string | undefined
   if (route.page === 'settings') settings = route.tab
-  else if (route.page === 'connections') settings = 'apps'
+  else if (route.page === 'connections') settings = 'connections'
   const settingsView = settings !== undefined && <Suspense fallback={null}><SettingsView tab={settings} onClose={close} /></Suspense>
   if (me.error instanceof RequestError && me.error.status === 401) return <Redirect to="/login" />
   if (resuming) return null

@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { AppCall } from '../../../src/plugins/connections/connection-service.ts'
-import { appCall, builtIn, joinCalls, kindOf, labelOf } from '../../../src/server/threads/work.ts'
+import type { ConnectionCall } from '../../../src/plugins/connections/connection-service.ts'
+import { withoutPlumbing } from '../../../src/server/threads/relay.ts'
+import { connectionCall, builtIn, joinCalls, kindOf, labelOf, turnWork } from '../../../src/server/threads/work.ts'
 
 test('labels come from the MCP title when there is one, else from the tool name, with the app and no raw ids', () => {
   assert.deepEqual(labelOf({ name: 'query', app: 'Postgres' }), { label: 'Query Postgres', past: 'Queried Postgres' })
@@ -21,8 +22,7 @@ test('built-in tools have plain labels and a kind; unknown ones are humanized', 
   assert.deepEqual(builtIn({ name: 'self' }), { tool: 'self', app: null, kind: 'read', label: 'Check its settings', past: 'Checked its settings' })
   assert.equal(builtIn({ name: 'browser_click' }).past, 'Used the browser')
   assert.equal(builtIn({ name: 'fetch_weather' }).past, 'Fetched weather')
-  assert.equal(builtIn({ name: 'terminal', input: 'git status --short\nls' }).past, 'Ran git status --short', 'a shell call without a description is labelled by its command')
-  assert.equal(builtIn({ name: 'Bash', input: `echo ${'x'.repeat(80)}` }).label.length, 'Run '.length + 61, 'a long command is clipped')
+  assert.deepEqual(builtIn({ name: 'terminal', input: 'git status --short' }), { tool: 'terminal', app: null, kind: 'other', label: 'Run a command', past: 'Ran a command', input: 'git status --short' }, 'a command never becomes the label; it shows when the step is opened')
   assert.deepEqual(['Bash', 'Edit', 'Grep', 'WebFetch'].map((name) => builtIn({ name }).past), ['Ran a command', 'Edited a file', 'Searched files', 'Read a web page'], 'Claude Code\'s tools read the same way')
 })
 
@@ -33,7 +33,7 @@ test('kinds follow the app\'s annotations: reads, changes, deletes', () => {
   assert.equal(kindOf({ name: 'mcp_invoke_tool', description: '', schema: {} }), 'other')
 })
 
-const record = (over: Partial<AppCall>): AppCall => ({ at: 0, name: 'postgres_query', connectionId: 'cn_pg', app: 'Postgres', spec: { name: 'query', description: '', schema: {}, annotations: { readOnlyHint: true } }, args: {}, outcome: 'allowed', ms: 5, ...over })
+const record = (over: Partial<ConnectionCall>): ConnectionCall => ({ at: 0, name: 'postgres_query', connectionId: 'cn_pg', app: 'Postgres', spec: { name: 'query', description: '', schema: {}, annotations: { readOnlyHint: true } }, args: {}, outcome: 'allowed', ms: 5, ...over })
 const chip = (id: string, name: string) => ({ start: 0, name, app: true, call: { id, tool: name, app: null, kind: 'other' as const, label: name, past: name, ms: 0, status: 'running' as const } })
 
 test('each call joins its own outcome by its tool call id, in order, so repeats keep their own outcome and error', () => {
@@ -62,7 +62,7 @@ test('an asked call waits on the person', () => {
 })
 
 test('a call through a catch-all tool takes its label and kind from the inner action, not the gateway tool', () => {
-  const call = appCall(record({
+  const call = connectionCall(record({
     name: 'digitalocean_mcp_invoke_tool', app: 'DigitalOcean', connectionId: 'cn_do', args: { name: 'databases/db-cluster-list' },
     spec: { name: 'mcp_invoke_tool', description: '', schema: {} },
     action: { spec: { name: 'databases/db-cluster-list', description: 'List databases', schema: {}, annotations: { readOnlyHint: true } }, label: 'List databases' },
@@ -72,7 +72,7 @@ test('a call through a catch-all tool takes its label and kind from the inner ac
 
 test('the bot\'s own description is the row\'s label when it gave one', async () => {
   const { turnWork } = await import('../../../src/server/threads/work.ts')
-  const work = turnWork({ bot: { id: 'a-said', owner_id: 'o' }, started: Date.now() })
+  const work = turnWork({ bot: { id: 'a-said', owner_id: 'o' }, session: 'a-said', started: Date.now() })
   const bash = await work.tool({ tool: 'Bash', toolCallId: 'b1', status: 'pending', label: 'pnpm test', description: 'Run the runtime tests' })
   assert.equal(bash?.calls[0].past, 'Run the runtime tests')
   assert.equal(bash?.calls[0].input, 'pnpm test', 'the command still shows when opened')
@@ -82,6 +82,25 @@ test('the bot\'s own description is the row\'s label when it gave one', async ()
   assert.deepEqual([script?.calls[2].label, script?.calls[2].input], ['Count the open bugs in Linear', 'const open = await tools.call_tool({})'], 'a script reads as its description, its first line when opened')
   const bare = await work.tool({ tool: 'codemode', toolCallId: 'c2', status: 'pending', label: 'text(1)' })
   assert.deepEqual([bare?.calls[3].label, bare?.calls[3].past], ['Run a script', 'Ran a script'], 'a script without a description is never called codemode')
-  const record: AppCall = { at: Date.now(), name: 'list_issues', reason: 'Find open bugs about tool rows', connectionId: 'c', app: 'Linear', args: {}, outcome: 'allowed', ms: 5 }
-  assert.equal(appCall(record).past, 'Find open bugs about tool rows')
+  const record: ConnectionCall = { at: Date.now(), name: 'list_issues', reason: 'Find open bugs about tool rows', connectionId: 'c', app: 'Linear', args: {}, outcome: 'allowed', ms: 5 }
+  assert.equal(connectionCall(record).past, 'Find open bugs about tool rows')
+})
+
+test('a step that failed stays failed, also when the bot sent nothing else about it', async () => {
+  const work = turnWork({ bot: { id: 'ag_workfail', owner_id: 'usr_workowner' }, session: 'ag_workfail', started: Date.now() })
+  await work.tool({ tool: 'terminal', toolCallId: 'a', status: 'pending', description: 'Run the tests' })
+  await work.tool({ tool: 'terminal', toolCallId: 'a', status: 'failed' })
+  assert.deepEqual(work.done({})?.calls.map((call) => [call.label, call.status]), [['Run the tests', 'failed']])
+})
+
+test('a bot keeping its own progress never shows as work, in a running reply or a saved one', async () => {
+  const work = turnWork({ bot: { id: 'ag_workquie', owner_id: 'usr_workowner' }, session: 'ag_workquie', started: Date.now() })
+  assert.equal(await work.tool({ tool: 'update_thread', toolCallId: 'a', status: 'running' }), undefined)
+  await work.tool({ tool: 'call_tool', toolCallId: 'b', status: 'in_progress', label: 'update_thread', description: 'Update the plan' })
+  assert.equal(await work.tool({ tool: 'call_tool', toolCallId: 'b', status: 'completed' }), undefined, 'its end carries no name')
+  assert.equal(work.done({}), undefined)
+  const call = { id: 'c', app: null, kind: 'change' as const, label: 'x', past: 'x', ms: 1, status: 'done' as const }
+  const saved = (...tools: string[]) => withoutPlumbing({ id: 'm', role: 'assistant', parts: [{ type: 'data-work', id: 'work', data: { calls: tools.map((tool) => ({ ...call, tool })), ms: 1 } }] }).parts
+  assert.deepEqual(saved('update_thread'), [])
+  assert.deepEqual((saved('update_thread', 'terminal')[0] as unknown as { data: { calls: { tool: string }[] } }).data.calls.map((each) => each.tool), ['terminal'])
 })

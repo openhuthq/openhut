@@ -16,35 +16,44 @@ Object.assign(globalThis, {
   dispatchEvent: () => true,
 })
 
-const { leave, navigate } = await import('../../src/lib/router.ts')
+const { leave, navigate, open } = await import('../../src/lib/router.ts')
 
-test('closing an app page reached from Settings › Apps goes back to that page, search and all, not to the Apps root', () => {
+test('closing a connection reached from Settings › Connections goes back to that page, search and all, not to the Connections root', () => {
   navigate('/settings')
-  navigate('/settings/apps', true)
+  navigate('/settings/connections', true)
   history.replaceState({ ...(history.state as object), query: 'click' }, '')
   navigate('/connections/new/clickhouse')
   leave('/connections')
-  assert.equal(location.pathname, '/settings/apps')
+  assert.equal(location.pathname, '/settings/connections')
   assert.equal((history.state as { query: string }).query, 'click')
 })
 
-test('an app page opened straight from a link falls back to the Apps root', () => {
+test('a connection opened straight from a link falls back to the Connections root', () => {
   entries.splice(0, entries.length, { path: '/connections/new/github', state: null })
   at = 0
   leave('/connections')
   assert.equal(location.pathname, '/connections')
 })
 
-test('Settings › Apps › an app › its Who can use page: back pops exactly one page each time', () => {
+test('Settings › Connections › a connection › its Who can use page: back pops exactly one page each time', () => {
   entries.splice(0, entries.length, { path: '/', state: null })
   at = 0
   navigate('/settings')
-  navigate('/settings/apps', true)
+  navigate('/settings/connections', true)
   navigate('/connections/c_excalidraw?connected=1', location.pathname.startsWith('/connections/new/'))
   leave('/connections')
-  assert.equal(location.pathname, '/settings/apps')
+  assert.equal(location.pathname, '/settings/connections')
   navigate('/connections/new/clickhouse')
   navigate('/connections/c_clickhouse?connected=1', location.pathname.startsWith('/connections/new/'))
   leave('/connections')
-  assert.equal(location.pathname, '/settings/apps')
+  assert.equal(location.pathname, '/settings/connections')
+})
+
+test('opening and closing a window over a chat keeps the app the chat is about', () => {
+  entries.splice(0, entries.length, { path: '/bots/ag_1?app=art_1', state: null })
+  at = 0
+  open('skills:sk_1')
+  assert.equal(location.search, '?app=art_1&open=skills%3Ask_1')
+  open()
+  assert.equal(location.search, '?app=art_1')
 })

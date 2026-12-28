@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Refund desk</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Cpath%20fill='%23D9480F'%20d='M0%200h100v100H0z'/%3E%3Cpath%20d='M28%2024h44v52l-7.3-6-7.4%206-7.3-6-7.3%206-7.4-6-7.3%206z'%20fill='%23fff'%20stroke='%23fff'%20stroke-width='4'%20stroke-linejoin='round'/%3E%3Cpath%20d='M45%2034l-7.5%207.5%207.5%207.5M38.5%2041.5h15a9%209%200%200%201%200%2018h-8.5'%20fill='none'%20stroke='%23D9480F'%20stroke-width='6.5'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark;--bg:#000;--fg:#fff;--quiet:#a0a0a8;--line:#3a3a3f}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "D-DIN","Inter",system-ui,sans-serif;letter-spacing:.32px;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+main{max-width:848px;margin:0 auto;padding:48px 24px}
+h1{margin:0;font-size:28px;line-height:1.1;letter-spacing:.6px;text-transform:uppercase}
+h2{margin:40px 0 0;padding-bottom:12px;font-size:12px;line-height:1.5;font-weight:400;letter-spacing:1px;text-transform:uppercase;color:var(--quiet)}
+p{margin:8px 0 0;text-wrap:pretty}
+ul,ol{list-style:none;margin:0;padding:0}
+.quiet{color:var(--quiet)}
+.row{border-top:1px solid var(--line)}
+.row:last-child{border-bottom:1px solid var(--line)}
+.status{position:sticky;bottom:0;margin:0;padding:16px 0;background:var(--bg);color:#ff6b6b}
+.status:empty{visibility:hidden}
+.row{display:grid;grid-template-columns:56px 1fr auto 232px;gap:16px 24px;align-items:center;min-height:64px;padding:9px 0}
+.amount{text-align:right}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center}
+button{min-height:44px;padding:0 12px;border:1px solid var(--fg);border-radius:32px;background:none;color:var(--fg);font-family:inherit;font-size:13px;font-weight:700;line-height:1;letter-spacing:1.1px;text-transform:uppercase;cursor:pointer}
+button.second{border-color:#6a6a72}
+button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
+@media (hover:hover){button:hover{background:#fff;border-color:#fff;color:#000}}
+#none{padding:24px 0;border:solid var(--line);border-width:1px 0;margin:0;outline:0}
+@media (max-width:600px){.row{grid-template-columns:auto 1fr auto;column-gap:12px;padding:16px 0}.actions{grid-column:1/-1}}
+@media (max-width:600px){main{padding:24px 16px}h2{margin-top:32px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Refund desk</h1>
+<p id="about" class="quiet">Example refunds, shared with everyone who can open this. No money moves here: ask the bot that made this app to send it.</p>
+<h2 id="waiting-label">Waiting</h2>
+<ul id="waiting" aria-labelledby="waiting-label"></ul>
+<p id="none" tabindex="-1" hidden>No refunds are waiting. To add one, ask the bot that made this app.</p>
+<h2 id="answered-label" hidden>Answered</h2>
+<ul id="answered" aria-labelledby="answered-label"></ul>
+<p id="status" class="status" role="status"></p>
+</main>
+<script>
+const REFUNDS = [
+  { id: '4471', why: 'Charged twice', amount: 260 },
+  { id: '4502', why: 'Arrived damaged', amount: 48 },
+  { id: '4518', why: 'Wrong size', amount: 72 },
+];
+const ANSWERS = { refund: 'Refund', leave: 'Leave it' };
+
+const draft = !origin.startsWith('http'); // a draft inside OpenHut has nowhere to save
+// Saved state holds only what people changed, so new rows in the list above still show up.
+let state, saved, shown, tag, failed = load, redrawn = 0, waiting = [], turn = Promise.resolve();
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const say = text => { $('status').textContent = text; };
+const json = (value) => JSON.stringify(value ?? null);
+const moved = () => performance.now() - redrawn < 500;
+
+function draw(mine) {
+  if (!mine && document.querySelector(':active')) return setTimeout(draw, 200); // never under a press
+  const now = json(Object.assign({}, saved, ...waiting));
+  if (now === shown) return;
+  if (!mine && state) redrawn = performance.now();
+  render((state = JSON.parse((shown = now))));
+}
+function tell(row, words) {
+  failed = row;
+  say(words);
+}
+async function call(options) {
+  const res = await fetch('/api/shared', { signal: AbortSignal.timeout(9000), ...options });
+  if (!res.ok && res.status !== 412) throw new Error(res.status);
+  if (res.status !== 204) saved = (await res.json()) ?? {};
+  tag = res.headers.get('ETag');
+  return res.ok;
+}
+async function save(key, value, before) {
+  if (!draft && !tag) await call();
+  for (let tries = 0; tries < 50; tries++) {
+    if (json(saved[key]) === json(value)) return failed === key && tell(null, '');
+    if (json(saved[key]) !== json(before)) return failed === key || tell(save, 'That had already changed, so yours wasn’t saved.');
+    const next = { ...saved, [key]: value };
+    const headers = { 'Content-Type': 'application/json', 'If-Match': tag };
+    if (draft || (await call({ method: 'PUT', headers, body: JSON.stringify(next) }))) saved = next;
+  }
+  throw new Error('busy');
+}
+function change(key, value) {
+  if (!state) return tell(load, 'This hasn’t loaded. Wait a moment or reload the page.');
+  if (failed === save) tell(null, '');
+  const before = JSON.parse(shown)[key];
+  value = structuredClone(value);
+  waiting.push({ [key]: value });
+  draw(true);
+  turn = turn
+    .then(() => save(key, value, before))
+    .catch(async (error) => {
+      tell(key, error.message === '413' ? 'This app is full. Ask the bot that made it to clear old rows.' : 'That may not have saved. Check it and try again.');
+      tag = null;
+      await call();
+      if (json(saved[key]) === json(value)) tell(null, '');
+    })
+    .catch(() => {})
+    .then(() => { waiting.shift(); draw(); });
+}
+function load() {
+  turn = turn
+    .then(() => (draft ? (saved ??= {}) : call()))
+    .then(
+      () => { if (failed === load) tell(null, ''); draw(); },
+      () => { if (!failed || failed === load) tell(load, 'Couldn’t load this. Reload the page.'); },
+    );
+}
+
+const isWaiting = r => !ANSWERS[state[r.id]];
+
+function button(r, label, key, value) {
+  const b = el('button', { type: 'button', id: `${key}-${r.id}`, className: key === 'refund' ? '' : 'second', textContent: label });
+  b.setAttribute('aria-label', `${label} #${r.id}, ${r.why}, $${r.amount}`);
+  b.onclick = e => {
+    // A double click, or a press just after someone else answered, must not hit the row that slid up.
+    if (e.detail > 1 || (e.detail && moved())) return;
+    const at = REFUNDS.filter(isWaiting).indexOf(r);
+    change(r.id, value);
+    if (e.detail) return;
+    // Keep the keyboard on the work: the next refund, or the one just put back.
+    const left = REFUNDS.filter(isWaiting);
+    const next = value ? left[Math.min(at, left.length - 1)] : r;
+    (next ? $(`${value || 'refund'}-${next.id}`) : $('none')).focus();
+  };
+  return b;
+}
+function row(r) {
+  const actions = isWaiting(r)
+    ? ['refund', 'leave'].map(a => button(r, ANSWERS[a], a, a))
+    : [el('span', {}, ANSWERS[state[r.id]]), button(r, 'Undo', 'undo', null)];
+  return el('li', { className: 'row' },
+    el('span', { className: 'quiet' }, '#' + r.id),
+    el('span', {}, r.why),
+    el('span', { className: 'amount' }, '$' + r.amount.toLocaleString('en-US')),
+    el('div', { className: 'actions' }, ...actions));
+}
+function render() {
+  const focused = document.activeElement.id;
+  const waiting = REFUNDS.filter(isWaiting), answered = REFUNDS.filter(r => !isWaiting(r));
+  $('waiting-label').textContent = waiting.length ? `${waiting.length} waiting` : 'Waiting';
+  $('waiting').replaceChildren(...waiting.map(row));
+  $('none').hidden = waiting.length > 0;
+  $('answered').replaceChildren(...answered.map(row));
+  $('answered-label').hidden = !answered.length;
+  if (focused) $(focused)?.focus();
+}
+if (draft) $('about').textContent = 'Example refunds. This is a draft, so nothing is saved.';
+addEventListener('focus', load);
+load();
+</script>
+</body>
+</html>

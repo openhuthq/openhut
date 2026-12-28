@@ -9,7 +9,7 @@ export const alertVariants = cva(
       variant: {
         default: 'border-hair bg-card text-ink',
         destructive: 'border-transparent bg-transparent text-ink *:data-[slot=alert-description]:text-ink *:[svg]:text-fail',
-        warning: 'border-transparent bg-warning-subtle text-warning-strong *:data-[slot=alert-description]:text-warning-strong [&_a]:font-medium [&_a]:text-inherit',
+        warning: 'border-transparent bg-wait/12 text-ink *:data-[slot=alert-description]:text-ink *:[svg]:text-wait [&_a]:font-medium [&_a]:text-inherit',
       },
     },
     defaultVariants: { variant: 'default' },

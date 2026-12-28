@@ -2,6 +2,10 @@ import { orgScope } from '../server/platform/org-scope.ts'
 import * as z from 'zod'
 import { sql, type Kysely, type Selectable } from 'kysely'
 import { ApproveAsk, DeclineAsk, SnoozeAsk, ListAsks, type Ask } from '@openhut/common/asks/ask.ts'
+import { chosenIn } from '@openhut/common/asks/chosen.ts'
+import { isYes } from '@openhut/common/threads/typed.ts'
+import { replyText } from '@openhut/common/threads/reply.ts'
+import type { SendChat } from '@openhut/common/threads/thread.ts'
 import { botService } from '../server/bots/bot-service.ts'
 import { Origin } from '../plugins/inbox/routines.ts'
 import { allowOnly, db } from '../server/platform/db.ts'
@@ -26,8 +30,21 @@ const SWEEP_MS = 60_000
 const CARRY_ON_MS = 30 * 60_000
 const UNATTENDED_MS = 24 * 60 * 60_000
 const MISSING = 'That ask doesn\'t exist.'
+const NEEDS_BUTTON = 'I can’t take a typed yes for this one. Please use the button on the card below.'
+const YesCard = z.object({ typed_yes: z.literal(true), text: z.string().optional(), draft: z.string().optional(), actions: z.array(z.object({ label: z.string(), hint: z.string().optional(), reply: z.string() })) })
+const TraceCard = z.object({ title: z.string(), actions: z.array(z.looseObject({ label: z.string(), reply: z.string() })) })
+const RISKY = new RegExp([
+  '\\b(pay|paid|payout|prepa(y|id)|charg|refund|reimburs|bill|invoic|buy|bought|purchas|order|book|checkout|spend|transfer|withdraw|deposit|donat|tip\\b|wire|money|discount|percent|dollar|buck|euro|pound|usd|eur|gbp)', '[$€£¥₹%]',
+  '\\b((un)?subscri|renew|upgrad|downgrad|delet|remov|eras|wip|destroy|drop|purg|prun|clear|empty|empti|truncat|overwrit|replac|reset|revert|undo|revok|discard|trash|cancel|terminat|deactivat|uninstall|disconnect|archiv|kill|merg|forc|clos)',
+  '\\b(roll(ing)?[ -]?back|shut(ting)?[ -]?down|get(ting)? rid)',
+  '\\b(permi|access|allow|always|every ?time|ask(ing)? (me )?again|asking me|grant|approv|authori|invit|shar|public|publish|admin|role|owner|team|member)',
+  '\\b(key|token|passw|passcode|pin\\b|code|secret|credential|sign(ed)?[ -]?(in|on|up)|log(ged)?[ -]?(in|on)|oauth|connect|2fa)',
+  '\\d', '[^\\P{L}a-z]', '[¿¡]',
+].join('|'), 'iu')
 const ANSWER_LATER = 'The answer comes back to you as a message.'
 const STATUSES = ['open', 'done', 'declined', 'expired', 'undone'] as const
+const ANSWERS: Row['status'][] = ['done', 'declined']
+const LISTED = 50
 const FROM_MCP = `{"platform":"${MCP_PLATFORM}"%`
 const answering = new Map<string, Promise<Ask>>()
 
@@ -51,12 +68,13 @@ export const asks = {
     const person = await personFor({ botId, origin: from })
     const turn = await threadService.turnOf({ botId, origin: from })
     const wake_id = turn?.workId && turn.threadId === botId ? turn.askedId ?? null : null
+    const about = turn?.threadId === botId ? turn.taskId ?? turn.askedId ?? null : null
     const open = await db.selectFrom('ask').selectAll().where('agent_id', '=', botId).where('kind', '=', kind).where('status', '=', 'open').where('input', '=', same).where('wake_id', 'is not distinct from', wake_id)
       .$if(from.platform === MCP_PLATFORM, (query) => query.where('origin', '=', JSON.stringify(from)))
       .$if(from.platform !== MCP_PLATFORM, (query) => query.where('origin', 'not like', FROM_MCP))
       .$if(anyone({ kind, input: same }), (query) => query.where('member_id', 'is not distinct from', person)).executeTakeFirst()
     const alone = unattended && from.platform !== MCP_PLATFORM
-    const asked = { origin: JSON.stringify(from), wake_id, member_id: person, carry_on_at: alone ? new Date(now + CARRY_ON_MS) : null, expires_at: alone ? new Date(now + UNATTENDED_MS) : null }
+    const asked = { created_at: new Date(now), origin: JSON.stringify(from.platform === APP_PLATFORM ? { ...from, chat_id: from.chat_id.split('.')[0] } : from), wake_id, about, member_id: person, carry_on_at: alone ? new Date(now + CARRY_ON_MS) : null, expires_at: alone ? new Date(now + UNATTENDED_MS) : null }
     const row = open
       ? await db.updateTable('ask').set(asked).where('id', '=', open.id).returningAll().executeTakeFirstOrThrow()
       : await db.insertInto('ask').values({ id: newId('ask'), agent_id: botId, kind, input: same, title: await kindOf(kind).title({ botId, input: parsed }), why: said, ...asked }).returningAll().executeTakeFirstOrThrow()
@@ -101,10 +119,42 @@ export const asks = {
     return oneAtATime({ id, work: () => approving({ actor, id, answer }) })
   },
 
+  async typedYes({ actor, threadId, body }: { actor: Caller; threadId: string; body: SendChat }): Promise<boolean> {
+    const { message, typedAfter, replyTo, trigger } = body
+    if (!typedAfter || replyTo || trigger !== 'submit-message' || !message?.parts.every((part) => part.type === 'text') || !isYes(replyText(message.parts))) return false
+    await sweep()
+    const last = await threadService.lastAsked(threadId)
+    if (last?.messageId !== typedAfter) return false
+    const [row, ...others] = await openIn({ actor, threadId })
+    if (!row || others.length || last.earlier.includes(row.id) || !await isYours({ actor, row })) return false
+    const doubt = last.text.includes('?') || last.text === NEEDS_BUTTON || RISKY.test(last.text)
+    const reply = doubt ? undefined : plainYes(row)
+    await threadService.sayOnly({ actor, id: threadId, message, ...reply === undefined && { reply: { text: NEEDS_BUTTON, ask: row.id } } })
+    if (reply !== undefined) await asks.approve({ actor, id: row.id, answer: { reply } })
+    return true
+  },
+
   decline({ actor, id, note }: { actor: Caller; id: string; note?: string }): Promise<Ask> {
     return oneAtATime({ id, work: () => declining({ actor, id, note }) })
   },
 
+  async typed({ botId, threadId, personId, text, at, replyTo }: { botId: string; threadId: string; personId: string; text: string; at: Date; replyTo?: string }): Promise<void> {
+    const open = await db.selectFrom('ask').selectAll().where('agent_id', '=', botId).where('status', '=', 'open').where('wake_id', 'is', null)
+      .where((eb) => eb.or([eb('snoozed_until', 'is', null), eb('snoozed_until', '<=', new Date())])).execute()
+    const here = open.filter((row) => kinds()[row.kind]?.replies && threadOf(row) === threadId)
+    const actor = here.length ? await db.selectFrom(roster()).select(['id', 'email', 'role']).where('id', '=', personId).where('removed_at', 'is', null).executeTakeFirst() : undefined
+    if (!actor) return
+    const yours = await Promise.all(here.map((row) => isYours({ actor, row })))
+    const [row, ...others] = here.filter((_, index) => yours[index])
+    if (!row || others.length || !await askedAbove({ threadId, id: row.id, replyTo })) return
+    const reply = `OpenHut took this message as ${actor.email}'s answer to "${row.title}". If it isn't one, answer it and ask again.`
+    const done = await oneAtATime({ id: row.id, work: () => answered({ actor, row, status: 'done', set: { member_id: actor.id, note: text, reply, told: true } }) })
+    if (done.note !== text) return
+    await threadService.add({ threadId, messages: [{
+      id: threadService.inboundId({ threadId, at: new Date(at.getTime() - 1), ref: row.id }), role: 'user', parts: [{ type: 'text', text: noteOf({ row: { ...row, status: 'done', reply }, open: [] }) }],
+      metadata: { author: 'OpenHut', to: [botId], wake: true, silent: true, ask: row.id, personId },
+    }] })
+  },
 
   async get({ actor, id }: { actor: Caller; id: string }): Promise<Ask> {
     return askOf(await owned({ actor, id }))
@@ -115,19 +165,21 @@ export const asks = {
     const row = await db.selectFrom('ask').selectAll().where('id', '=', id).executeTakeFirst()
     if (!row) throw new HttpError(404, MISSING)
     await botService.requireVisible({ actor, id: row.agent_id })
-    const owner = (await botService.find({ id: row.agent_id })).owner === actor.email
-    if (kinds()[row.kind]?.replies && row.member_id !== actor.id && !(owner && row.member_id === null)) throw new HttpError(404, MISSING)
-    return shown({ row, yours: await isYours({ actor, row }) })
+    if (await sees({ actor, row })) return shown({ row, yours: await isYours({ actor, row }), people: await answerers([row]) })
+    if (!ANSWERS.includes(row.status) || originOf(row).platform === MCP_PLATFORM) throw new HttpError(404, MISSING)
+    return traceOf({ row, people: await answerers([row]) })
   },
 
   async list({ actor, botId }: { actor: Caller; botId: string }): Promise<Ask[]> {
     await sweep()
     const owner = (await botService.find({ id: botId })).owner === actor.email
     const cards = Object.entries(kinds()).flatMap(([name, kind]) => kind.replies ? [name] : [])
-    const rows = await db.selectFrom('ask').selectAll().where('agent_id', '=', botId)
-      .where((eb) => eb.or([eb('kind', 'not in', ['', ...cards]), eb('member_id', '=', actor.id), ...owner ? [eb('member_id', 'is', null)] : []]))
-      .orderBy('created_at', 'desc').orderBy('id', 'desc').limit(50).execute()
-    return Promise.all(rows.map(async (row) => shown({ row, yours: await isYours({ actor, row }) })))
+    const latest = db.selectFrom('ask').selectAll().where('agent_id', '=', botId).orderBy('created_at', 'desc').orderBy('id', 'desc').limit(LISTED)
+    const rows = await latest.where((eb) => eb.or([eb('kind', 'not in', ['', ...cards]), eb('member_id', '=', actor.id), ...owner ? [eb('member_id', 'is', null)] : []])).execute()
+    const others = await latest.where('kind', 'in', ['', ...cards]).where('member_id', '!=', actor.id).where('status', 'in', ANSWERS).where('origin', 'not like', FROM_MCP).execute()
+    const people = await answerers([...rows, ...others])
+    const mine = await Promise.all(rows.map(async (row) => shown({ row, yours: await isYours({ actor, row }), people })))
+    return [...mine, ...others.map((row) => traceOf({ row, people }))].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
   },
 
   async snooze({ actor, id, snoozedUntil }: SnoozeAsk & { actor: Caller; id: string }): Promise<Ask> {
@@ -150,8 +202,8 @@ export const asks = {
     return new Set((await answerable({ actor })).map((row) => row.agent_id))
   },
 
-  async inChat({ botId, threadId = botId, since }: { botId: string; threadId?: string; since: Date }): Promise<string[]> {
-    const rows = await db.selectFrom('ask').select(['id', 'origin']).where('agent_id', '=', botId).where('created_at', '>=', since).orderBy('created_at').execute()
+  async inChat({ botId, threadId = botId, wakeId = null, since }: { botId: string; threadId?: string; wakeId?: string | null; since: Date }): Promise<string[]> {
+    const rows = await db.selectFrom('ask').select(['id', 'origin']).where('agent_id', '=', botId).where('wake_id', 'is not distinct from', wakeId).where('created_at', '>=', since).orderBy('created_at').execute()
     const ids: string[] = []
     for (const row of rows) {
       const origin = originOf(row)
@@ -214,7 +266,7 @@ function choicesOf(row: Row): Choice[] {
   const input = JSON.parse(row.input) as Record<string, unknown>
   if (applied(row)) return [{ id: 'undo', label: 'Undo', answer: null }]
   if (row.status !== 'open') return []
-  const decline = { id: 'decline', label: row.kind === 'call_tool' ? 'Deny' : 'Not now', answer: null }
+  const decline = { id: 'decline', label: 'Decline', answer: null }
   if (kind.replies) {
     const actions = z.array(z.object({ label: z.string(), reply: z.string(), recommended: z.boolean().optional() })).safeParse(input.actions).data ?? []
     const draft = typeof input.draft === 'string' ? input.draft : ''
@@ -267,8 +319,8 @@ export function asksPlugin(list: Plugin[]): Plugin {
     migrate: createTables,
     routes: () => ({ '/api/asks': controller }),
     tools,
-    afterTurn: async ({ botId, threadId, since }) => {
-      const ids = await asks.inChat({ botId, threadId, since })
+    afterTurn: async ({ botId, threadId, wakeId, since }) => {
+      const ids = await asks.inChat({ botId, threadId, wakeId, since })
       return ids.length ? { type: 'data-asks', data: ids } : undefined
     },
     start: () => {
@@ -353,16 +405,40 @@ async function declining({ actor, id, note }: { actor: Caller; id: string; note?
   return answered({ actor, row, status: 'declined', set: { ...kind?.replies && { member_id: actor.id }, note: said, reply: `${head} ${next}` } })
 }
 
+async function openIn({ actor, threadId }: { actor: Caller; threadId: string }): Promise<Row[]> {
+  const botId = await threadService.botIdOf(threadId)
+  const jobs = await db.selectFrom('thread').select('id').where('agent_id', '=', botId).where('channel', '=', 'web').execute()
+  const chats = new Set([botId, ...jobs.map((each) => each.id)])
+  const isHere = ({ platform, chat_id }: Origin) => platform === APP_PLATFORM && chats.has(chat_id.split('.')[0] ?? '')
+  const rows = await db.selectFrom('ask').selectAll().where('status', '=', 'open').where('origin', 'not like', FROM_MCP).execute()
+  const drawn = await Promise.all(rows.map(async (row) => isHere(originOf(row)) || (threadId === botId && row.agent_id === botId && await sees({ actor, row }))))
+  return rows.filter((_, index) => drawn[index])
+}
+
+async function sees({ actor, row }: { actor: Caller; row: Row }): Promise<boolean> {
+  if (!kinds()[row.kind]?.replies || row.member_id === actor.id) return true
+  return row.member_id === null && (await botService.find({ id: row.agent_id })).owner === actor.email
+}
+
+function plainYes(row: Row): string | undefined {
+  if (!kinds()[row.kind]?.replies) return undefined
+  const { success, data } = YesCard.safeParse(JSON.parse(row.input))
+  if (!success || data.draft !== undefined) return undefined
+  const words = [row.title, row.why, data.text ?? '', ...data.actions.flatMap((each) => [each.label, each.hint ?? '', each.reply])].join('\n')
+  const [yes, ...more] = data.actions.filter((each) => /^yes\b/i.test(each.label))
+  return yes && !more.length && !RISKY.test(words) ? yes.reply : undefined
+}
+
 function oneAtATime({ id, work }: { id: string; work: () => Promise<Ask> }): Promise<Ask> {
   const run = (answering.get(id) ?? Promise.resolve()).catch(() => undefined).then(work)
   answering.set(id, run)
   return run.finally(() => { if (answering.get(id) === run) answering.delete(id) })
 }
 
-async function answered({ actor, row, status, set }: { actor?: Caller; row: Row; status: 'done' | 'declined'; set: Partial<Pick<Row, 'input' | 'title' | 'note' | 'reply' | 'member_id'>> }): Promise<Ask> {
+async function answered({ actor, row, status, set }: { actor?: Caller; row: Row; status: 'done' | 'declined'; set: Partial<Pick<Row, 'input' | 'title' | 'note' | 'reply' | 'member_id' | 'told'>> }): Promise<Ask> {
   const done = await db.updateTable('ask').set({ ...set, input: JSON.stringify(withoutSecrets({ kind: row.kind, input: set.input ?? row.input })), status, answered_at: new Date() }).where('id', '=', row.id).where('status', '=', 'open').returningAll().executeTakeFirst()
   if (!done) return askOf(await db.selectFrom('ask').selectAll().where('id', '=', row.id).executeTakeFirstOrThrow())
-  await tell(done)
+  if (!done.told) await tell(done)
   emit({ name: `ask.${status}`, actor, target: { type: 'ask', id: row.id, agentId: row.agent_id, kind: row.kind } })
   return askOf(done)
 }
@@ -384,16 +460,20 @@ async function tell(row: Row): Promise<void> {
   const origin = originOf(row)
   if (origin.platform === MCP_PLATFORM) return
   const open = await db.selectFrom('ask').select('title').where('agent_id', '=', row.agent_id).where('status', '=', 'open').where('origin', '=', row.origin).where('wake_id', 'is not distinct from', row.wake_id).where('id', '!=', row.id).execute()
+  const from = row.about ?? (origin.platform === APP_PLATFORM && origin.chat_id === row.agent_id ? await threadService.askedFor({ botId: row.agent_id, askId: row.id }) : undefined)
+  const about = from && await threadService.askedIn({ botId: row.agent_id, about: from, answered: row.status !== 'open' })
   if (row.wake_id && origin.platform === APP_PLATFORM && origin.chat_id === row.agent_id) {
     await main.receive({ kind: 'decision', botId: row.agent_id, askId: row.id, wakeId: row.wake_id, status: row.status,
-      at: new Date(row.answered_at ?? row.created_at), text: noteOf({ row, open }), personId: row.member_id ?? undefined })
+      at: new Date(row.answered_at ?? row.created_at), text: noteOf({ row, open }), personId: row.member_id ?? undefined, person: byPerson(row) })
       .catch((err: unknown) => log.warn({ event: 'ask.tell_failed', ask: row.id, error: messageOf(err) }))
     return
   }
-  const said = [{ ref: `${row.id}${row.status}`, at: new Date(row.answered_at ?? Date.now()), author: 'OpenHut', text: noteOf({ row, open }), meta: { wake: true, silent: true, ask: row.id, origin, ...row.member_id && { personId: row.member_id } } }]
+  const said = [{ ref: `${row.id}${row.status}`, at: new Date(row.answered_at ?? Date.now()), author: 'OpenHut', text: noteOf({ row, open }), meta: { wake: true, silent: true, ask: row.id, origin, ...about && { about }, ...byPerson(row) && { person: true }, ...row.member_id && { personId: row.member_id } } }]
   await inbox.receive({ botId: row.agent_id, where: await inbox.whereOf({ botId: row.agent_id, origin }), said })
     .catch((err: unknown) => log.warn({ event: 'ask.tell_failed', ask: row.id, error: messageOf(err) }))
 }
+
+const byPerson = ({ status }: Row): boolean => status === 'done' || status === 'declined'
 
 function noteOf({ row, open }: { row: Row; open: { title: string }[] }): string {
   if (row.status === 'open') return `Nobody has answered yet: ${row.title}. Carry on without it, and say in your report that it needs your owner's OK. They can still answer for a day, and the answer comes to you as a message.`
@@ -477,6 +557,11 @@ function askFor(row: Row) {
   return { id: row.id, agentId: row.agent_id, input: JSON.parse(row.input) as Record<string, unknown>, description: row.why, origin: originOf(row) }
 }
 
+async function askedAbove({ threadId, id, replyTo }: { threadId: string; id: string; replyTo?: string }): Promise<boolean> {
+  const above = (await threadService.messages(threadId)).findLast(({ message }) => replyTo ? message.id === replyTo : message.role === 'assistant')
+  return !!above?.message.parts.some((part) => part.type === 'data-asks' && Array.isArray(part.data) && part.data.includes(id))
+}
+
 function threadOf(row: Pick<Row, 'origin' | 'agent_id'>): string | null {
   const origin = originOf(row)
   if (origin.platform !== APP_PLATFORM) return null
@@ -489,16 +574,31 @@ function originOf(row: Pick<Row, 'origin'>): Origin {
 }
 
 async function askOf(row: Row): Promise<Ask> {
-  return shown({ row })
+  return shown({ row, people: await answerers([row]) })
 }
 
-function shown({ row, yours }: { row: Row; yours?: boolean }): Ask {
+async function answerers(rows: Row[]): Promise<Map<string, string>> {
+  const ids = rows.flatMap((row) => row.member_id && ANSWERS.includes(row.status) && kinds()[row.kind]?.replies ? [row.member_id] : [])
+  if (!ids.length) return new Map()
+  const people = new Map((await db.selectFrom(roster()).select(['id', 'email']).where('id', 'in', ids).execute()).map((each) => [each.id, each.email]))
+  return new Map(rows.flatMap((row) => { const email = ids.includes(row.member_id ?? '') && people.get(row.member_id ?? ''); return email ? [[row.id, email]] : [] }))
+}
+
+function traceOf({ row, people }: { row: Row; people: Map<string, string> }): Ask {
+  const { title, actions } = TraceCard.safeParse(JSON.parse(row.input)).data ?? {}
+  const label = chosenIn({ actions, note: row.status === 'done' ? row.note : null })
+  const note = actions?.find((each) => each.label === label)?.reply ?? null
+  return { ...shown({ row, yours: false, people }), description: '', input: { title, actions }, note }
+}
+
+function shown({ row, yours, people }: { row: Row; yours?: boolean; people?: Map<string, string> }): Ask {
+  const answeredBy = people?.get(row.id)
   const answer = kinds()[row.kind]?.answer
   const form = answer && row.status === 'open' ? z.toJSONSchema(answer, { io: 'input' }) : undefined
   return {
     id: row.id, object: 'ask', kind: row.kind, agentId: row.agent_id, title: row.title, description: row.why, input: withoutSecrets(row),
     ...yours && row.snoozed_until && { snoozedUntil: row.snoozed_until.toISOString() },
-    status: row.status, note: row.note, anyone: anyone(row), ...yours !== undefined && { yours }, threadId: threadOf(row), ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
+    status: row.status, note: row.note, anyone: anyone(row), ...yours !== undefined && { yours }, threadId: threadOf(row), ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null, ...answeredBy && { answeredBy },
   }
 }
 
@@ -519,7 +619,7 @@ const controller = defineController(async (app) => {
 async function createTables(database: Kysely<Database>): Promise<void> {
   await sql`create table if not exists ask (
     id text primary key, agent_id text not null references agent(id) on delete cascade, kind text not null, input text not null, title text not null, why text not null,
-    origin text not null, status text not null default 'open', note text, reply text, told boolean not null default false, member_id text, wake_id text, snoozed_until timestamptz,
+    origin text not null, status text not null default 'open', note text, reply text, told boolean not null default false, member_id text, wake_id text, about text, snoozed_until timestamptz,
     created_at timestamptz not null default now(), answered_at timestamptz, expires_at timestamptz, carry_on_at timestamptz)`.execute(database)
   await sql`alter table ask add column if not exists posted text`.execute(database)
   await sql`create index if not exists ask_by_agent on ask (agent_id, created_at desc)`.execute(database)

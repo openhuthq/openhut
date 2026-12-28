@@ -85,9 +85,7 @@ export const mcpApps = {
   },
 
   async open({ req, accountId, clientId, issuedAt }: { req: FastifyRequest; accountId: string; clientId: string; issuedAt: number }): Promise<McpAccess | undefined> {
-    const row = await db.selectFrom('mcp_app as p').innerJoin('member as m', 'm.id', 'p.member_id').innerJoin('account as a', 'a.id', 'm.account_id')
-      .select(['p.id', 'p.name', 'p.scopes', 'm.mcp_feedback', 'm.id as member_id', 'm.role', 'a.email'])
-      .where('p.client_id', '=', clientId).where('p.created_at', '<', new Date((issuedAt + 1) * 1000)).where('m.account_id', '=', accountId).where('m.removed_at', 'is', null).executeTakeFirst()
+    const row = await allowedApps().where('p.client_id', '=', clientId).where('p.created_at', '<', new Date((issuedAt + 1) * 1000)).where('m.account_id', '=', accountId).executeTakeFirst()
     if (!row) return undefined
     const now = new Date()
     await db.updateTable('mcp_app').set({ last_used_at: now, ...placeOf(req) }).where('id', '=', row.id)
@@ -95,11 +93,20 @@ export const mcpApps = {
     return { caller: { id: row.member_id, email: row.email, role: row.role }, app: row.name, client: row.id, scopes: new Set(row.scopes.filter((scope) => scope !== 'feedback' || row.mcp_feedback)) }
   },
 
+  async mayChat(id: string): Promise<Caller> {
+    const row = await allowedApps().where('p.id', '=', id).executeTakeFirst()
+    if (!row?.scopes.includes('chat')) throw new HttpError(403, 'This app can’t chat with bots any more. Its person can change that in Settings › MCP.')
+    return { id: row.member_id, email: row.email, role: row.role }
+  },
+
   async offer(): Promise<void> {
     await db.insertInto('oauth_resource').values({ id: newId('aut'), identifier: mcpAddress(), name: 'OpenHut', created_at: new Date(), updated_at: new Date() })
       .onConflict((oc) => oc.column('identifier').doNothing()).execute()
   },
 }
+
+const allowedApps = () => db.selectFrom('mcp_app as p').innerJoin('member as m', 'm.id', 'p.member_id').innerJoin('account as a', 'a.id', 'm.account_id')
+  .select(['p.id', 'p.name', 'p.scopes', 'm.mcp_feedback', 'm.id as member_id', 'm.role', 'a.email']).where('m.removed_at', 'is', null)
 
 async function requested(query: string): Promise<{ clientId: string; name: string; host: string | null; asked: string[]; scopes: McpScope[] }> {
   const params = new URLSearchParams(query)

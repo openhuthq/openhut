@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Signups this week</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%20100'%3E%3Cpath%20fill='%230B7A53'%20d='M0%200h100v100H0z'/%3E%3Ccircle%20cx='41'%20cy='35'%20r='13'%20fill='%23fff'/%3E%3Cpath%20d='M22%2074c0-12%208-19.5%2019-19.5S60%2062%2060%2074a4%204%200%200%201-4%204H26a4%204%200%200%201-4-4z'%20fill='%23fff'/%3E%3Cpath%20d='M67.5%2040v14M60.5%2047h14'%20fill='none'%20stroke='%23fff'%20stroke-width='7'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark;--bg:#000;--fg:#fff;--quiet:#a0a0a8;--line:#3a3a3f}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "D-DIN","Inter",system-ui,sans-serif;letter-spacing:.32px;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+main{max-width:848px;margin:0 auto;padding:48px 24px}
+h1{margin:0;font-size:28px;line-height:1.1;letter-spacing:.6px;text-transform:uppercase}
+h2{margin:40px 0 0;padding-bottom:12px;font-size:12px;line-height:1.5;font-weight:400;letter-spacing:1px;text-transform:uppercase;color:var(--quiet)}
+p{margin:8px 0 0;text-wrap:pretty}
+ul,ol{list-style:none;margin:0;padding:0}
+.quiet{color:var(--quiet)}
+.row{border-top:1px solid var(--line)}
+.row:last-child{border-bottom:1px solid var(--line)}
+.total{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 16px;margin:32px 0 24px}
+.total strong{font-size:80px;line-height:.95;letter-spacing:1.6px}
+table{width:100%;border-collapse:collapse;text-align:left}
+th,td{height:64px;padding:0;border-bottom:1px solid var(--line);font-weight:400}
+thead th,thead td{height:auto;padding-bottom:12px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--quiet)}
+th:first-child{width:128px}
+th:last-child,td:last-child{width:72px;text-align:right}
+.bar{height:8px;background:var(--fg)}
+#none{padding:24px 0;border:solid var(--line);border-width:1px 0;margin:32px 0 0}
+@media (max-width:600px){th:first-child{width:104px}}
+@media (max-width:600px){main{padding:24px 16px}h2{margin-top:32px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Signups this week</h1>
+<p class="quiet">Example numbers, Monday to Friday, no bots.</p>
+<p id="sum" class="total"><strong id="total"></strong> people signed up</p>
+<table id="days">
+<thead><tr><th scope="col">Day</th><td></td><th scope="col">People</th></tr></thead>
+<tbody></tbody>
+</table>
+<p id="none" hidden>No numbers for this week yet. To add them, ask the bot that made this app.</p>
+</main>
+<script>
+const DAYS = [['Monday', 41], ['Tuesday', 38], ['Wednesday', 52], ['Thursday', 47], ['Friday', 60]];
+
+const most = Math.max(1, ...DAYS.map(d => d[1]));
+document.getElementById('total').textContent = DAYS.reduce((sum, d) => sum + d[1], 0).toLocaleString('en-US');
+document.getElementById('sum').hidden = document.getElementById('days').hidden = !DAYS.length;
+document.getElementById('none').hidden = DAYS.length > 0;
+for (const [day, people] of DAYS) {
+  const row = document.querySelector('tbody').insertRow();
+  const head = document.createElement('th');
+  head.scope = 'row';
+  head.textContent = day;
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  bar.style.width = people / most * 100 + '%';
+  row.append(head);
+  row.insertCell().append(bar);
+  row.insertCell().textContent = people.toLocaleString('en-US');
+}
+</script>
+</body>
+</html>

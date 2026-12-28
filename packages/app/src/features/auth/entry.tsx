@@ -75,17 +75,17 @@ export function EntryScreen({ title, line, foot, back, close, icon, side, center
       <div className="flex h-24 shrink-0 items-center px-10 phone:h-14 phone:px-4">
         {phone && exit
           ? <PhoneNav back={!!back} label={back?.label} onClick={exit} className="self-center" />
-          : <span className="flex items-center gap-2 text-lg font-semibold tracking-[-.02em] phone:px-2"><Mark className="size-[22px]" />openhut</span>}
+          : <span className="flex items-center gap-2 text-base font-semibold phone:px-2"><Mark className="size-[22px]" />openhut</span>}
       </div>
       <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-8 pb-10 phone:px-6 phone:pb-6">
         {art && !wide && <div className="w-full shrink-0 pt-4 pb-8 [@container(height<560px)]:hidden">{art}</div>}
         <div key={title} data-moves className={cn('flex w-[360px] max-w-full shrink-0 animate-arrive flex-col gap-6 text-left wrap-anywhere phone:w-full phone:max-w-[420px]', wide && !centered && 'mt-[12dvh]', centered && 'my-auto phone:mt-[8dvh]')}>
           <div className={cn('flex flex-col gap-1', centered && 'items-center text-center')}>
             {icon}
-            <h1 className="m-0 text-[28px]/[34px] font-semibold tracking-[-.03em] text-balance">{title}</h1>
+            <h1 className="m-0 text-[24px]/[32px] font-semibold text-balance">{title}</h1>
             {line && <p className="m-0 text-base text-mute text-pretty">{line}</p>}
           </div>
-          {children && <div className="flex w-full flex-col gap-4 text-sm empty:hidden [&_input:not([type=checkbox],[type=radio])]:h-12 [&_input:not([type=checkbox],[type=radio])]:text-base">{children}</div>}
+          {children && <div className="flex w-full flex-col gap-4 text-sm empty:hidden [&_input:not([type=checkbox],[type=radio])]:h-10 phone:[&_input:not([type=checkbox],[type=radio])]:h-12 [&_input:not([type=checkbox],[type=radio])]:text-base">{children}</div>}
           {(foot || leave) && <div className={cn('flex flex-wrap items-center gap-x-6 gap-y-2 text-caption text-pretty text-mute', centered && 'justify-center text-center')}>{foot}{leave}</div>}
         </div>
       </div>

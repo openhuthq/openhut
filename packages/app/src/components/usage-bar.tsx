@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-const TONES = { ai: 'bg-hue-violet', cloud: 'bg-hue-teal', warn: 'bg-hue-amber' }
+const TONES = { ai: 'bg-hue-violet', cloud: 'bg-hue-teal', warn: 'bg-wait' }
 
 // Always fills as you use it up, so every bar on the page reads the same way.
 export function UsageBar({ percent, tone, className }: { percent: number; tone: keyof typeof TONES; className?: string }) {
@@ -13,8 +13,8 @@ export function UsageBar({ percent, tone, className }: { percent: number; tone: 
 export function UsageMeter({ label, percent, note }: { label: string; percent?: number; note?: ReactNode }) {
   const high = percent !== undefined && percent >= 90
   return <div className="grid gap-1.5">
-    <div className="flex justify-between gap-3 tabular-nums"><span>{label}</span><span className={cn('font-medium', high && 'text-warning-foreground')}>{percent === undefined ? null : `${Math.round(percent)}% used`}</span></div>
+    <div className="flex justify-between gap-3 tabular-nums"><span>{label}</span><span className="font-medium">{percent === undefined ? null : `${Math.round(percent)}% used`}</span></div>
     <UsageBar percent={percent ?? 0} tone={high ? 'warn' : 'ai'} />
-    {note && <span className="text-caption text-mute phone:text-[14px]/5">{note}</span>}
+    {note && <span className="text-caption text-mute">{note}</span>}
   </div>
 }

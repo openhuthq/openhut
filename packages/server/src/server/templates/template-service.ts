@@ -16,7 +16,7 @@ const mayRemove = ({ row, actor }: { row: Row; actor: Caller }): boolean => row.
 
 const templateOf = ({ row, actor }: { row: Row; actor: Caller }): TeamTemplate => ({
   id: row.id, object: 'template', name: row.name, face: row.face, summary: row.summary, instructions: row.instructions,
-  apps: row.apps as ConnectionKind[], sharedBy: row.shared_by, canRemove: mayRemove({ row, actor }), createdAt: row.created_at.toISOString(),
+  connections: row.connections as ConnectionKind[], sharedBy: row.shared_by, canRemove: mayRemove({ row, actor }), createdAt: row.created_at.toISOString(),
 })
 
 export const templateService = {
@@ -29,9 +29,9 @@ export const templateService = {
     const facts = await botService.requireOwner({ actor, id: botId })
     const ids = (facts.control?.grants ?? []).map((grant) => grant.connection)
     const kinds = ids.length ? await db.selectFrom('connection').select('kind').where('id', 'in', ids).execute() : []
-    const apps = [...new Set(kinds.map((each) => each.kind))]
+    const connections = [...new Set(kinds.map((each) => each.kind))]
     const bot = await botService.get({ actor, id: botId })
-    const values = { name: bot.name, face: bot.face ?? face ?? null, summary: bot.about, instructions: facts.value.instructions, apps, shared_by: actor.email, created_at: new Date() }
+    const values = { name: bot.name, face: bot.face ?? face ?? null, summary: bot.about, instructions: facts.value.instructions, connections, shared_by: actor.email, created_at: new Date() }
     const row = await db.insertInto('template').values({ id: newId('tpl'), agent_id: botId, ...values })
       .onConflict((conflict) => conflict.column('agent_id').doUpdateSet(values)).returningAll().executeTakeFirstOrThrow()
     emit({ name: 'template.shared', actor, target: { type: 'template', id: row.id } })

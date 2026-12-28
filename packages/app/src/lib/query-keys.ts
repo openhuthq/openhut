@@ -55,15 +55,8 @@ export function webhookSetupKey({ botId, webhookId }: { botId: string; webhookId
   return ['webhook-setup', botId, webhookId]
 }
 
-export const DELEGATIONS_KEY = ['delegations']
-export const THREAD_KEY = ['thread']
-
-export function delegationsKey(parentId: string) {
-  return [...DELEGATIONS_KEY, parentId]
-}
-
 export function threadKey(threadId: string) {
-  return [...THREAD_KEY, threadId]
+  return ['thread', threadId]
 }
 
 export function conversationsKey(channelId: string) {
@@ -108,7 +101,6 @@ export function thumbKey({ botId, path }: { botId: string; path: string }) {
   return ['thumb', botId, path]
 }
 
-export const WORK_KEY = ['work']
 export const PHONES_KEY = ['phones']
 export const CLOUD_KEY = ['cloud']
 export const CREDITS_KEY = ['credits']
@@ -121,5 +113,4 @@ export const VOICE_KEY = ['voice']
 export const MCP_APPS_KEY = ['mcp-apps']
 export const AUTH_SESSION_KEY = ['auth-session']
 
-export const THREAD_RECOVERY_KEY = ['thread-recovery']
 export const PUSH_KEY = ['push-settings']

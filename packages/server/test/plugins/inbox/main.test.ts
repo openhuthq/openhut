@@ -8,12 +8,13 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { startDurable, stopDurable } from '../../../src/core/durable.ts'
 import { chat } from '../../../src/plugins/chat/flush.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
+import { backgroundOf } from '../../../src/server/threads/turns.ts'
 import { inboxService } from '../../../src/plugins/inbox/inbox-service.ts'
 import { routineService } from '../../../src/plugins/inbox/routines.ts'
 import { activity } from '../../../src/plugins/chat/activity.ts'
 import { main } from '../../../src/plugins/inbox/main.ts'
 import { runs } from '../../../src/plugins/coders/run.ts'
-import { fakeLoop } from '../../helpers/fake-loop.ts'
+import { chatIn, fakeLoop, gate } from '../../helpers/fake-loop.ts'
 import { addPeople } from '../../server/people.ts'
 
 config.durableInline = false
@@ -23,16 +24,17 @@ const replies = async () => (await threadService.get({ id: botId })).messages.fi
 const origin = { platform: 'api_server', chat_id: botId }
 let worker = ''
 fakeLoop(async ({ session, text }) => {
-  if (session !== botId) return 'QA'
+  if (chatIn(session) !== botId) return 'QA'
+  const here = { ...origin, chat_id: session }
   if (text.includes('Webhook ') && text.includes('alert-payload')) {
-    await briefing.tool.run({ title: 'Database recovered' }, { bot: { id: botId, owner_id: actor.id, net: 150 }, origin })
+    await briefing.tool.run({ title: 'Database recovered' }, { bot: { id: botId, owner_id: actor.id, net: 150 }, origin: here })
     return 'Database recovered.'
   }
   if (text.includes('video retry')) return 'Video ready'
   if (text.includes('no device')) return '[SILENT]'
   if (text.includes('check mobile')) {
     const title = 'Fix navigation'
-    const parentId = await threadService.threadFor({ botId, origin, title })
+    const parentId = await threadService.threadFor({ botId, origin: here, title })
     worker = await runs.start({ botId, parentId, coder: 'codex', title, cwd: '~', flags: [] })
     return 'Checking.'
   }
@@ -41,7 +43,7 @@ fakeLoop(async ({ session, text }) => {
 
 async function expectReplies(count: number) {
   for (let n = 0; n < 100; n++) {
-    if ((await replies()).length >= count && !threadService.currentTurn(botId)) break
+    if ((await replies()).length >= count && ![botId, backgroundOf(botId)].some((lane) => threadService.currentTurn(lane))) break
     await pause(80)
   }
   const found = await replies()
@@ -132,7 +134,7 @@ test('Main processes persisted inputs on ' + store.kind, { timeout: 40000 }, asy
     .set({ status: 'working', reply_id: outsideId })
     .where('thread_id', '=', outside)
     .execute()
-  await assert.rejects(main.receive({ ...result, worker: outside, attempt: outsideId }), /outside Main/)
+  await assert.rejects(main.receive({ ...result, worker: outside, attempt: outsideId }), /isn't in the bot's chat/)
   const other = await db.selectFrom('delegation').select('status').where('thread_id', '=', outside).executeTakeFirstOrThrow()
   assert.equal(other.status, 'working')
   await db.deleteFrom('delegation').where('thread_id', '=', outside).execute()
@@ -147,10 +149,11 @@ test('Main processes persisted inputs on ' + store.kind, { timeout: 40000 }, asy
     messages: [{ id: threadService.newMessageId(), role: 'user', parts: [{ type: 'text', text: 'What about CI?' }] }],
   })
   await chat.sweep()
-  const [, question, report] = await expectReplies(3)
+  const work = (message: typeof initial) => (message.metadata as { mainWork?: string }).mainWork
+  const [, ...both] = await expectReplies(3)
+  const [question, report] = both.sort((a, b) => Number(!!work(a)) - Number(!!work(b)))
   assert.equal(question.parts[0].text, 'Other request.')
   assert.match(String(report.parts[0].text), /worker paused/)
-  const work = (message: typeof initial) => (message.metadata as { mainWork?: string }).mainWork
   assert.ok(work(initial))
   assert.equal(work(report), work(initial))
   assert.equal(work(question), undefined)
@@ -213,4 +216,33 @@ test('Main processes persisted inputs on ' + store.kind, { timeout: 40000 }, asy
   assert.equal(saved.id, review.id)
   assert.notEqual(saved.threadId, botId)
   assert.match(await activity({ botId }), /answered webhook "Database alerts": Database recovered/)
+})
+
+test('a message is answered while a review of background work still runs, and the review is written after it', { timeout: 20000 }, async (t) => {
+  const id = 'ag_busyqabt'
+  await db.insertInto('agent').values({ id, name: 'Busy', owner_id: actor.id, instructions: '# Busy', model: 'sonnet', net: 26, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  await startDurable()
+  t.after(() => stopDurable())
+  const review = gate()
+  const sessions: string[] = []
+  const loop = fakeLoop(async ({ session, text }) => {
+    if (chatIn(session) !== id) return 'Busy'
+    sessions.push(session)
+    if (!text.includes('Backup complete')) return 'Hello back.'
+    await review.opened
+    return 'The backup is done.'
+  })
+  t.after(() => loop.mock.restore())
+  const said = async () => (await threadService.get({ id })).messages.map((each) => each.parts[0]?.text)
+  await main.receive({ kind: 'job', botId: id, jobId: 'job_busy', at: new Date(), legacyThread: id, summary: 'Backup complete' })
+  for (let n = 0; n < 200 && !sessions.length; n++) await pause(20)
+  await threadService.add({ threadId: id, messages: [{ id: threadService.newMessageId(), role: 'user', parts: [{ type: 'text', text: 'Hello' }] }] })
+  await chat.flush(id)
+  for (let n = 0; n < 200 && (await said()).length < 2; n++) await pause(20)
+  assert.deepEqual(await said(), ['Hello', 'Hello back.'], 'the person did not wait for the review')
+  review.open()
+  for (let n = 0; n < 200 && (await said()).length < 3; n++) await pause(20)
+  assert.deepEqual(await said(), ['Hello', 'Hello back.', 'The backup is done.'])
+  assert.equal(new Set(sessions).size, 2, 'the two never write in one conversation at once')
+  assert.equal(sessions[1], id)
 })

@@ -17,6 +17,8 @@ import { messageOf } from '../platform/http-error.ts'
 import type { Caller } from '../team/identity.ts'
 import { roster } from '../team/people.ts'
 import { faceService } from '../../plugins/github/faces.ts'
+import { mainTurns } from '../threads/main-work.ts'
+import { isSavedChat } from '../threads/thread-service.ts'
 
 export const WAIT_MS = 20_000
 const LOOK_BACK = 50
@@ -29,8 +31,8 @@ type Stored = Omit<PushSettings, 'object'>
 
 const DEFAULTS: Stored = { on: true, mine: true, routines: true, work: true, agents: {} }
 
-const unseen = durable<{ threadId: string }>('push-unseen', 'latest', async ({ threadId }) => {
-  await pushService.unseen(threadId).catch((err: unknown) => log.warn({ event: 'push.failed', thread: threadId, error: messageOf(err) }))
+const unseen = durable<{ threadId: string; messageId?: string }>('push-unseen', 'latest', async ({ threadId, messageId }) => {
+  await pushService.unseen(threadId, messageId).catch((err: unknown) => log.warn({ event: 'push.failed', thread: threadId, error: messageOf(err) }))
 })
 
 export async function createPushTables(database: Kysely<Database>): Promise<void> {
@@ -63,18 +65,19 @@ export const pushService = {
     await db.insertInto('push_device').values(row).onConflict((oc) => oc.column('token').doUpdateSet({ member_id: row.member_id, session_id: row.session_id })).execute()
   },
 
-  async replied(threadId: string): Promise<void> {
-    if (config.apns) await unseen.send(threadId, { threadId }, { afterMs: WAIT_MS })
+  async replied(threadId: string, messageId?: string): Promise<void> {
+    if (config.apns) await unseen.send(messageId ?? threadId, { threadId, messageId }, { afterMs: WAIT_MS })
   },
 
-  async unseen(threadId: string): Promise<void> {
-    const rows = await db.selectFrom('message').select(['id', 'body', 'created_at']).where('thread_id', '=', threadId).orderBy('id', 'desc').limit(LOOK_BACK).execute()
-    const said = rows.map((row) => ({ id: row.id, message: JSON.parse(row.body) as Said, at: new Date(row.created_at) }))
+  async unseen(threadId: string, messageId?: string): Promise<void> {
+    const rows = await db.selectFrom('message').select(['id', 'body', 'created_at']).where('thread_id', '=', threadId)
+      .$if(!!messageId, (query) => query.where('id', '<=', messageId!)).orderBy('id', 'desc').limit(LOOK_BACK).execute()
+    const said = rows.filter((row) => messageId || !mainTurns.copiedFrom(row.id)).map((row) => ({ id: row.id, message: JSON.parse(row.body) as Said, at: new Date(row.created_at) }))
     const reply = said[0]
     const meta = reply?.message.metadata ?? {}
-    if (!reply || reply.message.role !== 'assistant' || meta.silent || meta.briefing || meta.privateDraft || meta.notice || meta.stopped) return
-    const thread = await db.selectFrom('thread').select(['agent_id', 'channel', 'origin', 'archived_at']).where('id', '=', threadId).executeTakeFirst()
-    if (thread?.archived_at) return
+    if (!reply || (messageId && reply.id !== messageId) || reply.message.role !== 'assistant' || meta.silent || meta.briefing || meta.privateDraft || meta.notice || meta.stopped) return
+    const thread = await db.selectFrom('thread').select(['agent_id', 'channel', 'origin', 'key']).where('id', '=', threadId).executeTakeFirst()
+    if (thread?.channel === 'web' && threadId !== thread.agent_id && !isSavedChat(thread)) return
     if (thread && thread.channel !== 'web' && meta.answered) return
     if ((await db.selectFrom('push_sent').select('message_id').where('thread_id', '=', threadId).executeTakeFirst())?.message_id === reply.id) return
     const botId = thread?.agent_id ?? threadId
@@ -85,8 +88,7 @@ export const pushService = {
     const person = await db.selectFrom(roster()).select(['id', 'email', 'role']).where('id', '=', to.personId).where('removed_at', 'is', null).executeTakeFirst()
     if (!person || !(await botService.visibleIds({ actor: person })).has(botId)) return
     if (!wants({ settings: await storedOf(person.id), botId, kind: to.kind })) return
-    const member = await db.selectFrom('thread_member').select(['seen_at', 'archived_at', 'snoozed_until']).where('thread_id', '=', threadId).where('email', '=', person.email).executeTakeFirst()
-    if (member?.archived_at || (member?.snoozed_until && new Date(member.snoozed_until).getTime() > Date.now())) return
+    const member = await db.selectFrom('thread_member').select('seen_at').where('thread_id', '=', threadId).where('email', '=', person.email).executeTakeFirst()
     if (member?.seen_at && new Date(member.seen_at) >= reply.at) return
     await db.insertInto('push_sent').values({ thread_id: threadId, message_id: reply.id })
       .onConflict((oc) => oc.column('thread_id').doUpdateSet({ message_id: reply.id })).execute()

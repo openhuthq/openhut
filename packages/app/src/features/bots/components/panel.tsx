@@ -2,6 +2,8 @@ import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { PHONE, useMedia } from '@/lib/media'
 import { useId, useRef, useState } from 'react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
+import { ConfirmDialog } from '@/components/confirm-button'
+import { Feedback } from '@/components/feedback'
 import { Button } from '@/components/ui/button'
 import { DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -10,7 +12,7 @@ import { DialogCard } from '@/components/window'
 import { useUpdateBot } from '@/db/bots'
 import { Face } from '@/components/bot-face'
 import { useGitHubFace } from '@/features/bots/github-face'
-import { formValues } from '@/lib/form'
+import { cn } from '@/lib/utils'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DEFAULT_SOUL, SOUL_MAX, soulOf } from '@openhut/common/bots/soul.ts'
 
@@ -25,17 +27,26 @@ export function DoesDialog({ bot, tab: first = 'instructions', onClose }: { bot:
   const updateBot = useUpdateBot(bot.id)
   const [tab, setTab] = useState(first)
   const soulRef = useRef<HTMLTextAreaElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const [discard, setDiscard] = useState(false)
+  const changes = () => {
+    const data = new FormData(form.current ?? undefined)
+    const field = (name: string) => String(data.get(name) ?? '')
+    const soul = field('soul')
+    return { ...field('summary').trim() !== bot.summary && { summary: field('summary').trim() }, ...field('instructions') !== bot.instructions && { instructions: field('instructions') }, ...soul !== soulOf(bot.soul) && { soul: soul.trim() === DEFAULT_SOUL ? '' : soul } }
+  }
+  const leave = () => Object.keys(changes()).length ? setDiscard(true) : onClose()
   return <DialogCard phoneTitle="What it does"
     phoneAction={<Button form={formId} type="submit" variant="action" disabled={!bot.canEdit || updateBot.isPending}>Save</Button>}
-    onClose={onClose} className="w-[560px] phone:gap-3 phone:px-4 phone:pt-0 phone:in-data-keyboard:gap-2 phone:in-data-keyboard:pb-2">
-    <form id={formId} className="contents" onSubmit={(event) => {
-      const field = formValues(event)
-      const soul = field('soul')
-      const patch = { ...field('summary').trim() !== bot.summary && { summary: field('summary').trim() }, ...field('instructions') !== bot.instructions && { instructions: field('instructions') }, ...soul !== soulOf(bot.soul) && { soul: soul.trim() === DEFAULT_SOUL ? '' : soul } }
+    onClose={leave} className="w-[560px] phone:gap-3 phone:px-4 phone:pt-0 phone:in-data-keyboard:gap-2 phone:in-data-keyboard:pb-2">
+    <ConfirmDialog open={discard} onOpenChange={setDiscard} question="Discard your changes?" detail={`What you typed for ${bot.name} won’t be saved.`} action="Discard" onConfirm={onClose} />
+    <form ref={form} id={formId} className="contents" onSubmit={(event) => {
+      event.preventDefault()
+      const patch = changes()
       if (Object.keys(patch).length) updateBot.mutate(patch, { onSuccess: onClose })
       else onClose()
     }}>
-      {!phone && <PageHeader as={DialogTitle} trailing={<DesktopNav onClick={onClose} />} title={<><Face bot={bot} size={36} />What it does</>} className="mb-0 w-full px-0 text-left" />}
+      {!phone && <PageHeader as={DialogTitle} trailing={<DesktopNav onClick={leave} />} title={<><Face bot={bot} size={36} />What it does</>} className="mb-0 w-full px-0 text-left" />}
       <Input autoFocus={!phone} className="phone:h-11 phone:shrink-0" name="summary" aria-label="What it does, in one line" maxLength={200} readOnly={!bot.canEdit} defaultValue={bot.summary} placeholder="One line, like: Fixes red builds on main." autoComplete="off" />
       <div className="flex shrink-0 flex-wrap items-center">
         <ToggleGroup className="phone:[&>button]:h-11" variant="segmented" aria-label="Edit" value={tab} onPick={(value) => setTab(value as 'instructions' | 'soul')}>
@@ -47,10 +58,10 @@ export function DoesDialog({ bot, tab: first = 'instructions', onClose }: { bot:
       <Textarea name="instructions" aria-label="Instructions" hidden={tab !== 'instructions'} maxLength={20000} readOnly={!bot.canEdit} defaultValue={bot.instructions} placeholder={`What does ${bot.name} do? Who does it answer, and what must it never do?`}
         className={BOX} />
       <Textarea ref={soulRef} name="soul" aria-label="Soul" hidden={tab !== 'soul'} maxLength={SOUL_MAX} readOnly={!bot.canEdit} defaultValue={soulOf(bot.soul)} className={BOX} />
-      {tab === 'soul' && <p className="m-0 -mt-1 text-xs text-mute phone:in-data-keyboard:hidden">Who {bot.name} is and how it sounds, in every chat. It can change this itself when you ask; you'll see each change and can undo it.</p>}
-      {updateBot.error && <p role="alert" className="m-0 text-xs text-fail">{updateBot.error.message}</p>}
+      <p className={cn('m-0 -mt-1 text-xs text-mute phone:in-data-keyboard:hidden', tab !== 'soul' && 'invisible phone:hidden')}>Who {bot.name} is and how it sounds, in every chat. It can change this itself when you ask; you'll see each change and can undo it.</p>
+      <Feedback error={updateBot.error} message={updateBot.error?.message} />
       {!phone && <div className="flex shrink-0 items-center gap-2">
-        <span className="ml-auto flex gap-2"><Button data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={!bot.canEdit || updateBot.isPending}>Save</Button></span>
+        <span className="ml-auto flex gap-2"><Button data-cancel variant="secondary" onClick={leave}>Cancel</Button><Button type="submit" disabled={!bot.canEdit || updateBot.isPending}>Save</Button></span>
       </div>}
     </form>
   </DialogCard>

@@ -85,7 +85,7 @@ export const routineService = {
       ? await db.updateTable('routine').set({ ...fields, failures: 0 }).where('id', '=', old.id).where('agent_id', '=', botId).returningAll().executeTakeFirstOrThrow()
       : await db.insertInto('routine').values({ id: newId('rt'), agent_id: botId, ...fields, origin: mainOrigin(botId), created_by: turn?.personId ?? null }).returningAll().executeTakeFirstOrThrow()
     changed({ name: old ? 'routine.updated' : 'routine.scheduled', botId, routineId: row.id, properties: { cron: row.cron, at: at?.toISOString() } })
-    return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Each run goes to Main chat. Use post_message only for destinations in the plan.${endless ? ' No end date, as the owner set it.' : ''}${row.cron && !endless ? ` It stops ${shortTime(new Date(row.until ?? now))} unless the owner turns on No end date at ${publicAddress()}/bots/${encodeURIComponent(botId)}/routines/${row.id}.` : ''}`
+    return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Each run reports in your chat. Use post_message only for destinations in the plan.${endless ? ' No end date, as the owner set it.' : ''}${row.cron && !endless ? ` It stops ${shortTime(new Date(row.until ?? now))} unless the owner turns on No end date at ${publicAddress()}/bots/${encodeURIComponent(botId)}/routines/${row.id}.` : ''}`
   },
 
   async listForBot({ botId }: { botId: string }): Promise<string> {
@@ -239,7 +239,7 @@ function runText(row: RoutineRow, previous?: string | null): string {
   const end = row.cron ? ' When this is done for good, say so in one line, then cancel it with routine, its id and cancel.' : ' This runs once and ends by itself.'
   const last = previous ? `\nYour last post: """${previous}"""` : ''
   return `Routine ${row.id}: time for "${row.name}". Your plan: ${row.plan}${last}\n`
-    + 'Report decisions, new blockers and results here in Main chat. If you delegate, review the result and tell the person what happened. '
+    + 'Tell the person about decisions, new blockers and results in this chat. If you delegate, review the result first. '
     + 'Use post_message only for destinations in the plan. '
     + `If nothing has changed and no one needs to act, reply exactly [SILENT].${end}`
 }

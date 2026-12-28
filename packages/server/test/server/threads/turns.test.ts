@@ -3,17 +3,12 @@ import assert from 'node:assert/strict'
 import type { UIMessageChunk } from 'ai'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { WAITING } from '@openhut/common/threads/thread.ts'
+import { gate } from '../../helpers/fake-loop.ts'
 import { statusChunk, turns, type TurnEnd, type TurnRun } from '../../../src/server/threads/turns.ts'
 
 await migrate()
 
 const text = (id: string, delta: string): UIMessageChunk[] => [{ type: 'text-start', id }, { type: 'text-delta', id, delta }, { type: 'text-end', id }]
-
-function gate() {
-  let open = () => undefined as void
-  const opened = new Promise<void>((resolve) => { open = resolve })
-  return { open, opened }
-}
 
 async function read(stream: ReadableStream<UIMessageChunk> | null): Promise<UIMessageChunk[]> {
   assert.ok(stream)
@@ -90,18 +85,20 @@ test('stopping one bot in a shared thread ends only that bot\'s turn', async () 
   assert.deepEqual(ended, ['ag_one:stopped', 'ag_two:ran'])
 })
 
-test('stopping a turn still queued behind the thread\'s other turn ends it at once, without waiting for that turn', async () => {
+test('a stop ends the turn that is running, not the one queued behind it, which starts as soon as the first is over', async () => {
   const first = gate()
-  const busy = turns.start({ id: 'msg_busy', thread: 'th_waits', botId: 'ag_queued', run: async () => { first.open(); await new Promise((resolve) => setTimeout(resolve, 2000)) }, save: async () => undefined, graceMs: 10 })
+  const saved: TurnEnd[] = []
+  const busy = turns.start({ id: 'msg_busy', thread: 'th_waits', botId: 'ag_queued', run: async ({ write }) => { write({ type: 'start' }); first.open(); await new Promise((resolve) => setTimeout(resolve, 2000)) }, save: async (end) => { saved.push(end) }, graceMs: 10 })
   await first.opened
   let ran = ''
   const queued = turns.start({ id: 'msg_waits', thread: 'th_waits', botId: 'ag_queued', run: async ({ signal }) => { ran = signal.aborted ? 'stopped' : 'ran' }, save: async () => undefined })
   const started = Date.now()
   turns.stop('th_waits', 'ag_queued')
+  await busy
+  assert.deepEqual(saved.map(({ failed, hung, reason }) => [failed, hung, reason]), [[false, true, undefined]], 'a stop the bot ignores is still a stop, not a failure')
   await queued
-  assert.equal(ran, 'stopped')
+  assert.equal(ran, 'ran')
   assert.ok(Date.now() - started < 1000)
-  await assert.rejects(busy, /stopped responding/)
   assert.equal(turns.current('th_waits'), null)
 })
 
@@ -213,6 +210,7 @@ test('a hung turn can\'t hold the thread\'s queue: a stop, the bot stopping or i
   const third = turns.start({ id: 'msg_hung3', thread: 'th_hung3', botId: 'ag_hung', run: hung, save: async () => undefined, deadlineMs: 20, graceMs: 10 })
   await assert.rejects(third, /stopped responding/)
   assert.equal(turns.current('th_hung3'), null)
+  assert.deepEqual(saved.map(({ failed, reason }) => [failed, reason]), [[true, 'This reply stopped responding, so OpenHut ended it. Ask again.']])
 })
 
 test('each live turn says when it started, queued or running, so a timer reads the same on any device', async () => {

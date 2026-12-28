@@ -8,7 +8,7 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { fakeAgentd, refresh, signIn } from '../bots/signed-in.ts'
 import { fakeDigitalOcean } from './fixtures/fake-digitalocean.ts'
-import { appCall } from '../../../src/server/threads/work.ts'
+import { connectionCall } from '../../../src/server/threads/work.ts'
 import { appWakes } from '../../plugins/chat/app-wakes.ts'
 import { addPeople } from '../people.ts'
 
@@ -63,7 +63,7 @@ test('each call through a catch-all tool follows the permission of the action it
 })
 
 test('the chat names a catch-all call by the action it ran, with that action\'s kind and outcome', { skip }, () => {
-  const calls = connectionService.callsSince({ botId: 'ag_doagent', since: 0 }).map(appCall)
+  const calls = connectionService.callsSince({ botId: 'ag_doagent', since: 0 }).map(connectionCall)
   assert.deepEqual(calls.map((call) => [call.label, call.past, call.kind, call.status]), [
     ['Check the cluster', 'Check the cluster', 'read', 'done'],
     ['Check the cluster', 'Check the cluster', 'delete', 'asked'],

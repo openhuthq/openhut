@@ -36,7 +36,7 @@ URL="${OPENHUT_URL:-$(envof OPENHUT_URL)}"; URL="${URL:-https://openhut.dev}"
 MODEL="${OPENHUT_MODEL:-$(envof OPENHUT_MODEL)}" RESOLVER="${RESOLVER:-$(envof RESOLVER)}"
 HOSTING_ENV=$(umask 077; mktemp)
 trap 'rm -f "$HOSTING_ENV"' EXIT
-for v in OPENHUT_ADMIN_TOKEN OPENHUT_MAX_TURNS; do
+for v in OPENHUT_ADMIN_TOKEN OPENHUT_MAX_TURNS OPENHUT_CLOUDFLARE_CLIENT_ID; do
   val=$(printenv "$v" || true); [ -n "$val" ] || val=$(envof "$v"); [ -z "$val" ] || printf '%s=%s\n' "$v" "$val" >> "$HOSTING_ENV"
 done
 host_ok() { printf '%s' "$1" | grep -Eqx '([A-Za-z0-9-]+\.)+[A-Za-z]{2,}'; }

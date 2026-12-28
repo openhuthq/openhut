@@ -5,13 +5,14 @@ import { Ask, Finding } from '@openhut/common/asks/ask.ts'
 import { client } from '@/db/client'
 import { connections, grants } from '@/db/connections'
 import { defineStore } from '@/db/store'
+import { threads } from '@/db/threads'
 import { request } from '@/lib/api-client'
+import { answeredBy } from '@/lib/asks'
 import { botSecretsKey, botToolsKey } from '@/lib/query-keys'
 
 const ASK_LIST = List(Ask)
 const INBOX = 'inbox'
 const REMINDER_MS = 60_000
-const SETTLED = { approvals: 'done', declines: 'declined' } as const
 
 export type Answer = { id: string; verb: 'approvals' | 'declines' | 'undos'; body: object; said?: string }
 
@@ -36,16 +37,11 @@ export const briefings = defineStore<Finding>({
   load: async () => (await request({ schema: List(Finding), path: '/api/briefings' })).data,
 })
 
+export const isLater = ({ status, snoozedUntil }: Ask): boolean => status === 'open' && !!snoozedUntil && Date.parse(snoozedUntil) > Date.now()
+
 export function useInboxAsks() {
   const inbox = asks.use(INBOX, { refetchInterval: REMINDER_MS })
-  const now = Date.now()
-  const later: (Ask & { snoozedUntil: string })[] = []
-  const data = inbox.data?.filter(ask => {
-    if (!ask.snoozedUntil || Date.parse(ask.snoozedUntil) <= now) return true
-    later.push({ ...ask, snoozedUntil: ask.snoozedUntil })
-    return false
-  })
-  return { ...inbox, data, later }
+  return { ...inbox, data: inbox.data?.filter((ask) => !isLater(ask)), later: inbox.data?.filter(isLater) ?? [] }
 }
 
 export function snooze(id: string, snoozedUntil: string | null) {
@@ -58,7 +54,7 @@ export function snooze(id: string, snoozedUntil: string | null) {
 
 export function useAnswer(botId: string, { now = false }: { now?: boolean } = {}) {
   const hold = useContext(HoldAnswer)
-  const answer = useMutation({ mutationKey: ['answer', botId], mutationFn: (given: Answer) => sendAnswer({ botId, answer: given }) })
+  const answer = useMutation({ mutationFn: (given: Answer) => sendAnswer({ botId, answer: given }) })
   const mutate: typeof answer.mutate = hold && !now ? (given) => hold(given) : answer.mutate
   return { ...answer, mutate }
 }
@@ -66,10 +62,10 @@ export function useAnswer(botId: string, { now = false }: { now?: boolean } = {}
 export function sendAnswer({ botId, answer }: { botId: string; answer: Answer }): Promise<Ask> {
   return asks.change({
     input: answer,
-    to: ({ id, verb }) => ({ id, patch: verb === 'undos' ? {} : { status: SETTLED[verb], yours: false } }),
+    to: ({ id, ...given }) => ({ id, patch: answeredBy(given) }),
     send: ({ id, verb, body }) => request({ schema: Ask, of: botId, path: `/api/asks/${encodeURIComponent(id)}/${verb}`, method: 'POST', body, keepalive: true }),
     after: () => {
-      for (const store of [asks, connections, grants]) void store.again()
+      for (const store of [asks, threads, connections, grants]) void store.again()
       for (const queryKey of [botToolsKey(botId), botSecretsKey(botId)]) void client.invalidateQueries({ queryKey })
     },
   }).catch((error: unknown) => {

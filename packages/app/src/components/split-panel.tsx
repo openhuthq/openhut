@@ -10,7 +10,7 @@ const CLOSE_MOTION = 'duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]'
 
 export const MIN_CHAT = 360
 export const MIN_PANE = 360
-export const DOCK_FROM = 820
+export const DOCK_FROM = MIN_CHAT + MIN_PANE
 
 export function paneWidth({ total, fraction }: { total: number; fraction: number }) {
   return Math.round(Math.min(total - MIN_CHAT, Math.max(MIN_PANE, total * fraction)))

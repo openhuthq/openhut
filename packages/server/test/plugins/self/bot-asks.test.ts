@@ -38,14 +38,14 @@ test('any bot can propose moving a routine, and only someone who may edit both b
   assert.equal(await agentOf(), ci.id)
 })
 
-test('connect_app and the channel asks take another bot: anyone who uses the asker may answer, and the target\'s owner check decides', async () => {
-  const connect = await asks.get({ actor: bob, id: idIn(await asks.create({ botId: asker.id, kind: 'connect_app', input: { app: 'postgres', agent: 'CI Fixer' }, description: 'CI Fixer needs the database', origin: app })) })
+test('add_connection and the channel asks take another bot: anyone who uses the asker may answer, and the target\'s owner check decides', async () => {
+  const connect = await asks.get({ actor: bob, id: idIn(await asks.create({ botId: asker.id, kind: 'add_connection', input: { kind: 'postgres', agent: 'CI Fixer' }, description: 'CI Fixer needs the database', origin: app })) })
   assert.deepEqual([connect.title, connect.anyone], ['Connect Postgres for CI Fixer', true])
   await assert.rejects(asks.approve({ actor: bob, id: connect.id, answer: { fields: { dsn: 'postgres://x@y/z' } } }), /Only mo@example\.com or an admin/)
   assert.equal(await db.selectFrom('connection').select('id').executeTakeFirst(), undefined, 'nothing is made before the owner check')
   const channel = await asks.get({ actor: bob, id: idIn(await asks.create({ botId: asker.id, kind: 'add_channel', input: { kind: 'telegram', agent: 'CI Fixer', botToken: '123456789:AAEabcdefghijklmnopqrstuvwxyz012345' }, description: 'Reach CI Fixer on Telegram', origin: app })) })
   assert.deepEqual([channel.title, channel.anyone], ['Add Telegram for CI Fixer', true])
-  const own = await asks.get({ actor: mo, id: idIn(await asks.create({ botId: asker.id, kind: 'connect_app', input: { app: 'postgres' }, description: 'I need the database', origin: app })) })
+  const own = await asks.get({ actor: mo, id: idIn(await asks.create({ botId: asker.id, kind: 'add_connection', input: { kind: 'postgres' }, description: 'I need the database', origin: app })) })
   assert.equal(own.anyone, false)
   await assert.rejects(asks.approve({ actor: bob, id: own.id }), { status: 403 })
 })

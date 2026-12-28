@@ -26,7 +26,7 @@ window.showWork = ({ count = 5, main, coder, actor = bot.id, step = label, state
   root.render(<QueryClientProvider client={client}>
     <main style={{ margin: '16px auto', paddingInline: 16, maxWidth: 768 }}>
       <ChatFiles value={{ agentId: bot.id, threadId: main ? bot.id : thread }}>
-        <BotReply named={named} key={count} bot={bot} threadId={thread} message={{ id: 'reply', role: 'assistant', parts, metadata: { coder } }}
+        <BotReply named={named} key={count} bot={bot} threadId={main ? bot.id : thread} message={{ id: 'reply', role: 'assistant', parts, metadata: { coder } }}
           live={!done} startedAt={new Date(Date.now() - 53000).toISOString()} step={waiting ? WAITING : undefined}
           onStop={stop ? () => { window.stopped = true } : undefined} />
       </ChatFiles>

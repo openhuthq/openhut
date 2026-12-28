@@ -13,7 +13,7 @@ import { routines } from '@/db/routines'
 import { threads } from '@/db/threads'
 import { webhooks } from '@/db/webhooks'
 import { onWaking, waking } from '@/lib/waking'
-import { botKey, CREDITS_KEY, DELEGATIONS_KEY, MEMORY_KEY, SKILL_KEY, threadKey, UPDATES_KEY, USAGE_KEY, WORK_KEY } from '@/lib/query-keys'
+import { botKey, CREDITS_KEY, MEMORY_KEY, SKILL_KEY, threadKey, UPDATES_KEY, USAGE_KEY } from '@/lib/query-keys'
 
 type Followed = { refresh: (id: string) => unknown; again: () => unknown }
 
@@ -21,7 +21,7 @@ const STORES: Record<string, Followed> = { agent: bots, thread: threads, ask: as
 const QUERIES: Record<string, string[][]> = {
   credits: [CREDITS_KEY, USAGE_KEY],
   run: [USAGE_KEY],
-  thread: [DELEGATIONS_KEY, WORK_KEY, ['briefings']],
+  thread: [['briefings']],
   skill: [['skills'], SKILL_KEY],
   channel: [['channels']],
   invite: [['invites']],
@@ -57,6 +57,7 @@ export function followEvents(): void {
       }
       if (object === 'agent') void client.invalidateQueries({ queryKey: botKey(id) })
     }
+    if (object === 'ask') void threads.again()
     if (ids.size > MANY) void store?.again()
     else for (const id of ids) void store?.refresh(id)
   }

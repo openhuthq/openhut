@@ -78,7 +78,7 @@ Inside the block, write one JSON Patch per line: the root first, then each eleme
 \`\`\`
 
 Components (props in braces):
-- Card {title, subtitle?, status?, brand?, icon?, image?}: always the root. status is needs_you, done, info or failed and shows as a coloured line under the title (subtitle is the line when there's no status). brand is an app's name (github, postgres, slack) to show its logo; else icon is one of ${CARD_ICONS.join(', ')}. image is a picture URL shown on the left, for a card about one place, product or person.
+- Card {title, subtitle?, status?, brand?, icon?, image?}: always the root. status is needs_you, done, info or failed and shows as a coloured line under the title (subtitle is the line when there's no status). brand is a service's name (github, postgres, slack) to show its logo; else icon is one of ${CARD_ICONS.join(', ')}. image is a picture URL shown on the left, for a card about one place, product or person.
 - Meta {icon?, text}: one small line with an icon, like an address, a rating or a time. Put them after the actions.
 - Text {content}: markdown.
 - Fields, with Field {label, value} children.

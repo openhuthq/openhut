@@ -5,7 +5,7 @@ import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messag
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { CodemodeSandbox, type CodemodeRunOptions } from '@earendil-works/pi-codemode'
-import { GenerationTask, Harness, createRegistry, defineExtension, defineTool, hook, type Conversation, type Extension, type ToolRegistration, type ConversationId } from '@earendil-works/pi-durable'
+import { GenerationTask, Harness, LiveDoc, createRegistry, defineExtension, defineTool, hook, type Conversation, type Extension, type ToolRegistration, type ConversationId, type EntryId } from '@earendil-works/pi-durable'
 import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode'
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite'
 import { openNodeSqliteDatabase, type NodeSqliteDatabase } from '@earendil-works/pi-durable/storage/sqlite/node'
@@ -57,10 +57,10 @@ export const library = {
 
   harness: async (): Promise<Harness> => (await (opened ??= open())).harness,
 
-  async conversation({ known, bot, session }: { known: string | null; bot: GatewayBot; session: string }): Promise<Conversation> {
+  async conversation({ known, bot, session, from }: { known: string | null; bot: GatewayBot; session: string; from?: string | null }): Promise<Conversation> {
     const harness = await library.harness()
-    const found = known ? await harness.conversation(Number(known) as ConversationId, ctx) : undefined
-    const conversation = found ?? await harness.createConversation({ ownership: { kind: 'ownerless' } }, ctx)
+    const open = async (id: string | null | undefined) => id ? harness.conversation(Number(id) as ConversationId, ctx) : undefined
+    const conversation = await open(known) ?? await forkSettled(harness, await open(from)) ?? await harness.createConversation({ ownership: { kind: 'ownerless' } }, ctx)
     origins.set(conversation.id, { agent: bot, session, org: orgScope.current() })
     return conversation
   },
@@ -69,8 +69,9 @@ export const library = {
     const rows = await db.selectFrom('loop_session').select('session').where('agent_id', '=', botId).execute()
     if (!rows.length) return
     const { harness, database } = await (opened ??= open())
-    for (const id of rows.map((row) => Number(row.session) as ConversationId)) {
-      await (await harness.conversation(id, ctx))?.abort(ctx)
+    const ids = rows.map((row) => Number(row.session) as ConversationId)
+    for (const id of ids) await (await harness.conversation(id, ctx))?.abort(ctx)
+    for (const id of ids) {
       await database.transaction(async (tx) => {
         const documents = `select id from documents where (scope_kind = 'conversation' and owner_id = ?1) or (scope_kind = 'task' and owner_id in (select id from tasks where conversation_id = ?1))`
         await tx.run(`delete from document_revisions where document_id in (${documents})`, id)
@@ -90,6 +91,14 @@ export const library = {
     }))
     return { provider: id, modelId: spec.id }
   },
+}
+
+async function forkSettled(harness: Harness, source: Conversation | undefined): Promise<Conversation | undefined> {
+  if (!source) return undefined
+  const first = (await harness.snapshot(LiveDoc, source.id, ctx))?.run?.first
+  const before = first === undefined ? {} : { maxEntryId: (first - 1) as EntryId }
+  const [last] = (await source.entries(before, 1, undefined, ctx)).items
+  return last && source.fork(last.id, { ownership: { kind: 'ownerless' } }, ctx)
 }
 
 function modelParts(botId: string, token: string, slots: Slots, search?: SearchTool) {
@@ -131,7 +140,7 @@ async function open(): Promise<{ harness: Harness; database: NodeSqliteDatabase 
     hooks: [hook(GenerationTask, { beforeRequest: ({ messages }) => ({ messages: messages.map(withCompleteImages) }) })],
   }))
   registry.install(codemode(createCodemodeExtension({ sandbox: scripts, models: false })))
-  const harness = await Harness.open(storage, { models, registry, identity: { attribution: null } }, ctx)
+  const harness = await Harness.open(storage, { models, registry, identity: { attribution: null }, settings: { steeringMode: 'all' } }, ctx)
   harness.resume()
   return { harness, database }
 }

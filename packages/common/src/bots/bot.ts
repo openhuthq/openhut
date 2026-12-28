@@ -54,7 +54,6 @@ export const Bot = z.object({
   canManage: z._default(z.boolean(), true),
   applying: z._default(z.boolean(), false),
   applyError: z._default(z.nullable(z.string()), null),
-  autoArchiveDays: z._default(z.nullable(z.number()), 1),
   createdAt: Timestamp,
   activeAt: z.optional(z.string()),
 })
@@ -65,7 +64,6 @@ export const SUMMARY_MAX = 200
 export const Summary = z.string().check(z.maxLength(SUMMARY_MAX))
 const StoredSummary = z.pipe(z.string(), z.transform((text: string) => text.slice(0, SUMMARY_MAX)))
 export const Face = z.string().check(z.maxLength(1000), z.regex(/^\{/, 'A bot\'s face is one of OpenHut\'s creatures, not a picture.'))
-const AutoArchiveDays = z.nullable(z.int().check(z.minimum(1), z.maximum(365)))
 const Emails = z.array(z.email().check(z.maxLength(320), z.toLowerCase())).check(z.maxLength(200))
 
 export const CreateBot = z.object({
@@ -97,7 +95,6 @@ export const UpdateBotFields = {
   shared: z.optional(z.boolean()),
   people: z.optional(Emails),
   sidebars: z.optional(Emails),
-  autoArchiveDays: z.optional(AutoArchiveDays),
   summary: z.optional(Summary),
   featured: z.optional(z.boolean()),
 }
@@ -125,7 +122,6 @@ export const BotRecord = z.object({
   instructions: z.string().check(z.maxLength(20_000)),
   soul: z._default(z.string().check(z.maxLength(20_000)), ''),
   face: z._default(z.nullable(Face), null),
-  autoArchiveDays: z._default(AutoArchiveDays, 1),
   summary: z.optional(StoredSummary),
   featured: z._default(z.boolean(), false),
   createdAt: z.string(),

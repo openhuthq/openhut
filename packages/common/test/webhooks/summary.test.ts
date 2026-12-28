@@ -43,8 +43,8 @@ test('anything else shows its event name and its first three plain fields, skipp
 })
 
 test('a body that is not JSON shows as text, clipped, and an empty one still has a title', () => {
-  assert.deepEqual(summarizeWebhook('hello'), { title: 'Webhook called', fields: [{ label: 'Body', value: 'hello' }] })
+  assert.deepEqual(summarizeWebhook('hello'), { title: 'Message from another app', fields: [{ label: 'Body', value: 'hello' }] })
   assert.equal(summarizeWebhook('x'.repeat(500)).fields[0].value.length, 200)
-  assert.deepEqual(summarizeWebhook(''), { title: 'Webhook called', fields: [] })
-  assert.deepEqual(summarizeWebhook([1, 2]), { title: 'Webhook called', fields: [] })
+  assert.deepEqual(summarizeWebhook(''), { title: 'Message from another app', fields: [] })
+  assert.deepEqual(summarizeWebhook([1, 2]), { title: 'Message from another app', fields: [] })
 })

@@ -32,14 +32,17 @@ test('live avatars follow the bot through a reply', () => {
   assert.deepEqual(states.map(livePose), ['thinking', 'thinking', 'working', 'working', 'idle'])
 })
 
-test('a face shows the bot live: a turn beats sleep, idle after replying, asleep only when its computer is', () => {
-  const board = (state: 'idle' | 'thinking' | 'replying', status: 'running' | 'stopped' = 'running') => ({ id: 'ag_x', activity: 'idle' as const, status, health: null, threads: [{ id: 'th_x', typing: [], agent: { state } }] })
+test('a face shows the bot live: what waits for you first, then a turn, and asleep only when someone paused it', () => {
+  const board = (state: 'idle' | 'thinking' | 'replying', status: 'running' | 'stopped' | 'paused' = 'running') => ({ id: 'ag_x', activity: 'idle' as const, status, health: null, threads: [{ id: 'th_x', typing: [], agent: { state } }] })
   assert.equal(poseOf({ status: 'stopped', board: board('thinking', 'stopped') }).pose, 'thinking')
   assert.equal(poseOf({ status: 'stopped', board: board('replying', 'stopped') }).pose, 'working')
   assert.equal(poseOf({ status: 'running', board: board('idle') }).pose, 'idle')
-  assert.equal(poseOf({ status: 'running', board: board('idle', 'stopped') }).pose, 'sleep')
-  assert.equal(poseOf({ status: 'stopped', board: undefined }).pose, 'sleep')
+  assert.equal(poseOf({ status: 'running', board: board('idle', 'stopped') }).pose, 'idle')
+  assert.equal(poseOf({ status: 'running', board: board('idle', 'paused') }).pose, 'sleep')
+  assert.equal(poseOf({ status: 'paused', board: board('idle', 'paused'), waiting: true }).pose, 'waiting')
   assert.equal(poseOf({ status: 'running', board: undefined, waiting: true }).pose, 'waiting')
+  assert.equal(poseOf({ status: 'running', board: { ...board('thinking'), waiting: true } }).pose, 'waiting')
+  assert.equal(poseOf({ status: 'running', board: board('idle', 'stopped'), waiting: true }).pose, 'waiting')
 })
 
 test('every bot keeps the face it had, and one saved with the retired hut gets a normal one', () => {

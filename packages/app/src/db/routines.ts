@@ -1,9 +1,9 @@
-import { useMutation } from '@tanstack/react-query'
 import { Deleted, List } from '@openhut/common/api.ts'
 import { Routine, type UpdateRoutine } from '@openhut/common/routines/routine.ts'
 import { useEditorList } from '@/db/editor-list'
 import { defineStore } from '@/db/store'
 import { request } from '@/lib/api-client'
+import { notice } from '@/lib/toast'
 
 const ROUTINE_LIST = List(Routine)
 const DELETED_ROUTINE = Deleted('routine')
@@ -21,9 +21,10 @@ export function useRoutines(botId: string, canEdit: boolean) {
 }
 
 export function useStopRoutine(botId: string) {
-  return useMutation({
-    mutationFn: (id: string) => request({ schema: DELETED_ROUTINE, of: botId, path: pathOf(id), method: 'DELETE' }),
-    onSuccess: (gone) => routines.drop(gone.id),
+  return routines.useChange({
+    to: (id: string) => ({ id, patch: null }),
+    send: (id) => request({ schema: DELETED_ROUTINE, of: botId, path: pathOf(id), method: 'DELETE' }).then(() => null),
+    onError: () => notice({ title: 'Couldn’t remove the routine', note: 'It’s back on the list. Try again.', failure: true }),
   })
 }
 

@@ -3,7 +3,7 @@ import type { LiveBotBoard } from '../live.ts'
 import type { Thread } from './thread.ts'
 
 type Tile = Pick<Bot, 'id' | 'featured' | 'createdAt'>
-type Summary = Pick<Thread, 'id' | 'agentId' | 'ends' | 'sends' | 'turns' | 'activeWork' | 'status' | 'createdAt' | 'archived' | 'snoozedUntil'>
+type Summary = Pick<Thread, 'id' | 'agentId' | 'ends' | 'sends' | 'turns' | 'activeWork' | 'status' | 'createdAt' | 'archived'>
 
 export function botOrder({ threads, boards }: { threads: Summary[]; boards: ReadonlyMap<string, LiveBotBoard> }) {
   const working = new Set<string>()
@@ -23,7 +23,7 @@ export function botOrder({ threads, boards }: { threads: Summary[]; boards: Read
   }
 
   for (const thread of threads) {
-    if (thread.archived || thread.snoozedUntil) continue
+    if (thread.archived) continue
     const { id, agentId, ends, sends, turns } = thread
     for (const end of ends) record(end.agentId, end.at)
     for (const send of sends ?? []) record(send.agentId, send.at)
@@ -36,10 +36,11 @@ export function botOrder({ threads, boards }: { threads: Summary[]; boards: Read
     if (!boards.has(agentId) && !turns?.length && (thread.activeWork || thread.status === 'working')) working.add(agentId)
   }
 
+  const activeAt = ({ id, createdAt }: Tile) => Math.max(latest.get(id) ?? 0, Date.parse(createdAt))
   function compare(a: Tile, b: Tile) {
     if (a.featured || b.featured) return Number(!!b.featured) - Number(!!a.featured)
     return Number(working.has(b.id)) - Number(working.has(a.id))
-      || (latest.get(b.id) ?? 0) - (latest.get(a.id) ?? 0)
+      || activeAt(b) - activeAt(a)
       || Date.parse(a.createdAt) - Date.parse(b.createdAt)
       || a.id.localeCompare(b.id)
   }

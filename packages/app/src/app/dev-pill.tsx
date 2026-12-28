@@ -4,7 +4,7 @@ export function DevPill() {
   if (!DEV_LABEL) return null
   const [, where] = DEV_LABEL.split(' · ')
   return <>
-    <span className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-[3px] bg-amber" />
-    <span className="pointer-events-none fixed top-0 left-1/2 z-[100] -translate-x-1/2 rounded-b-md bg-amber px-2 text-xs text-black"><b className="font-bold">DEV</b>{where && ` · ${where}`}</span>
+    <span className="pointer-events-none fixed inset-x-0 top-0 z-[100] h-[3px] bg-wait" />
+    <span className="pointer-events-none fixed top-0 left-1/2 z-[100] -translate-x-1/2 rounded-b-md bg-wait px-2 text-xs text-black"><b className="font-bold">DEV</b>{where && ` · ${where}`}</span>
   </>
 }

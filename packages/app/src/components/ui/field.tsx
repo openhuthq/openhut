@@ -1,4 +1,6 @@
 import { useId, type ComponentProps, type ReactNode } from 'react'
+import { CancelCircleIcon } from '@hugeicons/core-free-icons'
+import { I } from '@/components/ui/icon'
 import { cn } from '@/lib/utils'
 
 function FieldSet({ className, ...props }: ComponentProps<'div'>) {
@@ -6,15 +8,15 @@ function FieldSet({ className, ...props }: ComponentProps<'div'>) {
 }
 
 function FieldLabel({ className, strong = false, ...props }: ComponentProps<'label'> & { strong?: boolean }) {
-  return <label className={cn(strong && 'text-sm font-medium', 'phone:text-[14px] phone:font-normal phone:text-mute', className)} {...props} />
+  return <label className={cn(strong && 'text-sm font-medium', 'phone:text-caption phone:font-normal phone:text-mute', className)} {...props} />
 }
 
 function FieldDescription({ className, ...props }: ComponentProps<'span'>) {
   return <span className={cn('text-xs text-mute', className)} {...props} />
 }
 
-export function FieldError({ className, ...props }: ComponentProps<'span'>) {
-  return <span role="alert" className={cn('text-xs text-fail phone:text-[14px]', className)} {...props} />
+export function FieldError({ id, children }: { id?: string; children: ReactNode }) {
+  return <span id={id} role="alert" className="flex items-start gap-1.5 text-xs text-ink"><span className="grid h-lh shrink-0 place-items-center text-fail"><I icon={CancelCircleIcon} size={12} /></span><span className="min-w-0 wrap-anywhere">{children}</span></span>
 }
 
 export function Field({ label, hint, error, strong, className, children }: {

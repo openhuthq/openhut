@@ -1,50 +1,78 @@
 import { isCoder, type Coder } from '@openhut/common/bots/bot.ts'
+import { answerTo } from '@openhut/common/threads/activity.ts'
 
 type Said = { id: string; role: string; metadata?: unknown }
 type Turn = { agentId: string; state: 'queued' | 'running' }
 
 export type ThreadRow<T extends Said> = { kind: 'message'; message: T; live: boolean; queued?: boolean } | { kind: 'pending'; agentId: string; state: 'queued' | 'starting' }
 
-const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown }
-const authorOf = (message: Said, lead: string): string => typeof metaOf(message).agentId === 'string' ? String(metaOf(message).agentId) : lead
+const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown; taskId?: unknown; routine?: unknown; stopped?: unknown; failed?: unknown; followUp?: unknown; read?: unknown; answers?: unknown; answered?: unknown }
+export const authorOf = ({ message, lead }: { message: Said; lead: string }): string => typeof metaOf(message).agentId === 'string' ? String(metaOf(message).agentId) : lead
 
 export function continuesReply(previous: ThreadRow<Said> | undefined, current: Said, lead: string) {
   if (previous?.kind !== 'message' || previous.message.role !== 'assistant' || current.role !== 'assistant') return false
   const before = previous.message
   const elapsed = sentAt(current.id) - sentAt(before.id)
-  return elapsed >= 0 && elapsed <= 10 * 60_000 && authorOf(before, lead) === authorOf(current, lead) && coderOf([before]) === coderOf([current])
+  return elapsed >= 0 && elapsed <= 10 * 60_000 && authorOf({ message: before, lead }) === authorOf({ message: current, lead }) && coderOf([before]) === coderOf([current])
 }
+
+export function routineOf(message: Said): string | undefined {
+  const { routine, taskId } = metaOf(message)
+  return message.role === 'assistant' && !taskId && typeof routine === 'string' ? routine : undefined
+}
+
+export const endedTasks = (said: Said[]) => new Set(said.flatMap((message) => {
+  const { taskId, stopped, failed } = metaOf(message)
+  return stopped || failed ? [taskId] : []
+}))
 
 export const sentAt = (id: string) => id.startsWith('msg_') ? parseInt(id.slice(4, 13), 36) : Infinity
 
-export type Delivery = 'queued' | 'steering' | 'steered' | 'read' | 'waiting'
+export const isSaved = (id: string) => sentAt(id) !== Infinity
+
+export const answeredLater = (message: Said) => metaOf(message).followUp === true && metaOf(message).read === false
+
+export function sameAsker<T extends Said>({ rows, at, senderOf }: { rows: ThreadRow<T>[]; at: number; senderOf: (message: T) => string | undefined }): boolean {
+  const said = rows.slice(0, at + 1).flatMap((row) => row.kind === 'message' && row.message.role === 'user' ? [row] : [])
+  const asked = said.filter((row) => !row.queued).at(-1)
+  return said.every((row) => !row.queued || senderOf(row.message) === (asked && senderOf(asked.message)))
+}
+
+export function neverStarted({ message, said }: { message: Said; said: Said[] }): boolean {
+  const { stopped, answers, answered } = metaOf(message)
+  const asked: unknown[] = Array.isArray(answers) && answers.length ? answers : [answered]
+  return stopped === true && asked.every((id) => said.some((each) => each.id === id && metaOf(each).followUp === true))
+}
+
+export function dayStarts({ rows, now }: { rows: ThreadRow<Said>[]; now: number }): Map<number, string> {
+  const days = rows.map((row) => new Date(row.kind === 'message' ? Math.min(sentAt(row.message.id), now) : now))
+  return new Map(days.flatMap((day, at) => day.toDateString() === days[at - 1]?.toDateString() ? [] : [[at, day.toISOString()] as const]))
+}
+
+export function detailsBy<T extends { id: string; root?: string | null }>({ said, tasks, current, open }: { said: Said[]; tasks: Iterable<T>; current?: string; open: (task: T) => boolean }): Map<string, T[]> {
+  const places = new Map<string, T[]>()
+  for (const task of tasks) {
+    if (!task.root || task.id === current) continue
+    const answer = open(task) ? undefined : answerTo({ said, task })
+    const at = answer?.id ?? task.root
+    places.set(at, [...places.get(at) ?? [], task])
+  }
+  return places
+}
 
 export function messageRef(message: Said): string {
   const ref = (message.metadata as { ref?: unknown } | undefined)?.ref
   return typeof ref === 'string' && ref ? ref : message.id
 }
 
-export function queuedDelivery({ messages, ref }: { messages?: Said[]; ref: string }) {
-  if (!messages) return 'unknown'
-  return messages.some((message) => message.role === 'user' && messageRef(message) === ref) ? 'sent' : 'failed'
-}
-
-export function deliveryOf(message: Said, queued: boolean, steered: boolean): Delivery | undefined {
-  const meta = message.metadata as { followUp?: boolean; read?: boolean } | undefined
-  if (message.role !== 'user') return
-  if (meta?.followUp && meta.read) return steered ? 'steered' : 'read'
-  if (steered) return 'steering'
-  if (queued) return 'queued'
-  if (meta?.followUp) return 'waiting'
-}
-
 export function threadRows<T extends Said>({ stored, live, runId, optimistic, queued = [], lead, turns, busy }: { stored: T[]; runId?: string; live?: T; optimistic: T[]; queued?: T[]; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
   const anchor = live?.id ?? runId
-  const later = anchor ? stored.filter((message) => message.role === 'user' && message.id > anchor) : []
+  const later = anchor ? stored.filter((message) => message.role === 'user' && message.id > anchor && metaOf(message).read !== true) : []
   // A refetch can land a frame before the effect which clears the local queue.
   const saved = new Set(stored.filter((message) => message.role === 'user').map(messageRef))
-  const after = [...later, ...queued.filter((message) => !saved.has(messageRef(message)))].map((message) => ({ kind: 'message' as const, message, live: false, queued: true }))
-  return [...answering({ base: [...stored.filter((message) => !later.includes(message)), ...optimistic], live, lead, turns, busy }), ...after]
+  const unsaved = (messages: T[]) => messages.filter((message) => !saved.has(messageRef(message)))
+  const after = [...later, ...unsaved(queued)].map((message) => ({ kind: 'message' as const, message, live: false, queued: true }))
+  return [...answering({ base: [...stored.filter((message) => !later.includes(message)), ...unsaved(optimistic)], live, lead, turns, busy }), ...after]
 }
 
 function answering<T extends Said>({ base, live, lead, turns, busy }: { base: T[]; live?: T; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
@@ -53,13 +81,14 @@ function answering<T extends Said>({ base, live, lead, turns, busy }: { base: T[
   const replies = base.slice(asked + 1)
   if (asked < 0) return [...head, ...replies.map((message) => ({ kind: 'message' as const, message, live: false })), ...live ? [{ kind: 'message' as const, message: live, live: true }] : []]
   const addressed = addressedBy(base[asked], lead)
-  const answered = new Set(replies.map((message) => authorOf(message, lead)))
+  const answered = new Set(replies.map((message) => authorOf({ message, lead })))
   const working = new Set(turns.map((turn) => turn.agentId))
-  const streamed = live && (!answered.has(authorOf(live, lead)) || working.has(authorOf(live, lead))) ? live : undefined
+  const speaker = live && authorOf({ message: live, lead })
+  const streamed = speaker && (!answered.has(speaker) || working.has(speaker)) ? live : undefined
   const tail: ThreadRow<T>[] = replies.map((message) => ({ kind: 'message', message, live: false }))
   if (streamed) tail.push({ kind: 'message', message: streamed, live: true })
   for (const botId of new Set([...addressed, ...working])) {
-    if ((answered.has(botId) && !working.has(botId)) || (streamed && authorOf(streamed, lead) === botId)) continue
+    if ((answered.has(botId) && !working.has(botId)) || (streamed && speaker === botId)) continue
     const mine = turns.filter((turn) => turn.agentId === botId)
     if (!busy && !mine.length) continue
     const state = mine.length && mine.every((turn) => turn.state === 'queued') ? 'queued' : 'starting'
@@ -79,7 +108,7 @@ export function senderOf({ message, people }: { message: Said; people: { id: str
 export const asCoder = <T extends Said>(message: T, coder?: Coder): T => coder && message.role === 'assistant' ? { ...message, metadata: { ...(message.metadata ?? {}), coder } } : message
 
 export function leadAsked({ said, lead }: { said: Said[]; lead: string }): boolean {
-  return said.some((message) => message.role === 'user' ? addressedBy(message, lead).includes(lead) : authorOf(message, lead) === lead)
+  return said.some((message) => message.role === 'user' ? addressedBy(message, lead).includes(lead) : authorOf({ message, lead }) === lead)
 }
 
 function addressedBy(message: Said, lead: string): string[] {

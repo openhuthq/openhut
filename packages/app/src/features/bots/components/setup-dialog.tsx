@@ -1,28 +1,30 @@
 import { grantList } from '@/lib/grant-list'
-import { PageHeader, DesktopNav } from '@/components/ui/page-header'
+import { PageAction, PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { IconSvgElement } from '@hugeicons/react'
-import { SparklesIcon, AiMagicIcon, CheckListIcon, TaskEdit01Icon, Analytics01Icon, ArchiveIcon, ArchiveOffIcon, UnfoldMoreIcon, ArrowRight01Icon, BookOpen01Icon, Globe02Icon, CloudIcon, StarIcon, UserMultipleIcon, PinIcon, PinOffIcon, Delete02Icon, HistoryIcon, Key01Icon, Notification01Icon, NotificationOff01Icon, SecurityLockIcon, PlusSignIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
-import type { Bot, Coder } from '@openhut/common/bots/bot.ts'
+import { SparklesIcon, Pulse01Icon, Message01Icon, Analytics01Icon, BookOpen01Icon, Globe02Icon, CloudIcon, StarIcon, UserMultipleIcon, PinIcon, PinOffIcon, Delete02Icon, HistoryIcon, Key01Icon, Notification01Icon, NotificationOff01Icon, PlugSocketIcon, Settings02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import type { Bot } from '@openhut/common/bots/bot.ts'
+import { CODERS, CODER_LOOK, type Coder } from '@openhut/common/bots/coder.ts'
+import { providerInfo } from '@openhut/common/models/provider.ts'
+import { SettingsPicker } from '@/components/settings-picker'
 import type { BotPush } from '@openhut/common/team/push.ts'
 import { usePushSettings, useUpdatePushSettings } from '@/db/push'
-import type { BrandName } from '@/config/brand-icons'
 import { useProviders } from '@/db/models'
 import { BOT_BOX } from '@openhut/common/bots/box.ts'
 import { DEVICE_ICONS } from '@/lib/computers'
 import { useCloudUrl, usePushReady } from '@/db/setup'
-import type { ChannelKind } from '@openhut/common/channels/channel.ts'
+import type { Channel, ChannelKind } from '@openhut/common/channels/channel.ts'
 import { Button, Press } from '@/components/ui/button'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
-import { Row, Rows, Section, ListRow, RowValue, SettingsSkeleton } from '@/components/rows'
+import { RoutineRows, WebhookRows } from '@/components/bot-rows'
+import { ListNote, ListRow, Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
 import { Dot, type Tone, Status } from '@/components/status'
 import { I } from '@/components/ui/icon'
 import { WindowClose, InWindow } from '@/components/window'
-import { DropdownMenu, DropdownMenuTrigger, Choice, MenuCard } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuLabel, DropdownMenuTrigger, Choice, MenuCard } from '@/components/ui/dropdown-menu'
 import { botPath } from '@/config/paths'
 import { AccessPicker } from '@/features/bots/components/access'
 import { Face } from '@/components/bot-face'
@@ -32,42 +34,36 @@ import { KeysList } from '@/features/bots/components/secrets'
 import { BotUsagePanel } from './usage'
 import { ActivityList } from '@/features/bots/components/activity-dialog'
 import { SkillsBrowser, type Crumb, type SkillSelection } from '@/features/bots/components/skills-dialog'
-import { DEFAULT_SOUL, soulOf } from '@openhut/common/bots/soul.ts'
 import { useDeleteBot, useUpdateBot } from '@/db/bots'
 import { useChannels, useDeleteChannel } from '@/features/bots/api/channels'
 import { useCreateGrant, useGrants, useConnections } from '@/db/connections'
 import { ORDER } from '@/features/bots/channels/channel-kinds'
 import { useIsAdmin } from '@/db/people'
 import { sizeOf, useComputers, useHomeComputer } from '@/db/computers'
-import { ModelRows } from '@/features/bots/components/model-rows'
+import { ModelRow } from '@/features/bots/components/model-row'
+import { PaneBody } from '@/features/bots/components/pane-body'
 import { byName, connectionBrand, integration, kindNote } from '@/config/catalog'
 import { useRoutines } from '@/db/routines'
-import { nextOf } from '@/lib/when'
 import { useWebhooks } from '@/db/webhooks'
-import { ago } from '@/lib/format'
 import { Feedback } from '@/components/feedback'
 import { ModelSetup, useModelSetup } from '@/lib/model-setup'
 import { stepOf } from '@/lib/models'
 import { navigate, open, useOpen } from '@/lib/router'
 import { cn } from '@/lib/utils'
-import { useMoreBelow } from '@/lib/more-below'
 import { PHONE, useMedia } from '@/lib/media'
 
 const SETUP_TABS = [
   { slug: 'general', name: 'General', icon: Settings02Icon, hue: 'text-hue-slate' },
-  { slug: 'connections', name: 'Access', icon: SecurityLockIcon, hue: 'text-hue-red' },
-  { slug: 'channels', name: 'Channels', icon: Notification01Icon, hue: 'text-hue-blue' },
+  { slug: 'connections', name: 'Connections', icon: PlugSocketIcon, hue: 'text-hue-red' },
+  { slug: 'channels', name: 'Channels', icon: Message01Icon, hue: 'text-hue-blue' },
   { slug: 'skills', name: 'Skills', icon: BookOpen01Icon, hue: 'text-hue-amber' },
   { slug: 'routines', name: 'Routines', icon: HistoryIcon, hue: 'text-hue-green' },
   { slug: 'webhooks', name: 'Webhooks', icon: WebhookIcon, hue: 'text-hue-sky' },
   { slug: 'keys', name: 'Vault', icon: Key01Icon, hue: 'text-hue-amber' },
   { slug: 'usage', name: 'Usage', icon: Analytics01Icon, hue: 'text-hue-sky' },
-  { slug: 'activity', name: 'Activity', icon: Analytics01Icon, hue: 'text-hue-blue' },
+  { slug: 'activity', name: 'Activity', icon: Pulse01Icon, hue: 'text-hue-blue' },
 ] as const
 
-const LINE = 'flex h-[42px] w-full items-center gap-3 text-sm text-ink no-underline'
-const PHONE_GROUP = 'flex flex-col phone:overflow-hidden phone:rounded-2xl phone:bg-card dark:phone:bg-raised/75 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[58px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair phone:[&>*]:h-auto phone:[&>*]:min-h-12 phone:[&>*]:px-3.5 phone:[&>*]:gap-4 phone:[&>*]:text-[16px]'
-const VALUE = 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-sm text-body'
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', telegram: 'Telegram' }
 
 export function SetupDialog({ bot, tab, onClose, children, skill }: { skill?: SkillSelection; bot: Bot; tab: string | undefined; onClose: () => void; children?: ReactNode }) {
@@ -82,7 +78,7 @@ export function SetupDialog({ bot, tab, onClose, children, skill }: { skill?: Sk
     <DialogTitle className="sr-only">{`Setup · ${bot.name}`}</DialogTitle>
     <div inert={inlineProvider} className="relative flex min-h-0 flex-1 flex-col overflow-clip">
       <PushList label="Setup" head={<><Face bot={bot} size={28} /><span className="truncate text-base font-semibold">{bot.name}</span></>} items={SETUP_TABS} onPick={go} />
-      {tab && SETUP_TABS.some((each) => each.slug === tab) && <PushPage customHeader={current.slug !== 'general'} key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><Pane bot={bot} tab={current.slug} skill={skill} /></div></PushPage>}
+      {tab && SETUP_TABS.some((each) => each.slug === tab) && <PushPage customHeader key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><InWindow value="Setup"><Pane bot={bot} tab={current.slug} skill={skill} /></InWindow></div></PushPage>}
     </div>
     <InWindow value={current?.name ?? 'Setup'}><div className="absolute left-[env(safe-area-inset-left)] right-[env(safe-area-inset-right)] top-[env(safe-area-inset-top)] bottom-[calc(var(--kb)+var(--safe-bottom))] z-20 flex flex-col overflow-hidden bg-canvas empty:hidden">{children}</div></InWindow></SheetClose>
   </Dialog></ModelSetup>
@@ -97,7 +93,7 @@ export function SetupDialog({ bot, tab, onClose, children, skill }: { skill?: Sk
     </nav>
     <section role="tabpanel" aria-label={current.name} className="relative flex min-h-0 min-w-0 flex-1 flex-col pt-[26px] pb-6 pl-[34px] phone:pt-4 phone:pl-4">
       <WindowClose onClose={onClose} />
-      <Pane bot={bot} tab={current.slug} skill={skill} />
+      <InWindow value="Setup"><Pane bot={bot} tab={current.slug} skill={skill} /></InWindow>
     </section>
     {children}
   </Dialog></ModelSetup>
@@ -110,44 +106,30 @@ function Pane({ bot, tab, skill }: { skill?: SkillSelection; bot: Bot; tab: type
     case 'skills': return <SkillsPane bot={bot} skill={skill} />
     case 'routines': return <RoutinesPane bot={bot} />
     case 'webhooks': return <WebhooksPane bot={bot} />
-    case 'keys': return <><Head title="Vault" subtitle={`Keys and secrets ${bot.name} uses`} /><Body><KeysList bot={bot} /></Body></>
-    case 'usage': return <><Head title="Usage" subtitle={`All-time usage for ${bot.name}`} /><Body><BotUsagePanel bot={bot} /></Body></>
-    case 'activity': return <><Head title="Activity" subtitle={`What ${bot.name} did with your apps`} /><Body><ActivityList bot={bot} /></Body></>
+    case 'keys': return <><Head title="Vault" subtitle={`Keys and secrets ${bot.name} uses`} /><PaneBody><KeysList bot={bot} /></PaneBody></>
+    case 'usage': return <><Head title="Usage" subtitle={`All-time usage for ${bot.name}`} /><PaneBody><BotUsagePanel bot={bot} /></PaneBody></>
+    case 'activity': return <><Head title="Activity" subtitle={`What ${bot.name} did with your connections`} /><PaneBody><ActivityList bot={bot} /></PaneBody></>
     default: return <GeneralPane bot={bot} />
   }
 }
 
-function Head({ title, subtitle, count, action, crumb }: { title: string; subtitle?: string; count?: string; action?: ReactNode; crumb?: Crumb }) {
+function Head({ title, subtitle, count, action, crumb }: { title: string; subtitle: string; count?: string; action?: ReactNode; crumb?: Crumb }) {
   const leave = useContext(PushBack)
+  const line = count ? `${subtitle} · ${count}` : subtitle
   if (leave) return <>
     <div data-subpage={crumb ? '' : undefined} className="-mx-4 shrink-0">
       <PhoneHeader back label={title} title={crumb?.label ?? title} action={crumb?.action ?? action} onClose={crumb?.onBack ?? leave} />
     </div>
-    {!crumb && subtitle && <p className="mt-0 mb-2 shrink-0 text-caption text-mute wrap-anywhere">{subtitle}{count?.trim() && <span className="inline-block whitespace-nowrap pl-1">· {count}</span>}</p>}
+    {!crumb && <p className="mt-0 mb-3 shrink-0 px-4 text-caption text-mute wrap-anywhere">{line}</p>}
   </>
-  return <div className="flex shrink-0 flex-col">
-    {crumb
-      ? <PageHeader title={crumb.label} className="min-h-8 pr-14 pl-0" leading={<DesktopNav back label={`Back to ${title}`} onClick={crumb.onBack} />} />
-      : <h2 className="m-0 pr-14 text-[24px]/[32px] font-semibold">{title}</h2>}
-    {subtitle && <p className="m-0 mt-1 pr-14 text-sm wrap-anywhere text-body">{subtitle}</p>}
-    {count || action ? <div className="mt-[18px] mb-1.5 flex min-h-7 items-center pr-8 text-xs text-mute">{count}<span className="ml-auto flex gap-2">{action}</span></div> : <div className="h-[18px]" />}
+  if (crumb) return <PageHeader title={crumb.label} className="min-h-8 pr-14 pl-0" leading={<DesktopNav back label={`Back to ${title}`} onClick={crumb.onBack} />} />
+  return <div className="mb-5 flex shrink-0 items-end gap-4 pr-8">
+    <div className="min-w-0 flex-1">
+      <h2 className="m-0 text-[24px]/[32px] font-semibold">{title}</h2>
+      <p className="m-0 mt-1 text-sm wrap-anywhere text-body">{line}</p>
+    </div>
+    {action}
   </div>
-}
-
-function Add({ label, onClick, disabled, item }: { item?: string; label: string; onClick: () => void; disabled?: boolean }) {
-  return <Button tint size="sm" data-setup-item={item} className="phone:mr-0" disabled={disabled} onClick={onClick}><I icon={PlusSignIcon} size={14} className="phone:hidden" />{label}</Button>
-}
-
-function Body({ children }: { children: ReactNode }) {
-  const { ref, more } = useMoreBelow<HTMLDivElement>()
-  return <div ref={ref} className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 pb-2 phone:pr-0 phone:pb-6', more && 'fade-b')}>{children}</div>
-}
-
-function Go({ icon, label, value, to }: { icon: IconSvgElement; label: string; value?: ReactNode; to: string }) {
-  return <Press data-setup-item={to} className={cn(LINE, 'shrink-0 rounded-md hover:bg-hover -mx-2.5 w-[calc(100%+20px)] px-2.5 phone:mx-0 phone:grid phone:h-auto phone:min-h-14 phone:w-full phone:grid-cols-[auto_minmax(0,1fr)] phone:gap-y-0.5 phone:px-0 phone:py-2')} onClick={() => open(to)}>
-    <I icon={icon} size={15} className="text-mute" /><span className="min-w-0 truncate phone:whitespace-normal phone:wrap-anywhere">{label}</span>
-    <span className={cn(VALUE, 'shrink-0 phone:col-start-2 phone:ml-0 phone:wrap-anywhere')}>{value}</span>
-  </Press>
 }
 
 function GeneralPane({ bot }: { bot: Bot }) {
@@ -155,19 +137,17 @@ function GeneralPane({ bot }: { bot: Bot }) {
   const access = useUpdateBot(bot.id)
   const browser = useUpdateBot(bot.id)
   const coders = useUpdateBot(bot.id)
-  const archive = useUpdateBot(bot.id)
-  const phone = useMedia(PHONE)
   return <>
-    {!phone && <h2 className="sr-only">General</h2>}
-    <Body>
-      <div className="mb-4 flex items-center gap-3.5 pr-10 phone:pr-0">
-        <Press aria-label="Edit name and face" disabled={!bot.canEdit} onClick={() => open('customize')} className="h-auto shrink-0 rounded-full p-0"><Face bot={bot} size={52} /></Press>
+    <Head title="General" subtitle={`Who ${bot.name} is and what it may use`} />
+    <PaneBody>
+      <div className="flex items-center gap-3.5 pr-0.5 pl-2.5 phone:px-0">
+        <Press aria-label="Edit name and face" disabled={!bot.canEdit} onClick={() => open('customize')} className="shrink-0 rounded-full"><Face bot={bot} size={52} /></Press>
         <span className="flex min-w-0 flex-1 flex-col items-start">
-          <Press disabled={!bot.canEdit} onClick={() => open('customize')} className="h-auto max-w-full truncate p-0 phone:h-11 phone:w-full text-base font-semibold text-ink">{bot.name}</Press>
-          <Press disabled={!bot.canEdit} onClick={() => open('does')} className="h-auto max-w-full truncate p-0 phone:h-11 phone:w-full text-sm font-normal text-mute hover:text-ink">{bot.summary || 'Add what it does'}</Press>
+          <Press disabled={!bot.canEdit} onClick={() => open('customize')} className="max-w-full truncate text-base font-medium text-ink phone:h-11 phone:w-full">{bot.name}</Press>
+          <Press disabled={!bot.canEdit} onClick={() => open('does')} className="max-w-full truncate text-sm text-mute hover:text-ink phone:h-11 phone:w-full">{bot.summary || 'Add what it does'}</Press>
         </span>
         <span className="flex shrink-0 items-center gap-0.5 phone:flex-col">
-          {bot.canEdit && <Button size="icon" variant="ghost" aria-pressed={bot.featured} aria-label={bot.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={bot.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} disabled={pin.isPending} onClick={() => pin.mutate({ featured: !bot.featured })}>
+          {bot.canEdit && <Button size="icon" variant="ghost" aria-pressed={bot.featured} aria-label={bot.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={bot.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} onClick={() => pin.mutate({ featured: !bot.featured })}>
             <I icon={bot.featured ? PinOffIcon : PinIcon} size={16} />
           </Button>}
           {bot.canManage && <DeleteBot bot={bot} />}
@@ -175,50 +155,36 @@ function GeneralPane({ bot }: { bot: Bot }) {
       </div>
       <Feedback error={pin.error} message="Couldn’t change the pin. Try again." />
       <Group title="Basics">
-        <ModelRows bot={bot} className={GROW} lead={<Tile hue="text-hue-violet" icon={AiMagicIcon} />} />
-        <AccessPicker owner={bot.owner ?? bot.ownerId} value={{ shared: bot.shared, people: bot.people }} title="Who can use it" className={cn(GROW, 'data-disabled:hover:bg-transparent')} disabled={!bot.canManage} lead={<Tile hue="text-hue-amber" icon={UserMultipleIcon} />}
-          onChange={(value) => access.mutate(value)} />
-        <Feedback className="px-3 py-2" error={access.error} message="Couldn’t change access. Check who can use this bot and try again." />
-        <ComputerRow bot={bot} />
-        <Press disabled={!bot.canEdit} className={cn(GROW, 'hover:bg-hover')} onClick={() => open('does:soul')}>
-          <Tile hue="text-hue-red" icon={SparklesIcon} /><Two title="Soul" note="Who it is and how it sounds, in every chat" /><span className={VALUE}>{soulOf(bot.soul).trim() === DEFAULT_SOUL ? 'Default' : 'Custom'}<I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute" /></span>
-        </Press>
+        <ModelRow bot={bot} />
+        <Row icon={<I icon={UserMultipleIcon} size={20} className="text-hue-amber" />} title="Who can use it" wide>
+          <AccessPicker owner={bot.owner ?? bot.ownerId} value={{ shared: bot.shared, people: bot.people }} disabled={!bot.canManage} onChange={(value) => access.mutate(value)} />
+        </Row>
+        <Feedback className={FAILED} error={access.error} message="Couldn’t change access. Check who can use this bot and try again." />
         <PushRow bot={bot} />
+        <ComputerRow bot={bot} />
+        <Row icon={<I icon={SparklesIcon} size={20} className="text-hue-red" />} title="Soul" note="Who it is and how it sounds">
+          {bot.canEdit && <Button size="sm" variant="ghost" onClick={() => open('does:soul')}>Edit</Button>}
+        </Row>
       </Group>
       <Group title="Capabilities" note={`Running code is always on. Turn on what else ${bot.name} may use.`}>
-        <label className={GROW}><Tile hue="text-hue-sky" icon={Globe02Icon} /><Two title="Browser" note={bot.computer ? `Doesn’t work on ${bot.computer.name} yet` : 'A real Chrome it drives, and you can take over'} />
-          <Switch className="ml-auto" checked={bot.browser && !bot.computer} aria-label="Browser" disabled={!bot.canEdit || !!bot.computer || browser.isPending} onCheckedChange={() => browser.mutate({ browser: !bot.browser })} /></label>
-        <Feedback className="px-3 py-2" error={browser.error} message="Couldn’t change browser access. Try again." />
+        <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-sky" />} title="Browser" note={bot.computer ? `Doesn’t work on ${bot.computer.name} yet` : 'A real Chrome it drives, and you can take over'}>
+          <Switch checked={bot.browser && !bot.computer} aria-label="Browser" disabled={!bot.canEdit || !!bot.computer} onCheckedChange={(on) => browser.mutate({ browser: on })} />
+        </Row>
+        <Feedback className={FAILED} error={browser.error} message="Couldn’t change browser access. Try again." />
         <CoderRows bot={bot} onChange={(selected) => coders.mutate({ coders: selected })} />
-        <Feedback className="px-3 py-2" error={coders.error} message="Couldn’t save coding tools. Choose them again." />
+        <Feedback className={FAILED} error={coders.error} message="Couldn’t save coding tools. Choose them again." />
       </Group>
-      <Group title="Threads">
-        <ArchiveRow bot={bot} disabled={!bot.canEdit || archive.isPending} onPick={(autoArchiveDays) => archive.mutate({ autoArchiveDays })} />
-        <Feedback className="px-3 py-2" error={archive.error} message="Couldn’t save when to settle threads. Choose a time again." />
-      </Group>
-      <Group title="Work" note={`Always on. ${bot.name} uses these to keep its threads up to date.`}>
-        {WORK_TOOLS.map(({ icon, hue, name, line }) => <div key={name} className={GROW}><Tile hue={hue} icon={icon} /><Two title={name} note={line} /></div>)}
-      </Group>
-    </Body>
+    </PaneBody>
   </>
 }
 
-const GROW = 'flex min-h-12 w-full items-center gap-3 rounded-none border-0 bg-transparent px-3 py-1.5 text-left text-sm font-normal whitespace-nowrap text-ink no-underline'
+const FAILED = 'px-2.5 py-2 phone:px-4'
 
 function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
-  return <section className="mt-5 first-of-type:mt-0">
-    <h3 className="m-0 text-caption font-semibold text-ink">{title}</h3>
-    {note && <p className="m-0 mt-0.5 text-xs text-mute">{note}</p>}
-    <div className="mt-2 flex flex-col overflow-hidden rounded-xl border border-hair bg-card [&>*+*]:border-t [&>*+*]:border-hair">{children}</div>
-  </section>
-}
-
-function Tile({ hue, icon, children }: { hue: string; icon?: IconSvgElement; children?: ReactNode }) {
-  return <span className={cn('grid size-[18px] shrink-0 place-items-center', hue)}>{icon ? <I icon={icon} size={17} /> : children}</span>
-}
-
-function Two({ title, note }: { title: string; note: string }) {
-  return <span className="grid min-w-0 gap-0.5"><span className="truncate">{title}</span><span className="truncate text-xs text-mute">{note}</span></span>
+  return <Section title={title}>
+    {note && <ListNote>{note}</ListNote>}
+    <Rows>{children}</Rows>
+  </Section>
 }
 
 function ComputerRow({ bot }: { bot: Bot }) {
@@ -234,64 +200,44 @@ function ComputerRow({ bot }: { bot: Bot }) {
   const [tone, word]: [Tone, string] = bot.asleep ? ['off', 'Asleep'] : bot.health === 'starting' ? ['wait', 'Starting'] : bot.health === 'answering' ? ['on', 'Awake'] : ['bad', 'Not answering']
   const pick = (computerId: string | null) => { if (computerId !== (bot.computer?.id ?? null)) move.mutate({ computerId }) }
   return <>
-    <div className={cn(GROW, 'py-2')}><Tile hue="text-hue-teal" icon={cloud && !bot.computer ? CloudIcon : DEVICE_ICONS.server} />
-      <span className="grid min-w-0 flex-1 gap-1"><span className="truncate text-sm text-ink">{bot.computer?.name ?? here}</span>
-        <span className="flex flex-wrap gap-1.5">{chips.map((chip) => <span key={chip} className="rounded-md bg-hover px-1.5 py-px text-xs text-body">{chip}</span>)}</span></span>
-      {!bot.computer && <span className="flex items-center gap-1.5 text-sm text-body"><Dot tone={tone} />{word}</span>}
+    <Row icon={<I icon={cloud && !bot.computer ? CloudIcon : DEVICE_ICONS.server} size={20} className="text-hue-teal" />} title={bot.computer?.name ?? here} note={chips.join(' · ')}>
+      {!bot.computer && <Status tone={tone}>{word}</Status>}
       {admin && <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="sm" disabled={move.isPending} />}>{move.isPending ? 'Moving…' : 'Change'}</DropdownMenuTrigger>
         <MenuCard label="Computer" row>
+          <DropdownMenuLabel>Files stay behind if you move it</DropdownMenuLabel>
           {computers?.map((each) => <Choice key={each.id} name={each.name} detail={sizeOf(each).join(' · ')} selected={each.id === bot.computer?.id} onClick={() => pick(each.id)} />)}
           <Choice name={here} detail={cloud ? 'Uses credits' : undefined} selected={!bot.computer} onClick={() => pick(null)} />
           <Choice name="Connect a computer…" onClick={() => navigate('/settings/computers?open=connect')} />
         </MenuCard>
       </DropdownMenu>}
-    </div>
-    {admin && <p className="m-0 px-3 py-2 text-xs text-mute">If you move it, files stay on the old computer.</p>}
-    {move.error && <p role="alert" className="m-0 px-3 py-2 text-caption text-fail">{move.error.message}</p>}
+    </Row>
+    <Feedback className={FAILED} error={move.error} message={move.error?.message} />
   </>
 }
 
-const CODER_ROWS = [
-  { id: 'claude', name: 'Claude Code', line: 'Steers Claude Code on your Claude seat', plan: 'Claude', glyph: 'anthropic', tint: '[&_path]:fill-[#d97757]!' },
-  { id: 'codex', name: 'Codex', line: 'Steers Codex on your ChatGPT plan, and makes images', plan: 'ChatGPT', glyph: 'openai', tint: '' },
-  { id: 'gemini', name: 'Gemini', line: 'Steers Google’s Gemini CLI on your Google AI plan', plan: 'Google AI', glyph: 'gemini', tint: '' },
-] as const satisfies readonly { id: Coder; name: string; line: string; plan: string; glyph: BrandName; tint: string }[]
+const CODER_NOTES: Record<Coder, string> = {
+  claude: 'Writes code with your Claude plan',
+  codex: 'Writes code and makes images with your ChatGPT plan',
+  gemini: 'Writes code with your Google AI plan',
+}
 
-// Order is preference: the first coder in bot.coders is the one it reaches for first.
 function CoderRows({ bot, onChange }: { bot: Bot; onChange: (coders: Coder[]) => void }) {
   const providers = useProviders().data
   const on = bot.coders
   const toggle = (id: Coder) => onChange(on.includes(id) ? on.filter((each) => each !== id) : [...on, id])
-  const preferred = CODER_ROWS.find(({ id }) => id === on[0])
   return <>
-    {CODER_ROWS.map((one) => {
-      const missing = providers?.find(({ id }) => id === one.id)?.connected === false
-      return <label key={one.id} className={GROW}><Tile hue={one.tint}><Glyph name={one.glyph} size={16} /></Tile><Two title={one.name} note={missing ? `Connect ${one.plan} in Settings › AI Providers to use it` : one.line} />
-        <Switch className="ml-auto" checked={on.includes(one.id)} aria-label={one.name} disabled={!bot.canManage} onCheckedChange={() => toggle(one.id)} /></label>
+    {CODERS.map((id) => {
+      const missing = providers?.find((each) => each.id === id && !each.connected)
+      return <Row key={id} icon={<Glyph name={CODER_LOOK[id].glyph} size={20} />} title={CODER_LOOK[id].name} note={missing ? `Connect ${providerInfo(missing.id).short} in Settings › AI Providers to use it` : CODER_NOTES[id]}>
+        <Switch checked={on.includes(id)} aria-label={CODER_LOOK[id].name} disabled={!bot.canManage} onCheckedChange={() => toggle(id)} />
+      </Row>
     })}
-    {on.length > 1 && preferred && <DropdownMenu>
-      <DropdownMenuTrigger className={cn(GROW, 'hover:bg-hover')} disabled={!bot.canManage}>
-        <Tile hue="text-hue-slate" icon={StarIcon} /><span className="shrink-0">Preferred for code</span>
-        <RowValue><Glyph name={preferred.glyph} size={13} /><span className="truncate">{preferred.name}</span><I icon={UnfoldMoreIcon} size={12} className="text-mute" /></RowValue>
-      </DropdownMenuTrigger>
-      <MenuCard label="Preferred for code" row>
-        {CODER_ROWS.map((one) => <Choice key={one.id} icon={<Glyph name={one.glyph} size={14} />} name={one.name} selected={on[0] === one.id} onClick={() => onChange([one.id, ...on.filter((each) => each !== one.id)])} />)}
-      </MenuCard>
-    </DropdownMenu>}
+    {on.length > 1 && <Row icon={<I icon={StarIcon} size={20} className="text-hue-slate" />} title="Preferred for code" wide>
+      <SettingsPicker label="Preferred for code" value={CODER_LOOK[on[0]].name} icon={<Glyph name={CODER_LOOK[on[0]].glyph} size={16} />} disabled={!bot.canManage}
+        options={CODERS.map((id) => ({ id, name: CODER_LOOK[id].name, icon: <Glyph name={CODER_LOOK[id].glyph} size={16} />, selected: on[0] === id, pick: () => onChange([id, ...on.filter((each) => each !== id)]) }))} />
+    </Row>}
   </>
-}
-
-const WORK_TOOLS = [
-  { icon: TaskEdit01Icon, hue: 'text-hue-blue', name: 'Update progress', line: 'Sets a thread’s status and steps, and links a pull request' },
-  { icon: CheckListIcon, hue: 'text-hue-green', name: 'Check the team’s work', line: 'Sees what’s open before starting' },
-]
-
-const ARCHIVE_AFTER = [1, 3, 7, null] as const
-
-function archiveWord(days: number | null) {
-  if (days === null) return 'Never'
-  return days === 1 ? 'After 1 day' : `After ${days} days`
 }
 
 const PUSH_WORD: Record<BotPush | 'default', string> = { default: 'As in my settings', mine: 'Only replies to me', off: 'Off' }
@@ -303,39 +249,20 @@ function PushRow({ bot }: { bot: Bot }) {
   if (!ready || settings.isError) return null
   const value = settings.data?.agents[bot.id] ?? 'default'
   return <>
-    <DropdownMenu>
-      <DropdownMenuTrigger className={cn(GROW, 'hover:bg-hover')} disabled={!settings.data || update.isPending}>
-        <Tile hue="text-hue-blue" icon={Notification01Icon} /><Two title="Notifications" note="Pushes to your phone, just for you" />
-        <RowValue>{settings.data && <span className="truncate">{PUSH_WORD[value]}</span>}<I icon={UnfoldMoreIcon} size={12} className="text-mute" /></RowValue>
-      </DropdownMenuTrigger>
-      <MenuCard label="Notifications" row>
-        {(['default', 'mine', 'off'] as const).map((mode) => <Choice key={mode} icon={<I icon={mode === 'off' ? NotificationOff01Icon : Notification01Icon} />} name={PUSH_WORD[mode]}
-          selected={value === mode} onClick={() => update.mutate({ agents: { [bot.id]: mode === 'default' ? null : mode } })} />)}
-      </MenuCard>
-    </DropdownMenu>
-    <Feedback className="px-3 py-2" error={update.error} message="Couldn’t save notifications. Choose again." />
+    <Row icon={<I icon={Notification01Icon} size={20} className="text-hue-blue" />} title="Notifications" note="Pushes to your phone, just for you" wide>
+      <SettingsPicker label="Notifications" value={settings.data ? PUSH_WORD[value] : ''} disabled={!settings.data || update.isPending}
+        options={(['default', 'mine', 'off'] as const).map((mode) => ({ id: mode, name: PUSH_WORD[mode], icon: <I icon={mode === 'off' ? NotificationOff01Icon : Notification01Icon} className="text-mute" />, selected: value === mode, pick: () => update.mutate({ agents: { [bot.id]: mode === 'default' ? null : mode } }) }))} />
+    </Row>
+    <Feedback className={FAILED} error={update.error} message="Couldn’t save notifications. Choose again." />
   </>
-}
-
-function ArchiveRow({ bot, disabled, onPick }: { bot: Bot; disabled: boolean; onPick: (days: number | null) => void }) {
-  return <DropdownMenu>
-    <DropdownMenuTrigger className={cn(GROW, 'hover:bg-hover')} disabled={disabled}>
-      <Tile hue="text-hue-slate" icon={ArchiveIcon} /><span className="shrink-0">Settle finished threads</span>
-      <RowValue><span className="truncate">{archiveWord(bot.autoArchiveDays)}</span><I icon={UnfoldMoreIcon} size={12} className="text-mute" /></RowValue>
-    </DropdownMenuTrigger>
-    <MenuCard label="Settle finished threads" row>
-      {ARCHIVE_AFTER.map((days) => <Choice key={days ?? 'never'} icon={<I icon={days === null ? ArchiveOffIcon : ArchiveIcon} />} name={archiveWord(days)}
-        selected={bot.autoArchiveDays === days} onClick={() => onPick(days)} />)}
-    </MenuCard>
-  </DropdownMenu>
 }
 
 function DeleteBot({ bot }: { bot: Bot }) {
   const deleteBot = useDeleteBot(bot.id)
   const [confirming, setConfirming] = useState(false)
   return <>
-    <Button size="icon" variant="ghost" aria-label={`Delete ${bot.name}`} title="Delete" onClick={() => setConfirming(true)}><I icon={Delete02Icon} size={16} className="text-fail" /></Button>
-    <ConfirmDialog open={confirming} onOpenChange={setConfirming} question={`Delete ${bot.name}?`} detail="Its chats and skills go with it." action="Delete" failure="Couldn’t delete this bot. Check the bot list and try again." onConfirm={() => deleteBot.mutateAsync()} />
+    <Button size="icon" variant="destructive-ghost" aria-label={`Delete ${bot.name}`} title="Delete" onClick={() => setConfirming(true)}><I icon={Delete02Icon} size={16} /></Button>
+    <ConfirmDialog open={confirming} onOpenChange={setConfirming} question={`Delete ${bot.name}?`} detail="Its chats and skills go with it." action="Delete" onConfirm={() => deleteBot.mutate()} />
   </>
 }
 
@@ -346,27 +273,28 @@ function ConnectionsPane({ bot }: { bot: Bot }) {
   const all = byName(connections.data ?? [], (each) => each.name)
   const access = grantList({ ...connections, data: connections.data && all }, grants, bot.canEdit)
   const { used, other, writable } = access.state === 'ready' ? access : { used: [], other: [], writable: false }
-  const row = (connection: (typeof all)[number], action: ReactNode) => <Row key={connection.id} icon={<Glyph name={connectionBrand(connection)} size={22} />} title={connection.name} note={integration(connection.kind)?.short ?? kindNote(connection)}>{action}</Row>
+  const saving = (id: string) => !grants.data?.find((grant) => grant.connectionId === id)?.createdAt
+  const row = (connection: (typeof all)[number], action: ReactNode) => <Row key={connection.id} icon={<Glyph name={connectionBrand(connection)} size={20} />} title={connection.name} note={integration(connection.kind)?.short ?? kindNote(connection)}>{action}</Row>
   return <>
-    <Head title="Access" subtitle={`The apps ${bot.name} uses, and what it may do in each`} />
-    <Body>
+    <Head title="Connections" subtitle={`What ${bot.name} can use, and what it may do in each`} action={bot.canEdit && <PageAction onClick={() => open('add-connection')}>Add connection</PageAction>} />
+    <PaneBody>
       {access.state === 'error' && <LoadError of={[connections, grants]} />}
-      {access.state === 'loading' && <SettingsSkeleton count={4} />}
-      {access.state === 'ready' && !all.length && <EmptyState art="connections" title="No apps yet" line={`Add Gmail, GitHub or a database, and ${bot.name} can use it.`} action={writable && <Button onClick={() => open('add-app')}>Add an app</Button>} />}
-      {access.state === 'ready' && all.length > 0 && <div className="flex flex-col gap-7">
-        <Section title={`${bot.name} uses`} action={<span className="font-normal text-mute">{used.length}</span>}>
-          {used.length ? <Rows>{used.map((connection) => row(connection, <Button tint size="sm" variant="ghost" disabled={!writable} onClick={() => open(`apps:${connection.id}`)}>Manage</Button>))}</Rows>
-            : <p className="m-0 px-2.5 text-caption text-mute">{writable ? 'Nothing yet. Add one below.' : 'Nothing yet.'}</p>}
-        </Section>
-        {(other.length > 0 || bot.canEdit) && <Section title="Other team apps" action={writable && <Add label="New app" onClick={() => open('add-app')} />}>
-          <Feedback error={createGrant.error} message={`Couldn’t add ${all.find((app) => app.id === createGrant.variables?.connectionId)?.name ?? 'the app'}. Check access and try again.`} />
-          {other.length > 0 && <Rows>{other.map((connection) => row(connection, bot.canEdit && <Button tint size="sm" variant="ghost" disabled={!writable || createGrant.isPending} onClick={() => createGrant.mutate({ botId: bot.id, connectionId: connection.id })}>Add</Button>))}</Rows>}
-          <p className="m-0 px-2.5 text-caption text-mute">Apps are shared by the whole team. Manage them in <a href="/connections" className="text-ink underline-offset-2 hover:underline phone:inline-flex phone:min-h-11 phone:items-center phone:text-action">Settings › Apps</a>.</p>
-        </Section>}
-      </div>}
-    </Body>
+      {access.state === 'loading' && <Section title={`${bot.name} uses`}><SettingsSkeleton count={4} /></Section>}
+      {access.state === 'ready' && !all.length && <EmptyState art="connections" title="No connections yet" line={`Add Gmail, GitHub or a database, and ${bot.name} can use it.`} />}
+      {access.state === 'ready' && all.length > 0 && <Section title={`${bot.name} uses`} action={<span className="text-mute">{used.length}</span>}>
+        {used.length ? <Rows>{used.map((connection) => row(connection, <Button size="sm" variant="ghost" disabled={!writable || saving(connection.id)} onClick={() => open(`connections:${connection.id}`)}>Manage</Button>))}</Rows>
+          : <ListNote>{writable && other.length ? 'Nothing yet. Add one below.' : 'Nothing yet.'}</ListNote>}
+      </Section>}
+      {other.length > 0 && <Section title="Other team connections">
+        <Feedback className={FAILED} error={createGrant.error} message={`Couldn’t add ${all.find((each) => each.id === createGrant.variables?.connectionId)?.name ?? 'the connection'}. Check access and try again.`} />
+        <Rows>{other.map((connection) => row(connection, bot.canEdit && <Button size="sm" variant="ghost" disabled={!writable} onClick={() => createGrant.mutate({ botId: bot.id, connectionId: connection.id })}>Add</Button>))}</Rows>
+        <ListNote>Connections are shared by the whole team. Manage them in <a href="/connections" className="text-ink underline-offset-2 hover:underline phone:inline-flex phone:min-h-11 phone:items-center phone:text-action">Settings › Connections</a>.</ListNote>
+      </Section>}
+    </PaneBody>
   </>
 }
+
+const CHANNEL_BONES = ORDER.map((kind) => ({ icon: <Glyph name={kind} size={20} />, title: KINDS[kind], note: 'Not connected', action: 'button' as const }))
 
 function ChannelsPane({ bot }: { bot: Bot }) {
   const channels = useChannels(bot.id)
@@ -374,26 +302,30 @@ function ChannelsPane({ bot }: { bot: Bot }) {
   const [leaving, setLeaving] = useState<ChannelKind>()
   const gone = channels.data?.find((each) => each.kind === leaving)
   return <>
-    <Head title="Channels" subtitle={`Where people talk to ${bot.name}`} count={(channels.data && countOf(channels.data.filter((each) => each.status === 'connected').length, 'connected', 'connected')) || ' '} />
-    <Body>
+    <Head title="Channels" subtitle={`Where people talk to ${bot.name}`} />
+    <PaneBody>
       <LoadError of={channels} />
-      <div className={PHONE_GROUP}>{ORDER.map((kind) => {
+      {!channels.data && !channels.error && <SettingsSkeleton rows={CHANNEL_BONES} />}
+      {channels.data && <Rows>{ORDER.map((kind) => {
         const channel = channels.data?.find((each) => each.kind === kind)
-        return <div key={kind} className={LINE}>
-          <span className="phone:[&_svg]:size-7"><Glyph name={kind} size={18} /></span>
-          {channel?.status === 'connected'
-            ? <Press aria-label={`${KINDS[kind]} details`} className="flex min-w-0 flex-1 items-center gap-1.5 text-left phone:min-h-11" onClick={() => open(kind)}><span className="shrink-0">{KINDS[kind]}</span>{channel.account && <span className="truncate text-mute">· {channel.account}{kind === 'discord' ? ` · ${countOf(channel.allowed.length, 'channel', 'channels')}` : ''}</span>}</Press>
-            : <span className="min-w-0 flex-1 truncate">{KINDS[kind]}</span>}
-          {channel?.offline && <span title={channel.offline}><Status tone="bad">Offline</Status></span>}
-          {channel?.outOfSync && <span title={channel.outOfSync}><Status tone="bad">Name out of sync</Status></span>}
-          {channel?.status === 'connected' && <Switch checked aria-label={`Disconnect ${KINDS[kind]}`} disabled={!bot.canEdit} onCheckedChange={() => setLeaving(kind)} />}
-          {channel?.status !== 'connected' && <Button tint size="sm" variant="ghost" disabled={!bot.canEdit} onClick={() => open(kind)}>{channel ? 'Finish' : 'Connect'}</Button>}
-        </div>
-      })}</div>
-    </Body>
+        const connected = channel?.status === 'connected'
+        return <Row key={kind} icon={<Glyph name={kind} size={20} />} title={KINDS[kind]} note={channel ? <ChannelNote channel={channel} /> : 'Not connected'}>
+          <Button size="sm" variant="ghost" aria-label={connected ? `Manage ${KINDS[kind]}` : undefined} disabled={!bot.canEdit} onClick={() => open(kind)}>{channel ? connected ? 'Manage' : 'Finish' : 'Connect'}</Button>
+          {connected && <Switch checked aria-label={`Disconnect ${KINDS[kind]}`} disabled={!bot.canEdit} onCheckedChange={() => setLeaving(kind)} />}
+        </Row>
+      })}</Rows>}
+    </PaneBody>
     <ConfirmDialog open={!!gone} onOpenChange={(on) => !on && setLeaving(undefined)} question={`Disconnect ${leaving ? KINDS[leaving] : ''}?`} detail={`${bot.name} stops answering there. Connecting again takes new tokens.`} action="Disconnect"
-      failure="Couldn’t disconnect this channel. Check the connection and try again." onConfirm={() => gone && deleteChannel.mutateAsync(gone)} />
+      onConfirm={() => { if (gone) deleteChannel.mutate(gone) }} />
   </>
+}
+
+function ChannelNote({ channel }: { channel: Channel }) {
+  if (channel.status !== 'connected') return 'Setup isn’t finished'
+  const trouble = channel.offline ?? channel.outOfSync
+  const where = [channel.account, channel.kind === 'discord' && countOf(channel.allowed.length, 'channel', 'channels')].filter(Boolean).join(' · ') || 'Connected'
+  if (!trouble) return where
+  return <span title={trouble}><Dot tone="bad" className="mr-1.5 inline-block align-middle" />{channel.offline ? 'Offline' : 'Name out of sync'} · {where}</span>
 }
 
 function SkillsPane({ bot, skill }: { skill?: SkillSelection; bot: Bot }) {
@@ -410,50 +342,40 @@ function useSetupReturn(section: 'routines' | 'webhooks') {
     previous.current = opened
     if (!phone || opened || !saved || (saved !== section && !saved.startsWith(section + ':'))) return
     return afterPageChange(() => {
-      const row = document.querySelector<HTMLElement>(`[data-push] [data-setup-item="${CSS.escape(saved)}"]`)
+      const row = document.querySelector<HTMLElement>(`[data-push] [data-item="${CSS.escape(saved)}"] button`)
       row?.focus({ preventScroll: true })
       row?.scrollIntoView({ block: 'nearest' })
     })
   }, [phone, opened, section])
-  return phone
 }
 
 function RoutinesPane({ bot }: { bot: Bot }) {
   useSetupReturn('routines')
   const routines = useRoutines(bot.id, bot.canEdit)
-  const now = new Date()
   return <>
-    <Head title="Routines" subtitle={`What ${bot.name} does on a schedule`} count={(routines.data && countOf(routines.data.length, 'routine', 'routines')) || ' '} />
-    <Body>
+    <Head title="Routines" subtitle={`What ${bot.name} does on a schedule`} count={routines.data && countOf(routines.data.length, 'routine', 'routines')} />
+    <PaneBody>
       <LoadError of={routines} />
-      {!routines.data && !routines.error && <SettingsSkeleton count={4} />}
-      {routines.data && !routines.data.length && <EmptyState art="routines" title="No routines yet" line={`Ask ${bot.name} to do something on a schedule, like every Monday morning.`} />}
-      {routines.data?.map((routine) => {
-        const failed = !routine.stopped && routine.last?.status === 'failed'
-        const status = routine.stopped ? 'Stopped'
-          : routine.last?.status === 'open' ? 'Running now'
-          : failed ? 'Last run failed'
-          : routine.nextRunAt ? nextOf({ at: new Date(routine.nextRunAt), now }) : 'Running now'
-        return <Go key={routine.id} icon={HistoryIcon} label={routine.name} to={`routines:${routine.id}`}
-          value={<span className={cn('text-caption', failed ? 'text-fail' : 'text-mute')}>{status}</span>} />
-      })}
-    </Body>
+      {!routines.data && !routines.error && <SettingsSkeleton plain count={4} />}
+      {routines.data?.length === 0 && <EmptyState art="routines" title="No routines yet" line={`Ask ${bot.name} to do something on a schedule, like every Monday morning.`} />}
+      <RoutineRows routines={routines.data ?? []} onOpen={(id) => open(`routines:${id}`)} />
+    </PaneBody>
   </>
 }
 
 function WebhooksPane({ bot }: { bot: Bot }) {
-  const phone = useSetupReturn('webhooks')
+  useSetupReturn('webhooks')
+  const phone = useMedia(PHONE)
   const webhooks = useWebhooks(bot.id, bot.canEdit)
-  const add = webhooks.data && <Add item="webhooks" label="Add webhook" onClick={() => open('webhooks')} />
   return <>
-    <Head title="Webhooks" subtitle={`Apps that start a thread with ${bot.name}`} count={(webhooks.data && countOf(webhooks.data.length, 'webhook', 'webhooks')) || ' '} action={add} />
-    <Body>
+    <Head title="Webhooks" subtitle={`Services that send work to ${bot.name}`} count={webhooks.data && countOf(webhooks.data.length, 'webhook', 'webhooks')}
+      action={bot.canEdit && <span data-item="webhooks"><PageAction onClick={() => open('webhooks')}>{phone ? 'Add' : 'Add webhook'}</PageAction></span>} />
+    <PaneBody>
       <LoadError of={webhooks} />
-      {!webhooks.data && !webhooks.error && <SettingsSkeleton count={4} />}
-      {webhooks.data && !webhooks.data.length && <EmptyState art="webhooks" title="No webhooks yet" line={`Another app can start a thread with ${bot.name}, like Stripe when a payment fails.`} />}
-      {webhooks.data?.map((webhook) => <Go key={webhook.id} icon={WebhookIcon} label={webhook.name} to={phone ? `webhooks:${webhook.id}` : 'webhooks'}
-        value={<span className="text-caption text-mute">{webhook.lastAt ? `Called ${ago(webhook.lastAt)} ago` : 'Not called yet'}</span>} />)}
-    </Body>
+      {!webhooks.data && !webhooks.error && <SettingsSkeleton plain count={4} />}
+      {webhooks.data?.length === 0 && <EmptyState art="webhooks" title="No webhooks yet" line={`Another service can send work to ${bot.name}, like Stripe when a payment fails.`} />}
+      <WebhookRows webhooks={webhooks.data ?? []} onOpen={(id) => open(`webhooks:${id}`)} />
+    </PaneBody>
   </>
 }
 

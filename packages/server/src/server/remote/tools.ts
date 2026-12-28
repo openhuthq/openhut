@@ -1,7 +1,7 @@
-import { BUILD_APP } from '@openhut/common/threads/reply.ts'
 import { randomUUID } from 'node:crypto'
 import * as z from 'zod'
 import { Feedback } from '@openhut/common/feedback.ts'
+import type { ArtifactView } from '@openhut/common/artifacts.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import type { Bot, Grant } from '@openhut/common/bots/bot.ts'
 import { memory, planner, recall } from '../memory/index.ts'
@@ -32,6 +32,7 @@ import { connectionService } from '../../plugins/connections/connection-service.
 import { toolList } from '../../plugins/connections/index.ts'
 import type { McpAccess } from './access.ts'
 import type { Api } from './api.ts'
+import { uploads } from './uploads.ts'
 
 export const WAIT_MS = 45_000
 const LAST = 10
@@ -47,7 +48,7 @@ const Message = Text.min(1).describe('What to say. To set it up, ask in plain wo
 const FIELDS = {
   soul: Text.optional().describe('How it talks and behaves. Empty is the usual one.'), model: z.string().max(200).optional().describe('Choose a connected model from list_bots.'), effort: z.enum(EFFORTS).optional(),
   browser: z.boolean().optional(), code: z.boolean().optional().describe('May run code.'), shared: z.boolean().optional().describe('Everyone on the team can use it.'),
-  people: z.array(z.email()).max(50).optional().describe('Who else can use it: the whole list.'), apps: z.array(Id).max(50).optional().describe('Ids of the apps it can use, from list_apps: the whole list.'),
+  people: z.array(z.email()).max(50).optional().describe('Who else can use it: the whole list.'), connections: z.array(Id).max(50).optional().describe('Ids of the connections it can use, from list_connections: the whole list.'),
   computer: Id.optional().describe('Where it runs, from list_computers. Its files stay on the old one.'),
 }
 const NAME = z.string().trim().min(1).max(40)
@@ -90,16 +91,16 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
   const whole = async (bot: Bot) => {
     const query = { agentId: bot.id }
     const [skills, grants, connections, triggers, lately, cost] = await Promise.all([seen(list<Skill>('/api/skills', query)), seen(list<Grant>('/api/connection-access', query)), list<Connection>('/api/connections'), triggersOf(bot.id), doing(bot.id), costs()])
-    return shown({ ...botFull(bot), cost: cost.get(bot.id), skills: skills?.map((each) => each.path), apps: grants?.map((grant) => ({ id: grant.connectionId, name: connections.find((each) => each.id === grant.connectionId)?.name })), ...triggers, ...lately })
+    return shown({ ...botFull(bot), cost: cost.get(bot.id), skills: skills?.map((each) => each.path), connections: grants?.map((grant) => ({ id: grant.connectionId, name: connections.find((each) => each.id === grant.connectionId)?.name })), ...triggers, ...lately })
   }
-  const saved = async ({ id, apps, job, code, computer, ...rest }: { id: string; apps?: string[]; job?: string; code?: boolean; computer?: string } & Record<string, unknown>): Promise<Bot> => {
+  const saved = async ({ id, connections, job, code, computer, ...rest }: { id: string; connections?: string[]; job?: string; code?: boolean; computer?: string } & Record<string, unknown>): Promise<Bot> => {
     const patch = { ...rest, summary: job, codeExecution: code, computerId: computer === HOME ? null : computer }
     const path = `/api/bots/${enc(id)}`
     const bot = await api<Bot>(Object.values(patch).some((each) => each !== undefined) ? { method: 'PATCH', path, body: patch } : { path })
-    if (!apps) return bot
+    if (!connections) return bot
     const grants = await list<Grant>('/api/connection-access', { agentId: id })
-    for (const connectionId of apps) if (!grants.some((grant) => grant.connectionId === connectionId)) await api({ method: 'POST', path: '/api/connection-access', body: { agentId: id, connectionId } })
-    for (const grant of grants) if (!apps.includes(grant.connectionId)) await api({ method: 'DELETE', path: `/api/connection-access/${enc(grant.id)}` })
+    for (const connectionId of connections) if (!grants.some((grant) => grant.connectionId === connectionId)) await api({ method: 'POST', path: '/api/connection-access', body: { agentId: id, connectionId } })
+    for (const grant of grants) if (!connections.includes(grant.connectionId)) await api({ method: 'DELETE', path: `/api/connection-access/${enc(grant.id)}` })
     return bot
   }
 
@@ -121,7 +122,7 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
 
     read_bot: tool({
       annotations: READS,
-      description: 'Read everything about a bot: its instructions, skills, apps, schedules, webhooks, channels, recent threads, open requests and cost.',
+      description: 'Read everything about a bot: its instructions, skills, connections, schedules, webhooks, channels, recent threads, open requests and cost.',
       input: { bot: BotId },
       run: async ({ bot }) => whole(await api<Bot>({ path: `/api/bots/${enc(bot)}` })),
     }),
@@ -153,19 +154,19 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
       run: async ({ bot, ...rest }) => whole(await saved({ id: bot, ...rest })),
     }),
 
-    list_apps: tool({
+    list_connections: tool({
       annotations: READS,
-      description: 'List the connected apps and the bots that use each. Give a bot an app with update_bot.',
+      description: 'List the connections and the bots that use each. Give a bot a connection with update_bot.',
       input: {},
       run: async () => {
         const [connections, grants] = await Promise.all([list<Connection>('/api/connections'), list<Grant>('/api/connection-access')])
-        return shown({ apps: connections.map((each) => ({ id: each.id, name: each.name, kind: each.kind, status: each.status, bots: grants.filter((grant) => grant.connectionId === each.id).map((grant) => grant.agentId) })), addWithKey: `${publicAddress()}/connections` })
+        return shown({ connections: connections.map((each) => ({ id: each.id, name: each.name, kind: each.kind, status: each.status, bots: grants.filter((grant) => grant.connectionId === each.id).map((grant) => grant.agentId) })), addWithKey: `${publicAddress()}/connections` })
       },
     }),
 
-    connect_app: tool({
+    add_connection: tool({
       scope: 'manage',
-      description: 'Connect a new app. Returns a link the person opens within 15 minutes to sign in.',
+      description: 'Add a connection to a service like GitHub or Linear. Returns a link the person opens within 15 minutes to sign in.',
       input: { kind: z.enum(SIGN_IN_KINDS).describe('mcp is any MCP server, and needs url and name.'), url: z.url({ protocol: /^https$/ }).max(500).optional(), name: z.string().min(1).max(60).optional() },
       run: async (body) => shown({ openToSignIn: (await api<ConnectionAuthorization>({ method: 'POST', path: '/api/connection-authorizations', body })).authorizationUrl }),
     }),
@@ -191,49 +192,34 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
       run: async () => shown({ ...await api<ConnectCommand>({ method: 'POST', path: '/api/computers/links' }), runOn: 'Ubuntu 24.04, Debian 13 or newer', works: 'once, for 10 minutes' }),
     }),
 
-    build_team_app: tool({
-      scope: 'chat', annotations: TALKS,
-      description: 'Ask an OpenHut bot from list_bots to build a private team app on its computer. Returns the thread immediately. Use read_thread for progress and the app link. Only an admin can choose viewers and publish. Use reply_thread for changes.',
-      input: { bot: BotId, brief: Text.trim().min(1).describe('What the app should do, including any example data. Leave out credentials.') },
-      run: async ({ bot, brief }) => {
-        const message = [
-          BUILD_APP,
-          brief,
-          'Save a self-contained index.html with publish_artifact. Use request_publish with its current artifact and ver. Send only the app link from request_publish and one short instruction for using it. Leave publishing and viewer access to an admin.',
-        ].join('\n\n')
-        const id = await started({ access, bot, message })
-        return `thread: ${id}\nstate: submitted\nopen: ${publicAddress()}/bots/${bot}/threads/${id}\n\nUse read_thread to follow this build.`
-      },
-    }),
-
     start_thread: tool({
       scope: 'chat', annotations: TALKS,
       description: `Start a chat with a bot: give it work, or have it set itself up. ${WAITS}`,
       input: { bot: BotId, message: Message },
-      run: async ({ bot, message }) => answered({ api, id: await started({ access, bot, message }), name: await nameOf(), waitMs }),
+      run: async ({ bot, message }) => answered({ api, app: access.client, id: await started({ access, bot, message }), name: await nameOf(), waitMs }),
     }),
 
     reply_thread: tool({
       scope: 'chat', annotations: TALKS,
       description: `Reply in a thread. ${WAITS}`,
       input: { thread: ThreadId, message: Message },
-      run: async ({ thread, message }) => answered({ api, id: await replied({ actor, client: access.client, thread, message }), name: await nameOf(), waitMs }),
+      run: async ({ thread, message }) => answered({ api, app: access.client, id: await replied({ actor, client: access.client, thread, message }), name: await nameOf(), waitMs }),
     }),
 
     read_thread: tool({
       scope: 'chat', annotations: READS,
       description: 'Read a thread’s last messages. state is working, answered, or needs_you when the person has to answer something in OpenHut.',
       input: { thread: ThreadId },
-      run: async ({ thread }) => answered({ api, id: thread, name: await nameOf(), waitMs: 0 }),
+      run: async ({ thread }) => answered({ api, app: access.client, id: thread, name: await nameOf(), waitMs: 0 }),
     }),
 
     list_tools: tool({
       scope: 'apps', annotations: READS,
-      description: 'List the tools of the apps a bot can use, one line each.',
-      input: { bot: BotId, app: z.string().max(60).optional().describe('Only this app, by name.') },
-      run: async ({ bot, app }) => {
+      description: 'List the tools of the connections a bot can use, one line each.',
+      input: { bot: BotId, connection: z.string().max(60).optional().describe('Only this connection, by name.') },
+      run: async ({ bot, connection }) => {
         const row = await using(bot)
-        return [toolList({ granted: await connectionService.tools({ bot: row }), app }), ...await connectionService.unreachable({ bot: row })].join('\n')
+        return [toolList({ granted: await connectionService.tools({ bot: row }), connection }), ...await connectionService.unreachable({ bot: row })].join('\n')
       },
     }),
 
@@ -250,7 +236,7 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
     call_tool: tool({
       scope: 'apps', annotations: TALKS,
       description: 'Run a tool from list_tools as that bot, under its rules. If it asks first, this waits up to 45 seconds for the person’s OK in OpenHut, then gives you a request id for read_request. Never call it again meanwhile.',
-      input: { bot: BotId, name: ToolName, arguments: z.record(z.string(), z.unknown()).default({}), description: AskDescription, connectionId: Id.optional().describe('Only when two apps have the same tool.') },
+      input: { bot: BotId, name: ToolName, arguments: z.record(z.string(), z.unknown()).default({}), description: AskDescription, connectionId: Id.optional().describe('Only when two connections have the same tool.') },
       run: async ({ bot, name, arguments: args, description, connectionId }) => {
         const row = await using(bot)
         const result = await connectionService.call({ bot: row, name, args, connectionId, reason: description, origin: { platform: MCP_PLATFORM, chat_id: actor.id } })
@@ -322,7 +308,7 @@ async function started({ access: { caller: actor, app, client }, bot, message }:
   return id
 }
 
-async function answered({ api, id, name, waitMs }: { api: Api; id: string; name: (id: string) => string; waitMs: number }): Promise<string> {
+async function answered({ api, app, id, name, waitMs }: { api: Api; app?: string; id: string; name: (id: string) => string; waitMs: number }): Promise<string> {
   const until = Date.now() + waitMs
   const read = () => api<ThreadWithMessages>({ path: `/api/threads/${enc(id)}`, scope: 'chat' })
   let thread = await read()
@@ -335,8 +321,8 @@ async function answered({ api, id, name, waitMs }: { api: Api; id: string; name:
   const asks = waits ? (await api<Listed<Ask>>({ path: '/api/asks', query: { agentId: thread.agentId }, scope: 'chat' })).data : []
   const waitingFor = asks.filter((each) => each.status === 'open' && each.threadId === id).map((each) => each.title)
   return [
-    [`thread: ${id}`, `state: ${waits ? 'needs_you' : done}`, ...waitingFor.length ? [`waiting for: ${waitingFor.join('; ')}`] : [], `open: ${publicAddress()}/bots/${thread.agentId}/threads/${id}`].join('\n'),
-    ...thread.messages.slice(-LAST).map((message) => said({ message, name: (botId) => name(botId ?? thread.agentId) })),
+    [`thread: ${id}`, `state: ${waits ? 'needs_you' : done}`, ...waitingFor.length ? [`waiting for: ${waitingFor.join('; ')}`] : [], `open: ${publicAddress()}/bots/${thread.agentId}/threads/${id}`, ...app ? [`send a file (up to 100 MB): curl --fail-with-body -g -T <file> '${uploads.address({ thread: id, app })}'`] : []].join('\n'),
+    ...await Promise.all(thread.messages.slice(-LAST).map((message) => said({ api, message, name: (botId) => name(botId ?? thread.agentId) }))),
   ].join('\n\n')
 }
 
@@ -357,8 +343,11 @@ const settled = ({ activeTurn, turns, status, messages }: ThreadWithMessages): b
   const { handoff, to } = (last?.metadata ?? {}) as { handoff?: string; to?: string[] }
   return status === 'needs' || (last?.role === 'assistant' && handoff !== 'pending' && !to?.length)
 }
-const said = ({ message: { role, parts, metadata }, name }: { message: ChatMessage; name: (botId?: string) => string }): string => {
+async function said({ api, message: { role, parts, metadata }, name }: { api: Api; message: ChatMessage; name: (botId?: string) => string }): Promise<string> {
   const card = cardIn(parts)
   const from = role === 'user' ? 'person' : name((metadata as { agentId?: string } | undefined)?.agentId)
-  return [`${from}:`, ...parts.map((part) => part.type === 'text' ? String(part.text) : ''), card && cardText(card)].filter(Boolean).join('\n')
+  const files = await Promise.all(parts.filter((part) => part.type === 'data-artifact').map((part) => fileLine({ api, id: (part.data as { id: string }).id })))
+  return [`${from}:`, ...parts.map((part) => part.type === 'text' ? String(part.text) : ''), card && cardText(card), ...files].filter(Boolean).join('\n')
 }
+const fileLine = ({ api, id }: { api: Api; id: string }): Promise<string> =>
+  api<ArtifactView>({ path: `/api/artifacts/${enc(id)}`, scope: 'chat' }).then(({ title, src }) => `download ${title}: ${publicAddress()}${src}`, () => '')

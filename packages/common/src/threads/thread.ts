@@ -1,6 +1,5 @@
 import { BARE_PATH, BOT_HOME, fileInHome, VIDEO_TYPES } from './home.ts'
 import * as z from 'zod/mini'
-import { CODERS, Coders } from '../bots/bot.ts'
 import { Progress } from './progress.ts'
 import { Timestamp } from '../api.ts'
 import { Place } from '../channels/channel.ts'
@@ -13,7 +12,7 @@ export const ChatMessage = z.looseObject({
 export type ChatMessage = z.infer<typeof ChatMessage>
 
 export type OldPart = 'data-tool' | 'data-calls' | 'data-changes' | 'data-step'
-export type ReplyPart = 'data-work' | 'data-spec' | 'data-asks' | 'data-artifact' | 'data-runs' | 'data-notified' | 'data-webhook-setup'
+export type ReplyPart = 'data-work' | 'data-spec' | 'data-asks' | 'data-artifact' | 'data-runs' | 'data-checks' | 'data-notified' | 'data-webhook-setup'
 export type PartKind = 'text' | 'reasoning' | 'file' | ReplyPart | OldPart
 
 export const ThreadSource = z.enum(['app', 'routine', 'webhook', 'discord', 'slack', 'telegram'])
@@ -49,14 +48,8 @@ export const Thread = z.object({
   activeWork: z.optional(z.boolean()),
   parentId: z.optional(z.string()),
   computerStarting: z.optional(z.boolean()),
-  mine: z.optional(z.boolean()),
   root: z.optional(z.nullable(z.string())),
   replies: z.optional(z.number()),
-  firstReply: z.optional(z.object({ preview: z.string(), previewBy: z.nullable(z.string()) })),
-  replyCoders: z.optional(Coders),
-  replyArtifact: z.optional(z.object({ id: z.string(), title: z.string() })),
-  milestones: z.optional(z.array(z.object({ id: z.string(), coder: z.enum(CODERS), now: z.string(), done: z.number(), total: z.number() }))),
-  lastReplyAt: z.optional(Timestamp),
   agentId: z.string(),
   lead: z.string(),
   members: z.array(z.string()),
@@ -66,21 +59,19 @@ export const Thread = z.object({
   readOnly: z.boolean(),
   continueUrl: z.nullable(z.string()),
   waiting: z.boolean(),
+  waitingFor: z.optional(z.nullable(z.string())),
   activeTurn: z.nullable(z.string()),
   turns: z.array(BotTurn),
   ends: z.array(BotEnd),
   sends: z.optional(z.array(z.object({ agentId: z.string(), at: Timestamp }))),
   preview: z.string(),
-  previewBy: z.optional(z.nullable(z.string())),
   archivedAt: z.nullable(Timestamp),
   archived: z.boolean(),
   savedChat: z.optional(z.boolean()),
-  snoozedUntil: z.optional(z.nullable(Timestamp)),
   startedBy: z.nullable(z.string()),
   status: z.nullable(ThreadStatus),
   seenAt: z.nullable(Timestamp),
   source: ThreadSource,
-  titleBy: z.enum(['auto', 'person']),
   progress: z.nullable(Progress),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -93,11 +84,19 @@ export type ThreadWithMessages = z.infer<typeof ThreadWithMessages>
 
 const People = z.array(z.email().check(z.maxLength(254), z.toLowerCase())).check(z.maxLength(20))
 
+export const ReplyTarget = z.object({ kind: z.enum(['message', 'app']), id: z.string().check(z.minLength(1), z.maxLength(200)) })
+export type ReplyTarget = z.infer<typeof ReplyTarget>
+export type ReplyTo =
+  | { kind: 'message'; id: string; name: string; text: string; agentId?: string }
+  | { kind: 'app'; id: string; name: string; builder?: string }
+
 export const SendChat = z.object({
   trigger: z.enum(['submit-message', 'regenerate-message']),
   message: z.optional(ChatMessage),
   messageId: z.optional(z.string()),
   people: z.optional(People),
+  replyTo: z.optional(ReplyTarget),
+  typedAfter: z.optional(z.string().check(z.maxLength(200))),
 })
 export type SendChat = z.infer<typeof SendChat>
 
@@ -142,7 +141,7 @@ export const MAX_FILE_BYTES = 100 << 20
 export const PLAYABLE: Record<string, string> = { ...VIDEO_TYPES, mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', aac: 'audio/aac', flac: 'audio/flac' }
 export const MAX_FILES = 10
 
-export const StopThread = z.object({ agentId: z.optional(z.string()), keep: z.optional(z.enum(['true', 'false'])) })
+export const StopThread = z.object({ agentId: z.optional(z.string()) })
 export type StopThread = z.infer<typeof StopThread>
 
 export const UploadFile = z.object({
@@ -185,13 +184,8 @@ export function homePathsIn(text: string): string[] {
 }
 
 
-export const CreateThread = z.object({
-  root: z.string().check(z.minLength(1), z.maxLength(120)),
-})
-export type CreateThread = z.infer<typeof CreateThread>
-
 export const SettleMainChat = z.object({ lastMessageId: z.string().check(z.minLength(1), z.maxLength(120)) })
-export const UpdateThread = z.object({ title: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(THREAD_TITLE_MAX))), progress: z.optional(z.enum(['working', 'done'])), archived: z.optional(z.boolean()), stop: z.optional(z.literal(true)), snoozedUntil: z.optional(z.nullable(Timestamp)), seen: z.optional(z.literal(true)) })
+export const UpdateThread = z.object({ seen: z.optional(z.literal(true)) })
 export type UpdateThread = z.infer<typeof UpdateThread>
 
 export const TURN = 'x-openhut-turn'
@@ -204,7 +198,7 @@ export const ReadHistory = z.object({ before: z.optional(z.string().check(z.maxL
 export const GetThread = z.object({ messages: z.optional(z.enum(['true', 'false'])) })
 export type GetThread = z.infer<typeof GetThread>
 
-export const ListThreads = z.object({ agentId: z.optional(z.string()), archived: z.optional(z.enum(['true', 'false'])), mine: z.optional(z.enum(['1', 'true'])), progress: z.optional(z.enum(['1', 'true'])) })
+export const ListThreads = z.object({ agentId: z.optional(z.string()), archived: z.optional(z.enum(['true', 'false'])) })
 export type ListThreads = z.infer<typeof ListThreads>
 
 

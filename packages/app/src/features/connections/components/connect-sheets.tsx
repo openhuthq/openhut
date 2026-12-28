@@ -1,5 +1,5 @@
 import { ConnectionSetup } from '@/features/connections/components/connection-page'
-import { useState, type MouseEvent } from 'react'
+import { useState, type MouseEvent, type ReactNode } from 'react'
 import { PHONE } from '@/lib/media'
 import { GOOGLE_KINDS, SIGN_IN_KINDS } from '@openhut/common/connections/connection.ts'
 import type { Me } from '@openhut/common/team/team.ts'
@@ -21,6 +21,7 @@ import { Busy, Dot, Loading } from '@/components/status'
 import { fieldError, formError } from '@/lib/api-client'
 import { formValues } from '@/lib/form'
 import { leave } from '@/lib/router'
+import { cn } from '@/lib/utils'
 
 const ROLE_SQL = `create role openhut_reader login password 'choose-a-password';
 grant pg_read_all_data to openhut_reader;`
@@ -51,6 +52,10 @@ function focusMode(event: MouseEvent) {
   if (matchMedia(PHONE).matches) event.stopPropagation()
 }
 
+function Mode({ on, children }: { on: boolean; children: ReactNode }) {
+  return <fieldset disabled={!on} className={cn('col-start-1 row-start-1 m-0 flex min-w-0 flex-col gap-[inherit] border-0 p-0', !on && 'invisible')}>{children}</fieldset>
+}
+
 function sheetOf(item: Integration) {
   return { brand: item.name, title: `Connect ${item.title}`, blurb: item.short }
 }
@@ -69,22 +74,23 @@ function PostgresSheet({ item, close, returned }: FlowProps) {
     }}
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
-    <ToggleGroup onMouseDown={focusMode} variant="segmented" aria-label="How to enter it" className="w-fit phone:grid phone:w-full phone:grid-cols-2" value={mode} onPick={setMode}>
-      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="fields">Address</ToggleGroupItem>
-      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="dsn">Connection string</ToggleGroupItem>
-    </ToggleGroup>
-    {mode === 'dsn'
-      ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. postgres://openhut_reader:…@host:5432/db" autoComplete="off" /></Field>
-      : <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2.5 phone:grid-cols-1 phone:[&>span:empty]:hidden">
-        <Field label="Host"><Input mono name="host" required placeholder="e.g. db.acme.internal" autoComplete="off" /></Field>
-        <Field label="Port"><Input mono name="port" defaultValue="5432" inputMode="numeric" autoComplete="off" /></Field>
-        <Field label="Database"><Input mono name="database" required placeholder="e.g. billing" autoComplete="off" /></Field>
-        <span />
-        <Field label="User"><Input mono name="user" required defaultValue="openhut_reader" autoComplete="off" /></Field>
-        <span />
-        <Field label="Password"><Input mono name="password" type="password" required autoComplete="off" /></Field>
-      </div>}
     <span className="flex items-center gap-2 text-xs text-mute">Use a read-only role.<CopyButton text={ROLE_SQL} label="Copy SQL" /></span>
+    <ToggleGroup onMouseDown={focusMode} variant="segmented" aria-label="How to enter it" className="w-fit phone:grid phone:w-full phone:grid-cols-2" value={mode} onPick={setMode}>
+      <ToggleGroupItem value="fields">Address</ToggleGroupItem>
+      <ToggleGroupItem value="dsn">Connection string</ToggleGroupItem>
+    </ToggleGroup>
+    <div className="grid gap-[inherit]">
+      <Mode on={mode === 'dsn'}><Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. postgres://openhut_reader:…@host:5432/db" autoComplete="off" /></Field></Mode>
+      <Mode on={mode === 'fields'}>
+        <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2.5">
+          <Field label="Host" error={fieldError(create.error, 'dsn')}><Input mono name="host" required placeholder="e.g. db.acme.internal" autoComplete="off" /></Field>
+          <Field label="Port"><Input mono name="port" defaultValue="5432" inputMode="numeric" autoComplete="off" /></Field>
+        </div>
+        <Field label="Database"><Input mono name="database" required placeholder="e.g. billing" autoComplete="off" /></Field>
+        <Field label="User"><Input mono name="user" required defaultValue="openhut_reader" autoComplete="off" /></Field>
+        <Field label="Password"><Input mono name="password" type="password" required autoComplete="off" /></Field>
+      </Mode>
+    </div>
   </ConnectionSetup>
 }
 
@@ -99,19 +105,20 @@ function ClickHouseSheet({ item, close, returned }: FlowProps) {
     }}
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
+    <span className="flex items-center gap-2 text-xs text-mute">Use a user that can only read.<CopyButton text={CLICKHOUSE_SQL} label="Copy SQL" /></span>
     <ToggleGroup onMouseDown={focusMode} variant="segmented" aria-label="How to enter it" className="w-fit phone:grid phone:w-full phone:grid-cols-2" value={mode} onPick={setMode}>
-      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="fields">Address</ToggleGroupItem>
-      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="dsn">Connection string</ToggleGroupItem>
+      <ToggleGroupItem value="fields">Address</ToggleGroupItem>
+      <ToggleGroupItem value="dsn">Connection string</ToggleGroupItem>
     </ToggleGroup>
-    {mode === 'dsn'
-      ? <Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. https://openhut_reader:…@abc.clickhouse.cloud:8443/default" autoComplete="off" /></Field>
-      : <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5 phone:grid-cols-1">
+    <div className="grid gap-[inherit]">
+      <Mode on={mode === 'dsn'}><Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. https://openhut_reader:…@abc.clickhouse.cloud:8443/default" autoComplete="off" /></Field></Mode>
+      <Mode on={mode === 'fields'}><div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5 phone:grid-cols-1">
         <div className="col-span-2 phone:col-span-1"><Field label="Address" error={fieldError(create.error, 'dsn')}><Input mono name="url" type="url" required placeholder="e.g. https://abc.clickhouse.cloud:8443" autoComplete="off" /></Field></div>
         <Field label="User"><Input mono name="user" required defaultValue="openhut_reader" autoComplete="off" /></Field>
         <Field label="Password"><Input mono name="password" type="password" autoComplete="off" /></Field>
         <Field label="Database"><Input mono name="database" placeholder="e.g. default" autoComplete="off" /></Field>
-      </div>}
-    <span className="flex items-center gap-2 text-xs text-mute">Use a user that can only read.<CopyButton text={CLICKHOUSE_SQL} label="Copy SQL" /></span>
+      </div></Mode>
+    </div>
   </ConnectionSetup>
 }
 
@@ -173,14 +180,14 @@ function McpSheet({ item, close, returned }: FlowProps) {
     {name(fieldError(error, 'name'))}
     <Field label="URL" error={fieldError(error, 'url')}><Input mono name="url" type="url" required placeholder="e.g. https://mcp.example.com/mcp" autoComplete="off" /></Field>
     <ToggleGroup onMouseDown={focusMode} variant="segmented" aria-label="How it signs in" className="w-fit phone:grid phone:w-full phone:grid-cols-3" value={auth} onPick={setAuth}>
-      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="none">Public</ToggleGroupItem>
-      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="header">Header</ToggleGroupItem>
-      <ToggleGroupItem className="text-caption phone:h-11 phone:justify-center phone:px-1 phone:text-[14px]" value="oauth">Sign in</ToggleGroupItem>
+      <ToggleGroupItem value="none">Public</ToggleGroupItem>
+      <ToggleGroupItem value="header">Header</ToggleGroupItem>
+      <ToggleGroupItem value="oauth">Sign in</ToggleGroupItem>
     </ToggleGroup>
-    {auth === 'header' && <div className="grid grid-cols-[170px_minmax(0,1fr)] gap-2.5 phone:grid-cols-1">
+    <Mode on={auth === 'header'}><div className="grid grid-cols-[170px_minmax(0,1fr)] gap-2.5 phone:grid-cols-1">
       <Field label="Header" error={fieldError(error, 'header')}><Input name="headerName" defaultValue="Authorization" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></Field>
       <Field label="Value" error={noValue ? 'Enter the value.' : undefined}><Input mono name="headerValue" type="password" placeholder="e.g. Bearer …" autoComplete="off" /></Field>
-    </div>}
+    </div></Mode>
   </ConnectionSetup>
 }
 
@@ -251,7 +258,7 @@ export function useQuickConnect() {
     if (kind) authorize.mutate({ kind, name, tab })
   }
   const incomplete = authorize.isSuccess && !authorize.data?.connectionId
-  const error = authorize.error || create.error || incomplete ? 'Couldn’t confirm the connection. Check your apps and try again.' : undefined
+  const error = authorize.error || create.error || incomplete ? 'Couldn’t confirm the connection. Check your connections and try again.' : undefined
   return { direct, connect, pending: authorize.isPending || create.isPending, error }
 }
 

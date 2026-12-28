@@ -152,7 +152,7 @@ test('webhook with a name waits for approval; approving creates the webhook and 
 test('a routine set up in Slack runs in Main and can run with no end date', async () => {
   const slack = { platform: 'slack', chat_id: 'C0ALERTS', chat_type: 'group', chat_name: 'db-alerts' }
   const reply = await routineService.schedule({ botId: 'ag_hookpuls', input: { name: 'Check slow queries', plan: 'Look at pg_stat_statements.', cron: '0 9 * * *', origin: slack } })
-  assert.match(reply, /Main chat/)
+  assert.match(reply, /reports in your chat/)
   const id = /rt_[a-z0-9]+/.exec(reply)?.[0] ?? ''
   const row = await db.selectFrom('routine').select('origin').where('id', '=', id).executeTakeFirstOrThrow()
   const origin = JSON.parse(row.origin) as { platform: string; chat_id: string }

@@ -11,6 +11,7 @@ import { BASE } from '@/lib/base'
 import { openhut } from '@/lib/openhut'
 import { BOT_KEY, botKey } from '@/lib/query-keys'
 import { navigate } from '@/lib/router'
+import { notice } from '@/lib/toast'
 import { keepBots, useWaking, wakingBots } from '@/lib/waking'
 
 const DELETED_BOT = Deleted('agent')
@@ -87,15 +88,18 @@ export function useRetryApply(botId: string) {
 }
 
 export function useDeleteBot(botId: string) {
-  return useMutation({
-    mutationFn: () => request({ schema: DELETED_BOT, of: botId, path: pathOf(botId), method: 'DELETE' }),
-    onSuccess: () => {
+  return bots.useChange({
+    to: () => ({ id: botId, patch: null }),
+    send: () => {
       navigate('/')
+      return request({ schema: DELETED_BOT, of: botId, path: pathOf(botId), method: 'DELETE' }).then(() => null)
+    },
+    after: () => {
       client.removeQueries({ queryKey: botKey(botId) })
-      void bots.drop(botId)
       void grants.again()
       void connections.again()
     },
+    onError: () => notice({ title: 'Couldn’t delete the bot', note: 'It’s back on the list. Try again.', failure: true }),
   })
 }
 

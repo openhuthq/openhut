@@ -10,6 +10,8 @@ import { broker } from './broker.ts'
 const oauth = 'https://dash.cloudflare.com/oauth2/'
 const scopes =
   'zone.read dns.read access-org.read access-idp.read access-app.write access-app.read access-policy.write workers-scripts.admin d1.write d1.read offline_access'
+const gitScopes = 'artifacts.write artifacts.read'
+const signInScopes = 'access-org.write access-idp.write'
 const redirect = () => config.cloud ? broker.redirectUrl() : publicAddress() + '/api/team-apps/callback'
 const client = () => {
   // Public PKCE identifier registered for the hosted callback only.
@@ -35,24 +37,42 @@ export async function exchange(fields: Record<string, string>): Promise<Grant> {
   }
 }
 
-export async function startHosting(actor: string, app: string) {
-  const state = broker.newState(newToken('host'))
-  const verifier = randomBytes(48).toString('base64url')
+function authorizeUrl({ state, verifier, scope }: { state: string; verifier: string; scope: string }) {
   const params = new URLSearchParams({
     response_type: 'code',
     client_id: client(),
     redirect_uri: redirect(),
     state,
-    scope: scopes,
+    scope,
     code_challenge_method: 'S256',
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
   })
+  return oauth + 'auth?' + params
+}
+
+export const signInRegistered = () => registered(signInScopes)
+export const gitRegistered = () => registered(gitScopes)
+
+async function hostingScopes() {
+  return (await gitRegistered()) ? `${scopes} ${gitScopes}` : scopes
+}
+
+async function registered(scope: string) {
+  const url = authorizeUrl({ state: newToken('host'), verifier: newToken('host'), scope })
+  const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) }).catch(() => undefined)
+  return !response?.headers.get('location')?.includes('error=invalid_scope')
+}
+
+export async function startHosting(actor: string, app: string, signIn = false) {
+  const state = broker.newState(newToken('host'))
+  const verifier = randomBytes(48).toString('base64url')
+  const scope = signIn ? signInScopes : await hostingScopes()
   await db.deleteFrom('app_signin').where('expires', '<', new Date()).execute()
   await db
     .insertInto('app_signin')
-    .values({ id: state, actor, secret: seal(JSON.stringify({ app, verifier })), expires: new Date(Date.now() + 600000) })
+    .values({ id: state, actor, secret: seal(JSON.stringify({ app, verifier, signIn })), expires: new Date(Date.now() + 600000) })
     .execute()
-  return { url: oauth + 'auth?' + params }
+  return { url: authorizeUrl({ state, verifier, scope }) }
 }
 
 export async function finishHosting(actor: string, state: string, code?: string) {
@@ -64,9 +84,11 @@ export async function finishHosting(actor: string, state: string, code?: string)
     .returning('secret')
     .executeTakeFirst()
   if (!pending) throw new HttpError(409, 'This Cloudflare sign-in expired. Start again.')
-  const { app, verifier } = JSON.parse(unseal(pending.secret)) as { app: string; verifier: string }
-  if (!code) return { app }
-  const grant = await exchange({ grant_type: 'authorization_code', redirect_uri: redirect(), code, code_verifier: verifier })
+  const { app, verifier, signIn } = JSON.parse(unseal(pending.secret)) as { app: string; verifier: string; signIn?: boolean }
+  if (!code) return { app, signIn }
+  const exchanged = exchange({ grant_type: 'authorization_code', redirect_uri: redirect(), code, code_verifier: verifier })
+  if (signIn) return { app, signIn, grant: await exchanged.catch(() => undefined) }
+  const grant = await exchanged
   const ticket = newToken('zones')
   await db
     .insertInto('app_signin')

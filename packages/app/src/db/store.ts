@@ -72,7 +72,7 @@ export function defineStore<Row extends { id: string }>({ name, load, one, part 
     return sent
   }
 
-  const changing = <Input, Answer extends Row | null | void>({ to, send, after }: { to?: (input: Input) => Change<Row>; send: (input: Input) => Promise<Answer>; after?: (answer: Answer, input: Input) => unknown }) => ({
+  const changing = <Input, Answer extends Row | null | void>({ to, send, after, onError }: { to?: (input: Input) => Change<Row>; send: (input: Input) => Promise<Answer>; after?: (answer: Answer, input: Input) => unknown; onError?: () => void }) => ({
     mutationKey: [name],
     meta: { to: to as To<Row> | undefined },
     mutationFn: (input: Input) => to ? inOrder(to(input).id, () => send(input)) : send(input),
@@ -81,6 +81,7 @@ export function defineStore<Row extends { id: string }>({ name, load, one, part 
       if (id && answer !== undefined) await put(id, answer as Row | null)
       await after?.(answer, input)
     },
+    onError,
   })
 
   return {

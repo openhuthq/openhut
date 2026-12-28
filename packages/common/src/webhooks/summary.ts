@@ -23,7 +23,7 @@ const TITLE_KEYS = ['title', 'name', 'subject', 'summary', 'message']
 
 export function summarizeWebhook(payload: unknown): WebhookSummary {
   const body = objectOf(payload)
-  if (!body) return { title: 'Webhook called', fields: typeof payload === 'string' && payload.trim() ? [{ label: 'Body', value: clip(payload.trim()) }] : [] }
+  if (!body) return { title: 'Message from another app', fields: typeof payload === 'string' && payload.trim() ? [{ label: 'Body', value: clip(payload.trim()) }] : [] }
   return digitalOcean(body) ?? gitHub(body) ?? generic(body)
 }
 
@@ -91,7 +91,7 @@ function generic(body: Record<string, unknown>): WebhookSummary {
   }).slice(0, MAX_FIELDS)
   const url = Object.values(body).map(text).find((value) => value && isUrl(value))
   return {
-    title: (titleKey && text(body[titleKey])) || (event ? words(event) : 'Webhook called'),
+    title: (titleKey && text(body[titleKey])) || (event ? words(event) : 'Message from another app'),
     ...severity && { severity },
     fields,
     ...url && { link: { label: 'Open link', url } },

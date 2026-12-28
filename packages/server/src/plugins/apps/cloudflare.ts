@@ -4,8 +4,20 @@ import { HttpError } from '../../server/platform/http-error.ts'
 const gateway = readFileSync(new URL('./gateway.js', import.meta.url), 'utf8')
 const closed = 'export default {fetch(){return new Response("Offline",{status:403})}}'
 export type Hosting = { account: string; zone: string; base: string; issuer: string; token: string }
-export type Release = { html: string; release: string; viewers: string[] }
+export const APP_MB = 5
+
+export type Release = { title: string; html: string; release: string; viewers: string[] }
+export type Team = { name?: string; website?: string; ours: Set<string | undefined> }
 export type Resources = { active?: string; members?: string[]; access?: string; database?: string; domain?: string; created?: boolean }
+
+export class Rejected extends HttpError {
+  readonly upstream: number
+
+  constructor(message: string, upstream: number) {
+    super(424, message)
+    this.upstream = upstream
+  }
+}
 
 export function cloudflareApi(token: string) {
   async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
@@ -19,14 +31,14 @@ export function cloudflareApi(token: string) {
     }).catch(() => {
       throw new HttpError(424, 'Cloudflare did not respond. Check the connection and retry.')
     })
+    if (response.ok && response.headers.get('content-type') === 'application/octet-stream') return Buffer.from(await response.arrayBuffer()) as T
     const result = (await response.json().catch(() => {
       throw new HttpError(424, 'Cloudflare returned an unexpected response. Retry the request.')
     })) as { success: boolean; result: T; errors?: { code: number }[] }
     if (!response.ok || !result.success) {
       // Keep upstream errors out of proxy-generated 5xx pages. Never include a token, URL or response body.
       const operation = path.split('?')[0]!.split('/').slice(3, 5).join('/')
-      throw new HttpError(
-        424,
+      throw new Rejected(
         'Cloudflare rejected ' +
           method +
           ' ' +
@@ -36,12 +48,76 @@ export function cloudflareApi(token: string) {
           ', ' +
           (result.errors?.[0]?.code ?? 'unknown') +
           '). Check the account and token permissions.',
+        response.status,
       )
     }
     return result.result
   }
 
   return api
+}
+
+export function signInPage({ token, account }: { token: string; account: string }) {
+  const root = '/accounts/' + account + '/access/'
+  const api = cloudflareApi(token)
+  const providers = () => api<{ type: string; name: string; config?: { restrict_to_account_members?: boolean } }[]>(root + 'identity_providers')
+
+  async function shared(ours: Team['ours']) {
+    for (let page = 1; page <= 20; page++) {
+      const apps = await api<{ id: string; type: string }[]>(root + 'apps?page=' + page)
+      if (!apps.length) return false
+      if (apps.some((app) => app.type !== 'app_launcher' && !ours.has(app.id))) return true
+    }
+    return true
+  }
+
+  async function missing({ name, website, ours }: Team) {
+    const [org, list, others] = await Promise.all([
+      api<{ login_design?: Record<string, string> }>(root + 'organizations'),
+      providers(),
+      shared(ours),
+    ])
+    return {
+      design: !!(name || website) && !Object.values(org.login_design ?? {}).some(Boolean),
+      codes: !others && !list.some((p) => p.type === 'onetimepin'),
+      others,
+    }
+  }
+
+  async function offer(team: Team) {
+    const found = await missing(team)
+    return found.design || found.codes ? found : null
+  }
+
+  async function look({ name, website }: Team) {
+    if (!website) return { header_text: name }
+    const logo = 'https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=' + encodeURIComponent(website)
+    const icon = await fetch(logo, { signal: AbortSignal.timeout(5000) })
+    if (!icon.ok && (icon.status !== 404 || !name)) throw new HttpError(424, 'The website icon is unavailable.')
+    return { header_text: name, logo_path: icon.ok ? logo : undefined }
+  }
+
+  async function set(team: Team, write: string) {
+    const { design, codes } = await missing(team)
+    const change = cloudflareApi(write)
+    const [page, code] = await Promise.allSettled([
+      design && look(team).then((login_design) => change(root + 'organizations', 'PATCH', { login_design })),
+      codes && change(root + 'identity_providers', 'POST', { name: 'One-time PIN login', type: 'onetimepin', config: {} }),
+    ])
+    if (page.status === code.status) return page.status === 'fulfilled' ? null : 'none'
+    if (page.status === 'fulfilled') return design ? 'design' : 'none'
+    return codes ? 'codes' : 'none'
+  }
+
+  async function ways() {
+    return (await providers()).map(({ type, name, config }) => {
+      if (type === 'onetimepin') return 'an email code'
+      if (type === 'cloudflare') return config?.restrict_to_account_members ? 'a login to your Cloudflare account' : 'a Cloudflare account'
+      return name || type
+    })
+  }
+
+  return { offer, set, ways }
 }
 
 export function cloudflare(config: Hosting) {
@@ -96,7 +172,7 @@ export function cloudflare(config: Hosting) {
     async function routesOff() {
       await api(path + '/subdomain', 'POST', { enabled: false, previews_enabled: false })
       const state = await api<{ enabled: boolean; previews_enabled: boolean }>(path + '/subdomain')
-      if (state.enabled !== false || state.previews_enabled !== false) throw new HttpError(424, 'Disable public Worker and preview URLs first.')
+      if (state.enabled !== false || state.previews_enabled !== false) throw new HttpError(424, 'This app still has a public address in Cloudflare. Try again.')
     }
 
     async function ready() {
@@ -108,22 +184,22 @@ export function cloudflare(config: Hosting) {
     async function deploy(resources: Resources, save: (state: Resources) => Promise<void>, release: Release) {
       if (!resources.domain) {
         const dns = await api<unknown[]>('/zones/' + zone + '/dns_records?name=' + encodeURIComponent(host))
-        if (dns.length) throw new HttpError(409, 'This hostname already has DNS records. Choose another address.')
+        if (dns.length) throw new HttpError(409, host + ' is already used by a DNS record in Cloudflare. Remove it there, then try again.')
       }
       if (!resources.access) {
         const existing = await api<{ domain: string }[]>(root + '/access/apps?domain=' + encodeURIComponent(host))
-        if (existing.some((a) => a.domain === host)) throw new HttpError(409, 'This hostname already has an Access application.')
+        if (existing.some((a) => a.domain === host)) throw new HttpError(409, host + ' already has an Access application in Cloudflare. Remove it there, then try again.')
       }
       const appPath = root + '/access/apps'
       const policy = { name, decision: 'allow', precedence: 1, include: release.viewers.map((email) => ({ email: { email } })) }
       if (resources.access) {
-        const prior = await api<{ domain: string; name: string }>(appPath + '/' + resources.access)
-        if (prior.domain !== host || prior.name !== name) throw new HttpError(409, 'The Access application changed.')
+        const prior = await api<{ domain: string }>(appPath + '/' + resources.access)
+        if (prior.domain !== host) throw new HttpError(409, 'This app’s Access application in Cloudflare moved away from ' + host + '. Set it back there, then try again.')
       }
       const access = await api<{ id: string; aud: string }>(
         resources.access ? appPath + '/' + resources.access : appPath,
         resources.access ? 'PUT' : 'POST',
-        { name, type: 'self_hosted', domain: host, session_duration: '1h', app_launcher_visible: false, policies: [policy] },
+        { name: release.title, type: 'self_hosted', domain: host, session_duration: '1h', app_launcher_visible: false, policies: [policy] },
       )
       if (!access.id || !access.aud) throw new HttpError(424, 'Cloudflare Access did not confirm the application.')
       resources.access = access.id
@@ -131,7 +207,7 @@ export function cloudflare(config: Hosting) {
       const aud = access.aud
       if (!resources.created) {
         const domains = await api<{ hostname: string }[]>(root + '/workers/domains?hostname=' + encodeURIComponent(host))
-        if (domains.some((d) => d.hostname === host)) throw new HttpError(409, 'This address is already in use.')
+        if (domains.some((d) => d.hostname === host)) throw new HttpError(409, host + ' is already used by another Worker in Cloudflare. Remove it there, then try again.')
         await upload(closed)
         resources.created = true
         await save(resources)
@@ -149,7 +225,7 @@ export function cloudflare(config: Hosting) {
         await save(resources)
       }
       const domain = await api<{ hostname: string; service: string }>(root + '/workers/domains/' + resources.domain)
-      if (domain.hostname !== host || domain.service !== name) throw new HttpError(409, 'The app address changed.')
+      if (domain.hostname !== host || domain.service !== name) throw new HttpError(409, host + ' points to something else in Cloudflare now. Set it back there, then try again.')
       if (!await ready()) return false
       if (!resources.database) {
         const database = await api<{ uuid: string }>(root + '/d1/database', 'POST', { name })
@@ -157,22 +233,18 @@ export function cloudflare(config: Hosting) {
         await save(resources)
       }
       await query(resources.database, 'CREATE TABLE IF NOT EXISTS state (owner TEXT PRIMARY KEY, value TEXT NOT NULL)')
+      await query(resources.database, 'CREATE TABLE IF NOT EXISTS shared (id INTEGER PRIMARY KEY, value TEXT NOT NULL, version INTEGER NOT NULL)')
       await query(
         resources.database,
         'CREATE TABLE IF NOT EXISTS grants (release TEXT PRIMARY KEY, viewers TEXT NOT NULL, expires INTEGER NOT NULL)',
       )
       await query(resources.database, 'DELETE FROM grants WHERE expires <= unixepoch()')
       const settings = JSON.stringify({ ...release, host, issuer, aud })
-      try {
-        await upload('const SETTINGS = ' + settings + '\n' + gateway, resources.database)
-        await routesOff()
-        if (!await ready()) { await upload(closed); return false }
-        await renew(resources.database, release.release, release.viewers)
-        return true
-      } catch (error) {
-        await upload(closed)
-        throw error
-      }
+      await renew(resources.database, release.release, release.viewers)
+      await upload('const SETTINGS = ' + settings + '\n' + gateway, resources.database)
+      if (await routesOff().then(ready, () => false)) return true
+      await upload(closed)
+      return false
     }
 
     return { deploy, ready, close: () => upload(closed) }

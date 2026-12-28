@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import { Input as InputPrimitive } from '@base-ui/react/input'
-import { CancelCircleIcon } from '@hugeicons/core-free-icons'
+import { CancelCircleIcon, Search01Icon } from '@hugeicons/core-free-icons'
 import { Icon } from '@/components/ui/icon'
 import { cn } from '@/lib/utils'
 
@@ -15,9 +15,10 @@ function clear(input: HTMLInputElement | null | undefined) {
 
 export function Input({ className, mono, ...props }: ComponentProps<'input'> & { mono?: boolean }) {
   const technical = mono || props.type === 'password' || props.type === 'url' || props.type === 'search'
-  const input = <InputPrimitive data-slot="input" className={cn(INPUT, mono && 'font-mono phone:font-sans', props.type === 'search' && 'pr-8 phone:pr-11 [&::-webkit-search-cancel-button]:appearance-none', className)} {...technical && { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false }} {...props} />
+  const input = <InputPrimitive data-slot="input" className={cn(INPUT, mono && 'font-mono phone:font-sans', props.type === 'search' && 'px-8 phone:pr-11 [&::-webkit-search-cancel-button]:appearance-none', className)} {...technical && { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false }} {...props} />
   if (props.type !== 'search') return input
-  return <span className="relative flex min-w-0 flex-1 items-center">
+  return <span className="relative flex w-full min-w-0 items-center">
+    <Icon icon={Search01Icon} size={16} className="pointer-events-none absolute left-2.5 text-mute" />
     {input}
     {props.value ? <button type="button" aria-label="Clear" className="absolute right-0 grid size-8 phone:size-11 place-items-center border-0 bg-transparent p-0 text-mute" onMouseDown={(event) => event.preventDefault()} onClick={(event) => clear(event.currentTarget.parentElement?.querySelector('input'))}><Icon icon={CancelCircleIcon} size={16} /></button> : null}
   </span>

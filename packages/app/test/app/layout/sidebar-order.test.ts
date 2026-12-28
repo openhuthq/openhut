@@ -23,7 +23,7 @@ test('the sidebar and shortcuts keep pins first, then preserve creation order wi
   assert.deepEqual(ordered.filter(isPinned).map(({ agent: bot }) => bot.id), ['pin'])
 })
 
-test('the sidebar keeps pins in place and puts the bot that replied last first, then the rest in their old order', () => {
+test('the sidebar keeps pins in place and puts the bot that replied last first, then the newest of the rest', () => {
   const bot = { featured: false, shared: false, people: [], createdAt: '2026-12-01T10:00:00Z' }
   const reply = (botId: string, at: string) => ({ agentId: botId, at })
   const contacts = [
@@ -33,17 +33,17 @@ test('the sidebar keeps pins in place and puts the bot that replied last first, 
     { agent: { ...bot, id: 'older' }, threads: [{ ends: [reply('older', '2026-12-18T09:00:00Z')] }] },
     { agent: { ...bot, id: 'newer' }, main: { ends: [reply('newer', '2026-12-18T10:00:00Z')] }, threads: [] },
   ]
-  assert.deepEqual(activityOrder({ contacts, boards: new Map() }).map(({ agent: bot }) => bot.id), ['pin', 'newer', 'older', 'quiet', 'asked'])
+  assert.deepEqual(activityOrder({ contacts, boards: new Map() }).map(({ agent: bot }) => bot.id), ['pin', 'newer', 'older', 'asked', 'quiet'])
 })
 
-test('unanswered bots keep creation order across access groups and list sizes', () => {
+test('bots with no messages yet start newest first across access groups and list sizes', () => {
   const names = ['J', 'Đặng Thị Ngọc Hân', '王秀英', 'نور الهدى', '👩🏽‍💻 Priya', 'Aleksandra Wiśniewska-Kowalczyk']
   for (const count of [0, 1, 1284]) {
     const contacts = Array.from({ length: count }, (_, i) => ({
       agent: { id: String(i), name: names[i % names.length], createdAt: new Date(i * 1000).toISOString(), featured: false, shared: i % 2 === 0, people: [] },
       threads: [],
     }))
-    assert.deepEqual(activityOrder({ contacts: sidebarOrder(contacts), boards: new Map() }).map(row => row.agent), contacts.map(row => row.agent))
+    assert.deepEqual(activityOrder({ contacts: sidebarOrder(contacts), boards: new Map() }).map(row => row.agent), contacts.map(row => row.agent).reverse())
   }
 })
 

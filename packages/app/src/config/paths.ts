@@ -1,4 +1,4 @@
-export const BOT_DIALOGS = ['new', 'does', 'customize', 'memory', 'skills', 'routines', 'slack', 'telegram', 'discord', 'computer', 'apps', 'activity', 'keys', 'webhooks', 'setup'] as const
+export const BOT_DIALOGS = ['new', 'does', 'customize', 'memory', 'skills', 'routines', 'slack', 'telegram', 'discord', 'computer', 'connections', 'activity', 'keys', 'webhooks', 'setup'] as const
 
 export const INBOX_PATH = '/inbox'
 
@@ -7,6 +7,10 @@ export type BotDialog = typeof BOT_DIALOGS[number]
 
 export function botPath({ botId, dialog, detail }: { botId: string; dialog?: BotDialog; detail?: string }) {
   return `/bots/${encodeURIComponent(botId)}${dialog ? `/${dialog}` : ''}${detail ? `/${encodeURIComponent(detail)}` : ''}`
+}
+
+export function askPath({ botId, artifactId }: { botId: string; artifactId?: string }) {
+  return `${botPath({ botId })}${artifactId ? `?app=${encodeURIComponent(artifactId)}` : ''}`
 }
 
 export function threadRoute({ botId, threadId }: { botId: string; threadId: string }) {

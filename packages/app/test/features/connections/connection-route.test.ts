@@ -38,9 +38,9 @@ test('X on a direct link stays in the app even with no previous entry', () => {
   assert.deepEqual(calls, ['replace /bots/research'])
 })
 
-test('desktop keeps the existing replace-only dialog navigation', () => {
+test('desktop opens in place and keeps the rest of the address', () => {
   const calls = browser(false)
   openConnection('ask_1')
   closeConnection()
-  assert.deepEqual(calls, ['replace /bots/research?open=connect%3Aask_1', 'replace /bots/research'])
+  assert.deepEqual(calls, ['replace /bots/research?thread=survey&open=connect%3Aask_1', 'replace /bots/research?thread=survey'])
 })

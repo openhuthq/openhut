@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils'
 
 const names = new Intl.ListFormat('en-US', { type: 'conjunction', style: 'long' })
 const LINK = 'text-ink underline underline-offset-2'
-const NOTE = 'm-0 text-caption/5 text-pretty text-mute phone:text-[14px]/5'
+const NOTE = 'm-0 text-caption/5 text-pretty text-mute'
 const LOW = 0.1
 
 export function BillingSettings({ phone = false }: { phone?: boolean }) {
@@ -41,7 +41,7 @@ function Balance({ credits: { granted, used, left, over, weekUsd, other }, bots,
     ? cloud.length === 1 ? 'Your bot runs on Cloud, so it pauses at $0.' : `All ${cloud.length} bots run on Cloud, so they pause at $0.`
     : cloud.length === 1 ? `${cloud[0]} runs on Cloud, so it pauses at $0.` : `${cloud.length} bots run on Cloud, so they pause at $0.`
   return <Section title="Cloud compute credits">
-    <div className="grid gap-2.5 px-2.5 text-sm text-body phone:rounded-2xl phone:bg-card phone:p-3.5 dark:phone:bg-raised/75">
+    <div className="grid gap-2.5 px-2.5 text-sm text-body phone:rounded-lg phone:border-[0.5px] phone:border-hair phone:bg-card phone:p-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex items-baseline gap-2">
           <strong className="text-[32px]/[38px] font-semibold text-ink tabular-nums phone:text-[28px]/[34px]">{dollars(left)}</strong>
@@ -60,7 +60,7 @@ function Balance({ credits: { granted, used, left, over, weekUsd, other }, bots,
       </p>}
       {phone && <CreditActions move={out} />}
     </div>
-    <p className={cn(NOTE, 'px-2.5 phone:px-3.5')}>Credits cover computer time on OpenHut Cloud. Your own computer uses none.{admin && !out && <> <a href={withBase('/settings/computers')} className={LINK}>Connect a computer</a></>}</p>
+    <p className={cn(NOTE, 'px-2.5 phone:px-4')}>Credits cover computer time on OpenHut Cloud. Your own computer uses none.{admin && !out && <> <a href={withBase('/settings/computers')} className={LINK}>Connect a computer</a></>}</p>
   </Section>
 }
 

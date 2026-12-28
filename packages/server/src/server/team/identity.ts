@@ -37,6 +37,8 @@ export async function who(req: FastifyRequest): Promise<Caller> {
   return caller
 }
 
+export const isActing = (req: FastifyRequest): boolean => acting.has(String(req.headers[ACTING]))
+
 export async function requireSignIn(req: FastifyRequest): Promise<void> {
   await who(req)
 }

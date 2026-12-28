@@ -107,7 +107,7 @@ try {
     await summary.getByText('· 1 failed').waitFor()
     await show({ done: true, error: 'Calendar unavailable.' })
     await page.getByRole('alert').waitFor()
-    assert.equal(await summary.getAttribute('aria-expanded'), 'true')
+    assert.equal(await summary.getAttribute('aria-expanded'), 'false')
     await show({ done: true })
     await page.getByText('All checks passed.').waitFor()
     assert.equal(await reply.getByRole('status').count(), 0)

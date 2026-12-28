@@ -129,13 +129,13 @@ export function FileChip({ name, image, detail, busy, onOpen, onRemove, classNam
     <span className={cn('grid size-7 shrink-0 place-items-center rounded-md', type.tone)}>{busy ? <Spinner className="size-3.5" /> : <I icon={type.icon} size={16} />}</span>
     <span className="flex min-w-0 flex-col gap-0.5 text-left leading-tight"><span className="truncate text-sm text-ink">{name}</span><span className="truncate text-xs text-mute">{detail ?? kindOf(name)}</span></span>
   </>
-  const card = cn('flex h-12 w-[280px] max-w-full items-center gap-2.5 rounded-xl border-[0.5px] border-hair bg-card px-3 font-sans font-normal', className)
+  const card = cn('flex h-12 w-[280px] max-w-full items-center gap-2.5 rounded-lg border-[0.5px] border-hair bg-card px-3 font-sans font-normal', className)
   if (onOpen) return <Press className={cn(card, 'cursor-pointer justify-start hover:bg-hover')} title={`Open ${name}`} onClick={onOpen}>{body}</Press>
   return <span className={cn(card, 'group relative', onRemove && 'pr-8 phone:pr-12')} title={name}>{body}{onRemove && <Remove name={name} onRemove={onRemove} />}</span>
 }
 
 export function FileTile({ name, thumb, busy, onRemove }: { name: string; thumb: string; busy?: boolean; onRemove?: () => void }) {
-  return <span className="group relative size-12 shrink-0 overflow-hidden rounded-xl border-[0.5px] border-hair bg-soft" title={name}>
+  return <span className="group relative size-12 shrink-0 overflow-hidden rounded-lg border-[0.5px] border-hair bg-soft" title={name}>
     <img src={thumb} alt={name} className="size-full object-cover" />
     {busy && <span className="absolute inset-0 grid place-items-center bg-black/25 text-white"><Spinner className="size-[18px]" /></span>}
     {onRemove && <Remove name={name} onRemove={onRemove} />}

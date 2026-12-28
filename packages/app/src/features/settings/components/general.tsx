@@ -17,7 +17,7 @@ import { personName } from '@/lib/format'
 import { useInstallSettings, useUpdateInstallSettings } from '@/db/install-settings'
 import { setTheme, useLook, useTheme, type Theme } from '@/lib/theme'
 import { Feedback } from '@/components/feedback'
-import { ErrorNote, LoadError } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { TOUCH, useMedia } from '@/lib/media'
 import { useSetVoice, useVoice } from '@/lib/dictation'
 import { Glyph } from '@/components/glyph'
@@ -37,9 +37,9 @@ export function GeneralSettings() {
   const settings = useInstallSettings(admin)
   return <>
     {admin && settings.error && !settings.data
-      ? <ErrorNote message={settings.error.message} />
+      ? <LoadError of={settings} />
       : <Rows><TeamNameRow />{owner && cloudUrl && <UrlRow host={new URL(cloudUrl).host} />}<WebsiteRow /></Rows>}
-    {admin && <div className="border-t border-hair pt-4 phone:border-0 phone:pt-0"><Rows><ExportRow /></Rows></div>}
+    {admin && <Rows><ExportRow /></Rows>}
     {owner && cloudUrl && <DeleteOrgRow />}
   </>
 }
@@ -56,7 +56,7 @@ function UrlRow({ host }: { host: string }) {
     location.assign(`/${org.slug}/`)
   }
   return <Row icon={<I icon={Link01Icon} size={20} className="text-hue-violet" />} title="URL" note="Where your team opens OpenHut" wide>
-    <label className={cn(FIELD, 'flex items-center gap-0 overflow-hidden text-sm focus-within:border-mute-2')}>
+    <label className={cn(FIELD, 'flex items-center gap-0 overflow-hidden text-sm focus-within:border-mute-2 phone:border-0 phone:px-0')}>
       <span className="min-w-0 shrink truncate text-mute" title={host}>{host}/</span>
       <Input ref={input} aria-label="URL" defaultValue={slug} maxLength={40} autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" className="h-auto w-auto min-w-[88px] flex-1 rounded-none border-0 bg-transparent p-0"
         onBlur={(event) => check(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
@@ -75,8 +75,8 @@ function DeleteOrgRow() {
     await cloudCall({ url: `${location.origin}/api/cloud/orgs/${slug}`, schema: Deleted, init: { method: 'DELETE' } })
     location.assign('/')
   }
-  return <div className="mt-auto flex shrink-0 justify-center border-t border-hair pt-4">
-    <ConfirmButton variant="destructive-ghost" question={`Delete ${slug}?`} detail="Everyone will lose access to all bots, chats, memory, routines and apps. Export your data first if you want a copy. You can’t undo this." action="Delete organization" typed={slug} onConfirm={remove}>
+  return <div className="mt-auto flex shrink-0 justify-center pt-4">
+    <ConfirmButton variant="destructive-ghost" question={`Delete ${slug}?`} detail="Everyone will lose access to all bots, chats, memory, routines, connections and apps. Export your data first if you want a copy. You can’t undo this." action="Delete organization" typed={slug} onConfirm={remove}>
       <I icon={Delete02Icon} />Delete organization
     </ConfirmButton>
   </div>
@@ -100,7 +100,7 @@ export function ProfileSettings() {
     </Row>
     <ThemeRow />
   </Rows>
-  {cloudUrl && <div className="mt-auto flex shrink-0 justify-center border-t border-hair pt-4">
+  {cloudUrl && <div className="mt-auto flex shrink-0 justify-center pt-4">
     <Button variant="destructive-ghost" onClick={() => location.assign('/delete-account')}><I icon={Delete02Icon} />Delete account</Button>
   </div>}
   </>
@@ -169,7 +169,7 @@ function DictationRow() {
   const query = useVoice()
   const voice = query.data
   const setVoice = useSetVoice()
-  const icon = <I icon={Mic01Icon} size={20} className="text-hue-red" />
+  const icon = <I icon={Mic01Icon} size={20} className="text-hue-teal" />
   if (!voice) return query.error ? <LoadError of={query} /> : <SettingsSkeleton rows={[{ icon, title: 'Dictation', note: touch ? 'Tap the mic to dictate a message' : 'Use the mic or press ⌥Space', action: admin ? 'field' : undefined }]} />
   const current = voice.choices.find((choice) => choice.id === voice.provider)
   const none = voice.choices.length === 0

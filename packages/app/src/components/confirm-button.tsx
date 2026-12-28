@@ -3,17 +3,18 @@ import type { IconSvgElement } from '@hugeicons/react'
 import { Cancel01Icon } from '@hugeicons/core-free-icons'
 import { Tooltip } from '@/components/ui/tooltip'
 import { I } from '@/components/ui/icon'
+import { SETTLE_MS } from '@/lib/hold'
 import { PHONE, useMedia } from '@/lib/media'
 import { AlertDialog } from '@/components/ui/alert-dialog'
 import { Button, type ButtonVariants } from '@/components/ui/button'
 import { DialogFoot } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Spinner } from '@/components/ui/spinner'
+import { Feedback } from '@/components/feedback'
 
 type Point = { icon: IconSvgElement; text: string }
 type Confirmation = { failure?: string; question: string; detail: string; action: string; list?: string[]; points?: Point[]; typed?: string; onConfirm: () => unknown }
 
-export function ConfirmButton({ variant = 'destructive', size, label, disabled, className, children, ...confirmation }: Confirmation & ButtonVariants & {
+export function ConfirmButton({ variant = 'destructive-ghost', size, label, disabled, className, children, ...confirmation }: Confirmation & ButtonVariants & {
   label?: string
   className?: string
   disabled?: boolean
@@ -31,12 +32,15 @@ export function ConfirmDialog({ open, onOpenChange, question, detail, action, li
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const openedAt = useRef(0)
   useEffect(() => {
+    openedAt.current = Date.now()
     if (open) return
     setText('')
     setError(undefined)
   }, [open])
   const confirm = () => {
+    if (phone && Date.now() - openedAt.current < SETTLE_MS) return
     const done = onConfirm()
     if (!(done instanceof Promise)) return onOpenChange(false)
     setBusy(true)
@@ -47,10 +51,10 @@ export function ConfirmDialog({ open, onOpenChange, question, detail, action, li
     {list && <ul className="m-0 flex list-none flex-col gap-2 px-5 pb-4 text-caption text-ink">{list.map((item) => <li key={item} className="flex items-center gap-2"><I icon={Cancel01Icon} size={14} className="shrink-0 text-fail" />{item}</li>)}</ul>}
     {points && <ul className="m-0 mx-5 mb-4 flex list-none flex-col gap-3 rounded-xl bg-soft p-3.5 text-caption text-ink">{points.map((point) => <li key={point.text} className="flex items-center gap-3"><span className="grid size-7 shrink-0 place-items-center rounded-lg bg-card text-body shadow-[0_0_0_1px_var(--hair)]"><I icon={point.icon} size={15} /></span>{point.text}</li>)}</ul>}
     {typed && <label className="flex flex-col gap-1.5 px-5 pb-4 text-caption text-body"><span>Type <span className="font-medium text-ink">{typed}</span> to confirm</span><Input value={text} onChange={(event) => setText(event.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} autoFocus={!phone} className="phone:h-11" /></label>}
-    {error && <p role="alert" className="m-0 px-5 pb-4 text-caption text-fail">{error}</p>}
+    <Feedback error={error} message={error} className="px-5 pb-4" />
     <DialogFoot>
       <Button variant="secondary" disabled={busy} onClick={() => onOpenChange(false)}>Cancel</Button>
-      <Button variant={safe ? 'default' : 'destructive'} className="gap-2" disabled={busy || (Boolean(typed) && text.trim().toLowerCase() !== typed)} onClick={confirm}>{busy && <Spinner />}{action}</Button>
+      <Button variant={safe ? 'default' : 'destructive'} disabled={busy || (Boolean(typed) && text.trim().toLowerCase() !== typed)} onClick={confirm}>{action}</Button>
     </DialogFoot>
   </AlertDialog>
 }

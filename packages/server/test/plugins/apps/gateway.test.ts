@@ -4,14 +4,15 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { Miniflare, convertV4MiniflareOptions, Response } from 'miniflare'
 
-test('workerd enforces Access identity, audience, host, origin and per-viewer D1 storage', async (t) => {
+test('workerd enforces Access identity, audience, host, origin, private storage and the shared copy', async (t) => {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const keys = [{ ...publicKey.export({ format: 'jwk' }), kid: 'test' }]
   const issuer = 'https://acme.cloudflareaccess.com'
   const host = 'expenses.internal.example.com'
   const origin = 'https://' + host
   const settings = { issuer, host, aud: 'app', html: '<h1>Private</h1>', release: 'v1', viewers: ['a@example.com', 'b@example.com'] }
-  const gateway = readFileSync(new URL('../../../src/plugins/apps/gateway.js', import.meta.url), 'utf8')
+  const source = (name: string) => readFileSync(new URL('../../../src/plugins/apps/' + name, import.meta.url), 'utf8')
+  const gateway = source('gateway.js')
   const mf = new Miniflare(
     convertV4MiniflareOptions({
       modules: true,
@@ -26,8 +27,8 @@ test('workerd enforces Access identity, audience, host, origin and per-viewer D1
   )
   t.after(() => mf.dispose())
   const db = await mf.getD1Database('DB')
-  await db.exec('CREATE TABLE state (owner TEXT PRIMARY KEY, value TEXT NOT NULL)')
-  await db.exec('CREATE TABLE grants (release TEXT PRIMARY KEY, viewers TEXT NOT NULL, expires INTEGER NOT NULL)')
+  const tables = source('cloudflare.ts').match(/CREATE TABLE IF NOT EXISTS [^']+/g)!
+  for (const table of tables) if (!table.includes(' shared ')) await db.exec(table)
   await db.prepare('INSERT INTO grants VALUES (?, ?, unixepoch() + 900)').bind('v1', JSON.stringify(settings.viewers)).run()
   const enc = (data: object) => Buffer.from(JSON.stringify(data)).toString('base64url')
   function jwt(overrides: object = {}) {
@@ -60,8 +61,171 @@ test('workerd enforces Access identity, audience, host, origin and per-viewer D1
   assert.equal((await write('https://other.example.com')).status, 403)
   assert.equal((await write(origin)).status, 204)
   assert.deepEqual(await (await mf.dispatchFetch(url, { headers: a })).json(), { expenses: 2 })
-  assert.equal(await (await mf.dispatchFetch(url, { headers: headers(jwt({ email: 'b@example.com' })) })).json(), null)
+  const b = headers(jwt({ email: 'b@example.com' }))
+  assert.equal(await (await mf.dispatchFetch(url, { headers: b })).json(), null)
+
+  for (const table of tables) await db.exec(table)
+  const everyone = origin + '/api/shared'
+  type Sent = { who: object; body: string; tag?: string; from?: string; type?: string }
+  const share = ({ who, body, tag, from = origin, type = 'application/json' }: Sent) =>
+    mf.dispatchFetch(everyone, { method: 'PUT', headers: { ...who, Origin: from, 'Content-Type': type, ...(tag && { 'If-Match': tag }) }, body })
+  const read = async (who: object) => {
+    const res = await mf.dispatchFetch(everyone, { headers: { ...who } })
+    return { status: res.status, tag: res.headers.get('ETag'), value: res.ok ? await res.json() : undefined }
+  }
+  assert.equal((await mf.dispatchFetch(everyone)).status, 403)
+  assert.deepEqual(await read(a), { status: 200, tag: '"0"', value: null })
+  assert.equal((await share({ who: a, body: '{}', tag: '"0"', from: 'https://other.example.com' })).status, 403)
+  assert.equal((await share({ who: a, body: '{}', tag: '"0"', type: 'text/plain' })).status, 403)
+  assert.equal((await share({ who: a, body: '{', tag: '"0"' })).status, 400)
+  assert.equal((await share({ who: a, body: JSON.stringify('x'.repeat(65536)), tag: '"0"' })).status, 413)
+  for (const tag of [undefined, '*', '0']) assert.equal((await share({ who: a, body: '{}', tag })).status, 428)
+  assert.equal((await share({ who: a, body: '{}', tag: '"7"' })).status, 412)
+  assert.deepEqual(await read(a), { status: 200, tag: '"0"', value: null })
+
+  for (const round of [0, 1]) {
+    const saves = await Promise.all(
+      Array.from({ length: 20 }, (_, n) => share({ who: n % 2 ? a : b, body: JSON.stringify({ round, n }), tag: `"${round}"` })),
+    )
+    assert.deepEqual(saves.map((res) => res.status).sort(), [204, ...Array(19).fill(412)])
+    const won = { round, n: saves.findIndex((res) => res.status === 204) }
+    for (const res of saves) {
+      assert.equal(res.headers.get('ETag'), `"${round + 1}"`)
+      assert.ok(![...res.headers].join().includes('@'))
+      if (res.status === 412) assert.deepEqual(await res.json(), won)
+    }
+    assert.deepEqual(await read(a), { status: 200, tag: `"${round + 1}"`, value: won })
+  }
+  assert.equal((await share({ who: a, body: '{}', tag: 'W/"2"' })).status, 204, 'Cloudflare weakens the tag when it compresses')
+  assert.deepEqual(await (await mf.dispatchFetch(url, { headers: a })).json(), { expenses: 2 }, 'private storage stays apart')
+  assert.equal(await (await mf.dispatchFetch(url, { headers: b })).json(), null)
+
+  const code = source('GUIDE.md').match(/```js\n([^`]+)```/)![1]!
+  type Page = { change: (key: string, value: unknown) => void; load: () => void; settled: () => Promise<void> }
+  type Shown = { state?: Record<string, unknown>; said: string; offline: boolean; lost: boolean | 'then offline' }
+  const open = ({ who, path = everyone, sandboxed = false }: { who: object; path?: string; sandboxed?: boolean }) => {
+    const shown: Shown = { said: '', offline: false, lost: false }
+    const send = async (_: string, options: { method?: string; headers?: object; body?: string }) => {
+      if (shown.offline || sandboxed) throw new TypeError('Failed to fetch')
+      const res = await mf.dispatchFetch(path, { method: options.method ?? 'GET', headers: { ...who, Origin: origin, ...options.headers }, body: options.body })
+      if (shown.lost && options.method) {
+        shown.offline = shown.lost === 'then offline'
+        throw new TypeError('Failed to fetch')
+      }
+      return res
+    }
+    const page: Page = new Function('origin', 'fetch', 'render', 'say', 'addEventListener', 'document', code + '\nreturn { change, load, settled: () => turn }')(
+      sandboxed ? 'null' : origin,
+      send,
+      (state: Shown['state']) => (shown.state = state),
+      (text: string) => (shown.said = text),
+      () => {},
+      { querySelector: () => null },
+    )
+    return { ...page, shown }
+  }
+  const [one, two] = [open({ who: a }), open({ who: b })]
+  await Promise.all([one.settled(), two.settled()])
+  one.change('first', 'refund')
+  two.change('second', 'leave')
+  assert.deepEqual(two.shown.state, { second: 'leave' }, 'a change shows at once')
+  await Promise.all([one.settled(), two.settled()])
+  assert.deepEqual((await read(a)).value, { first: 'refund', second: 'leave' }, 'both changes are kept')
+  one.load()
+  await one.settled()
+  two.load()
+  await two.settled()
+  assert.deepEqual([one.shown, two.shown].map((page) => page.state), Array(2).fill({ first: 'refund', second: 'leave' }))
+  one.change('third', 'refund')
+  await one.settled()
+  two.change('third', 'leave')
+  await two.settled()
+  assert.match(two.shown.said, /already changed/)
+  assert.deepEqual(two.shown.state, { first: 'refund', second: 'leave', third: 'refund' }, 'their change to the same row stays')
+  two.change('second', 'refund')
+  await two.settled()
+  assert.equal(two.shown.said, '', 'the next save clears it')
+  two.change('second', 'leave')
+  await two.settled()
+  two.shown.offline = true
+  two.change('fourth', 'leave')
+  await two.settled()
+  assert.match(two.shown.said, /may not have saved/)
+  assert.deepEqual(two.shown.state, { first: 'refund', second: 'leave', third: 'refund' })
+  two.shown.offline = false
+  two.change('second', 'refund')
+  await two.settled()
+  assert.match(two.shown.said, /may not have saved/, 'another change does not hide it')
+  two.change('fourth', 'leave')
+  await two.settled()
+  assert.equal(two.shown.said, '')
+  two.shown.lost = true
+  two.change('fourth', null)
+  await two.settled()
+  assert.deepEqual([two.shown.said, Object(two.shown.state).fourth], ['', null], 'it was saved, only the answer got lost')
+  two.shown.lost = false
+  two.shown.offline = true
+  two.change('fifth', 'leave')
+  await two.settled()
+  one.change('fifth', 'leave')
+  await one.settled()
+  two.shown.offline = false
+  two.change('fifth', 'leave')
+  await two.settled()
+  assert.equal(two.shown.said, '', 'the row is saved now, whoever saved it')
+  two.shown.lost = 'then offline'
+  two.change('sixth', 'refund')
+  two.change('sixth', null)
+  await two.settled()
+  assert.match(two.shown.said, /may not have saved/, 'an undo is not lost in silence')
+  two.shown.lost = two.shown.offline = false
+  two.change('sixth', null)
+  await two.settled()
+  assert.equal(Object(two.shown.state).sixth, 'refund', 'they see what the team has')
+  two.change('sixth', null)
+  await two.settled()
+  assert.deepEqual([two.shown.said, Object((await read(a)).value).sixth], ['', null])
+  two.change('big', 'x'.repeat(65536))
+  await two.settled()
+  assert.match(two.shown.said, /app is full/)
+
+  const team = Array.from({ length: 8 }, () => open({ who: a }))
+  await Promise.all(team.map((page) => page.settled()))
+  team.forEach((page, n) => page.change('row' + n, { text: 'Call', done: false }))
+  await Promise.all(team.map((page) => page.settled()))
+  team.forEach((page, n) => {
+    const row = page.shown.state!['row' + n] as { done: boolean }
+    row.done = true
+    page.change('row' + n, row)
+  })
+  await Promise.all(team.map((page) => page.settled()))
+  const rows = (await read(a)).value as Record<string, unknown>
+  assert.deepEqual(team.map((page, n) => [rows['row' + n], page.shown.said]), Array(8).fill([{ text: 'Call', done: true }, '']))
+  const draft = open({ who: a, sandboxed: true })
+  await draft.settled()
+  draft.change('first', 'leave')
+  await draft.settled()
+  assert.deepEqual([draft.shown.state, draft.shown.said], [{ first: 'leave' }, ''])
+  const [laptop, phone] = [open({ who: b, path: url }), open({ who: b, path: url })]
+  await Promise.all([laptop.settled(), phone.settled()])
+  phone.change('milk', true)
+  await phone.settled()
+  laptop.change('eggs', true)
+  await laptop.settled()
+  assert.deepEqual(await (await mf.dispatchFetch(url, { headers: b })).json(), { milk: true, eggs: true }, 'the same code saves privately at /api/state')
+
+  await db.prepare('UPDATE grants SET viewers = ?').bind(JSON.stringify(['a@example.com'])).run()
+  const last = await read(a)
+  assert.equal((await read(b)).status, 403)
+  assert.equal((await share({ who: b, body: '{}', tag: last.tag! })).status, 403)
+  assert.deepEqual(await read(a), last)
+  const gone = open({ who: b })
+  await gone.settled()
+  assert.match(gone.shown.said, /Couldn’t load/)
+  assert.equal(gone.shown.state, undefined, 'a failed load is not an empty app')
+  gone.change('first', 'leave')
+  assert.match(gone.shown.said, /hasn’t loaded/)
   await db.exec('UPDATE grants SET expires = unixepoch() - 1')
   assert.equal((await mf.dispatchFetch(origin, { headers: a })).status, 403)
-  t.diagnostic('Valid viewer → 200. Wrong host, invalid token, wrong audience, expired, unlisted or cross-origin → 403. D1 isolated per viewer.')
+  t.diagnostic('Valid viewer → 200. Wrong host, invalid token, wrong audience, expired, unlisted or cross-origin → 403. Private state per viewer, one shared copy, one winner per save.')
 })

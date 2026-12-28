@@ -117,14 +117,14 @@ test('approving again after a crash is safe: a channel already removed counts as
   assert.equal((await asks.approve({ actor: owner, id })).status, 'done')
 })
 
-const DIGITALOCEAN = { description: 'To watch prod-db.', app: 'mcp', name: 'DigitalOcean', url: 'https://mcp.digitalocean.com/mcp', token: 'DigitalOcean token', guide: 'Make a read and write token.', link: 'https://cloud.digitalocean.com/account/api/tokens', permissions: { read: 'allow', update: 'ask', delete: 'deny' } }
+const DIGITALOCEAN = { description: 'To watch prod-db.', kind: 'mcp', name: 'DigitalOcean', url: 'https://mcp.digitalocean.com/mcp', token: 'DigitalOcean token', guide: 'Make a read and write token.', link: 'https://cloud.digitalocean.com/account/api/tokens', permissions: { read: 'allow', update: 'ask', delete: 'deny' } }
 const DO_TOOLS = [
   { name: 'db-cluster-get', description: 'Get a cluster', schema: {}, annotations: { readOnlyHint: true } },
   { name: 'db-cluster-resize', description: 'Resize a cluster', schema: {}, annotations: { readOnlyHint: false } },
   { name: 'db-cluster-delete', description: 'Delete a cluster', schema: {}, annotations: { destructiveHint: true } },
 ]
 
-test('connect_app with a token: the owner pastes it, OpenHut connects and grants the asking bot with the permissions picked, and the bot never sees the token', async () => {
+test('add_connection with a token: the owner pastes it, OpenHut connects and grants the asking bot with the permissions picked, and the bot never sees the token', async () => {
   const secret = 'dop_v1_fakeTokenThatMustStayHidden0123456789'
   const probes: unknown[] = []
   mock.method(mcp, 'probe', async (target: unknown) => { probes.push(target); return DO_TOOLS.length })
@@ -153,24 +153,24 @@ test('connect_app with a token: the owner pastes it, OpenHut connects and grants
   mock.restoreAll()
 })
 
-test('connect_app with a connection that already exists grants it without a second step, and refuses one of another kind', async () => {
+test('add_connection with a connection that already exists grants it without a second step, and refuses one of another kind', async () => {
   await db.insertInto('connection').values([
     { id: 'cn_existpg1', kind: 'postgres', name: 'Prod DB', owner_id: 'usr_chgowner', config: seal('{}') },
     { id: 'cn_existln1', kind: 'linear', name: 'Linear', owner_id: 'usr_chgowner', config: seal('{}') },
   ]).execute()
-  const id = idIn(textOf(await client.callTool({ name: 'connect', arguments: { description: 'To watch slow queries.', app: 'postgres', origin: app } })))
+  const id = idIn(textOf(await client.callTool({ name: 'connect', arguments: { description: 'To watch slow queries.', kind: 'postgres', origin: app } })))
   await assert.rejects(asks.approve({ actor: owner, id, answer: { connectionId: 'cn_existln1' } }), /Linear isn't a Postgres connection/)
   assert.equal((await asks.approve({ actor: owner, id, answer: { connectionId: 'cn_existpg1', permissions: { read: 'allow' } } })).status, 'done')
   assert.ok((await botService.listGrants({ botId: 'ag_chgagent' })).some((grant) => grant.connectionId === 'cn_existpg1'))
 })
 
-test('connect_app by sign-in: the callback approves the ask for the owner, so the bot gets the new connection with the permissions picked before the sign-in', async () => {
+test('add_connection by sign-in: the callback approves the ask for the owner, so the bot gets the new connection with the permissions picked before the sign-in', async () => {
   mock.method(mcp, 'beginSignIn', async () => ({ authorizationUrl: 'https://tracker.example.com/authorize', flow: {} }))
   mock.method(mcp, 'finishSignIn', async () => ({ tokens: { access_token: 'at', token_type: 'Bearer' } }))
   mock.method(connectionService, 'listTools', async () => [])
   mock.method(connectionService, 'specs', async () => DO_TOOLS)
-  const id = idIn(textOf(await client.callTool({ name: 'connect', arguments: { description: 'To file issues.', app: 'mcp', name: 'Tracker', url: 'https://tracker.example.com/mcp', origin: app } })))
-  await assert.rejects(connectionAuthorizationService.create({ actor: owner, kind: 'mcp', url: 'https://tracker.example.com/mcp', askId: idIn(await asks.create({ botId: 'ag_chgagent', kind: 'add_webhook', input: { name: 'Not a connect' }, description: 'Needed for the job', origin: app })) }), /isn't for connecting an app/)
+  const id = idIn(textOf(await client.callTool({ name: 'connect', arguments: { description: 'To file issues.', kind: 'mcp', name: 'Tracker', url: 'https://tracker.example.com/mcp', origin: app } })))
+  await assert.rejects(connectionAuthorizationService.create({ actor: owner, kind: 'mcp', url: 'https://tracker.example.com/mcp', askId: idIn(await asks.create({ botId: 'ag_chgagent', kind: 'add_webhook', input: { name: 'Not a connect' }, description: 'Needed for the job', origin: app })) }), /isn't for adding a connection/)
   const started = await connectionAuthorizationService.create({ actor: owner, kind: 'mcp', name: 'Tracker', url: 'https://tracker.example.com/mcp', askId: id, permissions: { read: 'allow', update: 'ask' } })
   assert.equal((await asks.get({ actor: owner, id })).status, 'open')
   const done = await connectionAuthorizationService.finish({ state: started.id, code: 'good' })
@@ -183,11 +183,11 @@ test('connect_app by sign-in: the callback approves the ask for the owner, so th
   mock.restoreAll()
 })
 
-test('connect with app takes a url, a name or a token only for app mcp, and app mcp needs its url', async () => {
-  const wrong = await client.callTool({ name: 'connect', arguments: { description: 'Needed for the job', app: 'linear', url: 'https://mcp.linear.app/mcp', origin: app } })
+test('connect takes a url, a name or a token only for kind mcp, and kind mcp needs its url', async () => {
+  const wrong = await client.callTool({ name: 'connect', arguments: { description: 'Needed for the job', kind: 'linear', url: 'https://mcp.linear.app/mcp', origin: app } })
   assert.equal(wrong.isError, true)
-  assert.match(textOf(wrong), /Only app mcp takes a url/)
-  const missing = await client.callTool({ name: 'connect', arguments: { description: 'Needed for the job', app: 'mcp', name: 'Thing', origin: app } })
+  assert.match(textOf(wrong), /Only kind mcp takes a url/)
+  const missing = await client.callTool({ name: 'connect', arguments: { description: 'Needed for the job', kind: 'mcp', name: 'Thing', origin: app } })
   assert.equal(missing.isError, true)
   assert.match(textOf(missing), /Send the MCP server's url/)
   assert.deepEqual((await client.listTools()).tools.map((tool) => tool.name).filter((name) => /connect|propose|request_connection/.test(name)), [])
@@ -251,6 +251,16 @@ test('a grant made in the app reaches the bot at once without a restart, even wh
   activity.ended('ag_chgagent')
   assert.ok(agentd.applies.length > applies && agentd.applies.slice(applies).every((each) => each.change === 'none'))
   assert.equal(botService.restartPending('ag_chgagent'), false)
+})
+
+test('asking again for something still open shows the same card under the new reply', async () => {
+  const ask = () => asks.create({ botId: 'ag_chgagent', kind: 'update_self', input: { name: 'Second try' }, description: 'Clearer name.', origin: app })
+  const id = idIn(await ask())
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  const since = new Date()
+  assert.deepEqual(await asks.inChat({ botId: 'ag_chgagent', since }), [])
+  assert.equal(idIn(await ask()), id)
+  assert.deepEqual(await asks.inChat({ botId: 'ag_chgagent', since }), [id])
 })
 
 test('asking for the same thing twice while it is open gives back the first ask', async () => {

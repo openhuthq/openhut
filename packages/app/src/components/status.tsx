@@ -1,11 +1,11 @@
 import type { ComponentProps, ReactNode } from 'react'
+import { SettingsSkeleton } from '@/components/rows'
 import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/ui/spinner'
 import { cn } from '@/lib/utils'
 
 const TONE = {
   on: 'bg-pass',
-  wait: 'animate-blink bg-amber',
+  wait: 'animate-blink bg-wait',
   bad: 'bg-fail',
   off: 'bg-mute-2',
   unread: 'bg-unread',
@@ -24,9 +24,9 @@ export function Status({ tone, children }: { tone: Tone; children: ReactNode }) 
 }
 
 export function Busy({ label }: { label: string }) {
-  return <Button disabled><Spinner />{label}</Button>
+  return <Button disabled>{label}</Button>
 }
 
 export function Loading() {
-  return <p role="status" className="m-0 flex items-center gap-2 p-5 text-sm text-mute"><Spinner />Loading…</p>
+  return <SettingsSkeleton count={3} />
 }

@@ -18,31 +18,29 @@ import { ChatCard } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
 import { useBotTools, useConnections, useSetToolPermission } from '@/db/connections'
 import { connectionBrand } from '@/config/catalog'
-import { durationOf, hintOf, inputShown, kindOf, splitLive, stackOf, workSummary, type StepKind } from '@/features/threads/steps'
+import { durationOf, hintOf, inputShown, kindOf, plainStep, splitLive, stackOf, workSummary, type StepKind } from '@/features/threads/steps'
 
 export const PauseFollow = createContext<(() => void) | undefined>(undefined)
 
-export function WorkLine({ bot, compact, work, notes = [], live, answered, onRetry, activity }: { bot: Bot; compact?: boolean; work: Work; activity?: { indicator: ReactNode; from: number; stop: ReactNode }; notes?: string[]; live: boolean; answered: boolean; onRetry?: () => unknown }) {
+export function WorkLine({ bot, compact, work, notes = [], live, activity }: { bot: Bot; compact?: boolean; work: Work; activity?: { indicator: ReactNode; from: number; stop: ReactNode }; notes?: string[]; live: boolean }) {
   const pause = useContext(PauseFollow)
   const onExpand = live ? undefined : pause
-  const [expanded, setExpanded] = useState<boolean>()
+  const [open, setOpen] = useState(false)
   const [unfolded, setUnfolded] = useState(false)
   const { running: now } = splitLive({ work, live })
   if (!work.calls.length) return null
-  const error = work.error !== undefined && answered && <li className="flex flex-wrap items-center gap-2 py-1 wrap-anywhere text-body"><StatusMark mark="failed" size={12} />{work.error}{onRetry && <RetryButton onRetry={onRetry} />}</li>
   const only = work.calls.length === 1 && !notes.length && !now ? work.calls[0] : undefined
   if (only) return <>
-    <ul className="m-0 -ml-1 list-none p-0 pl-1 text-sm text-body"><Row onExpand={onExpand} call={only} ms={work.ms} />{error}</ul>
+    <ul className="m-0 -ml-1 list-none p-0 pl-1 text-sm text-body"><Row onExpand={onExpand} call={only} ms={work.ms} /></ul>
     {only.status === 'blocked' && <Blocked bot={bot} call={only} />}
   </>
-  const { title, count, duration, trouble, label } = workSummary(work, now)
-  const open = expanded ?? (!compact && work.error !== undefined)
-  const summary = compact && work.calls.length > 1 && !live && !open && !trouble && !work.error
+  const { title, count, duration, label } = workSummary(work, now)
+  const summary = compact && work.calls.length > 1 && !live && !open
   const elapsed = activity && (!open || !duration)
   const compactCount = activity?.stop ? '@max-[360px]/work:sr-only' : '@max-[300px]/work:sr-only'
   const folded = unfolded || work.calls.length <= 8 ? 0 : work.calls.length - 5
   return <>
-    <Collapsible open={open} onOpenChange={(next) => { setExpanded(next); if (next) onExpand?.() }} className="@container/work text-sm text-body">
+    <Collapsible open={open} onOpenChange={(next) => { setOpen(next); if (next) onExpand?.() }} className="@container/work text-sm text-body">
       <div className="flex min-w-0 items-center gap-2">
         {activity && <span className="sr-only" role="status">{bot.name} is working · {title}</span>}
         <CollapsibleTrigger aria-label={elapsed ? undefined : label} title={label} className={cn(STEP_LINE, 'group/work', STEP_FOCUS)}>
@@ -54,20 +52,18 @@ export function WorkLine({ bot, compact, work, notes = [], live, answered, onRet
             <span key={now?.id} role={now && !activity ? 'status' : undefined} className={cn('min-w-0 truncate group-data-panel-open/work:whitespace-normal group-data-panel-open/work:wrap-anywhere', now && 'animate-fade')}>
               <span className={now && 'shimmer'}>{summary ? `${work.calls.length} steps` : title}</span>
             </span>
-            {!summary && count && <span className={cn('shrink-0 whitespace-nowrap text-mute-2 tabular-nums', trouble ? COMPACT_META : elapsed && !open && compactCount)}>· {count}</span>}
-            {elapsed ? <ActivityTime from={activity.from} className={trouble ? COMPACT_META : undefined} />
-              : duration && <span className={cn('shrink-0 whitespace-nowrap text-mute-2', trouble ? COMPACT_META : count && NARROW_META)}>· {duration}</span>}
-            {trouble && <span className="max-w-[65%] shrink-0 truncate text-fail group-data-panel-open/work:max-w-full group-data-panel-open/work:whitespace-normal">· {trouble}</span>}
+            {!summary && count && <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums', elapsed && !open && compactCount)}>· {count}</span>}
+            {elapsed ? <ActivityTime from={activity.from} />
+              : duration && <span className={cn('shrink-0 whitespace-nowrap text-mute', count && NARROW_META)}>· {duration}</span>}
           </span>
           <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute-2 [transition:transform_.15s] group-data-panel-open/work:rotate-90" />
         </CollapsibleTrigger>
         {activity?.stop}
       </div>
-      <CollapsibleContent><ul className="mt-1.5 mb-0.5 flex list-none flex-col gap-0.5 rounded-[10px] border border-hair px-3 py-1.5">
+      <CollapsibleContent><ul className="mt-1.5 mb-0.5 flex list-none flex-col gap-0.5 rounded-lg border border-hair px-3 py-1.5">
         {notes.map((note, index) => <li key={`note-${index}`} className="py-[3px] text-mute"><Md text={note} compact className="text-sm text-mute" /></li>)}
         {folded > 0 && <li><Button variant="quiet" className="phone:min-h-11 pointer-coarse:min-h-11" onClick={() => { onExpand?.(); setUnfolded(true) }}>{folded} earlier steps</Button></li>}
         {work.calls.slice(folded).map((call) => <Row onExpand={onExpand} key={call.id} call={call} />)}
-        {error}
       </ul></CollapsibleContent>
     </Collapsible>
     {work.calls.filter((call) => call.status === 'blocked').map((call) => <Blocked key={call.id} bot={bot} call={call} />)}
@@ -75,25 +71,15 @@ export function WorkLine({ bot, compact, work, notes = [], live, answered, onRet
 }
 
 const NARROW_META = '@max-[300px]/work:group-not-data-panel-open/work:hidden'
-const COMPACT_META = '@max-[540px]/work:group-not-data-panel-open/work:hidden'
 const STEP_FOCUS = 'focus-visible:bg-hover'
 const STEP_LINE = '-ml-1 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent py-[3px] pr-2 pl-1 text-left text-inherit hover:bg-tint phone:min-h-11 pointer-coarse:min-h-11'
 
 function Stack({ live, calls, max, className }: { live: boolean; calls: ToolCall[]; max: number; className: string }) {
   const { hidden, squares } = stackOf(calls, max)
-  return <span aria-hidden className={cn('flex shrink-0 items-center pl-1.5', className)}>
-    {hidden > 0 && <span className={cn(SQUARE, '-ml-1.5 w-7 pr-1.5 text-[10px] font-semibold text-mute bg-[color-mix(in_oklab,var(--ink)_8%,var(--canvas))]')}>+{hidden}</span>}
-    {squares.map((square) => <Square key={square.key} call={square.call} count={square.count} className={cn('-ml-1.5', live && 'animate-pop', square.count > 1 && 'mr-1.5')} />)}
+  return <span aria-hidden className={cn('flex shrink-0 items-center pl-0.5', className)}>
+    {hidden > 0 && <span className={cn(SQUARE, 'mr-1 -ml-0.5 px-1 text-xs font-semibold text-mute bg-[color-mix(in_oklab,var(--ink)_8%,var(--canvas))]')}>+{hidden}</span>}
+    {squares.map((square) => <Square key={square.key} call={square.call} count={square.count} className={cn('-ml-0.5', live && 'animate-pop')} />)}
   </span>
-}
-
-type Thought = { text: string; state?: 'streaming' | 'done'; ms?: number }
-
-export function Thoughts({ thoughts, live }: { thoughts: Thought[]; live: boolean }) {
-  if (!thoughts.some((each) => each.text.trim())) return null
-  if (live && thoughts.at(-1)?.state === 'streaming') return <span className="shimmer w-fit text-sm" role="status">Thinking</span>
-  const ms = thoughts.reduce((sum, each) => sum + (each.ms ?? 0), 0)
-  return <span className="text-sm text-mute">{ms >= 1000 ? `Thought for ${durationOf(ms)}` : 'Thought'}</span>
 }
 
 const SQUARE = 'relative flex h-[22px] min-w-[22px] shrink-0 items-center justify-center gap-0.5 rounded-[6px] shadow-[0_0_0_2px_var(--canvas)]'
@@ -105,7 +91,7 @@ const TONES: Record<StepKind | 'fail', string> = {
   code: 'text-[oklch(68%_.19_150)] bg-canvas',
   memory: 'text-[oklch(67%_.2_350)] bg-canvas',
   task: 'text-[oklch(68%_.14_200)] bg-canvas',
-  app: 'text-[oklch(64%_.2_305)] bg-canvas',
+  connection: 'text-[oklch(64%_.2_305)] bg-canvas',
   other: 'text-[oklch(70%_.18_40)] bg-canvas',
   fail: 'text-fail bg-canvas',
 }
@@ -115,7 +101,7 @@ function Square({ call, count = 1, className }: { call: ToolCall; count?: number
   const tone = call.status === 'failed' || call.status === 'blocked' ? 'fail' : kindOf(call.tool)
   return <span className={cn(SQUARE, TONES[tone], count > 1 && 'px-1.5', className)}>
     {connection ? <Glyph name={connectionBrand(connection)} size={13} /> : STEP_ICONS[kindOf(call.tool)]}
-    {count > 1 && <b className="text-[11px] font-semibold tabular-nums">{count}</b>}
+    {count > 1 && <b className="text-xs font-semibold tabular-nums">{count}</b>}
   </span>
 }
 
@@ -123,16 +109,18 @@ const STATUS = { failed: ['Failed', 'failed'], blocked: ['Blocked', 'stopped'] }
 
 function Row({ call, ms, onExpand }: { call: ToolCall; ms?: number; onExpand?: () => void }) {
   const status = call.status === 'failed' || call.status === 'blocked' ? STATUS[call.status] : undefined
-  const hint = call.input && hintOf(call.input)
-  const input = call.input && inputShown(call.input)
-  const label = labelOf(call)
-  const compact = ms !== undefined && !!(input || call.output)
+  const given = call.input?.trim() === '{}' ? undefined : call.input
+  const single = ms !== undefined
+  const hint = given && !single && hintOf(given)
+  const input = given && (single ? given : inputShown(given))
+  const label = labelOf(plainStep(call))
+  const compact = single && !!(input || call.output)
   const head = <span className={cn('flex min-w-0 gap-2', compact ? 'items-center' : 'items-start')}>
     <Square call={call} />
     <span className={cn('flex min-w-0 items-center gap-x-2 gap-y-0.5 wrap-anywhere', compact ? 'group-data-panel-open/row:flex-wrap' : 'flex-wrap')}>
       <span className={cn('min-w-0', compact && 'truncate group-data-panel-open/row:whitespace-normal', status || call.status === 'running' ? 'text-ink' : 'text-body', call.status === 'running' && 'shimmer')}>{label}</span>
-      {hint && !label.includes(hint) && <span className={cn('min-w-0 font-mono text-xs text-mute-2', compact && 'truncate group-data-panel-open/row:whitespace-normal')}>{hint}</span>}
-      {ms !== undefined && ms > 10_000 && <span className="shrink-0 text-mute-2">· {durationOf(ms)}</span>}
+      {hint && !label.includes(hint) && <span className={cn('min-w-0 font-mono text-xs text-mute', compact && 'truncate group-data-panel-open/row:whitespace-normal')}>{hint}</span>}
+      {single && ms >= 1000 && <span className="shrink-0 text-mute">· {durationOf(ms)}</span>}
       {status && <span className="inline-flex shrink-0 items-center gap-1 text-fail"><StatusMark mark={status[1]} label="" size={12} />{status[0]}</span>}
     </span>
   </span>
@@ -168,7 +156,7 @@ function labelOf(call: ToolCall) {
 
 function Detail({ title, text }: { title: string; text: string }) {
   return <div className="flex flex-col gap-1">
-    <span className="text-xs text-mute-2">{title}</span>
+    <span className="text-xs text-mute">{title}</span>
     <pre className="m-0 overflow-auto max-h-80 rounded-lg bg-sidebar px-2.5 py-2 font-mono text-xs [overflow-wrap:anywhere] whitespace-pre-wrap text-body">{text}</pre>
   </div>
 }
@@ -195,7 +183,7 @@ function AppBlocked({ bot, call, connectionId }: { bot: Bot; call: ToolCall; con
     <span className="min-w-0 flex-1 text-caption text-ink">{call.label} is set to Never</span>
     <span className="flex shrink-0 gap-1.5">
       {call.kind === 'read' && bot.canEdit && <Button size="sm" variant="secondary" disabled={!reads.length || set.isPending} onClick={allow}>Allow reads</Button>}
-      <Button size="sm" variant="ghost" onClick={() => navigate(`${botPath({ botId: bot.id, dialog: 'apps', detail: connectionId })}#${encodeURIComponent(call.tool)}`)}>Change permission</Button>
+      <Button size="sm" variant="ghost" onClick={() => navigate(`${botPath({ botId: bot.id, dialog: 'connections', detail: connectionId })}#${encodeURIComponent(call.tool)}`)}>Change permission</Button>
     </span>
     <Feedback className="basis-full" error={set.error} message="Couldn’t allow reads. Check permissions and try again." />
   </>

@@ -4,11 +4,14 @@ import { BASE, stripBase, withBase, withoutBase } from './base.ts'
 
 const MOVED = 'openhut:navigate'
 
-// Bots lived under /agents until 2026-12: old links, bookmarks and notifications land on the same /bots page.
-export const botsPath = (path: string): string => path.replace(/^\/agents(?=[/?#]|$)/, '/bots')
+export const movedPath = (path: string): string => path
+  .replace(/^\/agents(?=[/?#]|$)/, '/bots')
+  .replace(/^\/(?:work|tasks)(?=[?#]|$)/, '/apps')
+  .replace(/^(\/settings|\/bots\/[^/?#]+(?:\/setup)?)\/apps(?=[/?#]|$)/, '$1/connections')
+  .replace(/([?&]open=)(?:(add-)app|apps)(?=%3A|[:&#]|$)/i, (_, open: string, add?: string) => add ? `${open}add-connection` : `${open}connections`)
 
 export function navigate(next: string, replace = false) {
-  const to = botsPath(next)
+  const to = movedPath(next)
   const at = withBase(to)
   if (isStale()) return location.assign(at)
   const path = withoutBase(location.pathname)
@@ -21,6 +24,11 @@ export function leave(fallback: string) {
   const from = (history.state as { from?: unknown } | null)?.from
   if (typeof from === 'string') history.back()
   else navigate(fallback)
+}
+
+export function cameFrom(prefix: string): boolean {
+  const from = (history.state as { from?: unknown } | null)?.from
+  return typeof from === 'string' && from.startsWith(prefix)
 }
 
 export function usePath() {
@@ -37,7 +45,9 @@ export function useOpen() {
 
 export function open(name?: string) {
   const path = withoutBase(location.pathname)
-  navigate(name ? `${path}?open=${encodeURIComponent(name)}` : path, true)
+  const app = new URLSearchParams(location.search).get('app')
+  const query = new URLSearchParams({ ...app && { app }, ...name && { open: name } }).toString()
+  navigate(query ? `${path}?${query}` : path, true)
 }
 
 export function Redirect({ to }: { to: string }) {
@@ -80,8 +90,8 @@ function rebase(event: Event) {
 }
 
 if (typeof document !== 'undefined') {
-  const path = withoutBase(location.pathname)
-  if (botsPath(path) !== path) history.replaceState(history.state, '', withBase(botsPath(path)) + location.search + location.hash)
+  const path = withoutBase(location.pathname) + location.search
+  if (movedPath(path) !== path) history.replaceState(history.state, '', withBase(movedPath(path)) + location.hash)
   document.addEventListener('click', follow)
   if (BASE) for (const name of ['pointerover', 'pointerdown', 'focusin', 'contextmenu']) document.addEventListener(name, rebase, true)
 }

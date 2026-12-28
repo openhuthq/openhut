@@ -38,7 +38,7 @@ export function attachmentBatch<T extends Pick<File, 'name' | 'size'>>({ files, 
   return { accepted, problem }
 }
 
-export type MdNode = { type: string; value?: string; url?: string; href?: string; children?: MdNode[]; items?: MdNode[] }
+export type MdNode = { type: string; value?: string; url?: string; href?: string; children?: MdNode[]; items?: MdNode[]; loose?: boolean }
 
 export function linkHomeFiles(found: ReadonlySet<string>) {
   return () => (tree: MdNode) => visit({ node: tree, found })
@@ -51,7 +51,7 @@ export function homeFile(text: string): string | undefined {
 
 // Files named mid-sentence show as their name, and their cards move to lines of their own right after the paragraph.
 export function fileLines() {
-  return (tree: MdNode) => lift(tree)
+  return (tree: MdNode) => lift(tree, false)
 }
 
 // In your own message the files show above the bubble, so inside it they are only names.
@@ -75,12 +75,12 @@ export function filesNamedIn(text: string): string[] {
   return [...new Set(named)]
 }
 
-function lift(node: MdNode): void {
-  node.items?.forEach(lift)
+function lift(node: MdNode, tight: boolean): void {
+  node.items?.forEach((item) => lift(item, !node.loose))
   if (!node.children) return
   node.children = node.children.flatMap((child) => {
     if (child.type !== 'paragraph') {
-      lift(child)
+      lift(child, false)
       return [child]
     }
     const files = child.children?.filter(fileOf) ?? []
@@ -88,6 +88,7 @@ function lift(node: MdNode): void {
     if (!files.length || !rest.length) return [child]
     const named = child.children!.map((each) => fileOf(each) ? { type: 'inlineCode', value: fileOf(each)!.slice(fileOf(each)!.lastIndexOf('/') + 1) } : each)
     const seen = [...new Map(files.map((file) => [fileOf(file), file])).values()]
+    if (tight) return [{ ...child, children: [...named, ...seen] }]
     return [{ ...child, children: named }, ...seen.map((file) => ({ type: 'paragraph', children: [file] }))]
   })
 }

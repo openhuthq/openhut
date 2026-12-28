@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Ask } from '@openhut/common/asks/ask.ts'
-import { cardOf, hinted, keepOrder, openAfter, replyOf, saidOf, shortReply, tooLate } from '../../../src/features/inbox/model.ts'
+import { cardOf, hinted, keepOrder, onReturn, openAfter, refuses, replyOf, saidOf, shortReply, tooLate } from '../../../src/features/inbox/model.ts'
 
 const ask = (id: string) => ({ id }) as Ask
 
@@ -11,13 +11,14 @@ test('a reply carries the draft with its edits, and the Undo message leaves it o
   assert.equal(replyOf({ reply: 'Looks good.', draft: 'Hi Nora', edited: true }), 'Looks good.\n\nHi Nora')
   assert.equal(saidOf({ verb: 'approvals', said: shortReply({ reply: 'Send this to Nora: {draft}', label: 'Send' }) }), 'You: Send this to Nora')
   assert.equal(shortReply({ reply: '{draft}', label: 'Use this' }), 'Use this')
-  assert.equal(saidOf({ verb: 'declines' }), 'Dismissed')
+  assert.equal(saidOf({ verb: 'declines' }), 'Declined')
 })
 
-test('cards keep their place, new ones join at the end, and the next one opens', () => {
+test('cards keep their place, new ones join at the end or on top after a visit elsewhere, and the next one opens', () => {
   const seen = [ask('a'), ask('b')]
   assert.equal(keepOrder({ seen, asks: seen }), seen)
   assert.deepEqual(keepOrder({ seen, asks: [ask('c'), ask('b')] }).map((each) => each.id), ['a', 'b', 'c'])
+  assert.deepEqual(onReturn({ seen, asks: [ask('c'), ask('b')] }).map((each) => each.id), ['c', 'b'])
   const order = ['a', 'b', 'c']
   assert.equal(openAfter({ order, live: new Set(order), open: undefined }), 'a')
   assert.equal(openAfter({ order, live: new Set(['a', 'c']), open: 'b' }), 'c')
@@ -39,4 +40,12 @@ test('a card reads hints and Recommended when they are there, and ignores ones t
   assert.deepEqual(read?.actions.map(({ hint, recommended }) => ({ hint, recommended })), [{ hint: 'Stores a CI secret.', recommended: true }, { hint: undefined, recommended: undefined }])
   assert.equal(hinted(read!), true)
   assert.equal(hinted(card([{ label: 'Send', reply: 'Send it', hint: ' ' }])!), false)
+})
+
+test('a card whose own answers already say no needs no Decline', () => {
+  const says = (...labels: string[]) => refuses({ actions: labels.map((label) => ({ label, reply: label })) })
+  assert.equal(says('Send it', 'Don’t send'), true)
+  assert.equal(says('Yes', 'No'), true)
+  assert.equal(says('Token', 'Notion'), false)
+  assert.equal(says('Send it'), false)
 })

@@ -16,7 +16,7 @@ await addPeople([{ id: 'usr_hndownr', email: 'mo@example.com', role: 'owner', re
 const bots = [['ag_hndchief', 'Planner', 'a'], ['ag_hndcifix', 'CI Fixer', 'b'], ['ag_hnddbkpr', 'DB Keeper', 'c']] as const
 for (const [id, name, key] of bots) await db.insertInto('agent').values({ id, name, owner_id: 'usr_hndownr', instructions: '#', model: 'sonnet', net: 60 + key.charCodeAt(0), channel_key: seal(key.repeat(48)), awake: true, shared: true }).execute()
 
-const replies = new Map<string, (asked: string) => string>()
+const replies = new Map<string, (asked: string) => string | Promise<string>>()
 const calls: { agentId: string; session: string; asked: string }[] = []
 fakeLoop(({ agentId: botId, session, text: asked }) => {
   if (session.endsWith('.title')) return 'Named thread'
@@ -26,6 +26,12 @@ fakeLoop(({ agentId: botId, session, text: asked }) => {
 
 const said = (ref: string, text: string, meta: Record<string, unknown> = {}) => ({ ref, at: new Date(), author: 'mo@example.com', text, meta })
 const replyRows = async (threadId: string) => (await threadService.messages(threadId)).filter((each) => each.message.role === 'assistant').map((each) => [(each.message.metadata as { agentId?: string }).agentId ?? 'lead', (each.message.parts.find((part) => part.type === 'text') as { text?: string } | undefined)?.text ?? ''])
+const toldIn = async (dm: string, task: string) => (await threadService.messages(dm)).filter((each) => (each.message.metadata as { mainWork?: string }).mainWork === task).map((each) => each.message.parts.map((part) => part.text ?? '').join(''))
+const OWNER = { id: 'usr_hndownr', email: 'mo@example.com', role: 'owner' as const }
+const tag = async ({ dm, text }: { dm: string; text: string }) => {
+  const { startedIn } = await threadService.chat({ actor: OWNER, id: dm, body: { trigger: 'submit-message', message: { id: threadService.newMessageId(), role: 'user', parts: [{ type: 'text', text }] } } })
+  return startedIn!
+}
 const webThread = (lead = 'ag_hndchief') => threadService.open({ botId: lead, title: 'New', origin: { platform: 'app', label: 'OpenHut' } })
 
 test('a tag finds bots by name, longest name first, only as a whole word', () => {
@@ -56,23 +62,171 @@ test('web: the lead tags another bot, which answers in the same thread; the thre
   replies.clear()
 })
 
-test('a DM reply that tags another bot moves into a thread on the person\'s message, once, and the DM keeps only that message', async () => {
+test('a DM reply that tags another bot starts work on the person\'s message, once, and the DM shows both bots\' words', async () => {
   replies.set('ag_hnddbkpr', () => '@CI Fixer the migration is yours.')
   replies.set('ag_hndcifix', () => 'On it.')
   calls.length = 0
   await inbox.receive({ botId: 'ag_hnddbkpr', where: 'ag_hnddbkpr', said: [said('mm1', 'why is migrations/0042 failing?')] })
   const owner = { id: 'usr_hndownr', email: 'mo@example.com', role: 'owner' as const }
   const [root] = await threadService.messages('ag_hnddbkpr')
-  const mine = async () => (await threadService.list({ actor: owner, mine: true })).filter((each) => each.root === root!.id)
+  const mine = async () => (await threadService.list({ actor: owner })).filter((each) => each.root === root!.id)
   const [thread] = await mine()
-  assert.ok(thread, 'the person behind it gets the new thread')
+  assert.ok(thread)
   assert.deepEqual([thread.title, thread.lead, thread.replies], ['Named thread', 'ag_hnddbkpr', 2])
   assert.deepEqual(await replyRows(thread.id), [['lead', '@CI Fixer the migration is yours.'], ['ag_hndcifix', 'On it.']])
-  assert.deepEqual((await threadService.get({ id: 'ag_hnddbkpr' })).members, ['ag_hnddbkpr'])
-  assert.deepEqual((await threadService.messages('ag_hnddbkpr')).filter((each) => !(each.message.metadata as { silent?: boolean }).silent).map((each) => each.id), [root!.id], 'the reply left the DM')
+  assert.deepEqual((await threadService.get({ id: 'ag_hnddbkpr' })).members, ['ag_hnddbkpr'], 'a copied answer adds nobody to the chat')
+  assert.deepEqual(await replyRows('ag_hnddbkpr'), [['lead', '@CI Fixer the migration is yours.'], ['ag_hndcifix', 'On it.']])
   assert.deepEqual(calls.map((call) => [call.agentId, call.session]), [['ag_hnddbkpr', 'ag_hnddbkpr'], ['ag_hndcifix', thread.id]])
   await chat.sweep()
-  assert.deepEqual([(await mine()).length, (await replyRows(thread.id)).length], [1, 2], 'a sweep moves nothing twice')
+  assert.deepEqual([(await mine()).length, (await replyRows(thread.id)).length, (await replyRows('ag_hnddbkpr')).length], [1, 2, 2], 'a sweep moves nothing twice')
+  replies.clear()
+})
+
+test('a tagged bot\'s answer shows in the DM once, with its own name, answers nothing else there and wakes no bot', async () => {
+  const dm = 'ag_hndchief'
+  const owner = { id: 'usr_hndownr', email: 'mo@example.com', role: 'owner' as const }
+  replies.set('ag_hndcifix', () => 'Main is green again.')
+  const id = threadService.newMessageId()
+  const { startedIn } = await threadService.chat({ actor: owner, id: dm, body: { trigger: 'submit-message', message: { id, role: 'user', parts: [{ type: 'text', text: '@CI Fixer is main green?' }] } } })
+  const pending = threadService.newMessageId()
+  await threadService.add({ threadId: dm, messages: [{ id: pending, role: 'user', parts: [{ type: 'text', text: 'and plan the launch' }], metadata: { author: owner.email } }] })
+  const before = await replyRows(dm)
+  calls.length = 0
+  await chat.flush(startedIn!)
+  await threadService.tellMain(startedIn!)
+  assert.deepEqual((await replyRows(dm)).slice(before.length), [['ag_hndcifix', 'Main is green again.']])
+  assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndcifix'])
+  const copy = (await threadService.messages(dm)).at(-1)!
+  assert.deepEqual(copy.message.metadata, { agentId: 'ag_hndcifix', mainWork: startedIn, mainAnswers: [], taskId: startedIn, fileThreadId: startedIn, by: owner.email, personId: owner.id })
+  assert.deepEqual((await threadService.unanswered({ threadId: dm, botId: dm })).map((each) => each.id), [pending], 'the lead still owes its own answer')
+  assert.deepEqual((await threadService.outstanding(dm)).agents, [dm])
+  calls.length = 0
+  await chat.flush(dm)
+  assert.deepEqual(calls.map((call) => call.agentId), [dm])
+  assert.match(calls[0]!.asked, /CI Fixer: Main is green again\./, 'the lead knows what the other bot said')
+  replies.clear()
+})
+
+test('a bot tagged again in the DM knows what was said there before, except private notes', async () => {
+  const dm = 'ag_hndchief'
+  const actor = { id: 'usr_hndownr', email: 'mo@example.com', role: 'owner' as const }
+  const tag = async (text: string) => {
+    const { startedIn } = await threadService.chat({ actor, id: dm, body: { trigger: 'submit-message', message: { id: threadService.newMessageId(), role: 'user', parts: [{ type: 'text', text }] } } })
+    await chat.flush(startedIn!)
+  }
+  replies.set('ag_hndcifix', () => 'The flaky test is gone.')
+  await tag('@CI Fixer look at the flaky test')
+  await threadService.add({ threadId: dm, messages: [{ id: threadService.newMessageId(), role: 'assistant', parts: [{ type: 'text', text: 'Private draft.' }], metadata: { privateDraft: true } }] })
+  calls.length = 0
+  await tag('@CI Fixer was it the clock?')
+  const [{ asked }] = calls
+  assert.match(asked, /Earlier in this chat:.*@CI Fixer look at the flaky test.*You: The flaky test is gone\..*Now:.*was it the clock\?/s)
+  assert.ok(!asked.includes('Private draft.'))
+  replies.clear()
+})
+
+test('two messages to one task get both answers in the DM, and a turn with no words says so', async () => {
+  const id = await webThread()
+  const ask = (ref: string, ago: number) => ({ id: threadService.inboundId({ threadId: id, at: new Date(Date.now() - ago), ref }), role: 'user' as const, parts: [{ type: 'text', text: ref }], metadata: { author: 'mo@example.com' } })
+  const [first, second] = [ask('q1', 3000), ask('q2', 1000)]
+  await threadService.add({ threadId: id, messages: [first, { id: threadService.inboundId({ threadId: id, at: new Date(Date.now() - 2000), ref: 'a1' }), role: 'assistant', parts: [{ type: 'text', text: 'First answer.' }], metadata: { answered: first.id } }, second] })
+  await threadService.tellMain(id)
+  replies.set('ag_hndchief', () => '')
+  await chat.flush(id)
+  assert.deepEqual(await toldIn('ag_hndchief', id), ['First answer.', 'Planner ended its turn without an answer. Ask again.'])
+  replies.clear()
+})
+
+test('retrying a tagged bot\'s failed answer in the DM runs that bot again and replaces the answer', async () => {
+  const dm = 'ag_hndchief'
+  const owner = { id: 'usr_hndownr', email: 'mo@example.com', role: 'owner' as const }
+  replies.set('ag_hndcifix', () => 'First try.')
+  const { startedIn } = await threadService.chat({ actor: owner, id: dm, body: { trigger: 'submit-message', message: { id: threadService.newMessageId(), role: 'user', parts: [{ type: 'text', text: '@CI Fixer try it' }] } } })
+  await chat.flush(startedIn!)
+  const count = (await replyRows(dm)).length
+  const failed = (await threadService.messages(dm)).at(-1)!
+  replies.set('ag_hndcifix', () => 'Second try.')
+  const again = await threadService.chat({ actor: owner, id: dm, body: { trigger: 'regenerate-message', messageId: failed.id } })
+  assert.equal(again.startedIn, startedIn)
+  await chat.flush(again.startedIn!)
+  assert.deepEqual([(await replyRows(dm)).length, (await replyRows(dm)).at(-1)], [count, ['ag_hndcifix', 'Second try.']])
+  replies.clear()
+})
+
+test('a saved chat keeps its copied answer: it can\'t be retried from there', async () => {
+  const dm = 'ag_hndsaved'
+  await db.insertInto('agent').values({ id: dm, name: 'Saver', owner_id: OWNER.id, instructions: '#', model: 'sonnet', net: 97, channel_key: seal('s'.repeat(48)), awake: true, shared: true }).execute()
+  await chat.flush(await tag({ dm, text: '@CI Fixer try it' }))
+  const copy = (await threadService.messages(dm)).at(-1)!
+  const { id } = await threadService.settleMain({ actor: OWNER, id: dm, lastMessageId: copy.id })
+  const kept = await replyRows(id)
+  await assert.rejects(threadService.chat({ actor: OWNER, id, body: { trigger: 'regenerate-message', messageId: copy.id } }), /can’t be retried/)
+  assert.deepEqual([await replyRows(id), await replyRows(dm)], [kept, []])
+})
+
+test('an answer that lands after the person looked still shows the chat as new', async () => {
+  const dm = 'ag_hndchief'
+  replies.set('ag_hndcifix', async () => {
+    await threadService.seen({ actor: OWNER, id: dm })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    return 'Fixed.'
+  })
+  await chat.flush(await tag({ dm, text: '@CI Fixer fix it' }))
+  const { status, seenAt, updatedAt } = await threadService.view({ actor: OWNER, id: dm })
+  assert.equal(status, 'done')
+  assert.ok(updatedAt > seenAt!)
+  replies.clear()
+})
+
+test('a full answer that also tags another bot reaches the DM, and so does the other bot\'s', async () => {
+  replies.set('ag_hndcifix', () => 'The deploy failed on 0042.\n\n@DB Keeper can you roll it back?')
+  replies.set('ag_hnddbkpr', () => 'Rolled back.')
+  const id = await tag({ dm: 'ag_hndchief', text: '@CI Fixer why did the deploy fail?' })
+  await chat.flush(id)
+  assert.deepEqual(await toldIn('ag_hndchief', id), ['The deploy failed on 0042.\n\n@DB Keeper can you roll it back?', 'Rolled back.'])
+  replies.clear()
+})
+
+test('the lead knows a tagged bot\'s answer that landed after its own later reply', async () => {
+  const dm = 'ag_hndchief'
+  replies.set('ag_hndcifix', async () => {
+    await inbox.receive({ botId: dm, where: dm, said: [said('between', 'and what time is it?')] })
+    return 'Pin the clock to UTC.'
+  })
+  replies.set(dm, () => 'Noon.')
+  await chat.flush(await tag({ dm, text: '@CI Fixer how do we fix the clock?' }))
+  calls.length = 0
+  await inbox.receive({ botId: dm, where: dm, said: [said('after', 'do what CI Fixer said')] })
+  assert.match(calls[0]!.asked, /CI Fixer: Pin the clock to UTC\./)
+  calls.length = 0
+  await inbox.receive({ botId: dm, where: dm, said: [said('later', 'thanks')] })
+  assert.doesNotMatch(calls[0]!.asked, /Pin the clock/, 'and is told once')
+  replies.clear()
+})
+
+test('the lead knows an old question the update copied into its chat after its own last reply', async () => {
+  const dm = 'ag_hndchief'
+  const at = new Date(Date.now() - 60 * 60_000)
+  const id = threadService.inboundId({ threadId: dm, at, ref: 'copied' }) + '-main'
+  const copied = { id, role: 'assistant', parts: [{ type: 'text', text: 'Which week do you mean?' }], metadata: { mainWork: 'th_old', taskId: 'th_old', mainAnswers: [], wake: true, landed: Date.now() } }
+  await db.insertInto('message').values({ id, thread_id: dm, created_at: at, body: JSON.stringify(copied) }).execute()
+  threadService.reread()
+  calls.length = 0
+  await inbox.receive({ botId: dm, where: dm, said: [said('week', 'the last one of November')] })
+  assert.match(calls[0]!.asked, /Which week do you mean\?/)
+  replies.clear()
+})
+
+test('a tagged bot with nothing to say still ends in words, unless another bot answered', async () => {
+  replies.set('ag_hndcifix', () => 'NO_REPLY')
+  const quiet = await tag({ dm: 'ag_hndchief', text: '@CI Fixer main is green, fyi' })
+  await chat.flush(quiet)
+  await threadService.tellMain(quiet)
+  assert.deepEqual(await toldIn('ag_hndchief', quiet), ['Nothing to add.'])
+  replies.set('ag_hnddbkpr', () => 'Noted.')
+  const both = await tag({ dm: 'ag_hndchief', text: '@CI Fixer @DB Keeper main is green, fyi' })
+  await chat.flush(both)
+  assert.deepEqual(await toldIn('ag_hndchief', both), ['Noted.'])
   replies.clear()
 })
 
@@ -110,6 +264,7 @@ test('bots that keep tagging each other stop at 3 hops with one note', async () 
   assert.deepEqual(said2.map((each) => (each.message.metadata as { hops?: number }).hops ?? null).filter((hops) => hops !== null), [1, 2, 3])
   await chat.flush(id)
   assert.equal((await threadService.messages(id)).filter((each) => (each.message.metadata as { notice?: boolean }).notice).length, 1, 'the note is written once')
+  assert.deepEqual(await toldIn('ag_hndchief', id), [`@CI Fixer back to you.\n\n${STOPPED_HOPS}`], 'the DM says once why the bots stopped')
   replies.clear()
 })
 
@@ -232,7 +387,8 @@ test('kill points: a crash anywhere heals on the next sweep, with nothing lost a
     await db.insertInto('turn_chunk').values([{ turn_id: 'msg_turnk3yy', seq: 0, chunk: JSON.stringify({ type: 'start' }) }, { turn_id: 'msg_turnk3yy', seq: 1, chunk: JSON.stringify(work) }]).execute()
     await threadService.recover()
     const [[, note]] = await replyRows(id)
-    assert.match(note, /^Stopped: OpenHut restarted before Planner finished\. Ask again\. It had already run: Searched the web\.$/)
+    assert.match(note, /^OpenHut restarted before Planner finished\. Ask again\. It had already run: Searched the web\.$/)
+    assert.equal((await toldIn('ag_hndchief', id)).at(-1), note, 'the DM hears it too')
     calls.length = 0
     await chat.sweep()
     assert.equal(calls.length, 0)
@@ -326,8 +482,8 @@ test('a private correction can target only an open task of the selected bot', as
     trigger: 'submit-message', message: { id: 'client-followup', role: 'user', parts: [{ type: 'text', text: 'Check Android too.' }], metadata: { taskId } },
   } })
   assert.equal((await send(id)).said?.meta.taskId, id)
-  await assert.rejects(send(await webThread('ag_hndcifix')), /task is unavailable/)
-  await assert.rejects(send('ag_hndchief'), /task is unavailable/)
+  await assert.rejects(send(await webThread('ag_hndcifix')), /isn't in the chat anymore/)
+  await assert.rejects(send('ag_hndchief'), /isn't in the chat anymore/)
 })
 
 test('Slack review keeps the private draft local, binds the destination and claims it once', async t => {

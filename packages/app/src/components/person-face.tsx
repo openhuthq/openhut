@@ -16,7 +16,7 @@ export function PersonFace({ name, email, size = 36, className, title = name }: 
   const [broken, setBroken] = useState<string>()
   const hue = `var(${hueOf(email)})`
   return <span role="img" aria-label={name} title={title || undefined} className={cn('grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold select-none', className)}
-    style={{ width: size, height: size, fontSize: Math.round(size * 0.4), color: hue, background: `color-mix(in oklch, ${hue} 18%, transparent)` }}>
+    style={{ width: size, height: size, fontSize: Math.round(size * (size < 24 ? 0.6 : 0.4)), color: `color-mix(in oklch, ${hue} 55%, var(--ink))`, background: `color-mix(in oklch, ${hue} 18%, transparent)` }}>
     {picture && picture !== broken ? <img src={picture} alt="" referrerPolicy="no-referrer" className="size-full object-cover" onError={() => setBroken(picture)} /> : initialsOf({ name, count: size < 24 ? 1 : 2 })}
   </span>
 }

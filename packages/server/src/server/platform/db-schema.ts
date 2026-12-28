@@ -23,7 +23,7 @@ export interface Database {
   agent: { org_id: Generated<string>;
     id: string; name: string; owner_id: string; instructions: string; soul: Generated<string>; effort: Generated<'low' | 'medium' | 'high' | 'xhigh'>; summary: Generated<string>; face: Generated<string | null>; profile: Generated<string | null>; featured: Generated<boolean>
     model: string; fallback_model: string | null; helper_models: Generated<string>; net: number; computer_id: Generated<string | null>
-    code_execution: Generated<boolean>; web_browser: Generated<boolean>; browser_profile_id: Generated<string | null>; coders: Generated<string[]>; shared: Generated<boolean>; auto_archive_days: Generated<number | null>
+    code_execution: Generated<boolean>; web_browser: Generated<boolean>; browser_profile_id: Generated<string | null>; coders: Generated<string[]>; shared: Generated<boolean>
     awake: Generated<boolean>; channel_key: string; token_epoch: Generated<number>; compute_usd: Generated<number>; compute_seconds: Generated<number | null>; compute_billed: Generated<string>
     compute_sent: Generated<string>; compute_box: Generated<string | null>; compute_before_usd: Generated<number>; compute_before_seconds: Generated<number>; last_active_at: Timestamp | null; created_at: Generated<Date>
   }
@@ -42,8 +42,8 @@ export interface Database {
     outcome: 'allowed' | 'asked' | 'denied' | 'failed'; ms: number; approved_by: Generated<string | null>; problem: Generated<'auth' | null>
   }
   tool_rule: { org_id: Generated<string>; agent_id: string; connection_id: string; tool: string; state: 'allow' | 'ask' | 'deny'; changed_by: string; changed_at: Generated<Date> }
-  thread: { org_id: Generated<string>; id: string; agent_id: string; root_id: Optional; key: string | null; title: string; origin: string; channel: Generated<string>; place: ColumnType<string | null, string | null | undefined, string | null>; archived_at: ColumnType<Date | null, Date | null | undefined, Date | null>; title_by: Generated<'auto' | 'person'>; progress_state: Generated<'working' | 'needs_you' | 'blocked' | 'in_review' | 'done' | null>; waiting_on: Generated<string | null>; owner: Generated<string | null>; steps: ColumnType<{ text: string; done: boolean }[], string | undefined, string>; progress_at: Generated<Date | null>; created_at: Generated<Date> }
-  thread_member: { org_id: Generated<string>; thread_id: string; email: string; joined_at: Timestamp | null; seen_at: Timestamp | null; archived_at: Timestamp | null; mentioned_at: Timestamp | null; snoozed_until: Timestamp | null }
+  thread: { org_id: Generated<string>; id: string; agent_id: string; root_id: Optional; key: string | null; title: string; origin: string; channel: Generated<string>; place: ColumnType<string | null, string | null | undefined, string | null>; archived_at: ColumnType<Date | null, Date | null | undefined, Date | null>; title_by: Generated<'auto' | 'person'>; progress_state: Generated<'working' | 'needs_you' | 'blocked' | 'in_review' | 'done' | null>; waiting_on: Generated<string | null>; steps: ColumnType<{ text: string; done: boolean }[], string | undefined, string>; progress_at: Generated<Date | null>; created_at: Generated<Date> }
+  thread_member: { org_id: Generated<string>; thread_id: string; email: string; seen_at: Timestamp | null; mentioned_at: Timestamp | null }
   turn: { org_id: Generated<string>; id: string; thread_id: string; agent_id: string | null; created_at: Generated<Date> }
   turn_chunk: { org_id: Generated<string>; turn_id: string; seq: number; chunk: ColumnType<unknown, string, string> }
   agent_skill: { org_id: Generated<string>; agent_id: string; path: string; body: string; built_in: Generated<boolean>; edited: Generated<boolean>; updated_at: Generated<Date> }
@@ -56,7 +56,7 @@ export interface Database {
   github_intro: { org_id: Generated<string>; agent_id: string; thread: string }
   incident: { org_id: Generated<string>; agent_id: string; chat_id: string; key: string; message_id: string; created_at: Generated<Date> }
   delegation: { org_id: Generated<string>;
-    thread_id: string; parent_id: string; lead_id: string; settled_at: Timestamp | null; created_at: Generated<Date>; coder: string | null; cwd: string | null; flags: Generated<string>; session: Generated<string>
+    thread_id: string; parent_id: string; lead_id: string; created_at: Generated<Date>; coder: string | null; cwd: string | null; flags: Generated<string>; session: Generated<string>
     private_draft: Generated<boolean>; status: 'working' | 'paused' | 'done' | 'failed' | null; outcome: 'done' | 'failed' | null; reply_id: string | null; read_to: Generated<number>; restarts: Generated<number>; answered_at: Generated<Date>; finished_at: Timestamp | null
   }
   push_device: { org_id: Generated<string>; token: string; member_id: string; session_id: string | null; created_at: Generated<Date> }
@@ -90,7 +90,7 @@ export interface Database {
   }
   artifact_file: { org_id: Generated<string>; artifact_id: string; path: string; type: string; key: string | null; size: number | null; body: ColumnType<Uint8Array | null, Uint8Array | null | undefined, Uint8Array | null>; from_ver: Generated<number>; to_ver: number | null }
   artifact_version: { org_id: Generated<string>; artifact_id: string; ver: number; title: string; note: Generated<string>; created_at: Generated<Date> }
-  template: { org_id: Generated<string>; id: string; agent_id: string; name: string; face: string | null; summary: string; instructions: string; apps: string[]; shared_by: string; created_at: Generated<Date> }
+  template: { org_id: Generated<string>; id: string; agent_id: string; name: string; face: string | null; summary: string; instructions: string; connections: string[]; shared_by: string; created_at: Generated<Date> }
   thread_link: { org_id: Generated<string>;
     thread_id: string; url: string; kind: 'pr' | 'issue'; label: string; repo: string | null; number: number | null; title: string | null; state: string | null
     checks: 'passing' | 'failing' | 'pending' | null; head: string | null; etag: string | null; fails: Generated<number>; checked_at: Timestamp | null; merged_at: Timestamp | null; created_at: Generated<Date>
@@ -98,7 +98,7 @@ export interface Database {
   ask: { org_id: Generated<string>;
     id: string; agent_id: string; kind: string; input: string; title: string; why: string; origin: string
     status: Generated<'open' | 'done' | 'declined' | 'expired' | 'undone'>; note: string | null; reply: string | null; told: Generated<boolean>; created_at: Generated<Date>
-    answered_at: Timestamp | null; expires_at: Timestamp | null; carry_on_at: Timestamp | null; member_id: string | null; wake_id: string | null; snoozed_until: Timestamp | null; posted: Generated<string | null>
+    answered_at: Timestamp | null; expires_at: Timestamp | null; carry_on_at: Timestamp | null; member_id: string | null; wake_id: string | null; about: string | null; snoozed_until: Timestamp | null; posted: Generated<string | null>
   }
   chat_identity: { org_id: Generated<string>; platform: string; user_id: string; member_id: string; linked_at: Generated<Date> }
 }

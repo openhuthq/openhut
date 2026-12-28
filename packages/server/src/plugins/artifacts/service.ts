@@ -16,7 +16,6 @@ import type { Caller } from '../../server/team/identity.ts'
 export const MAX_FILES = 200
 export const MAX_BYTES = 10 * 1024 * 1024
 const KEPT_VERSIONS = 20
-const READ_BYTES = 400 * 1024
 const SIGNED_MS = 12 * 60 * 60_000
 const HOUR_MS = 60 * 60_000
 const KEPT_MS = 60 * 60_000
@@ -24,7 +23,7 @@ const key = keyFor('artifacts')
 const shown = new Map<string, { at: number; card: ArtifactCard }>()
 
 type Row = Selectable<Database['artifact']>
-type FileInput = { path: string; text?: string; base64?: string }
+type FileInput = { path: string; text?: string; base64?: string; body?: Buffer }
 export type Role = 'manage' | 'view' | undefined
 
 const TYPES: Record<string, string> = {
@@ -55,8 +54,9 @@ export function roleOf({ uses, email, holdsToken, access, people }: { uses: bool
   return undefined
 }
 
-export function sign({ id, now = Date.now() }: { id: string; now?: number }): string {
-  const exp = Math.ceil((now + SIGNED_MS) / HOUR_MS) * HOUR_MS / 1000
+export function sign({ id, now = Date.now(), ms = SIGNED_MS }: { id: string; now?: number; ms?: number }): string {
+  const step = Math.min(ms, HOUR_MS)
+  const exp = Math.ceil((now + ms) / step) * step / 1000
   return `${exp}.${mac({ id, exp })}`
 }
 
@@ -101,6 +101,7 @@ async function artifactsOf(rows: Row[]): Promise<Artifact[]> {
 }
 
 function bodyOf(file: FileInput): Buffer {
+  if (file.body) return file.body
   if ((file.text === undefined) === (file.base64 === undefined)) throw new HttpError(400, `Send ${file.path} as text or as base64, not both or neither.`, { param: 'files' })
   return file.text === undefined ? Buffer.from(file.base64 ?? '', 'base64') : Buffer.from(file.text)
 }
@@ -109,6 +110,14 @@ async function found(id: string): Promise<Row> {
   const row = await db.selectFrom('artifact').selectAll().where('id', '=', id).executeTakeFirst()
   if (!row) throw missing()
   return row
+}
+
+async function versionOf({ botId, artifact, ver }: { botId: string; artifact: string; ver?: number }): Promise<{ row: Row; at?: number }> {
+  const row = await db.selectFrom('artifact').selectAll().where('id', '=', artifact).where('agent_id', '=', botId).executeTakeFirst()
+  if (!row) throw notYours(artifact)
+  if (!ver || ver === row.ver) return { row }
+  if (!await db.selectFrom('artifact_version').select('ver').where('artifact_id', '=', artifact).where('ver', '=', ver).executeTakeFirst()) throw new HttpError(404, `${artifact} has no version ${ver} kept. Read it without ver to see its versions.`, { param: 'ver' })
+  return { row, at: ver }
 }
 
 async function managed({ actor, id }: { actor: Caller; id: string }): Promise<Row> {
@@ -195,11 +204,14 @@ export const artifactService = {
     return { type: 'data-artifact', data: held.card }
   },
 
+  async files({ botId, artifact, ver }: { botId: string; artifact: string; ver?: number }): Promise<{ ver: number; latest: number; files: { path: string; body: Buffer }[] }> {
+    const { row, at } = await versionOf({ botId, artifact, ver })
+    const files = await db.selectFrom('artifact_file').select(['path', 'key', 'body']).where('artifact_id', '=', artifact).where(filesAt(at)).orderBy('path').execute()
+    return { ver: at ?? row.ver, latest: row.ver, files: await Promise.all(files.map(async (file) => ({ path: file.path, body: await bytesOf(file) }))) }
+  },
+
   async read({ botId, artifact, path, ver }: { botId: string; artifact: string; path?: string; ver?: number }): Promise<string> {
-    const row = await db.selectFrom('artifact').selectAll().where('id', '=', artifact).where('agent_id', '=', botId).executeTakeFirst()
-    if (!row) throw notYours(artifact)
-    const at = ver === row.ver ? undefined : ver
-    if (at && !await db.selectFrom('artifact_version').select('ver').where('artifact_id', '=', artifact).where('ver', '=', at).executeTakeFirst()) throw new HttpError(404, `${artifact} has no version ${at} kept. Read it without ver to see its versions.`, { param: 'ver' })
+    const { row, at } = await versionOf({ botId, artifact, ver })
     if (path === undefined) {
       const files = await db.selectFrom('artifact_file').select(['path', 'type', sql<number>`coalesce(size, octet_length(body))`.as('size')]).where('artifact_id', '=', artifact).where(filesAt(at)).orderBy('path').execute()
       const versions = await db.selectFrom('artifact_version').select(['ver', 'note']).where('artifact_id', '=', artifact).orderBy('ver', 'desc').execute()
@@ -208,8 +220,7 @@ export const artifactService = {
     const file = await db.selectFrom('artifact_file').select(['type', 'key', 'body']).where('artifact_id', '=', artifact).where(filesAt(at)).where('path', '=', cleanPath(path)).executeTakeFirst()
     if (!file) throw new HttpError(404, `${artifact} has no file ${path}. Read it without a path to list its files.`, { param: 'path' })
     const body = await bytesOf(file)
-    if (!isText(file.type)) return `${path} is a ${file.type} file of ${body.length} bytes. Only text files can be read back.`
-    if (body.length > READ_BYTES) return `${path} is ${body.length} bytes, over the 400 KB you can read back.`
+    if (!isText(file.type)) return `${path} is a ${file.type} file of ${body.length} bytes. Call read_artifact with to, and open it on your computer.`
     return body.toString()
   },
 
@@ -285,8 +296,8 @@ export const artifactService = {
   },
 }
 
-const tooMany = (): HttpError => new HttpError(400, `An artifact holds at most ${MAX_FILES} files. Remove some and publish again.`, { param: 'files' })
-const tooBig = (): HttpError => new HttpError(400, 'An artifact holds at most 10 MB. Shrink or remove files and publish again.', { param: 'files' })
+export const tooMany = (): HttpError => new HttpError(400, `An artifact holds at most ${MAX_FILES} files. Remove some and publish again.`, { param: 'files' })
+export const tooBig = (): HttpError => new HttpError(400, 'An artifact holds at most 10 MB. Shrink or remove files and publish again.', { param: 'files' })
 const newKey = (botId: string): string => `${orgScope.current()}/${botId}/artifacts/${randomBytes(18).toString('hex')}`
 const keysOf = (rows: { key: string | null }[]): string[] => rows.flatMap((row) => row.key ?? [])
 

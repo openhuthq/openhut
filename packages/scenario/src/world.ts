@@ -14,7 +14,7 @@ export type Said = { at: Ago; from: string; text: string; parts?: { type: `data-
 
 export type Card = { title: string; text?: string; draft?: string; actions: { label: string; reply: string; hint?: string; recommended?: boolean }[] }
 
-export type Work = { state: 'working' | 'needs_you' | 'done'; waitingOn?: string; owner?: string; steps: [string, boolean][]; pr?: string; issue?: string }
+export type Work = { state: 'working' | 'needs_you' | 'done'; waitingOn?: string; steps: [string, boolean][]; pr?: string; issue?: string }
 
 export type WorldThread = {
   key: string
@@ -27,7 +27,7 @@ export type WorldThread = {
   work?: Work
 }
 
-export type World = { people: Person[]; agents: WorldBot[]; threads: WorldThread[] }
+export type World = { people: Person[]; agents: WorldBot[]; threads: WorldThread[]; apps: { agent: string; html: URL }[] }
 
 export const defineWorld = (world: World): World => world
 

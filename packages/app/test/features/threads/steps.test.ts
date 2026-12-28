@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { workSummary, liveActivity, attachCalls, CUT_OFF, endedWork, durationOf, hintOf, inputShown, errorUnder, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, headingOf, stackOf, runsOf } from '../../../src/features/threads/steps.ts'
+import { workSummary, liveActivity, attachCalls, CUT_OFF, endedWork, durationOf, hintOf, inputShown, plainStep, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, headingOf, stackOf, runsOf } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -17,7 +17,7 @@ test('pairs Hermes start and finish events, merges repeats and names call_tool b
     { title: 'excalidraw_draw', count: 1, done: false, detail: undefined },
     { title: 'execute_code', count: 1, done: false, detail: 'import subprocess print(1)' },
   ])
-  assert.equal(kindOf(steps[1].tool), 'app')
+  assert.equal(kindOf(steps[1].tool), 'connection')
   assert.equal(kindOf(steps[2].tool), 'code')
   const left = attachCalls({ steps, calls: [{ tool: 'excalidraw_draw', connectionName: 'Excalidraw', outcome: 'allowed', reason: '', ms: 411 }, { tool: 'postgres_query', connectionName: 'DB', outcome: 'denied', reason: 'No grant.', ms: 3 }] })
   assert.equal(steps[1].call?.ms, 411)
@@ -84,11 +84,11 @@ test('older replies (tool chips plus gateway calls) become the same work, one ca
 
 test('a call whose ask shows as its own card is left out of the work line; a turn of only those has no line', () => {
   const call = (id: string, status: ToolCall['status']): ToolCall => ({ id, tool: id, app: null, kind: 'other', label: id, past: id, ms: 1, status })
-  const work = { ms: 1, calls: [call('connect_app', 'asked'), call('terminal', 'done'), call('call_tool', 'asked')] }
+  const work = { ms: 1, calls: [call('add_connection', 'asked'), call('terminal', 'done'), call('call_tool', 'asked')] }
   assert.deepEqual(withoutCards(work)?.calls.map((each) => each.tool), ['terminal'])
   assert.equal(summaryOf(withoutCards(work) ?? work), 'terminal')
-  assert.equal(withoutCards({ ms: 1, calls: [call('connect_app', 'asked'), call('update_self', 'asked')] }), undefined)
-  assert.equal(withoutCards({ ms: 1, calls: [call('connect_app', 'asked')], error: 'Model failed' })?.error, 'Model failed')
+  assert.equal(withoutCards({ ms: 1, calls: [call('add_connection', 'asked'), call('update_self', 'asked')] }), undefined)
+  assert.equal(withoutCards({ ms: 1, calls: [call('add_connection', 'asked')], error: 'Model failed' })?.error, 'Model failed')
 })
 
 test('while the turn runs, the finished calls stay folded and only the newest running call is the live line', () => {
@@ -100,15 +100,6 @@ test('while the turn runs, the finished calls stay folded and only the newest ru
   const after = splitLive({ work, live: false })
   assert.equal(after.running, undefined)
   assert.equal(after.finished, work)
-})
-
-test('a turn with nothing to say shows no "No reply" line; a failed turn shows its error under the reply unless the work line already holds it', () => {
-  const ran: ToolCall = { id: 'a', tool: 'terminal', app: null, kind: 'other', label: 'Run a command', past: 'Ran a command', ms: 1, status: 'done' }
-  assert.equal(errorUnder({ work: undefined, answered: false }), undefined)
-  assert.equal(errorUnder({ work: { ms: 1, calls: [ran] }, answered: false }), undefined)
-  assert.equal(errorUnder({ work: { ms: 1, calls: [ran], error: 'Overloaded' }, answered: false }), 'Overloaded')
-  assert.equal(errorUnder({ work: { ms: 1, calls: [ran], error: 'Overloaded' }, answered: true }), undefined)
-  assert.equal(errorUnder({ work: { ms: 1, calls: [], error: 'Overloaded' }, answered: true }), 'Overloaded')
 })
 
 test('a call\'s input folds away when it only repeats the hint beside its label', () => {
@@ -167,7 +158,7 @@ test('a finished reply whose step was still running shows that step as failed an
   const cut: ToolCall = { ...done, id: 'b', tool: 'terminal', label: 'Run a command', past: 'Ran a command', status: 'running' }
   const ended = endedWork({ ms: 9, calls: [done, cut] })
   assert.deepEqual(ended.calls.map((call) => call.status), ['done', 'failed'])
-  assert.equal(errorUnder({ work: ended, answered: false }), CUT_OFF)
+  assert.equal(ended.error, CUT_OFF)
   assert.equal(endedWork({ ms: 9, calls: [done, cut], error: 'Stopped.' }).error, 'Stopped.')
   const whole = { ms: 1, calls: [done] }
   assert.equal(endedWork(whole), whole)
@@ -195,7 +186,16 @@ test('the accessible work summary keeps the full title and metadata when space i
   const now = call('Compared schedules', { label, status: 'running' })
   const calls = [...Array.from({ length: 4 }, () => call('Opened a file')), now]
   assert.equal(workSummary({ calls, ms: 21000 }, now).label, `${label} · 5 steps · 21s`)
-  assert.equal(workSummary({ calls: [now], ms: 10000 }, now).label, label)
+  assert.equal(workSummary({ calls: [now], ms: 900 }, now).label, label)
   const done = { calls: [call('Opened a file'), call('Read a file', { status: 'failed' }), call('Updated a file', { status: 'blocked' })], ms: 62000 }
   assert.equal(workSummary(done).label, 'Opened a file · 1m 2s · 1 failed · 1 blocked')
+})
+
+test('a one-step line says a command ran in plain words, and keeps the bot\'s own words when it has them', () => {
+  const raw = call('git log --oneline | head -5', { tool: 'terminal', label: 'Run git log' })
+  assert.equal(workSummary({ calls: [raw], ms: 0 }).label, 'Ran a command')
+  const said = call('Checking the last five changes', { tool: 'terminal', label: 'Checking the last five changes' })
+  assert.equal(plainStep(said), said)
+  const read = call('Queried Postgres')
+  assert.equal(plainStep(read), read)
 })

@@ -1,11 +1,9 @@
 import type { ConnectionEvent } from '@openhut/common/connections/connection.ts'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { LoadError } from '@/components/error-note'
-import { Glyph } from '@/components/glyph'
 import { StatusMark, type Mark } from '@/components/status-mark'
-import { SettingsSkeleton } from '@/components/rows'
+import { Row, Rows, SettingsSkeleton } from '@/components/rows'
 import { EmptyState } from '@/components/empty-state'
-import { connectionBrand } from '@/config/catalog'
 import { useBotEvents, useConnections } from '@/db/connections'
 import { ago } from '@/lib/format'
 import { toolLabel } from '@/lib/tool-label'
@@ -32,20 +30,17 @@ export function ActivityList({ bot }: { bot: Bot }) {
   const events = useBotEvents(bot.id)
   const connections = useConnections().data ?? []
   return <>
-      <LoadError of={events} />
-      {!events.data && !events.error && <SettingsSkeleton count={4} />}
-      {events.data && (events.data.length
-        ? <div className="flex flex-col gap-0.5">{events.data.map((event) => {
-          const connection = connections.find((each) => each.id === event.connectionId)
-          const outcome = outcomeOf(event)
-          const tool = connection ? event.tool.replace(`${connection.kind}_`, '') : event.tool
-          return <div key={event.id} className="flex min-h-11 min-w-0 items-center gap-3">
-            <span className="grid shrink-0" title={outcome.word}><StatusMark mark={outcome.mark} size={17} /></span>
-            <span className="min-w-0 flex-1 truncate text-sm text-ink" title={`${event.tool}: ${event.reason}`}>{sentenceOf({ outcome: event.outcome, tool })}</span>
-            {connection && <span className="flex shrink-0 items-center gap-1.5 text-xs text-mute"><Glyph name={connectionBrand(connection)} size={13} />{connection.name}</span>}
-            <span className="w-14 shrink-0 text-right text-xs text-mute">{ago(event.at)} ago</span>
-          </div>
-        })}</div>
-        : <EmptyState art="activity" title="All quiet" line={`Everything ${bot.name} does in your apps shows up here.`} />)}
+    <LoadError of={events} />
+    {!events.data && !events.error && <SettingsSkeleton plain count={4} />}
+    {events.data?.length === 0 && <EmptyState art="activity" title="All quiet" line={`Everything ${bot.name} does with your connections shows up here.`} />}
+    <Rows>{events.data?.map((event) => {
+      const connection = connections.find((each) => each.id === event.connectionId)
+      const outcome = outcomeOf(event)
+      const tool = connection ? event.tool.replace(`${connection.kind}_`, '') : event.tool
+      return <Row key={event.id} icon={<StatusMark mark={outcome.mark} size={20} label="" />} title={<span title={`${event.tool}: ${event.reason}`}>{sentenceOf({ outcome: event.outcome, tool })}</span>}
+        note={connection ? `${connection.name} · ${outcome.word}` : outcome.word}>
+        <span className="text-caption text-mute">{ago(event.at)} ago</span>
+      </Row>
+    })}</Rows>
   </>
 }

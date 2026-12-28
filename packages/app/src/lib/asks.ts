@@ -1,11 +1,21 @@
 import type { ComponentType, ReactNode } from 'react'
+import * as z from 'zod/mini'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 
-export type AskRow = ComponentType<{ bot: Bot; ask: Ask; compact: boolean }>
-export type AskExtra = ComponentType<{ bot: Bot; ask: Ask }>
+export type AskRow = ComponentType<{ bot: Bot; ask: Ask; row?: boolean }>
+export type AskView = ComponentType<{ bot: Bot; ask: Ask }>
 export type AskIcon = (props: { ask: Ask }) => ReactNode
-export type AskKinds = { rows: Record<string, AskRow | undefined>; extras: Record<string, AskExtra | undefined>; cards: Record<string, AskExtra | undefined>; icons: Record<string, AskIcon | undefined> }
+export type AskKinds = { rows: Record<string, AskRow | undefined>; cards: Record<string, AskView | undefined>; icons: Record<string, AskIcon | undefined> }
+
+export function mayAnswer({ bot, ask }: { bot: Pick<Bot, 'canEdit'>; ask: Pick<Ask, 'yours' | 'anyone'> }): boolean {
+  return ask.yours ?? (bot.canEdit || ask.anyone)
+}
+
+export function waitingFor({ bot, ask, nameOf }: { bot: Pick<Bot, 'name' | 'owner'>; ask: Pick<Ask, 'anyone'>; nameOf: (email: string) => string }): string {
+  if (ask.anyone) return 'Waiting for the person who was asked'
+  return `Waiting for ${bot.owner ? nameOf(bot.owner) : `${bot.name}’s owner`}`
+}
 
 export type DiffLine = { kind: 'gone' | 'added' | 'same'; text: string }
 
@@ -27,14 +37,10 @@ export function undoable(ask: Pick<Ask, 'input'>): boolean {
   return ask.input.destructive === true
 }
 
-export function webhookOf<T extends { name: string }>({ ask, webhooks }: { ask: Pick<Ask, 'status' | 'input'>; webhooks: T[] }): T | undefined {
-  return ask.status === 'done' ? webhooks.filter((each) => each.name === ask.input.name).at(-1) : undefined
-}
-
 export type ToolChoice = 'always' | 'once' | 'decline'
 
 export function toolChoices(): ToolChoice[] {
-  return ['once', 'always', 'decline']
+  return ['once', 'decline', 'always']
 }
 
 export function toolAnswer(choice: ToolChoice): { verb: 'approvals' | 'declines'; body: object } {
@@ -42,24 +48,23 @@ export function toolAnswer(choice: ToolChoice): { verb: 'approvals' | 'declines'
   return { verb: 'approvals', body: { answer: { always: choice === 'always' } } }
 }
 
-export function toolOutcome(ask: Pick<Ask, 'status' | 'input'>): string | undefined {
-  if (ask.status === 'done') return ask.input.always === true ? 'Always allowed' : 'Allowed once'
-  if (ask.status === 'declined') return 'Declined'
-  if (ask.status === 'expired') return 'Expired'
-  return undefined
+const DONE: Record<string, string | undefined> = { add_secret: 'Key saved', add_connection: 'Connected', send_card: 'Answered', update_self: 'Applied' }
+const CLOSED = { declined: 'Declined', expired: 'Expired', undone: 'Undone' }
+
+export function outcomeOf({ kind, status, note, input }: Pick<Ask, 'kind' | 'status' | 'note' | 'input'>): string | undefined {
+  if (status === 'open') return undefined
+  if (status !== 'done') return note ? `${CLOSED[status]}: ${note}` : CLOSED[status]
+  if (kind === 'call_tool') return input.always === true ? 'Always allowed' : 'Allowed once'
+  return note ?? DONE[kind] ?? 'Approved'
 }
 
-export function askLine({ note, description }: Pick<Ask, 'note' | 'description'>): string {
-  return note ? `You said: ${note}` : description
-}
+const SETTLED = { approvals: 'done', declines: 'declined', undos: 'undone' } as const
+const Said = z.object({ note: z.optional(z.string()), answer: z.optional(z.object({ reply: z.optional(z.string()), always: z.optional(z.boolean()) })) })
 
-export function toolDetails(ask: Pick<Ask, 'input'>): string[] {
-  const args = ask.input.arguments && typeof ask.input.arguments === 'object' ? Object.entries(ask.input.arguments).flatMap(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value, null, 2)}`.split('\n')) : []
-  return [String(ask.input.name ?? ask.input.tool ?? ''), ...args]
-}
-
-const HIDDEN = new Set(['id', 'botToken', 'tool', 'action'])
-
-export function askDetails({ input, fields }: { input: Record<string, unknown>; fields: string[] }): [string, unknown][] {
-  return Object.entries(input).filter(([key, value]) => !HIDDEN.has(key) && !key.endsWith('Id') && !fields.includes(key) && value !== undefined)
+export function answeredBy({ verb, body }: { verb: keyof typeof SETTLED; body: object }): (ask: Ask) => Partial<Ask> {
+  const { note, answer } = z.safeParse(Said, body).data ?? {}
+  return (ask) => ({
+    status: SETTLED[verb], yours: false, note: answer?.reply ?? note ?? ask.note,
+    ...answer?.always !== undefined && { input: { ...ask.input, always: answer.always } },
+  })
 }

@@ -24,10 +24,10 @@ export function PhoneSettings() {
   const loading = code.isIdle || code.isPending
   return <>
     <LoadError of={[{ error: code.error, isFetching: code.isPending, refetch: () => code.mutate() }, phones]} />
-    <div className="flex shrink-0 items-center gap-7 px-2.5 max-[840px]:flex-col max-[840px]:gap-5">
+    {!code.error && <div className="flex shrink-0 items-center gap-7 px-2.5 max-[840px]:flex-col max-[840px]:gap-5">
       <div className="grid size-[216px] shrink-0 place-items-center overflow-hidden rounded-xl bg-soft [&_canvas]:block [&_canvas]:size-[200px]!">
         {url && left > 0 ? <div className="bg-white p-2"><QrCode text={url} label="Sign-in code" /></div>
-          : <span role="status" className="text-sm text-mute">{loading ? 'Creating code…' : code.error ? 'Code unavailable' : 'Code expired'}</span>}
+          : <span role="status" className="text-sm text-mute">{loading ? 'Creating code…' : 'Code expired'}</span>}
       </div>
       <div className="flex min-w-0 flex-col gap-3">
         <Step n={1} state="now" title="Get OpenHut on your iPhone" />
@@ -41,7 +41,7 @@ export function PhoneSettings() {
           </div>
         </div>
       </div>
-    </div>
+    </div>}
     {!!phones.data?.length && <Section title="Signed in">
       <Rows>{phones.data.map((phone) => <PhoneRow key={phone.id} phone={phone} />)}</Rows>
     </Section>}

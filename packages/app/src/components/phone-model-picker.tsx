@@ -2,7 +2,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { PhoneNav } from '@/components/phone-nav'
 import { PushPage } from '@/components/push-list'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight01Icon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { ArrowRight01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { EFFORT_NAMES, EFFORTS, modelKey, PROVIDERS, providerInfo, reasons, type Effort, type Provider, type ProviderId } from '@openhut/common/models/provider.ts'
 import { Glyph } from '@/components/glyph'
 import { I } from '@/components/ui/icon'
@@ -14,7 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { find, glyphOf, matches, prices } from '@/lib/models'
 import { cn } from '@/lib/utils'
 
-const ROW = 'flex min-h-14 w-full items-center gap-3 border-0 border-b border-hair bg-transparent px-3 py-2 text-left text-[16px] [overflow-wrap:anywhere] focus-visible:bg-picked'
+const ROW = 'flex min-h-14 w-full items-center gap-3 border-0 border-b border-hair bg-transparent px-3 py-2 text-left text-base [overflow-wrap:anywhere] focus-visible:bg-picked'
 
 export function PhoneModelPicker(props: ModelPickerProps) {
   const { providers, value, label, none, disabled, className, children, effort } = props
@@ -62,7 +62,7 @@ function PickerDialog({ providers, only, except, value, onSetUp, onPick, onEffor
     }
     navigation.current?.focus({ preventScroll: true })
   }, [shown])
-  return <Dialog size="full" nested onClose={close} className="flex-col">
+  return <Dialog size="full" onClose={close} className="flex-col">
     <div ref={fitViewport} data-model-picker className="model-picker relative flex min-h-0 flex-1 flex-col overflow-clip [container-type:size]">
       {only && provider ? <>
         <PageHeader as={DialogTitle} title={phoneTitle ?? label} leading={<PhoneNav ref={navigation} onClick={close} />} />
@@ -77,7 +77,7 @@ function PickerDialog({ providers, only, except, value, onSetUp, onPick, onEffor
             {(['subscription', 'key'] as const).map((kind) => {
               const group = offered.filter((info) => info.kind === kind)
               return group.length > 0 && <div key={kind}>
-                <h3 className="mx-3 mt-4 mb-1 text-[14px] font-medium text-mute">{kind === 'subscription' ? 'Subscriptions' : 'API keys'}</h3>
+                <h3 className="mx-3 mt-4 mb-1 text-caption font-medium text-mute">{kind === 'subscription' ? 'Subscriptions' : 'API keys'}</h3>
                 {group.map(({ id, short }) => {
                   const ready = connected(id)
                   const current = split?.provider === id && model?.on
@@ -86,9 +86,9 @@ function PickerDialog({ providers, only, except, value, onSetUp, onPick, onEffor
                     else { close(); onSetUp?.(id) }
                   }}>
                     <Glyph name={id} size={20} />
-                    <span className="min-w-0 flex-1">{short}{current && <span className="block text-[14px] text-mute">{model.name}</span>}</span>
+                    <span className="min-w-0 flex-1">{short}{current && <span className="block text-caption text-mute">{model.name}</span>}</span>
                     {current && <Check />}
-                    {ready ? <I icon={ArrowRight01Icon} /> : <span className="text-[14px]">{providers && (onSetUp ? 'Connect' : 'Not set up')}</span>}
+                    {ready ? <I icon={ArrowRight01Icon} /> : <span className="text-caption text-mute">{providers && (onSetUp ? 'Connect' : 'Not set up')}</span>}
                   </button>
                 })}
               </div>
@@ -126,14 +126,12 @@ function PhoneModels({ provider, value, effort, onPick }: Pick<ModelPickerProps,
     if (rows) rows.scrollTop = !query && picked ? Math.max(0, picked.offsetTop - rows.clientHeight / 2) : 0
   }, [query])
   return <>
-    <h3 className="mx-4 my-2 flex shrink-0 items-center gap-2.5 text-[21px] font-semibold tracking-tight [overflow-wrap:anywhere]">
-      <Glyph name={provider.id === 'codex' ? 'openai' : provider.id} size={23} />{name}{provider.kind === 'subscription' && ' plan'}
+    <h3 className="mx-4 my-2 flex shrink-0 items-center gap-2.5 text-base font-medium [overflow-wrap:anywhere]">
+      <Glyph name={provider.id === 'codex' ? 'openai' : provider.id} size={20} />{name}{provider.kind === 'subscription' && ' plan'}
     </h3>
-    {enabled.length > 8 && <div className="relative mx-4 my-2 flex shrink-0 items-center">
-      <I icon={Search01Icon} className="pointer-events-none absolute left-3 z-10 size-5 text-mute" />
+    {enabled.length > 8 && <div className="mx-4 my-2 shrink-0">
       <Input ref={search} type="search" autoComplete="off" placeholder="Search models" aria-label="Search models" value={query} onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }}
-        className="h-11 rounded-lg border border-transparent bg-soft pl-10 focus:border-ink phone:text-[16px]" />
+        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }} />
     </div>}
     <div ref={list} role="group" aria-label="Models" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3">
       {results.map((model) => {
@@ -146,22 +144,22 @@ function PhoneModels({ provider, value, effort, onPick }: Pick<ModelPickerProps,
             if (!picked) setDraft({ key, effort })
           }}>
           {(provider.kind === 'key' || provider.id === 'antigravity') && <Glyph name={glyphOf({ provider: provider.id, model: model.id })} size={18} />}
-          <span className="min-w-0 flex-1">{model.name}{side && <span className="block text-[14px] font-normal text-mute">{side}</span>}</span>
+          <span className="min-w-0 flex-1">{model.name}{side && <span className="block text-caption font-normal text-mute">{side}</span>}</span>
           <span className="size-6 shrink-0">{picked && <Check />}</span>
         </button>
       })}
       {!results.length && <p role="status" className="mx-3 text-mute">No model matches</p>}
     </div>
-    {selected && draft.effort && <button type="button" data-compact-effort className="hidden h-12 shrink-0 items-center justify-between border-0 border-t border-hair bg-card px-4 text-[15px]" onClick={() => search.current?.blur()}>
+    {selected && draft.effort && <button type="button" data-compact-effort className="hidden h-12 shrink-0 items-center justify-between border-0 border-t border-hair bg-card px-4 text-sm" onClick={() => search.current?.blur()}>
       Reasoning effort<span className="flex items-center gap-1 font-medium text-action">{EFFORT_NAMES[draft.effort]}<I icon={ArrowRight01Icon} /></span>
     </button>}
     {selected && (effort || changed) && <footer className="shrink-0 border-t border-hair px-4 py-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-[15px] font-medium">{changed || query ? selected.name : 'Reasoning effort'}</span>
+        <span className="min-w-0 truncate text-sm font-medium">{changed || query ? selected.name : 'Reasoning effort'}</span>
         {changed && <Button round onClick={() => onPick(draft.key, draft.effort)}>Done</Button>}
       </div>
       {draft.effort && <ToggleGroup variant="segmented" aria-label={`Reasoning effort for ${selected.name}`} className="mt-1.5 flex w-full rounded-xl" value={draft.effort} onPick={(next) => setDraft({ ...draft, effort: next as Effort })}>
-        {EFFORTS.map((each) => <ToggleGroupItem key={each} type="button" value={each} className="h-11 min-w-0 flex-1 justify-center rounded-[10px] px-0 focus-visible:bg-picked data-pressed:text-action phone:text-[14px]">{EFFORT_NAMES[each]}</ToggleGroupItem>)}
+        {EFFORTS.map((each) => <ToggleGroupItem key={each} type="button" value={each} className="h-11 min-w-0 flex-1 justify-center rounded-[10px] px-0 focus-visible:bg-picked data-pressed:text-action">{EFFORT_NAMES[each]}</ToggleGroupItem>)}
       </ToggleGroup>}
     </footer>}
   </>

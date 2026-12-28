@@ -18,8 +18,8 @@ export function useRetryReply({ botId, threadId }: { botId: string; threadId: st
   })
 }
 
-export function stopThread({ botId, threadId, only, keep }: { botId: string; threadId: string; only?: string; keep?: boolean }) {
-  const query = new URLSearchParams({ ...only && { agentId: only }, ...keep && { keep: 'true' } }).toString()
+export function stopThread({ botId, threadId, only }: { botId: string; threadId: string; only?: string }) {
+  const query = new URLSearchParams({ ...only && { agentId: only } }).toString()
   return request({ schema: SourcedThread, of: botId, path: `${threadPath(threadId)}/stops${query ? `?${query}` : ''}`, method: 'POST' })
 }
 

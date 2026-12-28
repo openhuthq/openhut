@@ -21,17 +21,17 @@ import { ASK_PROMPT } from '@openhut/common/asks/ask.ts'
 const STATE = z.enum(['allow', 'ask', 'deny'])
 const PERMISSIONS = z.object({ read: STATE.optional(), create: STATE.optional(), update: STATE.optional(), delete: STATE.optional(), other: STATE.optional() })
 
-const ConnectApp = z.object({
-  app: z.enum(ConnectionKind.options),
-  url: z.url({ protocol: /^https?$/ }).max(500).optional().describe('For app mcp: the official remote MCP server, like https://mcp.digitalocean.com/mcp.'),
-  name: z.string().min(1).max(60).optional().describe('For app mcp: what the app is called, like DigitalOcean.'),
-  token: z.string().min(1).max(60).optional().describe('For app mcp without a sign-in: what the token is called, like DigitalOcean token.'),
+const AddConnection = z.object({
+  kind: z.enum(ConnectionKind.options),
+  url: z.url({ protocol: /^https?$/ }).max(500).optional().describe('For kind mcp: the official remote MCP server, like https://mcp.digitalocean.com/mcp.'),
+  name: z.string().min(1).max(60).optional().describe('For kind mcp: what the service is called, like DigitalOcean.'),
+  token: z.string().min(1).max(60).optional().describe('For kind mcp without a sign-in: what the token is called, like DigitalOcean token.'),
   guide: z.string().min(1).max(300).optional().describe('For a token: one or two plain sentences, where to make it and what access to give.'),
   link: z.url({ protocol: /^https$/ }).max(500).optional().describe('For a token: the page where they make it.'),
   permissions: PERMISSIONS.optional().describe('What you suggest it may do on its own for each kind of tool. Usually read allow, everything else ask.'),
   agent: TargetBot.optional().describe('Another bot on your team to connect it for, by name. Leave it out for yourself.'),
-}).refine((input) => input.app === 'mcp' || (input.url ?? input.name ?? input.token) === undefined, 'Only app mcp takes a url, a name or a token.')
-  .refine((input) => input.app !== 'mcp' || input.url !== undefined, 'Send the MCP server\'s url with app mcp.')
+}).refine((input) => input.kind === 'mcp' || (input.url ?? input.name ?? input.token) === undefined, 'Only kind mcp takes a url, a name or a token.')
+  .refine((input) => input.kind !== 'mcp' || input.url !== undefined, 'Send the MCP server\'s url with kind mcp.')
 
 export const connections = definePlugin({
   name: 'connections',
@@ -44,48 +44,48 @@ export const connections = definePlugin({
     '/api/tool-rules': permissionController,
     '/api/connection-authorizations': connectionAuthorizationController,
   }),
-  bot: ({ connections }) => ({ instructions: connectedApps(connections) }),
+  bot: ({ connections }) => ({ instructions: connectionList(connections) }),
   externalTools: {
-    list: async (bot, app) => [toolList({ granted: await connectionService.tools({ bot }), app }), ...await connectionService.unreachable({ bot })].join('\n'),
+    list: async (bot, connection) => [toolList({ granted: await connectionService.tools({ bot }), connection }), ...await connectionService.unreachable({ bot })].join('\n'),
     describe: async (bot) => (await connectionService.tools({ bot })).map(({ name, spec }) => ({ ...spec, name })),
     call: (input) => connectionService.call(input),
   },
-  skill: { description: 'Get access to an app you can\'t reach yet: ask your owner to connect it. Never ask for a password, key or token in chat.', guide: `${ASK_PROMPT}\n\nWith connect and app, they connect it in OpenHut (sign in, a key or a connection they already have) and you get access with the permissions they pick. For an app with an official remote MCP server, send app mcp with its url, name and the token\'s label and guide. If they decline and chose the browser, do this one job in your browser and don\'t keep the login; if they\'ll set it up themselves, give them short numbered steps.` },
+  skill: { description: 'Get access to a service you can\'t reach yet: ask your owner to connect it. Never ask for a password, key or token in chat.', guide: `${ASK_PROMPT}\n\nWith connect and kind, they connect it in OpenHut (sign in, a key or a connection they already have) and you get access with the permissions they pick. For a service with an official remote MCP server, send kind mcp with its url, name and the token\'s label and guide. If they decline and chose the browser, do this one job in your browser and don\'t keep the login; if they\'ll set it up themselves, give them short numbered steps.` },
   tools: {
     connect: defineTool({
-      description: 'Ask your owner to connect an app you need (app), or to paste an API key for a service (secret): one call per app, then stop. You never see a key.',
+      description: 'Ask your owner to connect a service you need (kind), or to paste an API key for one (secret): one call per service, then stop. You never see a key.',
       input: {
-        ...ConnectApp.shape,
-        app: ConnectApp.shape.app.optional(),
-        secret: SecretAsk.optional().describe('Instead of app: a key your owner pastes, sent only to the hosts you list.'),
+        ...AddConnection.shape,
+        kind: AddConnection.shape.kind.optional(),
+        secret: SecretAsk.optional().describe('Instead of kind: a key your owner pastes, sent only to the hosts you list.'),
         description: AskDescription.optional(),
       },
-      run: async ({ secret, description, app, ...rest }, { bot, origin }) => {
+      run: async ({ secret, description, kind, ...rest }, { bot, origin }) => {
         if (secret) return ask({ kind: 'add_secret', input: secret, description, bot, origin })
-        if (!app) return 'Send app to connect an app, or secret to ask for a key.'
-        return ask({ kind: 'connect_app', input: { app, ...rest }, description, bot, origin })
+        if (!kind) return 'Send kind to connect a service, or secret to ask for a key.'
+        return ask({ kind: 'add_connection', input: { kind, ...rest }, description, bot, origin })
       },
     }),
 
   },
   asks: {
-    connect_app: defineAsk({
-      input: ConnectApp,
+    add_connection: defineAsk({
+      input: AddConnection,
       answer: z.object({
         connectionId: z.string().max(40).optional(),
         fields: z.record(z.string(), z.string().max(4000)).optional(),
         permissions: PERMISSIONS.optional(),
       }).refine((answer) => answer.connectionId !== undefined || answer.fields !== undefined, 'Pick a connection or fill in its fields.'),
       anyone: (input) => input.agent !== undefined,
-      possible: ({ actor, input }) => input.app !== 'github' || !!github.app() || isAdmin(actor),
-      title: async ({ botId, input }) => `Connect ${appName(input)} for ${input.agent ? (await botService.named({ from: botId, name: input.agent })).name : (await botService.find({ id: botId })).value.name}`,
+      possible: ({ actor, input }) => input.kind !== 'github' || !!github.app() || isAdmin(actor),
+      title: async ({ botId, input }) => `Connect ${connectionName(input)} for ${input.agent ? (await botService.named({ from: botId, name: input.agent })).name : (await botService.find({ id: botId })).value.name}`,
       run: async ({ actor, ask, answer }) => {
         const { input } = ask
         const target = input.agent ? await botService.named({ from: ask.agentId, name: input.agent }) : undefined
         if (target) await botService.requireOwner({ actor, id: target.id })
         const botId = target?.id ?? ask.agentId
         const connection = answer.connectionId ? await connectionService.get({ actor, id: answer.connectionId }) : await connectionService.create({ actor, ...keyed({ input, fields: answer.fields ?? {} }) })
-        if (connection.kind !== input.app) throw new HttpError(400, `${connection.name} isn't a ${CONNECTION_TITLES[input.app]} connection.`)
+        if (connection.kind !== input.kind) throw new HttpError(400, `${connection.name} isn't a ${CONNECTION_TITLES[input.kind]} connection.`)
         const specs = answer.permissions ? await connectionService.specs({ actor, connectionId: connection.id }).catch(() => []) : []
         for (const [group, state] of Object.entries(answer.permissions ?? {})) {
           const tools = specs.filter((spec) => permissions.groupOf(spec) === group).map((spec) => spec.name)
@@ -118,38 +118,38 @@ export const connections = definePlugin({
   },
 })
 
-function appName(input: z.infer<typeof ConnectApp>): string {
-  return input.name ?? CONNECTION_TITLES[input.app]
+function connectionName(input: z.infer<typeof AddConnection>): string {
+  return input.name ?? CONNECTION_TITLES[input.kind]
 }
 
-function keyed({ input, fields }: { input: z.infer<typeof ConnectApp>; fields: Record<string, string> }): CreateConnection {
-  const name = appName(input)
-  if (input.app === 'mcp') {
+function keyed({ input, fields }: { input: z.infer<typeof AddConnection>; fields: Record<string, string> }): CreateConnection {
+  const name = connectionName(input)
+  if (input.kind === 'mcp') {
     const token = fields.token?.trim()
     if (token !== undefined && (!token || /\s/.test(token))) throw new HttpError(400, `Paste the ${input.token ?? 'token'} as it is, with no spaces.`, { param: 'token' })
     return { kind: 'mcp', name, url: input.url, header: token ? `Authorization: Bearer ${token}` : fields.header }
   }
-  if (input.app === 'postgres') return { kind: 'postgres', name, dsn: fields.dsn }
-  if (input.app === 'clickhouse') return { kind: 'clickhouse', name, dsn: fields.dsn }
-  if (input.app === 'betterstack') return { kind: 'betterstack', name, token: fields.token }
-  if (input.app === 'convex') return { kind: 'convex', name, deployKey: fields.deployKey }
-  if (input.app === 'excalidraw') return { kind: 'excalidraw', name }
-  throw new HttpError(400, `${CONNECTION_TITLES[input.app]} connects by signing in, not with fields.`)
+  if (input.kind === 'postgres') return { kind: 'postgres', name, dsn: fields.dsn }
+  if (input.kind === 'clickhouse') return { kind: 'clickhouse', name, dsn: fields.dsn }
+  if (input.kind === 'betterstack') return { kind: 'betterstack', name, token: fields.token }
+  if (input.kind === 'convex') return { kind: 'convex', name, deployKey: fields.deployKey }
+  if (input.kind === 'excalidraw') return { kind: 'excalidraw', name }
+  throw new HttpError(400, `${CONNECTION_TITLES[input.kind]} connects by signing in, not with fields.`)
 }
 
-export function toolList({ granted, app }: { granted: BotTool[]; app: string | undefined }): string {
-  const wanted = app?.trim().toLowerCase()
+export function toolList({ granted, connection }: { granted: BotTool[]; connection: string | undefined }): string {
+  const wanted = connection?.trim().toLowerCase()
   const tools = granted.filter((tool) => !wanted || tool.connection.kind === wanted || tool.connection.name.toLowerCase() === wanted)
   const lines = tools.map((tool) => `${tool.name} [${tool.connection.name}, ${tool.connection.id}]: ${tool.spec.description}`.slice(0, 140))
   if (lines.length) return lines.slice(0, 100).join('\n')
-  return granted.length ? `No app named ${app}. Leave app out to list every tool.` : 'No tools: nobody has granted this bot a connection yet.'
+  return granted.length ? `No connection named ${connection}. Leave connection out to list every tool.` : 'No tools: nobody has granted this bot a connection yet.'
 }
 
-function connectedApps(list: { name: string; kind: string }[]): string {
+function connectionList(list: { name: string; kind: string }[]): string {
   if (!list.length) return ''
-  const apps = list.map(({ name, kind }) => {
+  const names = list.map(({ name, kind }) => {
     const plain = name.replace(/\s+/g, ' ').trim()
     return plain.toLowerCase() === kind ? plain : `${plain} (${kind})`
   })
-  return `## Connected apps\n\nThe openhut tools reach: ${apps.join(', ')}. Call list_tools to see what each one does, and use it before doing the same work by hand. For many calls (paging, counting, changing many items), write one codemode script that calls tools.call_tool in a loop and prints only the answer.`
+  return `## Connections\n\nThe openhut tools reach: ${names.join(', ')}. Call list_tools to see what each one does, and use it before doing the same work by hand. For many calls (paging, counting, changing many items), write one codemode script that calls tools.call_tool in a loop and prints only the answer.`
 }

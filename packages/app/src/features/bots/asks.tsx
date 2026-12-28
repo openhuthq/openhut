@@ -3,17 +3,10 @@ import { ArrowRight02Icon, PencilEdit02Icon, Undo02Icon } from '@hugeicons/core-
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import { Button, Press } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
-import { Approve, RequestCard, type Decided } from '@/components/request-card'
-import { changedLines, type AskExtra, type AskIcon, type DiffLine } from '@/lib/asks'
-import { ago } from '@/lib/format'
+import { Approve, RequestCard } from '@/components/request-card'
+import { changedLines, type AskIcon, type AskView, type DiffLine } from '@/lib/asks'
 import { useAnswer } from '@/db/asks'
 import { soulOf } from '@openhut/common/bots/soul.ts'
-
-const DECIDED: Partial<Record<Ask['status'], Decided>> = {
-  done: { label: 'Applied', tone: 'success' },
-}
-
-const PENCIL = { icon: PencilEdit02Icon, hue: 'text-hue-blue' }
 
 function Diff({ lines, unchanged }: { lines: DiffLine[]; unchanged: number }) {
   const preview = useRef<HTMLDivElement>(null)
@@ -34,8 +27,8 @@ function Diff({ lines, unchanged }: { lines: DiffLine[]; unchanged: number }) {
     <div ref={preview} className={expanded ? undefined : 'max-h-64 overflow-y-auto'}>
       <div>
         {lines.map((line, index) => line.kind === 'gone'
-          ? <div key={index} className="flex gap-2.5 bg-tone-red-subtle/60 px-3 py-0.5 text-mute"><span className="text-tone-red" aria-label="Removed">−</span><span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{line.text}</span></div>
-          : <div key={index} className="flex gap-2.5 bg-tone-green-subtle/60 px-3 py-0.5 text-ink"><span className="text-tone-green" aria-label="Added">+</span><span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{line.text}</span></div>)}
+          ? <div key={index} className="flex gap-2.5 bg-fail/8 px-3 py-0.5 text-mute"><span className="text-fail" aria-label="Removed">−</span><span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{line.text}</span></div>
+          : <div key={index} className="flex gap-2.5 bg-pass/8 px-3 py-0.5 text-ink"><span className="text-pass" aria-label="Added">+</span><span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">{line.text}</span></div>)}
       </div>
     </div>
     {unchanged > 0 && <div className="border-t border-hair px-3 py-1.5 font-sans text-mute">{unchanged === 1 ? '1 unchanged line hidden' : `${unchanged} unchanged lines hidden`}</div>}
@@ -54,11 +47,11 @@ function verbOf({ status, renamed, instructions, soul }: { status: Ask['status']
   return `${status === 'open' ? 'wants' : 'wanted'} to ${change}`
 }
 
-const SelfChange: AskExtra = ({ bot, ask }) => {
+const SelfChange: AskView = ({ bot, ask }) => {
   const answer = useAnswer(bot.id)
   const before = beforeOf(ask)
   const open = ask.status === 'open'
-  const [shown, setShown] = useState(open)
+  const [shown, setShown] = useState(false)
   const name = typeof ask.input.name === 'string' ? ask.input.name : undefined
   const instructions = typeof ask.input.instructions === 'string' ? ask.input.instructions : undefined
   const soul = typeof ask.input.soul === 'string' ? ask.input.soul : undefined
@@ -70,19 +63,13 @@ const SelfChange: AskExtra = ({ bot, ask }) => {
   </div>
   const diff = soul !== undefined ? changedLines({ before: soulOf(open ? bot.soul : before.soul), after: soulOf(soul) }) : instructions === undefined ? undefined : changedLines({ before: open ? bot.instructions : before.instructions ?? '', after: instructions })
   const count = diff ? diff.removed + diff.added : 0
-  const toggle = diff && count > 0 && <ChangesToggle count={count} shown={shown} onToggle={() => setShown(!shown)} />
-  const tally = diff && count > 0 && <Tally removed={diff.removed} added={diff.added} />
-  return <RequestCard bot={bot} change={ask} action={PENCIL} aside={ago(ask.createdAt)}
+  return <RequestCard bot={bot} change={ask}
     title={<><b>{bot.name}</b> {verbOf({ status: ask.status, renamed: name !== undefined, instructions: instructions !== undefined, soul: soul !== undefined })}</>}
-    description={<>“{ask.description}”</>} error={answer.error?.message} decided={DECIDED[ask.status]}
-    after={<>{tally}{toggle}{ask.status === 'done' && bot.canEdit && <Button size="xs" variant="quiet" className="-mr-1.5 ml-auto" disabled={answer.isPending} onClick={() => pick('undos')}>Undo</Button>}</>}
-    actions={<>
-      <Approve disabled={answer.isPending} onClick={() => pick('approvals')} />
-      {tally && <span className="px-1">{tally}</span>}
-      {toggle}
-    </>}>
+    error={answer.error?.message}
+    after={<>{diff && count > 0 && <><Tally removed={diff.removed} added={diff.added} /><ChangesToggle count={count} shown={shown} onToggle={() => setShown(!shown)} /></>}{ask.status === 'done' && bot.canEdit && <Button size="xs" variant="quiet" className="-mr-1.5 ml-auto" disabled={answer.isPending} onClick={() => pick('undos')}>Undo</Button>}</>}
+    actions={<Approve disabled={answer.isPending} onClick={() => pick('approvals')} />}>
     {name !== undefined && <NameChange from={oldName} to={name} />}
-    {diff && count > 0 && shown && <Diff lines={diff.lines} unchanged={diff.unchanged} />}
+    {diff && count > 0 && (open || shown) && <Diff lines={diff.lines} unchanged={diff.unchanged} />}
   </RequestCard>
 }
 
@@ -94,7 +81,7 @@ function NameChange({ from, to }: { from?: string; to: string }) {
 }
 
 function Tally({ removed, added }: { removed: number; added: number }) {
-  return <span className="font-mono text-xs whitespace-nowrap"><span className="text-tone-red">−{removed}</span> <span className="text-tone-green">+{added}</span></span>
+  return <span className="font-mono text-xs whitespace-nowrap text-mute">−{removed} +{added}</span>
 }
 
 function ChangesToggle({ count, shown, onToggle }: { count: number; shown: boolean; onToggle: () => void }) {

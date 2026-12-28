@@ -1,6 +1,6 @@
 import { EASE_OUT, instantMotion, reducedMotion } from '@/lib/motion'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { Cancel01Icon, Delete02Icon, GridViewIcon, InboxIcon, KanbanIcon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, Delete02Icon, GridViewIcon, InboxIcon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Dialog, DialogHead } from '@/components/ui/dialog'
@@ -8,6 +8,7 @@ import { Button, Press } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
 import { HoverCard } from '@/components/ui/hover-card'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, LongPressMenu } from '@/components/ui/dropdown-menu'
+import { Dot } from '@/components/status'
 import { StatusMark } from '@/components/status-mark'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { ConvoRow, SIDEBAR_WIDTH, UnreadDot } from '@/app/layout/sidebar-row'
@@ -25,7 +26,7 @@ import { useProviders } from '@/db/models'
 import { useCloud } from '@/lib/cloud'
 import { personName } from '@/lib/format'
 import { moreBelow } from '@/lib/more-below'
-import { navigate, open, useOpen, usePath } from '@/lib/router'
+import { navigate, open, usePath } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
 import { poseOf } from '@/lib/face'
@@ -111,6 +112,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
   const boards = useBotsLive()
   const all = contacts ?? []
   const edges = useEdges()
+  const fade = cn(edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px,#000_calc(100%-48px),transparent)]', edges.top && !edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px)]', !edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]')
   const ordered = useCalmOrder(activityOrder({ contacts: all, boards }), edges.box)
   const pins = ordered.filter(isPinned)
   const loose = ordered.filter((contact) => !isPinned(contact))
@@ -118,7 +120,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
   const phone = useMedia(PHONE)
   useScrollMemory({ key: 'sidebar', element: edges.box })
   if (collapsed) return <aside aria-label="Bots" className="relative flex w-20 shrink-0 flex-col items-center overflow-hidden bg-sidebar pt-14 pb-4">
-    <nav ref={edges.ref} aria-label="Bots" className="no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto p-4 pt-2">
+    <nav ref={edges.ref} aria-label="Bots" className={cn('no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto p-4 pt-2', fade)}>
       {retry && <Button variant="link" onClick={retry}>Retry</Button>}
       {ordered.map((contact) => <RailBot key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
     </nav>
@@ -130,8 +132,8 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
   return <aside className={cn('relative shrink-0 overflow-hidden', SIDEBAR_WIDTH, contacts?.length === 0 ? 'phone:hidden' : 'phone:w-full phone:border-r-0', 'bg-sidebar phone:bg-canvas')}>
     <div className={cn('flex h-full flex-col phone:w-full', SIDEBAR_WIDTH)}>
     <div className="flex h-[60px] shrink-0 items-start gap-2 pt-4 pr-4 pl-14 phone:mb-2 phone:h-11 phone:items-center phone:px-4 phone:pt-0">
-      <h1 className="m-0 hidden text-[20px]/[26px] font-semibold tracking-[-.02em] text-ink phone:block">Bots</h1>
-      <Tooltip label="New bot"><Button variant="float" size="icon" className="ml-auto" aria-label="New bot" onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip>
+      <h1 className="m-0 hidden text-base font-semibold text-ink phone:block">Bots</h1>
+      <Tooltip label="New bot"><Button variant={phone ? 'float' : 'ghost'} size="icon" className="ml-auto" aria-label="New bot" onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip>
     </div>
     <div className="max-h-[25%] overflow-y-auto">
       {all.map(({ agent: bot }) => {
@@ -146,7 +148,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
     </div>
     <RowFeedback value={report}>
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <nav ref={edges.ref} aria-label="Bots" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-3 phone:px-3 pointer-coarse:overscroll-y-contain pointer-coarse:select-none', edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px,#000_calc(100%-48px),transparent)]', edges.top && !edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px)]', !edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]')}>
+      <nav ref={edges.ref} aria-label="Bots" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-3 phone:px-3 pointer-coarse:overscroll-y-contain pointer-coarse:select-none', fade)}>
         {/* A short list still needs a scroll range for native edge bounce. */}
         <div className="flex shrink-0 flex-col gap-1 pointer-coarse:min-h-[calc(100%+1px)]">
           {retry && <div role="alert" className="px-3 py-2 text-sm">Couldn’t load the list. <Button variant="link" onClick={retry}>Try again</Button></div>}
@@ -162,10 +164,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
           {loose.map((contact) => <BotRow key={contact.agent.id} size={phone ? 40 : 32} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
         </div>
       </nav>
-      {edges.next && <Press onClick={() => edges.next?.scrollIntoView({ block: 'center', behavior: instantMotion() ? 'instant' : 'smooth' })}
-        className="absolute bottom-2 left-1/2 flex h-[30px] phone:h-11 -translate-x-1/2 items-center gap-1.5 rounded-full bg-unread pr-3 pl-2.5 text-caption font-medium text-white shadow-[0_2px_6px_-2px_#1680f359] hover:bg-unread">
-        <I icon={ArrowDown02Icon} size={14} />More unreads
-      </Press>}
+      {edges.next && <Button variant="secondary" size="sm" className="mx-auto mt-2" onClick={() => edges.next?.scrollIntoView({ block: 'center', behavior: instantMotion() ? 'instant' : 'smooth' })}><Dot tone="unread" size={8} />More unreads</Button>}
     </div>
     </RowFeedback>
     <footer className="flex shrink-0 items-center gap-1.5 p-4 phone:pt-3">
@@ -178,10 +177,10 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
 
 function RailBot({ contact, board, active }: { contact: Contact; board: LiveBotBoard | undefined; active: boolean }) {
   const { agent: bot } = contact
-  const { line, pose, unread } = stateOf({ contact, board })
+  const { line, pose, busy, unread } = stateOf({ contact, board })
   return <HoverCard offset={8} card={<RailCard face={<Face bot={bot} state={pose} size={24} snug still />} name={bot.name} access={accessOf(bot)} line={line} />}>
-    <a data-bot-row data-avatar-hover href={contact.href} aria-label={pose === 'idle' ? bot.name : bot.name + ' · ' + statusLabel(bot, pose)} aria-current={active ? 'page' : undefined}
-      className={cn('relative grid size-12 shrink-0 place-items-center rounded-xl hover:bg-hover focus-visible:bg-hover', active && 'bg-picked hover:bg-picked')}><SidebarFace bot={bot} pose={pose} size={32} />
+    <a data-bot-row data-avatar-hover href={contact.href} aria-label={pose === 'idle' ? bot.name : bot.name + ' · ' + statusLabels[pose]} aria-current={active ? 'page' : undefined}
+      className={cn('relative grid size-12 shrink-0 place-items-center rounded-lg hover:bg-hover focus-visible:bg-hover', active && 'bg-picked hover:bg-picked')}><SidebarFace bot={bot} pose={pose} busy={busy} size={32} />
       {unread && !active && <UnreadDot className="absolute right-1 bottom-1 ring-2 ring-sidebar" />}
     </a>
   </HoverCard>
@@ -224,63 +223,62 @@ function useEdges() {
 export function FooterLinks({ wideInbox = false }: { wideInbox?: boolean }) {
   const count = useInboxCount()
   const path = usePath()
-  const apps = useOpen() === 'team-apps'
+  const phone = useMedia(PHONE)
   return <>
-    <FooterLink href={INBOX_PATH} label={count ? `Inbox · ${count}` : 'Inbox'} icon={InboxIcon} active={path.startsWith(INBOX_PATH)} dot={count > 0} text={wideInbox ? 'Inbox' : undefined} />
-    <FooterLink href="/work" label="Work" icon={KanbanIcon} active={path.startsWith('/work') && !apps} />
-    <FooterLink href={path + '?open=team-apps'} label="Team apps" icon={GridViewIcon} active={apps} />
-    <FooterLink href="/settings/general" label="Organization settings" icon={Settings02Icon} active={path.startsWith('/settings/general')} />
+    <FooterLink href={INBOX_PATH} label={count ? `Inbox · ${count}` : 'Inbox'} icon={InboxIcon} active={path.startsWith(INBOX_PATH)} dot={count > 0} text={wideInbox && <>Inbox{count > 0 && <span className="text-mute tabular-nums">{count}</span>}</>} />
+    <FooterLink href="/apps" label="Apps" icon={GridViewIcon} active={path.startsWith('/apps')} />
+    <FooterLink href={phone ? '/settings' : '/settings/general'} label="Settings" icon={Settings02Icon} active={path.startsWith('/settings/general')} />
   </>
 }
 
-function FooterLink({ href, label, icon, active, dot, text }: { href: string; label: string; icon: IconSvgElement; active: boolean; dot?: boolean; text?: string }) {
-  return <Tooltip label={label}><Button variant="float" size={text ? 'default' : 'icon'} href={href} aria-label={label} aria-current={active ? 'page' : undefined} className={cn(active && 'bg-picked', text && 'min-w-0 flex-1 px-1 phone:px-1')}>
-    <I icon={icon} size={17} />
+function FooterLink({ href, label, icon, active, dot, text }: { href: string; label: string; icon: IconSvgElement; active: boolean; dot?: boolean; text?: ReactNode }) {
+  const phone = useMedia(PHONE)
+  return <Tooltip label={label}><Button variant={phone ? 'float' : 'ghost'} size={text ? 'default' : 'icon'} href={href} aria-label={label} aria-current={active ? 'page' : undefined} className={cn(active && 'bg-picked', text && 'min-w-0 flex-1 px-1 phone:px-1')}>
+    <span className="relative grid"><I icon={icon} size={17} />{dot && <i aria-hidden className="absolute -top-1 -right-1 size-2 rounded-full bg-wait shadow-[0_0_0_1.5px_var(--sidebar)]" />}</span>
     {text}
-    {dot && <i aria-hidden className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-fail shadow-[0_0_0_1.5px_var(--sidebar)]" />}
   </Button></Tooltip>
 }
 
 const statusMarks = { idle: null, thinking: 'working', working: 'working', waiting: 'needs', sleep: 'stopped' } as const
+const statusLabels = { idle: '', thinking: 'Thinking', working: 'Working', waiting: 'Your turn', sleep: 'Paused' }
 type SidebarPose = keyof typeof statusMarks
-
-function statusLabel(bot: Bot, pose: SidebarPose) {
-  if (pose === 'sleep') return { paused: 'Paused', stopped: 'Stopped', missing: 'Missing', running: 'Asleep' }[bot.status]
-  return { idle: '', thinking: 'Thinking', working: 'Working', waiting: 'Your turn' }[pose]
-}
 
 const faceSlots = { 32: 'size-8', 40: 'size-10', 56: 'size-14' }
 
-function SidebarFace({ bot, size, pose }: { bot: Bot; size: keyof typeof faceSlots; pose: SidebarPose }) {
+function SidebarFace({ bot, size, pose, busy }: { bot: Bot; size: keyof typeof faceSlots; pose: SidebarPose; busy: boolean }) {
   const mark = statusMarks[pose]
   const needs = mark === 'needs'
   const enlarge = size === 40
   return <span className={cn('relative flex items-center justify-center', faceSlots[size])}>
-    <Face bot={bot} state={needs ? 'idle' : pose} still size={enlarge ? Math.round(size * 1.12) : size} className="shrink-0" snug={enlarge} label={statusLabel(bot, pose) || undefined} />
-    {mark === 'working' ? <i aria-hidden className={cn(
-      'absolute size-2.5 rounded-full bg-pass ring-2 ring-sidebar phone:size-3 phone:border-2 phone:border-mute phone:border-t-transparent phone:bg-canvas phone:ring-canvas phone:motion-safe:animate-spin-slow',
+    <Face bot={bot} state={needs ? 'idle' : pose} still={mark !== 'working'} size={enlarge ? Math.round(size * 1.12) : size} className="shrink-0" snug={enlarge} label={statusLabels[pose] || undefined} />
+    {busy && <i aria-hidden className={cn(
+      'absolute size-3 rounded-full border-2 border-mute border-t-transparent motion-safe:animate-spin-slow',
       size === 56 ? 'bottom-0 left-0' : '-bottom-0.5 -left-0.5',
-    )} /> : mark && <span aria-hidden className={cn('absolute -top-1 -right-1 rounded-full bg-sidebar p-0.5 phone:bg-canvas', !needs && 'motion-safe:hidden')}>
+    )} />}
+    {mark && mark !== 'working' && <span aria-hidden className={cn('absolute -top-1 -right-1 rounded-full bg-sidebar p-0.5 phone:bg-canvas', !needs && 'motion-safe:hidden')}>
       <StatusMark mark={mark} size={13} />
     </span>}
   </span>
 }
 
 function stateOf({ contact, board }: { contact: Contact; board: LiveBotBoard | undefined }) {
-  const waiting = board?.activity === 'waiting' || contact.threads.some((each) => each.waiting || each.status === 'needs')
+  const waiting = board?.waiting || contact.main?.status === 'needs' || contact.threads.some((each) => each.waiting)
   const running = contact.working
   const { pose, step } = poseOf({ status: contact.agent.status, board, waiting })
-  const shown: SidebarPose = running && pose !== 'thinking' ? 'working' : pose
-  const line = step || statusLabel(contact.agent, shown) || contact.preview
-  return { pose: shown, unread: waiting || contact.threads.some(unread), line }
+  const working: SidebarPose = running && pose !== 'thinking' ? 'working' : pose
+  const shown: SidebarPose = waiting ? 'waiting' : working
+  const line = (!waiting && step) || statusLabels[shown] || contact.preview
+  const { main } = contact
+  const news = !!main && !main.waiting && main.status !== 'needs' && unread(main)
+  return { pose: shown, busy: !!running || statusMarks[shown] === 'working', unread: news, line }
 }
 
 function Tile({ contact, board, active }: { contact: Contact; board: LiveBotBoard | undefined; active: boolean }) {
   const { agent: bot } = contact
-  const { pose, unread: news, line } = stateOf({ contact, board })
+  const { pose, busy, unread: news, line } = stateOf({ contact, board })
   const dot = news && !active
   const trouble = troubleOf(bot)
-  return <div className={cn('row group/bot relative flex w-[calc((100%-1rem)/3)] min-w-0 items-end justify-center rounded-[10px] has-[[data-popup-open]]:bg-picked hover:bg-hover', active && 'bg-picked hover:bg-picked')}>
+  return <div className={cn('row group/bot relative flex w-[calc((100%-1rem)/3)] min-w-0 items-end justify-center rounded-lg has-[[data-popup-open]]:bg-picked hover:bg-hover', active && 'bg-picked hover:bg-picked')}>
     <RowMenu bot={bot} href={contact.href}><HoverCard offset={8} card={<>
       <span className="flex min-w-0 items-center gap-2">
         <span className="relative flex shrink-0"><Face bot={bot} state={pose} size={20} still />{dot && <i aria-hidden className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-unread shadow-[0_0_0_1.5px_var(--card)]" />}</span>
@@ -291,7 +289,7 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveBotBoar
       <a data-avatar-hover href={contact.href} aria-current={active ? 'page' : undefined} data-unread={dot || undefined} title={trouble}
         className="flex min-w-0 justify-center px-2 pt-18 text-ink no-underline after:absolute after:inset-0 phone:w-full">
         <span className="absolute top-3 left-1/2 grid size-14 -translate-x-1/2 place-items-center">
-          <SidebarFace bot={bot} pose={pose} size={56} />
+          <SidebarFace bot={bot} pose={pose} busy={busy} size={56} />
           {dot && <UnreadDot size={12} className="absolute right-0.5 bottom-0.5" />}
         </span>
         <span className="block max-w-full truncate text-center text-caption/6 text-ink phone:py-1.5">{bot.name}</span>
@@ -303,11 +301,11 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveBotBoar
 
 function BotRow({ contact, board, active, size }: { size: 32 | 40; contact: Contact; board: LiveBotBoard | undefined; active: boolean }) {
   const { agent: bot } = contact
-  const { pose, unread: news } = stateOf({ contact, board })
+  const { pose, busy, unread: news } = stateOf({ contact, board })
   const trouble = troubleOf(bot)
-  return <div data-bot-row className={cn('row group/bot flex shrink-0 items-center rounded-lg has-[[data-popup-open]]:bg-picked hover:bg-hover', active && 'bg-picked hover:bg-picked')}>
+  return <div data-bot-row className={cn('row group/bot relative flex shrink-0 items-center rounded-lg has-[[data-popup-open]]:bg-picked hover:bg-hover', active && 'bg-picked hover:bg-picked')}>
     <RowMenu bot={bot} href={contact.href}><ConvoRow data-avatar-hover href={contact.href} active={active} unread={news && !active} title={trouble || bot.name}
-      face={<SidebarFace bot={bot} pose={pose} size={size} />}
+      face={<SidebarFace bot={bot} pose={pose} busy={busy} size={size} />}
       name={bot.name} /></RowMenu>
     <SidebarAccess bot={bot} />
   </div>
@@ -332,7 +330,7 @@ function RowMenu({ bot, href, children }: { bot: Bot; href: string; children: Re
       const template = await share.mutateAsync(bot)
       report(bot.id, { template: template.id })
     } catch {
-      report(bot.id, { error: `Couldn’t share ${bot.name}. Check Templates and try again.` })
+      report(bot.id, { error: `Couldn’t share ${bot.name}. Check New bot, then try again.` })
     }
   }
   const [deleting, setDeleting] = useState(false)
@@ -350,7 +348,7 @@ function RowMenu({ bot, href, children }: { bot: Bot; href: string; children: Re
       <DialogHead title={bot.name} subtitle={accessOf(bot)} onClose={() => setAccess(false)} />
       <div className="px-5 pb-4 text-sm"><AccessDetails bot={bot} /></div>
     </Dialog>}
-    <ConfirmDialog open={deleting} onOpenChange={setDeleting} question={`Delete ${bot.name}?`} detail="Its chats and skills go with it." action="Delete" failure="Couldn’t delete this bot. Check the bot list and try again." onConfirm={() => remove.mutateAsync()} />
+    <ConfirmDialog open={deleting} onOpenChange={setDeleting} question={`Delete ${bot.name}?`} detail="Its chats and skills go with it." action="Delete" onConfirm={() => remove.mutate()} />
   </>
 }
 

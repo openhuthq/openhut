@@ -1,13 +1,11 @@
-import { DialogTitle } from '@/components/ui/dialog'
 import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { AiMagicIcon, Search01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { AiMagicIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { ProviderBots } from './provider-bots'
 import { KEY_MESSAGE, PROVIDERS, ProviderId, providerInfo, type Provider, type ProviderModel } from '@openhut/common/models/provider.ts'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CopyButton } from '@/components/copy-button'
@@ -20,6 +18,7 @@ import { Bone, SettingsSkeleton, Section, ListNote, Row, Rows, Hint } from '@/co
 import { Busy, Status } from '@/components/status'
 import { I } from '@/components/ui/icon'
 import { DialogCard, InWindow, SetupSheet } from '@/components/window'
+import { cn } from '@/lib/utils'
 import { ModelPicker } from '@/components/model-picker'
 import { useIsAdmin, useMe } from '@/db/people'
 import { useConfirming } from '@/components/confirm-button'
@@ -105,13 +104,13 @@ function ClaudeLimits() {
   const admin = useAdmin()
   const testModel = admin.data?.seat.mode === 'test'
   const usage = useSeatUsage(!!admin.data && !testModel && admin.data.seat.set)
-  if (!allowed || admin.isError) return <>Only an admin can see this plan’s limits.</>
+  if (!allowed || admin.isError) return <>Only an admin can see this plan’s limits</>
   const loading = admin.isPending || usage.isLoading
-  const empty = loading ? <Bone>Resets at 14:00</Bone> : 'Shows after a bot’s next Claude reply'
-  return <div className="grid grid-cols-2 gap-6 text-caption text-ink max-[840px]:grid-cols-1 max-[840px]:gap-3 phone:text-[15px]" aria-busy={loading}>
+  if (!loading && !usage.data?.windows.length) return <>Limits show after the next Claude reply</>
+  return <div className="grid grid-cols-2 gap-6 text-caption text-ink max-[840px]:grid-cols-1 max-[840px]:gap-3" aria-busy={loading}>
     {(['five_hour', 'seven_day'] as const).map((kind) => {
       const limit = usage.data?.windows.find((each) => each.kind === kind)
-      return <UsageMeter key={kind} label={LIMITS[kind]} percent={limit?.percent} note={limit?.resetsAt ? resetLabel(limit.resetsAt) : empty} />
+      return <UsageMeter key={kind} label={LIMITS[kind]} percent={limit?.percent} note={limit?.resetsAt ? resetLabel(limit.resetsAt) : loading && <Bone>Resets at 14:00</Bone>} />
     })}
   </div>
 }
@@ -124,15 +123,15 @@ function notesOf({ provider, testModel }: { provider: Provider; testModel: boole
 
 function ProviderRow({ editable, provider, note, lead }: { editable: boolean; provider: Provider; note: string; lead: boolean }) {
   const subscription = provider.kind === 'subscription'
-  return <div className="border-b border-hair last:border-0 phone:border-0">
+  return <div>
     <Row icon={<Glyph name={provider.id} size={20} />} title={<span className="phone:whitespace-normal phone:wrap-anywhere">{providerInfo(provider.id).short}</span>}
       note={provider.connected ? <ProviderBots id={provider.id} fallback={note} /> : note}>
       {provider.connected && <span className="phone:hidden"><Status tone="on">{subscription ? 'Signed in' : 'Connected'}</Status></span>}
       {editable && (provider.connected
-        ? <Button tint size="sm" variant="ghost" data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id) }}>Manage</Button>
-        : <Button tint size="sm" variant={lead ? 'default' : 'ghost'} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id === 'claude' ? 'seat' : provider.id) }}>{subscription ? 'Sign in' : 'Add key'}</Button>)}
+        ? <Button size="sm" variant="ghost" data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id) }}>Manage</Button>
+        : <Button size="sm" variant={lead ? 'default' : 'ghost'} data-provider={provider.id} onClick={() => { returningTo = provider.id; open(provider.id === 'claude' ? 'seat' : provider.id) }}>{subscription ? 'Sign in' : 'Add key'}</Button>)}
     </Row>
-    {provider.connected && provider.id === 'claude' && <div className="pr-3 pb-4 pl-12 text-caption text-mute phone:px-4"><ClaudeLimits /></div>}
+    {provider.connected && provider.id === 'claude' && <div className="pr-2.5 pb-3 pl-[46px] text-caption text-mute phone:pr-4 phone:pb-4 phone:pl-13"><ClaudeLimits /></div>}
   </div>
 }
 
@@ -168,9 +167,8 @@ function ProviderStep({ id }: { id: ProviderId }) {
       ? <Manage provider={provider} notice={connected === id ? foundNotice({ provider }) : ''} clearNotice={clearNotice} />
       : providers.isPending ? <SettingsSkeleton count={2} /> : providers.error ? <LoadError of={providers} /> : <ErrorNote message="This model provider is unavailable." />
     // A provider opened from a bot picker can already be connected by the time it loads.
-    if (!phone && !inWindow) return <DialogCard onClose={() => leave(id)} className="max-h-[calc(100vh-48px)] w-[640px] gap-0 overflow-hidden p-0">
-      <PageHeader as={DialogTitle} title={title} className="mt-3" trailing={<DesktopNav onClick={() => leave(id)} />} />
-      {body}
+    if (!phone && !inWindow) return <DialogCard title={title} onClose={() => leave(id)} className="max-h-[calc(100vh-48px)] w-[640px] overflow-hidden pb-0">
+      <div className="-mx-5 flex min-h-0 flex-col">{body}</div>
     </DialogCard>
     return <><StepTitle id={id}>{title}</StepTitle>{body}</>
   }
@@ -208,7 +206,7 @@ function useStepBack(id: ProviderId) {
 function StepTitle({ id, children }: { id: ProviderId; children: string }) {
   const back = useStepBack(id)
   if (useMedia(PHONE)) return <PhoneTitle back={backOf(id)} title={children} onBack={back} />
-  return <PageHeader title={children} className="mt-[26px] min-h-8 pr-14 pl-[26px]"
+  return <PageHeader title={children} className="mt-8 min-h-8 pl-11 max-[840px]:pl-6"
     leading={<DesktopNav back label={`Back to ${backOf(id)}`} onClick={back} />} />
 }
 
@@ -246,14 +244,14 @@ function CodexSignInStep({ onSignedIn }: { onSignedIn: () => void }) {
   const cancel = useStepBack('codex')
   const { signIn, error, restart } = useCodexSignIn(onSignedIn)
   return <SetupSheet brand="codex" title="ChatGPT" blurb="Sign in with your ChatGPT plan. One for this whole install." error={error?.message} onClose={cancel}
-    foot={<><Button variant="ghost" onClick={cancel}>Cancel</Button>{error && <Button onClick={restart}>Start again</Button>}</>}>
+    foot={<><Button data-cancel variant="secondary" onClick={cancel}>Cancel</Button>{error && <Button onClick={restart}>Start again</Button>}</>}>
     <p className="m-0 text-caption text-mute">{PLAN_LIMITS}</p>
     <div className="flex items-center gap-3 rounded-lg bg-sidebar py-3 pr-3 pl-4">
       <span className="flex-1 font-mono text-[24px] tracking-[.08em]" aria-label="Sign-in code">{signIn?.userCode ?? '····-····'}</span>
       {signIn && <CopyButton text={signIn.userCode} label="Copy" variant="ghost" />}
     </div>
     {signIn && <Button size="block" href={signIn.url} target="_blank" rel="noreferrer">Sign in with ChatGPT</Button>}
-    {!error && <span className="inline-flex items-center gap-2 text-caption text-mute"><Spinner />{signIn ? 'Enter the code above, then come back.' : 'Getting a code…'}</span>}
+    {!error && <span className="text-caption text-mute">{signIn ? 'Enter the code above, then come back.' : 'Getting a code…'}</span>}
   </SetupSheet>
 }
 
@@ -295,7 +293,7 @@ function AntigravitySignInStep({ onSignedIn }: { onSignedIn: () => void }) {
       {complete.isPending ? <Busy label="Connecting…" /> : <Button type="submit">Connect</Button>}
     </>
     : <>
-      <Button variant="ghost" onClick={cancel}>Cancel</Button>
+      <Button data-cancel variant="secondary" onClick={cancel}>Cancel</Button>
       {start.error && <Button onClick={() => start.mutate()}>Start again</Button>}
     </>
   return <SetupSheet brand="antigravity" title="Antigravity" blurb={blurb} error={start.error?.message} onClose={cancel}
@@ -306,12 +304,12 @@ function AntigravitySignInStep({ onSignedIn }: { onSignedIn: () => void }) {
     foot={foot}>
     {!opened && !start.error && (signIn?.url
       ? <Button size="block" href={signIn.url} target="_blank" rel="noreferrer" onClick={() => setTimeout(() => setOpened(true), 0)}>Sign in with Google</Button>
-      : <span className="inline-flex items-center gap-2 text-caption text-mute"><Spinner />Getting ready…</span>)}
+      : <span className="text-caption text-mute">Getting ready…</span>)}
     {opened && <>
       <Field label="Code or URL" strong error={complete.error?.message}>
-        {(control) => <Input {...control} ref={code} mono name="code" required minLength={10} maxLength={4096} autoComplete="off" spellCheck={false} aria-label="Code from Google" placeholder="Paste the code or page URL" className="phone:h-11 phone:shrink-0 phone:text-[16px]" autoFocus={!phone} onInput={() => { setPicked(false); complete.reset() }} />}
+        {(control) => <Input {...control} ref={code} mono name="code" required minLength={10} maxLength={4096} autoComplete="off" spellCheck={false} aria-label="Code from Google" placeholder="Paste the code or page URL" autoFocus={!phone} onInput={() => { setPicked(false); complete.reset() }} />}
       </Field>
-      {picked && <p className="m-0 -mt-2 text-xs text-mute">Pasted from clipboard.</p>}
+      {picked && <p className="m-0 -mt-2 text-xs text-mute">Pasted from clipboard</p>}
       {signIn?.url && <Button variant="quiet" size="text" className="w-fit" href={signIn.url} target="_blank" rel="noreferrer">Reopen Google</Button>}
     </>}
   </SetupSheet>
@@ -362,6 +360,8 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
   const visible = query.trim() || all ? shown : shown.slice(0, FIRST_SHOWN)
   const updated = updatedAgo(provider.updatedAt)
   const phone = useMedia(PHONE)
+  const inWindow = useContext(InWindow)
+  const summary = confirming || provider.keyHint || updated || !keepsSignedIn
   const metadata = <>{provider.keyHint && <span className="font-mono">{provider.keyHint}</span>}{provider.keyHint && updated && ' · '}{updated && `updated ${updated}`}</>
   const question = `${off}${subscription ? ' of' : ''} ${info.short}?`
   const actions = confirming
@@ -373,36 +373,33 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
       {!fixed && <Button size="sm" variant="ghost" disabled={refresh.isPending} onClick={() => { clearNotice(); refresh.mutate(provider.id) }}>{refresh.isPending ? 'Refreshing…' : 'Refresh models'}</Button>}
       {!keepsSignedIn && <Button size="sm" ref={confirmFocus} variant="destructive-ghost" onClick={() => setConfirming(true)}>{off}</Button>}
     </>
-  return <div className="no-scrollbar fade-b flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-6 pt-[18px] pb-10 phone:gap-3 phone:px-4 phone:pt-0 phone:pb-6">
-    {!phone ? <div ref={box}><Rows>
+  return <div className={cn('no-scrollbar fade-b flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-2.5 pt-[18px] pb-10 phone:gap-3 phone:px-4 phone:pt-0 phone:pb-6', inWindow && !phone && 'px-10 max-[840px]:px-5')}>
+    {summary && (!phone ? <div ref={box}><Rows>
       <Row wide={!fixed || confirming} icon={<Glyph name={provider.id} size={20} />} title={confirming ? question : provider.name}
         note={confirming ? effect : metadata}>
         {actions}
       </Row>
-    </Rows></div> : (confirming || provider.keyHint || updated || !keepsSignedIn) && <div ref={box} className="flex flex-wrap items-center gap-2 px-2.5 phone:px-0">
+    </Rows></div> : <div ref={box} className="flex flex-wrap items-center gap-2 px-2.5 phone:px-0">
       {(confirming || provider.keyHint || updated) && <div className="min-w-0 flex-auto basis-48 text-caption wrap-anywhere text-mute">
         {confirming ? <><div className="text-sm font-medium text-ink">{question}</div>{effect}</> : metadata}
       </div>}
       <div className="flex flex-wrap gap-2 empty:hidden">{actions}</div>
-    </div>}
+    </div>)}
     <Feedback error={disconnect.error} message="Couldn’t confirm the disconnection. Check the provider and try again." />
     <Feedback error={refresh.error} message="Couldn’t get the latest models. Try Refresh models again." />
-    {notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-caption text-body"><I icon={Tick02Icon} size={16} className="text-success-foreground" />{notice}</p>}
-    {refresh.isSuccess && !notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-caption text-body"><I icon={Tick02Icon} size={16} className="text-success-foreground" />Up to date. {plural({ count: provider.models.length, one: 'model', many: 'models' })}.</p>}
+    {notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-caption text-body phone:px-4"><I icon={Tick02Icon} size={16} className="text-pass" />{notice}</p>}
+    {refresh.isSuccess && !notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-caption text-body phone:px-4"><I icon={Tick02Icon} size={16} className="text-pass" />Up to date. {plural({ count: provider.models.length, one: 'model', many: 'models' })}.</p>}
     <div ref={modelList} className="flex flex-col gap-1">
-      <div className="flex items-center gap-2">
-        <div className="relative min-w-0 flex-1">
-          <I icon={Search01Icon} size={16} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-mute" />
-          <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${plural({ count: provider.models.length, one: 'model', many: 'models' })}`} autoComplete="off" aria-label="Search models" className="h-9 pl-8 phone:h-11 phone:text-[16px]" />
-        </div>
+      <div className="flex items-center gap-2 px-2.5 phone:px-0">
+        <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${plural({ count: provider.models.length, one: 'model', many: 'models' })}`} autoComplete="off" aria-label="Search models" />
         <ToggleGroup className="phone:[&>button]:min-h-11 phone:[&>button]:min-w-11 phone:[&>button]:justify-center" variant={phone ? 'segmented' : undefined} value={only ? 'on' : 'all'} onPick={(value) => setOnly(value === 'on')} aria-label="Filter"><ToggleGroupItem value="all">All</ToggleGroupItem><ToggleGroupItem value="on">On</ToggleGroupItem></ToggleGroup>
       </div>
-      <Hint className="px-2.5 pt-2.5 pb-1">Models you turn off are hidden when you choose a bot’s model.</Hint>
+      <Hint className="px-2.5 pt-2.5 pb-1 phone:px-4">Models you turn off are hidden when you choose a bot’s model.</Hint>
       <Rows>
         {visible.map((model) => <ModelRow key={model.id} provider={provider} model={model} onSwitch={clearStatus} />)}
-        {!shown.length && <p className="m-0 px-2.5 py-1 text-xs text-mute">No models match.</p>}
+        {!shown.length && <p className="m-0 px-2.5 py-1 text-xs text-mute phone:px-4 phone:py-3">No models match.</p>}
       </Rows>
-      {!query.trim() && !all && shown.length > FIRST_SHOWN && <div className="px-2.5 pt-1.5"><Button variant="link" onClick={() => setAll(true)}>Show all {count(shown.length)}</Button></div>}
+      {!query.trim() && !all && shown.length > FIRST_SHOWN && <div className="px-2.5 pt-1.5 phone:px-4"><Button variant="link" onClick={() => setAll(true)}>Show all {count(shown.length)}</Button></div>}
     </div>
   </div>
 }
@@ -481,21 +478,19 @@ function SeatSignIn({ start: prepared, onClose = () => open(), onDone = () => op
     return () => clearInterval(timer)
   }, [waiting, refetch])
   const download = admin.data?.seat.download
-  return <DialogCard phoneTitle="Claude" className="w-[520px]" onClose={onClose}>
+  return <DialogCard title="Claude" className="w-[520px]" onClose={onClose}>
     <form className="contents" onSubmit={(event) => signIn && complete.mutate({ id: signIn.id, code: formValues(event)('code') }, { onSuccess: onDone })}>
-      {!phone && <PageHeader as={DialogTitle} title={<><Glyph name="claude" size={20} />Claude</>}
-        trailing={<DesktopNav onClick={onClose} />} className="mb-0 px-0" />}
       <p className="m-0 text-caption text-body">{opened ? <>Press <b>Authorize</b> on claude.ai, then paste the code here.</> : 'Sign in with your Claude plan. One for this whole install.'}</p>
       <p className="m-0 text-caption text-mute">{PLAN_LIMITS}</p>
       {start.error && <FieldError>{start.error.message}</FieldError>}
       {!opened && !start.error && (signIn?.url
         ? <Button size="block" href={signIn.url} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}>Sign in with Claude</Button>
-        : <span className="inline-flex items-center gap-2 text-caption text-mute"><Spinner />{download ? `Getting Claude Code ready · ${download.total ? Math.floor((download.done / download.total) * 100) : 0}%` : 'Getting ready…'}</span>)}
+        : <span className="text-caption text-mute">{download ? `Getting Claude Code ready · ${download.total ? Math.floor((download.done / download.total) * 100) : 0}%` : 'Getting ready…'}</span>)}
       {opened && <>
-        <Input ref={code} mono name="code" required minLength={10} autoComplete="off" spellCheck={false} aria-label="Code from claude.ai" placeholder="Paste the code from claude.ai" className="phone:h-11 phone:shrink-0 phone:text-[16px]" autoFocus={!phone} onInput={() => setPicked(false)} />
-        {picked && <p className="m-0 -mt-1 text-xs text-mute">Pasted your code from claude.ai.</p>}
+        <Input ref={code} mono name="code" required minLength={10} autoComplete="off" spellCheck={false} aria-label="Code from claude.ai" placeholder="Paste the code from claude.ai" autoFocus={!phone} onInput={() => setPicked(false)} />
+        {picked && <p className="m-0 -mt-1 text-xs text-mute">Pasted from clipboard</p>}
         {complete.error && <FieldError>{complete.error.message}</FieldError>}
-        <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" disabled={complete.isPending}>{complete.isPending ? 'Connecting…' : 'Connect'}</Button></div>
+        <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={complete.isPending}>{complete.isPending ? 'Connecting…' : 'Connect'}</Button></div>
       </>}
     </form>
   </DialogCard>

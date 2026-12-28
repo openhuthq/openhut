@@ -13,7 +13,7 @@ import { asks } from '../../../src/core/asks.ts'
 import { adapters } from '../../../src/plugins/coders/adapters.ts'
 import { runOf, runs } from '../../../src/plugins/coders/run.ts'
 import { delegations } from '../../../src/plugins/delegations/service.ts'
-import { fakeLoop } from '../../helpers/fake-loop.ts'
+import { chatIn, fakeLoop } from '../../helpers/fake-loop.ts'
 import { sleep } from '../../../src/server/bots/sleep.ts'
 import { gatewayServer } from '../../../src/server/gateway/gateway-server.ts'
 import { agentd } from '../../../src/computers/runtime.ts'
@@ -60,7 +60,7 @@ sleep.awake = async () => {}
 adapters.claude.line = ({ threadId, resume }) => `node ${fake} ${threadId} ${resume ? 'resumed' : ''}`
 const woken: string[] = []
 fakeLoop(({ session, text }) => {
-  if (session === BOT) woken.push(text)
+  if (chatIn(session) === BOT) woken.push(text)
   return 'Reviewed the worker report.'
 })
 test.after(() => { gateway.close(); digitalocean?.close() })

@@ -1,4 +1,4 @@
-import { authoritative } from '@/lib/grant-list'
+import { settled } from '@/lib/grant-list'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { ArrowRight01Icon, Cancel01Icon, Edit02Icon, ViewIcon } from '@hugeicons/core-free-icons'
@@ -24,7 +24,7 @@ const KINDS = [
   { key: 'read', label: 'Read', icon: ViewIcon, hue: 'text-hue-blue' },
   { key: 'write', label: 'Write', icon: Edit02Icon, hue: 'text-hue-amber' },
 ] as const
-const BOX = 'flex flex-col overflow-hidden rounded-lg border border-hair [&>*+*]:border-t [&>*+*]:border-hair'
+const BOX = 'flex flex-col overflow-hidden rounded-lg border border-hair phone:border-[0.5px] phone:bg-card [&>*+*]:border-t [&>*+*]:border-hair'
 const ROW = 'flex h-10 min-w-0 items-center gap-2.5 px-2.5'
 
 type Scope = { id: string; name: string; canEdit: boolean }[]
@@ -59,7 +59,7 @@ export function Capabilities({ disabled, connection, bots: granted, marked, titl
       apply: (botId) => set.mutateAsync({ agentId: botId, connectionId: connection.id, tools: plain(names), permission }),
     })
   }
-  const off = disabled || !editable.length || !authoritative(tools) || !perBot.every(authoritative)
+  const off = disabled || !editable.length || !settled(tools) || !perBot.every(settled)
   return <Section flush title={title} action={!granted.length && <span className="font-normal text-mute">Give a bot access first</span>}>
     <Feedback error={failed.length} message={`Couldn’t save permissions for ${failed.map(({ agent: bot }) => bot.name).join(', ')}. Check the settings and try again.`} />
     <div className={BOX}>
@@ -73,7 +73,7 @@ export function Capabilities({ disabled, connection, bots: granted, marked, titl
 
 function Kind({ kind, members, permissionOf, pick, off, open }: { kind: (typeof KINDS)[number]; members: ConnectionTool[]; permissionOf: (names: string[]) => Permission | undefined; pick: (names: string[]) => (permission: Permission) => void; off: boolean; open: boolean }) {
   return <Collapsible defaultOpen={open}>
-    <div className={`${ROW} phone:h-auto phone:flex-col phone:items-stretch phone:gap-1 phone:pb-3`}>
+    <div className={`${ROW} phone:h-auto phone:min-h-13 phone:pr-1 phone:pl-4`}>
       <CollapsibleTrigger className="group/kind flex h-full phone:min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 border-0 bg-transparent p-0 text-left">
         <I icon={ArrowRight01Icon} size={14} className="text-mute [transition:transform_.15s] group-data-panel-open/kind:rotate-90" />
         <I icon={kind.icon} size={16} className={kind.hue} />
@@ -84,7 +84,7 @@ function Kind({ kind, members, permissionOf, pick, off, open }: { kind: (typeof 
     </div>
     <CollapsibleContent>
       <div className="max-h-[248px] overflow-y-auto border-t border-hair bg-tint py-1">
-        {members.map((tool) => <div key={tool.name} className="flex h-8 min-w-0 items-center gap-3 pr-2.5 pl-[58px] phone:h-auto phone:flex-col phone:items-stretch phone:gap-1 phone:py-2 phone:pl-3">
+        {members.map((tool) => <div key={tool.name} className="flex h-8 min-w-0 items-center gap-3 pr-2.5 pl-[58px] phone:h-auto phone:pr-1 phone:pl-4">
           <span className="min-w-0 flex-1 truncate text-caption text-body phone:whitespace-normal phone:wrap-anywhere" title={tool.description}>{tool.label}</span>
           <PermissionPicker compact value={permissionOf([tool.name])} label={tool.label} disabled={off} onPick={pick([tool.name])} />
         </div>)}
@@ -105,7 +105,7 @@ export function Repositories({ disabled, connection }: { disabled?: boolean; con
   const owner = connection.account.split(' · ')[0]
   const list = repos.data?.data ?? []
   const addable = (repos.data?.available ?? []).filter((name) => !list.includes(name))
-  const editable = !disabled && authoritative(repos) && connection.canDelete && !!repos.data?.available.length
+  const editable = !disabled && settled(repos) && connection.canDelete && !!repos.data?.available.length
   return <Section flush title="Repositories" action={repos.data && <span className="flex items-center gap-3 font-normal text-mute">{list.length}
     {editable && addable.length > 0 && <DropdownMenu>
       <DropdownMenuTrigger disabled={change.isPending} className="cursor-pointer border-0 bg-transparent p-0 text-caption text-ink hover:underline phone:min-h-11">Add repository</DropdownMenuTrigger>

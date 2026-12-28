@@ -129,7 +129,7 @@ export function Dialog({ size = 'default', fitVisible, dismissable = true, neste
   else if (layout.detent) content = <div data-dialog-body className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain', className, 'phone:m-0 phone:w-full phone:max-w-none phone:rounded-none phone:shadow-none')}>{children}</div>
   return <DialogPrimitive.Root open disablePointerDismissal={!dismissable} onOpenChange={(open, details) => {
     if (open) return
-    if (details.reason === 'outside-press' && (sharing() || (details.event.target instanceof Element && details.event.target.closest('[data-toasts]')))) return
+    if (details.reason === 'outside-press' && (sharing() || ('detail' in details.event && details.event.detail > 1) || (details.event.target instanceof Element && details.event.target.closest('[data-toasts]')))) return
     if (details.reason === 'escape-key') exit()
     else onClose()
   }}>
@@ -205,7 +205,7 @@ function leaveAfter({ sheet, backdrop, push }: { sheet: HTMLElement | null; back
 }
 
 export function DialogHeader({ className, ...props }: ComponentProps<'div'>) {
-  return <div data-slot="dialog-header" className={cn('flex items-start gap-3 border-b border-hair px-5 py-[18px] phone:pt-0 group-data-[size=confirm]/dialog:border-b-0 group-data-[size=confirm]/dialog:pb-1.5 group-data-[size=sheet]/dialog:border-b-0 group-data-[size=sheet]/dialog:pb-1', className)} {...props} />
+  return <div data-slot="dialog-header" className={cn('flex items-start gap-3 border-b border-hair px-5 py-5 phone:pt-0 group-data-[size=confirm]/dialog:border-b-0 group-data-[size=confirm]/dialog:pb-1.5 group-data-[size=sheet]/dialog:border-b-0 group-data-[size=sheet]/dialog:pb-1', className)} {...props} />
 }
 
 export function DialogTitle({ className, ...props }: ComponentProps<typeof DialogPrimitive.Title>) {
@@ -217,9 +217,11 @@ export function DialogDescription({ className, ...props }: ComponentProps<typeof
 }
 
 export function DialogHead({ title, subtitle, onClose }: { title: string; subtitle?: ReactNode; onClose?: () => void }) {
+  const phone = useMedia(PHONE)
   return <DialogHeader className="flex-col gap-0">
-    <PageHeader as={DialogTitle} title={title} className="mb-0 min-h-0 w-full px-0"
-      trailing={onClose && <DesktopNav onClick={onClose} />} />
+    <PageHeader as={DialogTitle} title={title} className="mb-0 min-h-0 w-full px-0 phone:min-h-11"
+      leading={phone && onClose && <PhoneNav onClick={onClose} />}
+      trailing={!phone && onClose && <DesktopNav onClick={onClose} />} />
     {subtitle && <DialogDescription className="phone:w-full phone:text-center">{subtitle}</DialogDescription>}
   </DialogHeader>
 }

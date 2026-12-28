@@ -327,7 +327,7 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
   const left = computerId !== undefined && found.row.computer_id !== null && computerId !== found.row.computer_id
   await db.updateTable('agent').set((eb) => ({
     ...left && { token_epoch: eb('token_epoch', '+', 1) },
-    name: value.name, instructions: value.instructions, soul: value.soul, face: value.face, summary: value.summary ?? '', featured: value.featured, auto_archive_days: value.autoArchiveDays,
+    name: value.name, instructions: value.instructions, soul: value.soul, face: value.face, summary: value.summary ?? '', featured: value.featured,
     shared: !personal, ...model && { model }, ...effort && { effort }, ...computerId !== undefined && { computer_id: computerId }, ...codeExecution !== undefined && { code_execution: codeExecution }, ...browser !== undefined && { web_browser: browser }, ...coders && { coders: [...new Set(coders)] },
   })).where('id', '=', id).execute()
   if (access) await setAccess({ id, ...access })
@@ -434,7 +434,7 @@ async function factsFor(rows: BotRow[]): Promise<BotFacts[]> {
   const emails = ({ id, kind }: { id: string; kind: 'use' | 'sidebar' }) => access.filter((each) => each.agent_id === id && each.kind === kind).flatMap((each) => email.get(each.member_id) ?? [])
   return rows.map((row) => ({
     id: row.id, owner: email.get(row.owner_id) ?? '', personal: !row.shared, row,
-    value: { name: row.name, instructions: row.instructions, soul: row.soul, face: row.face, autoArchiveDays: row.auto_archive_days, ...row.summary && { summary: row.summary }, featured: row.featured, createdAt: new Date(row.created_at).toISOString() },
+    value: { name: row.name, instructions: row.instructions, soul: row.soul, face: row.face, ...row.summary && { summary: row.summary }, featured: row.featured, createdAt: new Date(row.created_at).toISOString() },
     control: {
       model: row.model, codeExecution: row.code_execution, browser: row.web_browser, coders: row.coders as Coder[],
       grants: grants.filter((each) => each.agent_id === row.id).map((each) => ({ connection: each.connection_id, at: new Date(each.created_at).toISOString() })),
@@ -478,7 +478,7 @@ async function botOf({ facts, actor, states }: { facts: BotFacts; actor: Caller;
     status: statusOf(states?.[facts.id]), health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), featured: value.featured, discordUserId, net: row.net,
     instructions: value.instructions, soul: value.soul, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, coders: control?.coders ?? [], face: value.face, canEdit: mayEdit({ facts, actor }),
     changedBy: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,
-    canManage: mayEdit({ facts, actor }), ...apply.state(facts.id), autoArchiveDays: value.autoArchiveDays, createdAt: value.createdAt,
+    canManage: mayEdit({ facts, actor }), ...apply.state(facts.id), createdAt: value.createdAt,
   }
 }
 

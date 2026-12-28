@@ -25,25 +25,26 @@ const MAX_HOPS = 3
 const MAX_TRIES = 3
 const SWEEP_MS = 5 * 60_000
 const LEARN_AFTER_MS = 5_000
-export const STOPPED_HOPS = 'Stopped after 3 hand-offs between bots. Tag a bot to keep going.'
+export const STOPPED_HOPS = 'The bots passed this around 3 times, so OpenHut stopped it. Ask again to continue.'
 
 export const unreachedNote = (names: string[]): string => `Couldn't pass this to ${names.join(' and ')}. ${names.length > 1 ? 'They aren\'t' : 'It isn\'t'} shared with the team, so ${names.length > 1 ? 'they' : 'it'} can't be reached from here.`
 
 export const retryable = (err: unknown): boolean => !(err instanceof HttpError && err.status === 502)
 
-const turn = durable<{ threadId: string; agentId?: string }>('chat-turn', 'latest', async ({ threadId, agentId: botId }, { last, attempt }) => {
+const turn = durable<{ threadId: string; agentId?: string; background?: boolean }>('chat-turn', 'latest', async ({ threadId, agentId: botId, background }, { last, attempt }) => {
   const early = await threadService.replies({ threadId }) === 0
   if (early) await naming.send(threadId, { threadId })
   const typing = await discordBots.typing({ threadId, botId })
-  const { saved, retryIn } = await threadService.answer({ threadId, botId, final: last || attempt >= MAX_TRIES - 1 }).catch((err: unknown) => {
+  const { saved, messageId, retryIn } = await threadService.answer({ threadId, botId, background, final: last || attempt >= MAX_TRIES - 1 }).catch((err: unknown) => {
     if (retryable(err)) throw err
     log.warn({ event: 'chat.not_answering', thread: threadId, agent: botId, error: messageOf(err) })
-    return { saved: true, retryIn: undefined }
+    return { saved: true, messageId: undefined, retryIn: undefined }
   }).finally(typing)
   if (retryIn) setTimeout(() => void chat.flush(threadId).catch((err: unknown) => log.warn({ event: 'chat.retry_failed', thread: threadId, error: messageOf(err) })), retryIn).unref()
   if (saved && !early && await threadService.replies({ threadId }) === 1) await naming.send(threadId, { threadId })
   if (saved) await learning.send(threadId, { threadId }, { afterMs: LEARN_AFTER_MS })
-  if (saved) emit({ name: 'reply.saved', target: { type: 'thread', id: threadId } })
+  if (saved) emit({ name: 'reply.saved', target: { type: 'thread', id: threadId }, properties: { messageId } })
+  await threadService.tellMain(threadId)
   if (saved) await chat.flush(threadId)
 })
 
@@ -107,6 +108,7 @@ const handoff = durable<{ threadId: string; messageId: string }>('chat-handoff',
   if (!startedIn) await threadService.updateMetadata({ threadId, messageId, change: (each) => ({ ...each, handoff: 'done', ...to.length && { to } }) })
   log.info({ event: 'chat.handoff', thread: threadId, from, to, unreached, stopped, halted, startedIn })
   if (startedIn) await naming.send(startedIn, { threadId: startedIn })
+  await threadService.tellMain(threadId)
   await chat.flush(startedIn ?? threadId)
 })
 
@@ -132,7 +134,7 @@ export const chat = {
   async send({ botId, place, text, card }: { botId: string; place: ThreadPlace; text: string; card?: CardSpec }): Promise<string> {
     const threadId = await threadService.placeThread({ botId, place })
     const messageId = await threadService.post({ threadId, botId, text, card })
-    emit({ name: 'reply.saved', target: { type: 'thread', id: threadId } })
+    emit({ name: 'reply.saved', target: { type: 'thread', id: threadId }, properties: { messageId } })
     await chat.flush(threadId)
     return messageId
   },
@@ -149,9 +151,14 @@ export const chat = {
     const outstanding = await threadService.outstanding(threadId)
     for (const messageId of outstanding.deliver) await deliver.send(threadId, { threadId, messageId })
     for (const messageId of outstanding.handoff) await handoff.send(threadId, { threadId, messageId })
-    if (!outstanding.agents.length || await runs.answer(threadId)) return
-    const known = await db.selectFrom('agent').select('id').where('id', 'in', outstanding.agents).execute()
-    for (const { id } of known) await turn.send(`${threadId}:${id}`, { threadId, agentId: id })
+    if (outstanding.agents.length && !await runs.answer(threadId)) {
+      const known = await db.selectFrom('agent').select('id').where('id', 'in', outstanding.agents).execute()
+      for (const { id } of known) {
+        await threadService.steer({ threadId, botId: id })
+        await turn.send(`${threadId}:${id}`, { threadId, agentId: id })
+      }
+    }
+    if (outstanding.background) await turn.send(`${threadId}:background`, { threadId, background: true })
   },
 }
 

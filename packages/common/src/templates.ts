@@ -10,7 +10,7 @@ export const TeamTemplate = z.object({
   face: z.nullable(z.string()),
   summary: z.string(),
   instructions: z.string(),
-  apps: z.array(ConnectionKind),
+  connections: z.array(ConnectionKind),
   sharedBy: z.string(),
   canRemove: z.boolean(),
   createdAt: Timestamp,

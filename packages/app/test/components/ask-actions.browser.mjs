@@ -58,7 +58,7 @@ try {
       await checkLayout()
       if (scenario === 'email') {
         const labels = await page.locator('[data-answers] button').allTextContents()
-        assert.deepEqual(labels, phone ? ['Allow once', 'Deny', 'Always allow'] : ['Allow once', 'Always allow', 'Deny'])
+        assert.deepEqual(labels, ['Allow once', 'Decline', 'Always allow'])
         await button('Allow once').focus()
         await page.keyboard.press('Tab')
         assert.equal(await page.evaluate(() => document.activeElement.textContent), labels[1])
@@ -83,10 +83,10 @@ try {
     }
     if (stage !== 'before') {
       await open('change')
-      await activate('Dismiss')
+      await activate('Decline')
       await expectAnswer('declines', {})
       await open('email')
-      await activate('Deny')
+      await activate('Decline')
       await expectAnswer('declines', {})
       await open('email')
       await activate('Always allow')

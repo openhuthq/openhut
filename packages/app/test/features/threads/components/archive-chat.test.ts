@@ -1,4 +1,4 @@
-import { Archive02Icon } from '@hugeicons/core-free-icons'
+import { ArchiveIcon } from '@hugeicons/core-free-icons'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createElement, useState } from 'react'
@@ -18,7 +18,7 @@ test('mounting Archive chat under a still pointer waits for movement, while keyb
       assert.equal(tooltip.props.label, 'Archive chat')
       const button = tooltip.props.children.props
       assert.equal(button['aria-label'], 'Archive chat')
-      assert.deepEqual(button.children.props.icon, Archive02Icon)
+      assert.deepEqual(button.children.props.icon, ArchiveIcon)
       const root = tooltip.type(tooltip.props)
       const opens = (reason: string) => {
         let cancelled = false

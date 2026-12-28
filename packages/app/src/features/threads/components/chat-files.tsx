@@ -17,7 +17,7 @@ import { FileChip } from '@/features/threads/components/file-drop'
 import { ZoomImage } from '@/features/threads/components/image-viewer'
 import { tableId, TABLE_PREFIX } from '../table'
 import { navigate } from '@/lib/router'
-import { fitColumns } from '@/features/threads/table-fit'
+import { SHORT, fitColumns, staysWhole, wholeColumn } from '@/features/threads/table-fit'
 import { ChatFiles, ChatParts } from '@/features/threads/components/messages'
 
 export function SentFile({ name, path, mediaType }: { name: string; path: string; mediaType: string }) {
@@ -34,7 +34,7 @@ export function SentFile({ name, path, mediaType }: { name: string; path: string
   const thumb = useThumb({ botId, threadId, path, mediaType })
   const size = useFileSize({ botId, threadId, path: (raster && !thumb.isError) || plays ? '' : path })
   if (plays) return <MediaPlayer src={withBase(`${threadPath(threadId)}/files?${new URLSearchParams({ path })}`)} mediaType={media} name={name} onOpen={show} onError={() => setBroken(path)} />
-  if (raster && thumb.isPending) return <span role="img" aria-label={`Loading ${name}`} className="thumb block aspect-[4/3] h-60 max-w-[70vw] rounded-2xl border-[0.5px] border-hair bg-soft motion-safe:animate-pulse" />
+  if (raster && thumb.isPending) return <span role="img" aria-label={`Loading ${name}`} className="thumb block aspect-[4/3] h-60 max-w-[70vw] rounded-lg border-[0.5px] border-hair bg-soft motion-safe:animate-pulse" />
   return <>
     {thumb.data ? <Thumb src={thumb.data} name={name} onOpen={show} /> :
       <FileChip name={name} image={mediaType.startsWith('image/')} detail={size === undefined ? undefined : sizeOf(size)} onOpen={show} />}
@@ -43,7 +43,7 @@ export function SentFile({ name, path, mediaType }: { name: string; path: string
 }
 
 function Thumb({ src, name, onOpen }: { src: string; name: string; onOpen: () => void }) {
-  return <Press aria-label={`Open ${name}`} onClick={onOpen} className="thumb block h-60 w-fit max-w-full cursor-pointer overflow-hidden rounded-2xl border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className="!m-0 block h-full w-auto max-w-[min(420px,70vw)] !rounded-none object-cover" /></Press>
+  return <Press aria-label={`Open ${name}`} onClick={onOpen} className="thumb block h-60 w-fit max-w-full cursor-pointer overflow-hidden rounded-lg border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className="!m-0 block h-full w-auto max-w-[min(420px,70vw)] !rounded-none object-cover" /></Press>
 }
 
 export function FileCode({ children, className }: { children?: ReactNode; className?: string }) {
@@ -76,18 +76,35 @@ export function ChatTable({ children }: { children?: ReactNode }) {
   const { agentId: botId, threadId } = useContext(ChatFiles)
   const box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const scroller = box.current?.lastElementChild
+    const outer = box.current
+    const scroller = outer?.lastElementChild
     const table = scroller?.querySelector('table')
-    if (!(scroller instanceof HTMLElement) || !table) return
-    const fit = () => {
+    if (!outer || !(scroller instanceof HTMLElement) || !table) return
+    const [head, ...body] = table.rows
+    const whole = [...head?.cells ?? []].map((_, index) => wholeColumn(body.map((row) => row.cells[index]?.textContent.trim() ?? '')))
+    const long = whole.map((_, index) => [...table.rows].some((row) => row.cells[index]?.textContent.split(/\s+/).some((word) => word.length > SHORT)))
+    for (const row of table.rows) for (const cell of row.cells) if (whole[cell.cellIndex] && staysWhole(cell.textContent.trim())) cell.style.whiteSpace = 'nowrap'
+    const measure = () => {
       const heads = [...table.rows[0]?.cells ?? []]
       table.style.tableLayout = ''
       heads.forEach((cell) => { cell.style.width = '' })
-      if (table.offsetWidth <= scroller.clientWidth) return
+      const wide = table.offsetWidth > scroller.clientWidth
+      outer.toggleAttribute('data-wide', wide)
+      if (!wide) return
       const pads = heads.map((cell) => parseFloat(getComputedStyle(cell).paddingLeft) + parseFloat(getComputedStyle(cell).paddingRight))
-      const widths = fitColumns({ widths: heads.map((cell, index) => cell.offsetWidth - pads[index]!), room: pads.reduce((room, pad) => room - pad, scroller.clientWidth) })
+      const inner = () => heads.map((cell, index) => Math.ceil(cell.getBoundingClientRect().width) - pads[index]!)
+      const wanted = inner()
+      table.style.width = 'min-content'
+      const words = inner().map((width, index) => long[index] ? 0 : width)
+      table.style.width = ''
+      const widths = fitColumns({ widths: wanted, whole, words, room: pads.reduce((room, pad) => room - pad, scroller.clientWidth) })
       heads.forEach((cell, index) => { cell.style.width = `${widths[index]! + pads[index]!}px` })
       table.style.tableLayout = 'fixed'
+    }
+    const fit = () => {
+      outer.style.minHeight = `${outer.offsetHeight}px`
+      measure()
+      outer.style.minHeight = ''
     }
     const observer = new ResizeObserver(fit)
     observer.observe(scroller)
@@ -99,8 +116,8 @@ export function ChatTable({ children }: { children?: ReactNode }) {
     keepTable?.({ botId, threadId, id, table: children })
     navigate(artifactPath({ botId, threadId, artifactId: `${TABLE_PREFIX}${id}` }))
   }
-  return <div ref={box} className="chat-table">
-    <div className="flex justify-end"><Button variant="quiet" title="Open table" onClick={open}><I icon={ArrowExpand01Icon} size={12} />Expand</Button></div>
+  return <div ref={box} className="chat-table group/table">
+    <div className="mb-0.5 hidden justify-end group-data-wide/table:flex"><Button variant="quiet" title="Open table" onClick={open}><I icon={ArrowExpand01Icon} size={12} />Expand</Button></div>
     <WideTable>{children}</WideTable>
   </div>
 }

@@ -178,7 +178,7 @@ async function unsent({ botId, threadId, names, body }: { botId: string; threadI
   const same = await db.selectFrom('chat_file').select('name').where('agent_id', '=', botId).where('kind', '=', 'upload').where('name', 'in', names)
     .where((row) => row.or([row('thread_id', '=', threadId), row('thread_id', 'is', null)])).where(sql<string>`coalesce(md5, md5(body))`, '=', md5Of(body)).orderBy('created_at').execute()
   for (const { name } of same) {
-    const named = await db.selectFrom('message').select('id').where('thread_id', '=', threadId).where(sql<boolean>`position(${`/uploads/${name}"`} in body) > 0`).executeTakeFirst()
+    const named = await db.selectFrom('message').select('id').where('thread_id', '=', threadId).where(sql<boolean>`position(${`/uploads/${name}`} in body) > 0`).executeTakeFirst()
     if (named) continue
     await db.updateTable('chat_file').set({ thread_id: threadId }).where('agent_id', '=', botId).where('name', '=', name).execute()
     return name

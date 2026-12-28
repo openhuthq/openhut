@@ -2,7 +2,7 @@ import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import { botPath } from '@/config/paths'
 import { Face } from '@/components/bot-face'
 import { LoadError } from '@/components/error-note'
-import { Rows, SettingsSkeleton } from '@/components/rows'
+import { ListNote, Rows, SettingsSkeleton } from '@/components/rows'
 import { I } from '@/components/ui/icon'
 import { useBots } from '@/db/bots'
 import { withBase } from '@/lib/base'
@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { useUsage } from '@/db/usage'
 
 const count = new Intl.NumberFormat('en-US')
-const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_minmax(0,26%)_minmax(0,24%)] items-center gap-3 px-2.5 text-right tabular-nums phone:gap-1.5 phone:px-3'
+const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_minmax(0,26%)_minmax(0,24%)] items-center gap-3 px-2.5 text-right tabular-nums phone:gap-1.5 phone:px-4'
 
 export function UsageReport() {
   const usage = useUsage()
@@ -19,13 +19,13 @@ export function UsageReport() {
   if (usage.isPending || roster.isPending) return <SettingsSkeleton count={3} />
   if (!usage.data) return <LoadError of={usage} line="Couldn’t load usage." />
   const { agents } = usage.data
-  if (!agents.length) return <p className="m-0 px-2.5 text-sm text-mute">No bots to show yet.</p>
+  if (!agents.length) return <ListNote>No bots to show yet.</ListNote>
   const known = new Map(roster.data?.map((bot) => [bot.id, bot]))
   const rows = [...agents].sort((a, b) => (b.tokens?.total ?? 0) - (a.tokens?.total ?? 0))
   const tokens = agents.every((row) => row.tokens) ? agents.reduce((sum, row) => sum + (row.tokens?.total ?? 0), 0) : null
   const seconds = agents.every((row) => row.runtimeSeconds !== null) ? agents.reduce((sum, row) => sum + (row.runtimeSeconds ?? 0), 0) : null
   return <div className="text-sm text-ink">
-    <div className={cn(COLUMNS, 'border-b border-hair pb-2 text-caption text-mute phone:border-0 phone:pt-2')}>
+    <div className={cn(COLUMNS, 'pb-2 text-caption text-mute phone:pt-2')}>
       <span className="text-left">Bot</span><span>AI<span className="hidden phone:inline"> tokens</span></span><span>Compute</span>
     </div>
     <Rows>
@@ -40,7 +40,7 @@ export function UsageReport() {
           <Amounts tokens={tokens?.total ?? null} seconds={runtimeSeconds} />
         </a>
       ))}
-      <div className={cn(COLUMNS, 'border-t border-hair py-3 font-semibold phone:border-0')}>
+      <div className={cn(COLUMNS, 'py-3 font-medium')}>
         <span className="text-left">Total</span><Amounts tokens={tokens} seconds={seconds} />
       </div>
     </Rows>

@@ -6,11 +6,11 @@ export type Route =
   | { page: 'bot'; botId: string; dialog: BotDialog | undefined; detail: string | undefined; threadId?: string; artifactId?: string }
   | { page: 'connections' }
   | { page: 'inbox' }
-  | { page: 'work' }
+  | { page: 'apps'; appId?: string }
   | { page: 'settings'; tab: string }
   | { page: 'missing' }
 
-const DETAILED = new Set<BotDialog>(['skills', 'routines', 'webhooks', 'apps', 'setup', 'customize'])
+const DETAILED = new Set<BotDialog>(['skills', 'routines', 'webhooks', 'connections', 'setup', 'customize'])
 
 const MISSING: Route = { page: 'missing' }
 
@@ -27,7 +27,7 @@ export function routeOf(path: string): Route {
   try { parts = path.split('/').slice(1).map(decodeURIComponent) } catch { return MISSING }
   const [section = '', id = '', dialog = '', detail = '', ...rest] = parts
   if ((section === 'inbox' || section === 'home') && !id) return { page: 'inbox' }
-  if ((section === 'work' || section === 'tasks') && !id) return { page: 'work' }
+  if (section === 'apps' && !dialog) return { page: 'apps', ...id && { appId: id } }
   if (section === 'settings') return { page: 'settings', tab: id }
   if (section === 'bots' && dialog === 'threads' && detail && rest.length === 2 && rest[0] === 'a' && rest[1]) return { page: 'bot', botId: id, dialog: undefined, detail: undefined, ...detail !== id && { threadId: detail }, artifactId: rest[1] }
   if (rest.length) return MISSING
@@ -46,7 +46,7 @@ export function fromOtherPage(): boolean {
   const from: unknown = history.state?.from
   const here = withoutBase(location.pathname).split('/').slice(0, 3).join('/')
   if (typeof from !== 'string') return false
-  if (from === '/work' || from.startsWith('/work?') || from === '/inbox') return true
+  if (from === '/apps' || from === '/inbox') return true
   return from.startsWith('/bots/') && from !== here && !from.startsWith(`${here}/`)
 }
 

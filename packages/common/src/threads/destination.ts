@@ -1,21 +1,21 @@
-import { CODER_LOOK, isCoder } from '../bots/coder.ts'
+import type { Thread } from './thread.ts'
 
-type Context = { id: string; agentId: string; parentId?: string; messages: { id: string; metadata?: unknown }[] }
+type Line = { state: 'needs' | 'working' | 'stopped'; text: string; reason?: string }
 
-// Keep the destination visible even after the placeholder disappears. Older
-// servers omit the parent, so the safe link always leads to this bot's chat.
-export function destination(thread: Context) {
-  if (thread.id === thread.agentId) return { label: 'Main chat' }
-  const coder = thread.messages.map(m => (m.metadata as { coder?: unknown } | undefined)?.coder).find(isCoder)
-  const parent = thread.parentId && thread.parentId !== thread.id ? thread.parentId : thread.agentId
-  const kind = coder ? CODER_LOOK[coder].name : 'Thread'
-  return { label: kind, parent, back: parent === thread.agentId ? 'Main chat' : 'Parent thread' }
+export function workLine({ thread, step, nameOf }: { thread: Pick<Thread, 'activeWork' | 'waiting' | 'waitingFor' | 'status' | 'progress'>; step?: string; nameOf?: (email: string) => string | undefined }): Line | undefined {
+  const { progress, status } = thread
+  const reason = progress?.waitingOn ?? undefined
+  if (thread.waiting) return { state: 'needs', text: 'Waiting for you', reason }
+  const needs: Line = { state: 'needs', text: `Waiting for ${(thread.waitingFor && nameOf?.(thread.waitingFor)) || 'an answer'}`, reason }
+  if (thread.waitingFor) return needs
+  if (thread.activeWork) return { state: 'working', text: step || progress?.steps.find((each) => !each.done)?.text || 'Working' }
+  if (progress?.state === 'needs_you') return needs
+  if (progress?.state !== 'blocked' && status !== 'failed' && status !== 'stopped') return undefined
+  if (status !== 'stopped' && (reason || status === 'failed')) return { state: 'stopped', text: 'Didn’t finish', reason }
+  return { state: 'stopped', text: 'Stopped', reason: reason ?? stepsDone(progress?.steps ?? []) }
 }
 
-export function threadActivity(thread: { archived: boolean; status: string | null; activeWork?: boolean; waiting?: boolean }) {
-  if (thread.archived) return
-  if (thread.waiting) return 'Waiting for input'
-  if (thread.status === 'stopped') return 'Stopped'
-  if (thread.status === 'failed') return 'Couldn’t finish'
-  if (thread.activeWork || thread.status === 'working') return 'Working'
+function stepsDone(steps: { done: boolean }[]): string | undefined {
+  const done = steps.filter((step) => step.done).length
+  return done < steps.length ? `${done} of ${steps.length} steps done` : undefined
 }

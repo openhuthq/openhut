@@ -40,6 +40,12 @@ const headers = {
   'Cross-Origin-Opener-Policy': 'same-origin',
 }
 const deny = () => new Response('Access denied', { status: 403, headers })
+const tagged = (version) => ({ ...headers, 'Cache-Control': 'private, no-store, no-transform', ETag: '"' + version + '"' })
+
+async function shared(db, status) {
+  const row = await db.prepare('SELECT value, version FROM shared').first()
+  return new Response(row?.value ?? 'null', { status, headers: { ...tagged(row?.version ?? 0), 'Content-Type': 'application/json' } })
+}
 
 export default {
   async fetch(request, env) {
@@ -53,8 +59,10 @@ export default {
     if (url.pathname === '/' && request.method === 'GET') {
       return new Response(app.html, { headers: { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'X-OpenHut-Release': app.release } })
     }
-    if (url.pathname !== '/api/state') return new Response(null, { status: 404, headers })
+    const everyone = url.pathname === '/api/shared'
+    if (!everyone && url.pathname !== '/api/state') return new Response(null, { status: 404, headers })
     if (request.method === 'GET') {
+      if (everyone) return shared(env.DB, 200)
       const row = await env.DB.prepare('SELECT value FROM state WHERE owner = ?').bind(email).first()
       return new Response(row?.value ?? 'null', { headers: { ...headers, 'Content-Type': 'application/json' } })
     }
@@ -67,6 +75,17 @@ export default {
       data = JSON.stringify(await request.json())
     } catch {
       return new Response(null, { status: 400, headers })
+    }
+    if (everyone) {
+      const seen = request.headers.get('If-Match')?.match(/^(?:W\/)?"(\d+)"$/)?.[1]
+      if (!seen) return new Response(null, { status: 428, headers })
+      const saved = await env.DB.prepare(
+        `INSERT INTO shared (id, value, version) SELECT 1, ?1, 1 WHERE ?2 = 0 OR EXISTS (SELECT 1 FROM shared)
+        ON CONFLICT(id) DO UPDATE SET value = excluded.value, version = version + 1 WHERE version = ?2 RETURNING version`,
+      )
+        .bind(data, Number(seen))
+        .first()
+      return saved ? new Response(null, { status: 204, headers: tagged(saved.version) }) : shared(env.DB, 412)
     }
     await env.DB.prepare('INSERT INTO state (owner, value) VALUES (?, ?) ON CONFLICT(owner) DO UPDATE SET value = excluded.value')
       .bind(email, data)

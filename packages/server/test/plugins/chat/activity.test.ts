@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import '../../../src/plugins/chat/index.ts'
 import { activity } from '../../../src/plugins/chat/activity.ts'
+import { main } from '../../../src/plugins/inbox/main.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
@@ -31,7 +32,7 @@ test('team_activity lists what the team\'s shared bots did in the last 24 hours,
   const lines = text.split('\n')
   assert.match(lines[0], /^Since .+, newest first\.$/)
   assert.match(lines[1], /CI Fixer ran routine "Nightly check": Main was green all night\.$/)
-  assert.match(lines[2], /CI Fixer's thread "Fix Chat Evals": Done$/)
+  assert.match(lines[2], /CI Fixer's thread th_actfix01 "Fix Chat Evals": Done$/)
   assert.match(lines[3], /CI Fixer posted in #agents \(incident "Chat Evals on main"\): Main is red: Chat Evals\.$/)
   assert.equal(lines.length, 4)
   assert.doesNotMatch(text, /Old news|Dear diary/)
@@ -43,4 +44,15 @@ test('team_activity can show one bot, and says so when there is nothing or no su
   assert.match(await activity({ botId: 'ag_actchief', name: 'Chief' }), /\nNothing happened\.$/)
   await assert.rejects(activity({ botId: 'ag_actchief', name: 'Diary' }), /no bot named Diary on your team\. Pick one of: CI Fixer, Chief\./)
   await assert.rejects(activity({ botId: 'ag_actchief', since: 'yesterday' }), /isn't a time/)
+})
+
+test('team_activity always lists what is still running, however long ago it started, and drops it once it ends', async () => {
+  const id = await threadService.openRun({ botId: 'ag_actcifix', parentId: 'ag_actcifix', title: 'Long migration' })
+  await db.insertInto('delegation').values({ thread_id: id, parent_id: 'ag_actcifix', lead_id: 'ag_actcifix', coder: 'codex', cwd: '~', flags: '[]', status: 'working', created_at: hours(200) }).execute()
+  await main.receive({ kind: 'start', botId: 'ag_actcifix', jobId: 'job_actlong1', at: hours(100), description: 'Copy the backups' })
+  const text = await activity({ botId: 'ag_actchief', since: hours(1).toISOString() })
+  assert.match(text, /^Running now:\n- CI Fixer: Codex on "Long migration" \(th_\w+\)\. Since .+\.\n- CI Fixer: a command in the background, Copy the backups \(job_actlong1\)\. Since .+\.\n\nSince /)
+  await db.updateTable('delegation').set({ status: 'done' }).where('thread_id', '=', id).execute()
+  await db.deleteFrom('message').where('thread_id', '=', 'ag_actcifix').execute()
+  assert.match(await activity({ botId: 'ag_actchief', since: hours(1).toISOString() }), /^Since /)
 })

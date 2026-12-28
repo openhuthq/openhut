@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { roles } from '@openhut/common/brand/catalog.ts'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
 import { acme } from '@openhut/scenario/acme.ts'
 import { timeOf, type Said, type World, type WorldThread } from '@openhut/scenario/world.ts'
 import { asks } from '../core/asks.ts'
+import { requestPublish } from '../plugins/apps/apps.ts'
+import { artifactService } from '../plugins/artifacts/service.ts'
 import { progressService } from '../plugins/progress/service.ts'
 import { botService } from '../server/bots/bot-service.ts'
 import { db } from '../server/platform/db.ts'
@@ -39,6 +42,13 @@ async function loadWorld({ name, world }: { name: string; world: World }): Promi
     ids[each.key] = bot.id
   }
   for (const thread of world.threads) await addThread({ thread, ids, now })
+  for (const { agent, html } of world.apps) {
+    const botId = ids[agent]!
+    const { id, ver } = await artifactService.publish({ botId, createdBy: owner.id, files: [{ path: 'index.html', text: readFileSync(html, 'utf8') }] })
+    await requestPublish({ bot: botId, artifact: id, version: ver })
+  }
+  for (const { id } of await db.selectFrom('message').select('id').execute()) await db.updateTable('message').set({ created_at: new Date(parseInt(id.slice(4, 13), 36)) }).where('id', '=', id).execute()
+  threadService.reread()
   log.info({ event: 'scenario.loaded', name, agents: world.agents.length, threads: world.threads.length })
 }
 
@@ -99,11 +109,12 @@ async function addThread({ thread, ids: botIds, now }: { thread: WorldThread; id
     return { id, role: 'assistant', parts: [...said.parts ?? [], { type: 'text', text: said.text }, ...run && said.run ? [{ type: 'data-runs', data: [{ id: run, coder: said.run.coder, title: said.run.title }] }] : []], metadata: { ...by !== botId && { agentId: by }, ...asked && { answered: asked } } }
   })
   await threadService.add({ threadId, messages })
+  await threadService.tellMain(threadId)
   const origin = { platform: 'api_server', chat_id: threadId }
   if (thread.card) await asks.create({ botId, kind: 'send_card', input: thread.card, description: 'Needs your answer before it can go on.', origin })
   if (!thread.work) return
-  const { state, waitingOn, owner, steps, pr, issue } = thread.work
-  await progressService.update({ botId, origin, state, waiting_on: waitingOn, owner, steps: steps.map(([text, done]) => ({ text, done })), pr, issue })
+  const { state, waitingOn, steps, pr, issue } = thread.work
+  await progressService.update({ botId, origin, state, waiting_on: waitingOn, steps: steps.map(([text, done]) => ({ text, done })), pr, issue })
   const last = thread.said.at(-1)
   if (last) await db.updateTable('thread').set({ progress_at: new Date(timeOf({ at: last.at, now })) }).where('id', '=', threadId).execute()
 }

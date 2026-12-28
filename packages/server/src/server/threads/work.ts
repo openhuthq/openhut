@@ -1,5 +1,5 @@
 import type { ToolCall, ToolProgress, Work } from '@openhut/common/threads/thread.ts'
-import { connectionService, type BotTool, type AppCall } from '../../plugins/connections/connection-service.ts'
+import { connectionService, type BotTool, type ConnectionCall } from '../../plugins/connections/connection-service.ts'
 import type { ToolSpec } from '../integrations/connector.ts'
 import { permissions } from '../permissions/permissions.ts'
 import { redactValues } from '../../plugins/connections/redact.ts'
@@ -19,10 +19,8 @@ export const workFeed = {
 const MAX_INPUT = 1000
 const MAX_OUTPUT = 2000
 const MAX_SAID = 120
-const MAX_COMMAND = 60
-// A shell call with no description of its own is labelled by its command, not "Ran a command".
-const SHELLS = new Set(['terminal', 'Bash'])
-const HIDDEN = new Set(['list_tools', 'describe_tool', 'read_skill', 'get_self'])
+export const BOOKKEEPING = 'update_thread'
+const HIDDEN = new Set(['list_tools', 'describe_tool', 'read_skill', 'get_self', BOOKKEEPING])
 const ASKS = new Set(['channel', 'connect', 'send_card'])
 type Kind = ToolCall['kind']
 const BUILT_IN: Record<string, [string, string, Kind]> = {
@@ -53,7 +51,6 @@ const BUILT_IN: Record<string, [string, string, Kind]> = {
   send_card: ['Ask a question', 'Asked a question', 'other'],
   routine: ['Handle a follow-up', 'Handled a follow-up', 'other'],
   delegate: ['Hand off work', 'Handed off work', 'other'],
-  update_thread: ['Update progress', 'Updated progress', 'change'],
   list_work: ['Check the team\'s work', 'Checked the team\'s work', 'read'],
   Bash: ['Run a command', 'Ran a command', 'other'],
   Read: ['Read a file', 'Read a file', 'read'],
@@ -67,9 +64,9 @@ const BUILT_IN: Record<string, [string, string, Kind]> = {
   Task: ['Hand off a task', 'Handed off a task', 'other'],
   TodoWrite: ['Update its plan', 'Updated its plan', 'other'],
 }
-const QUIET = new Set(['update_thread', 'list_work'])
+const QUIET = new Set(['list_work'])
 const VERBS: Record<string, string> = {
-  query: 'Queried', list: 'Listed', get: 'Read', read: 'Read', search: 'Searched', find: 'Found', fetch: 'Fetched', check: 'Checked', describe: 'Described',
+  query: 'Queried', ask: 'Asked', list: 'Listed', get: 'Read', read: 'Read', search: 'Searched', find: 'Found', fetch: 'Fetched', check: 'Checked', describe: 'Described',
   create: 'Created', add: 'Added', update: 'Updated', edit: 'Edited', set: 'Set', write: 'Wrote', save: 'Saved', comment: 'Commented on', reply: 'Replied to',
   delete: 'Deleted', remove: 'Removed', cancel: 'Canceled', close: 'Closed', archive: 'Archived', merge: 'Merged', move: 'Moved', copy: 'Copied', assign: 'Assigned',
   run: 'Ran', execute: 'Ran', send: 'Sent', post: 'Posted', open: 'Opened', start: 'Started', stop: 'Stopped', restart: 'Restarted', deploy: 'Deployed', publish: 'Published',
@@ -100,12 +97,10 @@ export function kindOf(spec: ToolSpec): Kind {
 export function builtIn({ name, input }: { name: string; input?: string }): Omit<ToolCall, 'id' | 'status' | 'ms'> {
   const known = BUILT_IN[name] ?? (name.startsWith('browser_') ? ['Use the browser', 'Used the browser', 'other'] as const : undefined)
   const [label, past, kind] = known ?? [labelOf({ name }).label, labelOf({ name }).past, 'other' as const]
-  const command = SHELLS.has(name) ? input?.trim().split('\n')[0] : undefined
-  const named = command ? { label: `Run ${clip(command, MAX_COMMAND)}`, past: `Ran ${clip(command, MAX_COMMAND)}` } : { label, past }
-  return { tool: name, app: null, kind, ...named, ...input && input !== name && { input: clip(input, MAX_INPUT) } }
+  return { tool: name, app: null, kind, label, past, ...input && input !== name && { input: clip(input, MAX_INPUT) } }
 }
 
-export function appCall(call: AppCall): Omit<ToolCall, 'id'> {
+export function connectionCall(call: ConnectionCall): Omit<ToolCall, 'id'> {
   const spec = call.action?.spec ?? call.spec
   const status = ({ allowed: 'done', asked: 'asked', denied: 'blocked', failed: 'failed' } as const)[call.outcome]
   const input = Object.keys(call.args).length ? clip(JSON.stringify(redactValues(call.args), null, 2), MAX_INPUT) : undefined
@@ -117,22 +112,22 @@ export function appCall(call: AppCall): Omit<ToolCall, 'id'> {
   }
 }
 
-export function joinCalls({ chips, records }: { chips: Chip[]; records: AppCall[] }): ToolCall[] {
+export function joinCalls({ chips, records }: { chips: Chip[]; records: ConnectionCall[] }): ToolCall[] {
   const free = [...records]
   const calls = chips.map((chip): ToolCall => {
     const index = chip.app ? free.findIndex((record) => record.name === chip.name) : -1
     if (index < 0) return chip.call
     const [record] = free.splice(index, 1)
-    return { ...appCall(record), id: chip.call.id }
+    return { ...connectionCall(record), id: chip.call.id }
   })
-  return [...calls, ...free.map((record, index) => ({ ...appCall(record), id: `call${index}` }))].slice(0, MAX_CALLS)
+  return [...calls, ...free.map((record, index) => ({ ...connectionCall(record), id: `call${index}` }))].slice(0, MAX_CALLS)
 }
 
-export function turnWork({ bot, started }: { bot: { id: string; owner_id: string }; started: number }) {
+export function turnWork({ bot, session, started }: { bot: { id: string; owner_id: string }; session: string; started: number }) {
   const chips: Chip[] = []
   let tools: Promise<BotTool[]> | undefined
   const view = (error?: string): Work => {
-    const calls = joinCalls({ chips, records: connectionService.callsSince({ botId: bot.id, since: started }) })
+    const calls = joinCalls({ chips, records: connectionService.callsSince({ botId: bot.id, session, since: started }) })
     const settled = error === undefined ? calls : calls.map((call) => call.status === 'running' ? { ...call, status: 'failed' as const } : call)
     return { calls: settled, ms: Date.now() - started, ...error !== undefined && { error } }
   }
@@ -146,18 +141,19 @@ export function turnWork({ bot, started }: { bot: { id: string; owner_id: string
       if (!short || HIDDEN.has(short)) return undefined
       const id = typeof progress.toolCallId === 'string' ? progress.toolCallId : `t${chips.length}`
       const known = chips.find((chip) => chip.call.id === id)
-      const done = progress.status === 'completed'
+      if (short === 'call_tool' && !label && !known) return undefined
+      const status = endOf({ status: progress.status, tool: short })
       const ownWords = said(typeof progress.description === 'string' ? progress.description : undefined)
       if (known) {
-        if (done) known.call = { ...known.call, ...ownWords, status: ASKS.has(short) ? 'asked' : 'done', ms: Date.now() - known.start }
+        if (status !== 'running') known.call = { ...known.call, ...ownWords, status, ms: Date.now() - known.start }
         return view()
       }
       if (short === 'call_tool' && label) {
         tools ??= connectionService.tools({ bot }).catch(() => [])
         const found = (await tools).find((each) => each.name === label)
         const base = found ? { tool: found.spec.name, app: found.connection.name, connectionId: found.connection.id, kind: kindOf(found.spec), ...labelOf({ name: found.spec.name, app: found.connection.name, title: found.spec.annotations?.title }) } : builtIn({ name: label })
-        chips.push({ start: Date.now(), name: label, app: true, call: { ...base, ...ownWords, id, ms: 0, status: done ? 'done' : 'running' } })
-      } else chips.push({ start: Date.now(), name: short, app: false, call: { ...builtIn({ name: short, input: short === 'send_card' || own || QUIET.has(short) ? undefined : label }), ...QUIET.has(short) ? {} : ownWords, id, ms: 0, status: done ? 'done' : 'running' } })
+        chips.push({ start: Date.now(), name: label, app: true, call: { ...base, ...ownWords, id, ms: 0, status } })
+      } else chips.push({ start: Date.now(), name: short, app: false, call: { ...builtIn({ name: short, input: short === 'send_card' || own || QUIET.has(short) ? undefined : label }), ...QUIET.has(short) ? {} : ownWords, id, ms: 0, status } })
       return view()
     },
 
@@ -166,6 +162,12 @@ export function turnWork({ bot, started }: { bot: { id: string; owner_id: string
       return work.calls.length ? work : undefined
     },
   }
+}
+
+function endOf({ status, tool }: { status: unknown; tool: string }): ToolCall['status'] {
+  if (status === 'failed') return 'failed'
+  if (status !== 'completed') return 'running'
+  return ASKS.has(tool) ? 'asked' : 'done'
 }
 
 // The bot's own one-line description of a call (call_tool's description, Claude Code's Bash and Task) beats the fixed label.

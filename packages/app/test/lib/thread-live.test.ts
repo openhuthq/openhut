@@ -1,6 +1,6 @@
 import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { botWorking, busyOf, liveThreads, namesLine, presenceOf, typingLine } from '../../src/db/presence.ts'
+import { botWorking, liveThreads, namesLine, presenceOf, typingLine } from '../../src/db/presence.ts'
 
 const sent: object[] = []
 let refetched: string[] = []
@@ -60,12 +60,7 @@ test('a thread nobody opened reads its typing and bot state from the bots board,
   assert.deepEqual(liveThreads.get('th_2').people, [])
 })
 
-test('a thread is working when its own presence or the bots board says so, and the bot works while one of its threads does', () => {
-  const idle = { state: 'idle' as const }
-  const working = { state: 'working' as const }
-  assert.equal(busyOf({ live: { people: [], agent: idle }, board: { id: 'th_1', agent: working, typing: [] } }), true)
-  assert.equal(busyOf({ live: { people: [], agent: working }, board: undefined }), true)
-  assert.equal(busyOf({ live: undefined, board: { id: 'th_1', agent: idle, typing: [] } }), false)
+test('a bot works while one of its threads does', () => {
   const bot = (state: 'idle' | 'working') => ({ id: 'ag_1', activity: 'idle' as const, status: 'running' as const, health: null, threads: [{ id: 'th_1', agent: { state }, typing: [] }] })
   assert.equal(botWorking(bot('working')), true)
   assert.equal(botWorking(bot('idle')), false)

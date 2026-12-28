@@ -9,7 +9,7 @@ import { fakeAgentd } from '../server/bots/signed-in.ts'
 fakeAgentd()
 await migrate()
 
-test('acme loads its team (renaming the dev owner), bots, threads, an Inbox card and Work progress once, through the services', async () => {
+test('acme loads its team (renaming the dev owner), bots, threads, an Inbox card and progress once, through the services', async () => {
   const dev = await db.insertInto('account').values({ id: newId('acc'), email: 'dev@openhut.local' }).returning('id').executeTakeFirstOrThrow()
   await db.insertInto('member').values({ id: newId('usr'), account_id: dev.id, role: 'owner' }).execute()
   await scenario.load('acme')
@@ -37,7 +37,8 @@ test('acme loads its team (renaming the dev owner), bots, threads, an Inbox card
   assert.deepEqual((await db.selectFrom('delegation').select('coder').where('coder', 'is not', null).orderBy('coder').execute()).map((row) => row.coder), ['claude', 'claude', 'claude', 'codex'], 'each Claude Code and Codex run is a thread of its own')
   for (const bot of bots) assert.deepEqual((await threadService.outstanding(bot.id)).agents, [], `${bot.name} has nothing left to answer`)
   const ops = bots.find((bot) => bot.name === 'Ops')!
-  const said = (await threadService.get({ id: ops.id })).messages
-  assert.equal(said.length, 7, 'its two threads hang on messages here')
+  const { messages: said, updatedAt } = await threadService.get({ id: ops.id })
+  assert.equal(updatedAt, new Date(parseInt(said.at(-1)!.id.slice(4, 13), 36)).toISOString(), 'a chat is as old as its last message says')
+  assert.equal(said.length, 9, 'its two threads hang on messages here, and each answer is here too')
   assert.ok(said.every((message, index) => index === 0 || message.id > said[index - 1]!.id), 'messages keep their order')
 })

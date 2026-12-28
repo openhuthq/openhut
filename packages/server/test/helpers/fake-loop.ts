@@ -8,10 +8,18 @@ export const done: ChatEvent = { type: 'done', finish: 'end_turn', ended: true }
 export const say = (delta: string): ChatEvent => ({ type: 'text', delta })
 export const tool = (progress: { tool: string; toolCallId: string; status: string; label?: string; description?: string }): ChatEvent => ({ type: 'tool', progress })
 
+export function gate(): { opened: Promise<void>; open: () => void } {
+  let open = () => {}
+  const opened = new Promise<void>((resolve) => { open = resolve })
+  return { opened, open }
+}
+
 export function textOf(content: unknown): string {
   if (typeof content === 'string') return content
   return Array.isArray(content) ? content.map((part: { type?: string; text?: string }) => part.type === 'text' ? part.text ?? '' : '').join('') : ''
 }
+
+export const chatIn = (session: string): string | undefined => /\.(title|learn)/.test(session) ? undefined : session.split('.')[0]
 
 // Stands in for the bot loop: `answer` gets what the turn asked and returns the reply text, or the events to stream.
 export function fakeLoop(answer: (asked: Asked) => Answer) {

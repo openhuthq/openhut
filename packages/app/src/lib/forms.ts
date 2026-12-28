@@ -16,7 +16,7 @@ function hint(field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement)
   field.parentElement?.querySelector(':scope > [data-hint]')?.remove()
   const line = document.createElement('p')
   line.dataset.hint = ''
-  line.className = 'm-0 pt-1 text-caption text-fail phone:text-[14px]'
+  line.className = 'm-0 pt-1 text-caption text-ink before:mr-1.5 before:inline-block before:size-1.5 before:rounded-full before:bg-fail before:align-middle before:content-[""]'
   const name = nameOf(field)
   line.textContent = field.validity.valueMissing ? `Enter the ${name || 'value'}.` : field.title || field.validationMessage
   field.insertAdjacentElement('afterend', line)

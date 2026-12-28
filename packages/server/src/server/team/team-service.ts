@@ -22,7 +22,7 @@ const DAY_MS = 86_400_000
 const INVITE_DAYS = 7
 const RESET_MS = 60 * 60_000
 const HAS_OWNER = 'This install already has an owner. Sign in, or ask them for an invite link.'
-const USED_INVITE = 'This invite link doesn\'t work any more (used, revoked or expired). Ask for a new one.'
+const USED_INVITE = 'This invite has expired or was already used. Ask for a new one.'
 const ALREADY_IN = 'You\'re already on this team. Open OpenHut to carry on.'
 
 function requireDomain(email: string): void {

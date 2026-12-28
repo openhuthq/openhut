@@ -22,15 +22,17 @@ export type BotPart = {
 
 export type ContentKind = 'instructions' | 'skill' | 'file' | 'upload' | 'cache'
 export type ContentRef = { kind: ContentKind; name: string }
-export type ChatEvent = { type: 'text'; delta: string } | { type: 'reasoning'; delta: string } | { type: 'tool'; progress: unknown } | { type: 'status'; text: string } | { type: 'error'; message: string } | { type: 'done'; finish: string | null | undefined; ended: boolean }
+export type ChatEvent = { type: 'text'; delta: string } | { type: 'reasoning'; delta: string } | { type: 'tool'; progress: unknown } | { type: 'status'; text: string } | { type: 'taken'; id: string } | { type: 'error'; message: string } | { type: 'done'; finish: string | null | undefined; ended: boolean }
 export type BotStatus = 'running' | 'exited' | 'created'
 
 type Setup = { ctx: Omit<BotCtx, 'gateway'>; running: boolean; restart?: boolean }
-type Chat = { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal; webSearch?: boolean; id?: string; onTokens?: (tokens: number) => void }
+type Chat = { agent: { id: string; name: string; net: number; channel_key: string }; session: string; message: object; system: string; signal: AbortSignal; webSearch?: boolean; id?: string; from?: string; onTokens?: (tokens: number) => void }
+type Steer = { agent: { id: string }; session: string; id: string; message: object }
 
 export type Loop = {
   setup(x: Setup): Promise<Change>
   chat(x: Chat): AsyncGenerator<ChatEvent>
+  steer(x: Steer): boolean
 }
 
 export type AutonomousBot = {
@@ -39,6 +41,7 @@ export type AutonomousBot = {
   remove(id: string, opts?: { keep?: boolean }): Promise<void>
   status(): Promise<Record<string, string> | undefined>
   chat(x: Chat): AsyncGenerator<ChatEvent>
+  steer(x: Steer): boolean
   content: {
     list(id: string): Promise<{ items: { name: string; head: string }[]; bundled: string }>
     read(id: string, ref: ContentRef): Promise<Buffer | null>
@@ -58,6 +61,7 @@ export const bot: AutonomousBot = {
 
   chat: (x) => loop.chat(x),
 
+  steer: (x) => loop.steer(x),
 
   async stop(id) {
     await agentd.stop({ id })

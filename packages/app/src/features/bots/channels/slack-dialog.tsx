@@ -4,6 +4,7 @@ import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Channel } from '@openhut/common/channels/channel.ts'
 import { slackCreateUrl, slackManifest } from './slack-manifest'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { CopyButton } from '@/components/copy-button'
 import { Busy } from '@/components/status'
@@ -48,10 +49,10 @@ export function SlackDialog({ bot, channel, onClose }: { bot: Bot; channel: Chan
     : createChannel.isPending ? <Busy label="Checking with Slack…" /> : <Button data-cancel variant="secondary" onClick={onClose}>Cancel</Button>
   return <SetupSheet brand="slack" title={channel ? `${bot.name} on Slack` : `Connect ${bot.name} to Slack`} blurb={live ? `${channel.account ?? 'Its app'} is live.` : `${bot.name} gets its own Slack app.`} eta={channel ? undefined : '3 minutes'}
     safe="Only people in its channels can talk to it." error={formError(createChannel.error, [])} foot={foot} onClose={onClose}>
-    <Step n={1} title="Create the Slack app" state={channel || opened ? 'done' : 'now'}>
+    <Step n={1} title="Create the app" state={channel || opened ? 'done' : 'now'}>
       {!channel && !opened && <>
         <div className="flex flex-wrap gap-1.5">
-          <Button variant="secondary" size="sm" href={slackCreateUrl({ ...bot, base })} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}><I icon={LinkSquare02Icon} size={12} />Create the Slack app</Button>
+          <Button variant="secondary" size="sm" href={slackCreateUrl({ ...bot, base })} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}><I icon={LinkSquare02Icon} size={12} />Open Slack</Button>
           <CopyButton text={JSON.stringify(slackManifest({ ...bot, base }), null, 2)} label="Copy manifest" />
         </div>
         <Hint>Slack opens with {bot.name}’s name and settings filled in. Pick your workspace, then <b>Create</b>.</Hint>
@@ -63,7 +64,7 @@ export function SlackDialog({ bot, channel, onClose }: { bot: Bot; channel: Chan
         <label className="flex flex-col gap-1.5"><span className="text-xs font-medium text-mute">Paste each one here. OpenHut works out which is which.</span>
           <Input mono value="" placeholder="Paste a token or secret" autoComplete="off" aria-invalid={wrong || undefined} disabled={createChannel.isPending}
             onChange={(event) => take(event.target.value)} onPaste={(event: ClipboardEvent<HTMLInputElement>) => { event.preventDefault(); take(event.clipboardData.getData('text')) }} /></label>
-        {wrong && <p className="m-0 text-xs text-fail">That isn’t a Slack bot token or signing secret. Bot tokens start with xoxb-. The signing secret is 32 letters and numbers.</p>}
+        {wrong && <FieldError>That isn’t a Slack bot token or signing secret. Bot tokens start with xoxb-. The signing secret is 32 letters and numbers.</FieldError>}
         <div className="flex flex-col gap-1.5">{TOKENS.map((each) => <div key={each.key} className="flex items-center gap-2 text-caption">
           {tokens[each.key] ? <I icon={Tick02Icon} size={14} className="text-pass" /> : <span className="size-3.5 rounded-[4px] border-[1.5px] border-mute-2" />}
           <span className="shrink-0 whitespace-nowrap">{each.label}</span>
@@ -81,7 +82,7 @@ export function SlackDialog({ bot, channel, onClose }: { bot: Bot; channel: Chan
 function SharedNote({ bot, channel }: { bot: Bot; channel: Channel }) {
   const shared = (useConversations(channel).data ?? []).filter((each) => each.shared && channel.allowed.includes(each.id))
   if (!shared.length) return null
-  return <p className="m-0 rounded-lg bg-warning-subtle px-3 py-2 text-xs text-warning-foreground">{shared.map((each) => `#${each.name}`).join(', ')} {shared.length === 1 ? 'includes' : 'include'} people outside your workspace. They could ask {bot.name} to use everything it has access to.</p>
+  return <p className="m-0 rounded-lg bg-wait/12 px-3 py-2 text-xs text-ink">{shared.map((each) => `#${each.name}`).join(', ')} {shared.length === 1 ? 'includes' : 'include'} people outside your workspace. They could ask {bot.name} to use everything it has access to.</p>
 }
 
 function FaceNote({ bot }: { bot: Bot }) {

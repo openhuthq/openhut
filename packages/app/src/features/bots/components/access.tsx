@@ -1,5 +1,5 @@
-import type React from 'react'
 import { UnfoldMoreIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuSeparator, DropdownMenuTrigger, MenuCard } from '@/components/ui/dropdown-menu'
 import { I } from '@/components/ui/icon'
 import { usePeople } from '@/db/people'
@@ -12,7 +12,7 @@ const SHOWN = 3
 
 type Member = { email: string; name: string }
 
-export function AccessPicker({ owner, value, onChange, disabled = false, title, className, lead }: { owner: string; value: Access; onChange: (access: Access) => void; disabled?: boolean; title?: string; className: string; lead?: React.ReactNode }) {
+export function AccessPicker({ owner, value, onChange, disabled = false }: { owner: string; value: Access; onChange: (access: Access) => void; disabled?: boolean }) {
   const team: Member[] = (usePeople().data ?? []).map((person) => ({ email: person.email, name: person.name || person.email }))
   const named = (email: string): Member => team.find((member) => member.email === email) ?? { email, name: email }
   const members = [named(owner), ...team.filter((member) => member.email !== owner)]
@@ -20,15 +20,12 @@ export function AccessPicker({ owner, value, onChange, disabled = false, title, 
   const label = value.shared ? 'Whole team' : 'Specific people'
   const toggle = (email: string, on: boolean) => onChange({ shared: false, people: on ? [...value.people, email] : value.people.filter((each) => each !== email) })
   return <DropdownMenu>
-    <DropdownMenuTrigger className={className} disabled={disabled} aria-label={`Access: ${label}`}>
-      {title && <>{lead ?? <I icon={UserMultipleIcon} size={15} className="shrink-0 text-mute" />}<span className="shrink-0">{title}</span></>}
-      <span className={title ? 'ml-auto inline-flex min-w-0 items-center gap-1.5 text-sm text-ink' : 'flex min-w-0 flex-1 items-center gap-2'}>
-        {!title && <Stack members={having} />}
-        <span className={cn('min-w-0 truncate', title && 'phone:whitespace-normal phone:text-right phone:wrap-anywhere', !title && 'flex-1 text-left')}>{label}</span>
-        <I icon={UnfoldMoreIcon} size={12} className="shrink-0 text-mute" />
-      </span>
+    <DropdownMenuTrigger render={<Button variant="field" className="w-[260px] min-w-0 max-w-full" />} disabled={disabled} aria-label={`Who can use it: ${label}`}>
+      <Stack members={having} />
+      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
     </DropdownMenuTrigger>
-    <MenuCard label="Access" row={Boolean(title)}>
+    <MenuCard label="Who can use it">
       <DropdownMenuCheckboxItem disabled={disabled} closeOnClick={false} checked={value.shared} onCheckedChange={(shared) => onChange({ ...value, shared })}>
         <I icon={UserMultipleIcon} />
         <span className="min-w-0 truncate">Whole team</span>
@@ -46,7 +43,7 @@ export function AccessPicker({ owner, value, onChange, disabled = false, title, 
 
 function Stack({ members }: { members: Member[] }) {
   const more = members.length - SHOWN
-  return <span className="flex shrink-0 items-center">
+  return <span className="flex shrink-0 items-center phone:hidden">
     {members.slice(0, SHOWN).map((member, index) => <PersonFace key={member.email} name={member.name} email={member.email} size={16} className={cn('ring-1 ring-card', index > 0 && '-ml-1')} />)}
     {more > 0 && <span className="-ml-1 grid h-4 min-w-4 place-items-center rounded-full bg-mid px-1 text-xs font-medium text-ink ring-1 ring-card">+{more}</span>}
   </span>

@@ -1,7 +1,6 @@
 import * as z from 'zod/mini'
 import { ArrowDown01Icon, ArrowUpRight01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { summarizeWebhook, type WebhookSeverity } from '@openhut/common/webhooks/summary.ts'
-import { } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { I } from '@/components/ui/icon'
 import { PayloadButton } from '@/components/call-card'
@@ -16,7 +15,8 @@ export function webhookOf(metadata: unknown): WebhookSource | undefined {
 }
 
 export function CallText({ label, text }: { label?: string; text: string }) {
-  return <span className="flex flex-wrap items-baseline gap-x-2"><span>{label || 'Webhook call'}</span><PayloadButton title={`${label || 'Webhook call'} payload`} text={text} /></span>
+  const title = label || 'Message from another app'
+  return <span className="flex flex-wrap items-baseline gap-x-2"><span>{title}</span><PayloadButton title={title} text={text} /></span>
 }
 
 function sizeOf(text: string): string {

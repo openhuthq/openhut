@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
-import type * as z from 'zod'
+import * as z from 'zod'
 import { log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import type { ToolAnnotations, ToolResult } from '../integrations/connector.ts'
@@ -10,7 +10,7 @@ export type McpTool = { description: string; input: z.ZodRawShape; annotations?:
 export async function serveMcp({ instructions, tools, headers, body }: { instructions: string; tools: Record<string, McpTool>; headers: Headers; body: unknown }): Promise<Response> {
   const server = new McpServer({ name: 'openhut', version: '1' }, { instructions })
   for (const [name, tool] of Object.entries(tools)) {
-    server.registerTool(name, { description: tool.description, inputSchema: tool.input, annotations: tool.annotations }, async (input: unknown) => {
+    server.registerTool(name, { description: tool.description, inputSchema: z.strictObject(tool.input), annotations: tool.annotations }, async (input: unknown) => {
       const result = await tool.run(input as never).catch((err: unknown) => failed({ name, err }))
       const { text, isError } = typeof result === 'string' ? { text: result, isError: false } : result
       return { content: [{ type: 'text' as const, text }], isError }

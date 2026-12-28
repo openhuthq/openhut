@@ -18,7 +18,7 @@
 - **Models.** For either setup, bring your own Claude Pro or Max plan, ChatGPT Plus or Pro plan, or supported API key. Your provider's limits apply. OpenHut doesn't bill for model usage.
 - **Coding.** OpenHut is built on Pi, which can delegate work to Claude Code, Codex or Gemini CLI.
 - **Apps.** Use the [desktop app](https://openhut.dev/download) with Cloud, or connect to either setup on [iPhone](https://apps.apple.com/us/app/openhut/id6836418708) or [Android beta](https://play.google.com/apps/testing/dev.openhut.app).
-- **Approvals and schedules.** Choose which app actions need your approval and schedule one-time or recurring tasks.
+- **Approvals and schedules.** Choose which actions need your approval and schedule one-time or recurring tasks.
 
 ## Self-host on Linux
 
@@ -100,6 +100,10 @@ Share updates in chats and channels.
 
 Ask one bot if a release is ready. It can delegate work to Codex, Claude Code and Gemini CLI, then report back in the same chat.
 
+If your CI publishes Strix or Decepticon checks, grant the bot GitHub read access and ask it to check a commit. For example, call `delegate` with `{"to":"strix","repo":"openhuthq/openhut","sha":"<full commit SHA>"}` or change `to` to `"decepticon"`. For a GitHub push, use the event’s `after` SHA.
+
+OpenHut reads existing results without starting a scan. It matches the GitHub App slug or the first word of the check name, ignoring case. The chat card shows when the bot checked, who published each result and its status at that time. Open the commit or check on GitHub for the latest details. A missing result means the status is unknown.
+
 ![OpenHut’s control plane handles chat, approvals and schedules. Pi uses your model and sends tasks to the runtime, which is the same on OpenHut Cloud, your server or your own computer. It runs each bot in its own locked box, where it can delegate coding to Claude Code, Codex or Gemini CLI.](assets/readme/architecture.png)
 
 <p align="center">
@@ -132,7 +136,7 @@ Your bot looks back on chats and remembers your preferences.
 Let your bot read code on its own and ask before it pushes changes.
 
 - [Choose who can use each bot](https://openhut.dev/docs/people/)
-- [Set permissions for each app action](https://openhut.dev/docs/permissions/)
+- [Set permissions for each action](https://openhut.dev/docs/permissions/)
 - [See what ran and who approved it](https://openhut.dev/docs/permissions/#activity)
 
 <p align="center">
@@ -165,7 +169,7 @@ Compare hosting, approvals and the work bots can do on a schedule.
 
 | Feature | OpenHut | Lindy | Gumloop | Dust | Grok Bot |
 | --- | --- | --- | --- | --- | --- |
-| Built for a team | ✓ Shared bots and threads | ✓ One shared workspace | ✓ Teams | ✓ Shared workspaces | ✓ Team Bots in Slack and Teams |
+| Built for a team | ✓ Shared bots and chats | ✓ One shared workspace | ✓ Teams | ✓ Shared workspaces | ✓ Team Bots in Slack and Teams |
 | You approve what bots do | ✓ Ask first or Always allow, per action | ✓ Approvals built in | ✓ Approval before actions | ✓ Set per tool by admins | ✓ Set per tool by admins |
 | Your server or the cloud | ✓ Both | ? | ◐ Your own cloud on Enterprise | ◐ Single-tenant on Enterprise | × xAI’s cloud only |
 | Use your Claude or ChatGPT plan | ✓ For your chats | × Lindy credits | ◐ Your own API keys | × Dust credits | × Grok seats |
@@ -177,9 +181,6 @@ Compare hosting, approvals and the work bots can do on a schedule.
 [From each company's own site, Dec 2026.](https://openhut.dev/compare)
 
 ## What’s new
-
-**Dec 18 · [Snooze threads](https://openhut.dev/changelog#snooze)**<br>
-Put a thread aside for an hour, until tomorrow, until Monday or for good.
 
 **Dec 17 · [Page versions](https://openhut.dev/changelog#page-versions)**<br>
 Ask for a change and the bot updates the same page. Earlier versions stay in its menu.

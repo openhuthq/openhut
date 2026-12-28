@@ -1,7 +1,8 @@
-import type { ComponentType, ReactNode, Ref } from 'react'
+import type { ComponentProps, ComponentType, ReactNode, Ref } from 'react'
 import { ArrowLeft01Icon, Cancel01Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
+import { PHONE, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 
 type PageHeaderProps = {
@@ -23,13 +24,17 @@ export function PageHeader({ title, leading, actions, trailing, as: Heading = 'h
   )}>
     {leading && <div data-leading className="flex shrink-0 items-center phone:col-start-1 phone:self-start">{leading}</div>}
     {title != null && <Heading ref={headingRef} tabIndex={headingRef ? -1 : undefined} className={cn(
-      'm-0 min-w-0 flex-1 phone:col-start-2 text-base/[22px] font-semibold wrap-anywhere phone:text-center phone:text-[17px]/[22px]',
+      'm-0 min-w-0 flex-1 phone:col-start-2 text-base/[22px] font-medium wrap-anywhere phone:text-center phone:text-[17px]/[22px] phone:font-semibold',
       'phone:max-h-[max(44px,calc((100dvh-var(--kb,0px))*.35))] phone:overflow-y-auto',
       typeof title !== 'string' && 'flex items-center gap-2 phone:justify-center',
     )}>{title}</Heading>}
     {actions && <div data-actions className="ml-auto flex min-w-0 max-w-1/2 phone:col-start-3 phone:max-w-none flex-wrap items-center justify-end gap-2 empty:hidden [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:wrap-anywhere phone:[&>button]:min-h-11 phone:[&>button]:min-w-11">{actions}</div>}
     {trailing}
   </header>
+}
+
+export function PageAction(props: ComponentProps<typeof Button>) {
+  return <Button {...props} {...useMedia(PHONE) ? { variant: 'action' } : { size: 'sm' }} />
 }
 
 export function DesktopNav({ onClick, back, label }: { onClick: () => void; back?: boolean; label?: string }) {

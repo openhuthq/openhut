@@ -20,7 +20,7 @@ export function PhoneHeader({ title, label, onClose, action, back }: { title: Re
 
 type PushItem = { slug: string; name: string; icon: IconSvgElement; hue: string }
 
-const GROUPED = 'flex shrink-0 flex-col overflow-hidden rounded-2xl bg-card dark:bg-raised/75 [&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:top-0 [&>*+*]:before:right-0 [&>*+*]:before:left-[58px] [&>*+*]:before:h-px [&>*+*]:before:bg-hair'
+const GROUPED = 'flex shrink-0 flex-col overflow-hidden rounded-lg border-[0.5px] border-hair bg-card [&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:top-0 [&>*+*]:before:right-0 [&>*+*]:before:left-[58px] [&>*+*]:before:h-px [&>*+*]:before:bg-hair'
 
 export function PushList<T extends PushItem>({ head, items, onPick, group, label, scrollKey }: { head: ReactNode; label: string; items: readonly T[]; onPick: (slug: string) => void; group?: (item: T) => string; scrollKey?: string }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
@@ -36,7 +36,7 @@ export function PushList<T extends PushItem>({ head, items, onPick, group, label
     <PhoneHeader label={label} title={head} />
     <div ref={setScroller} className="no-scrollbar flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 pb-6">
       {[...groups].map(([title, rows]) => <div key={title} className="flex shrink-0 flex-col gap-2">
-        {title && <h3 className="m-0 px-3.5 text-xs font-medium text-mute">{title}</h3>}
+        {title && <h3 className="m-0 px-4 text-xs font-medium text-mute">{title}</h3>}
         <div className={GROUPED}>{rows.map(({ slug, name, icon, hue }) => <Press key={slug} data-push-label={name} onClick={() => onPick(slug)}
           className="flex min-h-[52px] w-full items-center gap-3.5 rounded-none! px-4 py-3 text-base! text-ink">
           <span className="grid w-7 shrink-0 place-items-center"><I icon={icon} size={20} className={hue} /></span><span className="flex-1 text-left">{name}</span><I icon={ArrowRight01Icon} size={14} className="text-mute" />

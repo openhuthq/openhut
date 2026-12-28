@@ -20,7 +20,6 @@ import { eventsController } from './platform/events-controller.ts'
 import { remote } from './remote/index.ts'
 import { push } from './push/index.ts'
 import { botService } from './bots/bot-service.ts'
-import { threadService } from './threads/thread-service.ts'
 import { gatewayServer } from './gateway/gateway-server.ts'
 import { authController } from './team/auth-controller.ts'
 import { addressController, inviteController, meController, ownerResetController, passwordResetController, peopleController, installSettingsController, sessionController, setupController } from './team/team-controller.ts'
@@ -101,7 +100,6 @@ if (!config.cloud) await gatewayServer.start().catch(async (err: unknown) => {
 await startDurable()
 await botService.boot()
 if (config.scenario) await (await import('../dev/scenario.ts')).scenario.load(config.scenario)
-threadService.startArchiving()
 push.start()
 startPlugins()
 await rawEvents.start()

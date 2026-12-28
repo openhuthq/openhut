@@ -1,11 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks } from '../../../src/core/asks.ts'
+import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { briefing } from '../../../src/plugins/inbox/briefing.ts'
 import { botService } from '../../../src/server/bots/bot-service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { listen } from '../../../src/server/platform/events.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
+import { placedId, threadService } from '../../../src/server/threads/thread-service.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/bots/signed-in.ts'
 import type { Caller } from '../../../src/server/team/identity.ts'
 import { appWakes } from '../chat/app-wakes.ts'
@@ -77,7 +79,7 @@ test('the Inbox has only what\'s for the person and they can answer, newest firs
   const card = await send()
   const owners = await send({ kind: 'add_webhook', input: { name: 'Alerts' } })
   const secret = await send({ agentId: diary.id })
-  const targeted = await send({ agentId: diary.id, kind: 'connect_app', input: { app: 'linear', agent: 'Ops' } })
+  const targeted = await send({ agentId: diary.id, kind: 'add_connection', input: { kind: 'linear', agent: 'Ops' } })
   await db.updateTable('ask').set({ created_at: new Date(Date.now() + 60_000) }).where('id', '=', owners).execute()
   assert.equal((await inboxOf(mo))[0], owners)
   assert.deepEqual((await inboxOf(mo)).sort(), [targeted, secret, owners, card].sort())
@@ -90,10 +92,10 @@ test('until an admin sets GitHub up, a request to connect it is only in the Inbo
   const boss = { id: 'usr_cdboss0', email: 'boss@example.com', role: 'owner' as const }
   const admins = await botService.create({ actor: boss, name: 'Admins' })
   await refresh()
-  const github = { kind: 'connect_app', input: { app: 'github' } }
+  const github = { kind: 'add_connection', input: { kind: 'github' } }
   const members = await send(github)
   const bosss = await send({ ...github, agentId: admins.id })
-  const linear = await send({ kind: 'connect_app', input: { app: 'linear' } })
+  const linear = await send({ kind: 'add_connection', input: { kind: 'linear' } })
   assert.deepEqual([await inboxOf(mo), await inboxOf(boss)], [[linear], [bosss]])
   assert.ok((await asks.list({ actor: mo, botId: ops.id })).some((each) => each.id === members), 'the chat still shows it')
   await settings.setGithubApp({ id: 7, slug: 'acme', name: 'acme', owner: 'acme', ownerType: 'Organization', ownerAvatar: '', pem: '', botId: 99 })
@@ -117,6 +119,46 @@ test('only the recipient can snooze an open card and a snooze never answers it',
   assert.equal(told.length, before)
   await asks.approve({ actor: mo, id, answer: { reply: 'Wait until Monday.' } })
   await assert.rejects(asks.snooze({ actor: mo, id, snoozedUntil }))
+})
+
+test('typing in the chat answers the one open question, and the bot hears it once', async () => {
+  const say = (actor: Caller, text: string, meta = {}) => inbox.receive({ botId: ops.id, where: ops.id, said: [{ ref: `${actor.id}-${text}`, at: new Date(), author: actor.email, text, meta: { personId: actor.id, ...meta } }] })
+  const reply = async (ids: string[]) => {
+    await threadService.add({ threadId: ops.id, messages: [{ id: placedId(Date.now()), role: 'assistant', parts: [{ type: 'text', text: 'Over to you.' }, { type: 'data-asks', data: ids }] }] })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  const heard = async () => (await threadService.unanswered({ threadId: ops.id, botId: ops.id })).slice(-2).map(({ message }) => message.parts[0]?.text)
+  const statusOf = async (id: string) => { const row = await db.selectFrom('ask').select(['status', 'note', 'told']).where('id', '=', id).executeTakeFirstOrThrow(); return [row.status, row.note, row.told] }
+  const approval = await send({ kind: 'add_webhook', input: { name: 'Alerts' } })
+  const question = await send()
+  await reply([question])
+  await say(bob, 'Merge it now')
+  assert.deepEqual(await statusOf(question), ['open', null, false], 'it was asked of someone else')
+  await say(mo, 'Merge it for him', { client: 'mcp_1' })
+  await asks.snooze({ actor: mo, id: question, snoozedUntil: new Date(Date.now() + 3600_000).toISOString() })
+  await say(mo, 'How is the build?')
+  assert.deepEqual(await statusOf(question), ['open', null, false], 'an outside app or a snoozed question never counts')
+  await asks.snooze({ actor: mo, id: question, snoozedUntil: null })
+  await settled()
+  const before = told.length
+  await reply([])
+  await say(mo, 'What time is it in Berlin?')
+  assert.deepEqual(await statusOf(question), ['open', null, false], 'the bot said something else since it asked')
+  await reply([question])
+  await say(mo, 'Looks nice', { replyTo: { kind: 'app', id: 'art_1' } })
+  assert.deepEqual(await statusOf(question), ['open', null, false], 'they were writing about something else')
+  await say(mo, 'After lunch')
+  assert.deepEqual(await statusOf(question), ['done', 'After lunch', true])
+  assert.deepEqual(await statusOf(approval), ['open', null, false], 'an approval is never typed')
+  await settled()
+  assert.deepEqual(told.slice(before).map((each) => each.text), ['What time is it in Berlin?', 'Looks nice', 'After lunch'])
+  const [note, last] = await heard()
+  assert.match(String(note), /^OpenHut took this message as mo@example\.com's answer to "Merge the login fix\?"\. If it isn't one, answer it and ask again\.\n\nCarry on with the job\. An answer isn't permission/)
+  assert.equal(last, 'After lunch')
+  const pair = [await send(), await send({ input: { ...CARD, title: 'Merge the copy fix?' } })]
+  await reply(pair)
+  await say(mo, 'Yes')
+  assert.deepEqual(await Promise.all(pair.map(statusOf)), [['open', null, false], ['open', null, false]], 'two open questions stay open')
 })
 
 test('an approval comes back when its snooze ends and cannot be hidden past expiry', async () => {

@@ -9,17 +9,17 @@ import type { Caller } from '../../server/team/identity.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 
 const instructions = `## Inbox
-Report the outcome in Main. If someone must choose, review a PR or unblock work, use send_card once. State the decision, the evidence and your recommendation. A reply never replaces an app approval.
-For a significant new finding that needs no action, call brief once with a single factual line, then put the evidence in your Main reply. Skip starts, progress, retries and unchanged checks. Never send both for the same outcome.`
+If someone must choose, review a PR or unblock work, use send_card once, with what to decide and what you recommend. A reply never replaces an approval.
+For a significant new finding that needs no action, call brief once with a single factual line, then write your reply. Skip starts, progress, retries and unchanged checks. Never send both for the same outcome.`
 
 const tool = defineTool({
   description: 'Show a quiet, informational headline in Inbox under Briefing. No action needed.',
   input: { title: z.string().trim().min(3).max(120) },
   async run({ title }, { bot, origin }) {
     const turn = await threadService.turnOf({ botId: bot.id, origin })
-    if (!turn || turn.threadId !== bot.id || turn.privateTask) return 'Only a visible reply in Main can be briefed.'
+    if (!turn || turn.threadId !== bot.id || turn.privateTask) return 'Only a reply people see in your chat can be briefed.'
     turn.briefing = title
-    return 'Now write the finding in your Main reply.'
+    return 'Now write the finding in your reply.'
   },
 })
 

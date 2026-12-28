@@ -13,6 +13,12 @@ export const acme = defineWorld({
     { key: 'support', name: 'Support', model: 'claude:haiku', running: true, summary: 'Answers customers on Telegram.', instructions: '# Support\n\nAnswer customers on Telegram and leave the hard ones for Maya. Refunds over $200 always go to Maya, with the order link.' },
     { key: 'sales', name: 'Sales', model: 'claude:sonnet', running: false, summary: 'Researches leads and drafts follow-ups.', instructions: '# Sales\n\nResearch leads and draft follow-ups in Gmail. Keep follow-ups under five lines.' },
   ],
+  apps: [
+    { agent: 'support', html: new URL('./apps/refunds.html', import.meta.url) },
+    { agent: 'hut', html: new URL('./apps/launch.html', import.meta.url) },
+    { agent: 'growth', html: new URL('./apps/signups.html', import.meta.url) },
+    { agent: 'growth', html: new URL('./apps/posts.html', import.meta.url) },
+  ],
   threads: [
     {
       key: 'enterprise-link', agent: 'hut', title: 'Fix the Enterprise link', said: [
@@ -55,12 +61,12 @@ export const acme = defineWorld({
           { label: 'Leave it', reply: 'Leave order #4471 as it is for now.' },
         ],
       },
-      work: { state: 'needs_you', waitingOn: 'Maya to approve the $260 refund', owner: 'Maya', steps: [['Check the order in Stripe', true], ['Get Maya\'s OK', false], ['Send the refund and tell the customer', false]] },
+      work: { state: 'needs_you', waitingOn: 'Approve the $260 refund', steps: [['Check the order in Stripe', true], ['Get Maya\'s OK', false], ['Send the refund and tell the customer', false]] },
     },
     {
       key: 'northwind', agent: 'ops', title: 'Payment failed for Northwind', origin: 'webhook', label: 'Stripe',
       said: [{ at: '-3h', from: 'ops', text: 'Stripe says the Northwind card was declined. I emailed their billing contact and will check again tomorrow.' }],
-      work: { state: 'working', owner: 'Pablo', steps: [['Read the decline reason', true], ['Email their billing contact', true], ['Retry the charge tomorrow', false]] },
+      work: { state: 'working', steps: [['Read the decline reason', true], ['Email their billing contact', true], ['Retry the charge tomorrow', false]] },
     },
     {
       key: 'pricing', agent: 'growth', title: 'Pricing page with $29 and $39 plans',
@@ -85,7 +91,7 @@ export const acme = defineWorld({
           { type: 'text', text: 'Each visitor now gets $29 or $39, kept in a cookie so the price never changes on them. 12 pricing tests pass.' },
         ] } },
       ],
-      work: { state: 'working', owner: 'David', steps: [['Pick the split', true], ['Build both plans', true], ['Open the pull request', true], ['Track signups for two weeks', false]], pr: 'https://github.com/acme/web/pull/318' },
+      work: { state: 'working', steps: [['Pick the split', true], ['Build both plans', true], ['Open the pull request', true], ['Track signups for two weeks', false]], pr: 'https://github.com/acme/web/pull/318' },
     },
     {
       key: 'screenshots', agent: 'growth', title: 'Real screenshots for the changelog',
@@ -108,7 +114,7 @@ export const acme = defineWorld({
           { type: 'call', id: 's5', tool: 'terminal', label: 'Take a screenshot of Dictation', past: 'Took a screenshot of Dictation', kind: 'other', input: '{"command": "npx playwright screenshot --viewport-size=1280,800 http://127.0.0.1:5173/dictation site/img/dictation.png"}' },
         ] } },
       ],
-      work: { state: 'working', owner: 'Maya', steps: [['Take real screenshots', false], ['Open the pull request', false]] },
+      work: { state: 'working', steps: [['Take real screenshots', false], ['Open the pull request', false]] },
     },
     {
       key: 'safari', agent: 'support', title: 'Checkout fails on Safari 18',
@@ -121,12 +127,12 @@ export const acme = defineWorld({
           plan: [{ text: 'Reproduce the hang', state: 'done' }, { text: 'Fall back to the card form', state: 'done' }, { text: 'Run the checkout tests', state: 'done' }],
           notes: [{ type: 'said', text: 'Checkout hangs on Safari 18 with a saved card. Find why, make it fall back to the card form, and run the checkout tests.' }, { type: 'text', text: 'Checkout falls back to the card form when the payment sheet doesn\'t open within 3 seconds. 18 checkout tests pass.' }] } },
       ],
-      work: { state: 'working', owner: 'Lena', steps: [['Reproduce it', true], ['File the bug', false], ['Tell both customers', false]], issue: 'https://linear.app/acme/issue/SUP-112' },
+      work: { state: 'working', steps: [['Reproduce it', true], ['File the bug', false], ['Tell both customers', false]], issue: 'https://linear.app/acme/issue/SUP-112' },
     },
     {
       key: 'invoices', agent: 'ops', title: 'Check new invoices', origin: 'routine', label: 'Every weekday at 8',
       said: [{ at: '-6h', from: 'ops', text: 'Two new invoices, both paid. Nothing needs you.' }],
-      work: { state: 'done', owner: 'Pablo', steps: [['Read new invoices', true], ['Match them to payments', true]] },
+      work: { state: 'done', steps: [['Read new invoices', true], ['Match them to payments', true]] },
     },
     {
       key: 'northwind-follow-up', agent: 'sales', title: 'Northwind follow-up',
@@ -134,7 +140,7 @@ export const acme = defineWorld({
         { at: '-20h', from: 'maya@acme.example', text: 'Who should I call first today?' },
         { at: '-20h', from: 'sales', text: '**Northwind.** Their trial ends Friday and no call is booked yet. A follow-up is in your drafts.' },
       ],
-      work: { state: 'done', owner: 'Maya', steps: [['Research Northwind', true], ['Draft the follow-up', true]] },
+      work: { state: 'done', steps: [['Research Northwind', true], ['Draft the follow-up', true]] },
     },
   ],
 })

@@ -41,7 +41,7 @@ export function AllowAppPage() {
     <Button size="entry" disabled={signOut.isPending} onClick={change}>Use another account</Button>
   </EntryScreen>
   if (signedOut) return null
-  if (asked.error) return <EntryScreen centered title="This request didn’t work" line={asked.error.message} />
+  if (asked.error) return <EntryScreen centered title="This request didn’t work" line={asked.error instanceof RequestError ? 'This link is incomplete. Start again from your app.' : asked.error.message} />
   if (!asked.data || !me.data) return null
   const { name, host, scopes } = asked.data
   const picked = scopes.filter((scope) => !unticked.includes(scope))

@@ -1,4 +1,4 @@
-import { authoritative } from '@/lib/grant-list'
+import { settled } from '@/lib/grant-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { accountNote } from '../presentation.ts'
 import { ConnectionSetup } from '@/features/connections/components/connection-page'
@@ -8,7 +8,7 @@ import type { Bot } from '@openhut/common/bots/bot.ts'
 import { EmptyState } from '@/components/empty-state'
 import { Button } from '@/components/ui/button'
 import { SettingsPicker } from '@/components/settings-picker'
-import { ErrorNote, LoadError } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { Face } from '@/components/bot-face'
 import { ConfirmButton } from '@/components/confirm-button'
 import { RefreshIcon } from '@hugeicons/core-free-icons'
@@ -16,18 +16,18 @@ import { useCreateGrant, useDeleteGrant, useGrants, useConnections } from '@/db/
 import { useBots } from '@/db/bots'
 import { openSignInTab, useAuthorizeConnection, useDeleteConnection, useReconnect } from '@/features/connections/api/connections'
 import { connectionBrand, integration, kindNote } from '@/config/catalog'
-import { Section, BotCheck, SettingsSkeleton } from '@/components/rows'
+import { Section, BotCheck, Rows, SettingsSkeleton } from '@/components/rows'
 import { I } from '@/components/ui/icon'
 import { Field, Success } from '@/components/sheet'
 import { Input } from '@/components/ui/input'
 import { fieldError, formError } from '@/lib/api-client'
 import { Capabilities, Repositories } from '@/features/connections/components/capabilities'
 import { shortDate } from '@/lib/format'
-import { cn } from '@/lib/utils'
 import { leave } from '@/lib/router'
 import { firstPicks } from '@/features/connections/for-bot'
 import { useAccessChanges } from '@/db/access-changes'
 import { Feedback } from '@/components/feedback'
+import { Status } from '@/components/status'
 
 const close = () => leave('/connections')
 
@@ -47,8 +47,8 @@ function BotGrants({ connection, bots, fresh }: { connection: Connection; bots: 
   const local = changes.filter((change) => change.kind === 'access' && change.connectionId === connection.id)
   const saving = (botId: string) => local.some((change) => change.pending && change.agent.id === botId)
   const failed = local.filter((change) => !change.pending).map(({ agent: bot }) => bot.name)
-  if (!bots.length) return <EmptyState inline line="No bots yet." />
-  const writable = fresh && authoritative(grants)
+  if (!bots.length) return <EmptyState inline line="No bots yet" />
+  const writable = fresh && settled(grants)
   if (grants.error) return <LoadError of={grants} />
   const granted = bots.filter((bot) => grants.data?.some((each) => each.agentId === bot.id))
   const summary = !grants.data ? 'Loading bots…' : !granted.length ? 'No bots selected' : granted.length <= 2 ? granted.map((bot) => bot.name).join(', ') : `${granted.length} bots`
@@ -74,16 +74,16 @@ export function ConnectionSheet({ connectionId, connected }: { connectionId: str
   const connection = connections.data?.find((each) => each.id === connectionId)
   if (connections.data && !connection) return <ConnectionSetup brand="mcp" title="Connection" blurb="That connection doesn’t exist anymore." onClose={close} foot={<Button variant="secondary" onClick={close}>Close</Button>} />
   if (!connection || !bots.data) return <ConnectionSetup brand="mcp" title="Connection" blurb="" onClose={close} foot={null}>
-    {connections.error || bots.error ? <ErrorNote message={connections.error?.message ?? bots.error?.message} /> : <SettingsSkeleton count={2} />}
+    {connections.error || bots.error ? <LoadError of={[connections, bots]} /> : <SettingsSkeleton count={2} />}
   </ConnectionSetup>
-  const props = { connection, bots: bots.data, fresh: authoritative(connections) && authoritative(bots) }
+  const props = { connection, bots: bots.data, fresh: settled(connections) && settled(bots) }
   return connected ? <AccessSheet {...props} /> : <ManageSheet {...props} />
 }
 
 function AccessSheet({ connection, bots, fresh }: { connection: Connection; bots: Bot[]; fresh: boolean }) {
   const createGrant = useCreateGrant()
   const grants = useGrants({ connectionId: connection.id })
-  const writable = fresh && authoritative(grants)
+  const writable = fresh && settled(grants)
   const editable = bots.filter(bot => bot.canEdit && !grants.data?.some(grant => grant.agentId === bot.id))
   const [picked, setPicked] = useState(() => firstPicks({ editable: editable.map((bot) => bot.id), forBot: new URLSearchParams(location.search).get('for') }))
   const item = integration(connection.kind)
@@ -98,15 +98,13 @@ function AccessSheet({ connection, bots, fresh }: { connection: Connection; bots
     close()
   }
   return <ConnectionSetup brand={connectionBrand(connection)} title={`Who can use ${connection.name}`} blurb={item?.short ?? ''} onClose={close}
-    foot={<Button disabled={!writable} variant="secondary" onClick={done}>Done</Button>}>
+    foot={<Button disabled={!writable} onClick={done}>Done</Button>}>
     <Success>{successLine(connection)}</Success>
     <LoadError of={grants} />
-    <div className="flex animate-grow flex-col gap-3">
-      <div className="flex flex-col gap-0.5 rounded-lg border border-hair bg-card p-1 phone:gap-0 phone:overflow-hidden phone:rounded-2xl phone:border-0 phone:p-0 phone:[&>*+*]:relative phone:[&>*+*]:before:absolute phone:[&>*+*]:before:top-0 phone:[&>*+*]:before:right-0 phone:[&>*+*]:before:left-[54px] phone:[&>*+*]:before:h-px phone:[&>*+*]:before:bg-hair">
+    <Rows>
         {editable.length ? editable.map((bot) => <BotCheck key={bot.id} bot={bot} checked={picked.includes(bot.id)} onChange={() => setPicked(picked.includes(bot.id) ? picked.filter((id) => id !== bot.id) : [...picked, bot.id])} />)
-          : <EmptyState inline line="No bots yet. Come back here once you make one." />}
-      </div>
-    </div>
+          : <EmptyState inline line="No bots yet. Come back here once you make one" />}
+    </Rows>
   </ConnectionSetup>
 }
 
@@ -148,29 +146,26 @@ function ManageSheet({ connection, bots, fresh }: { connection: Connection; bots
   const label = authorize.isPending ? 'Finish in your browser…' : 'Reconnect'
   const phone = useMedia(PHONE)
   const note = phone ? accountNote({ title: connection.name, note: kindNote(connection) }) : kindNote({ ...connection, account: connection.account.split(' · ')[0] })
-  const blurb = problem ? <span className="flex min-w-0 items-center gap-1.5" title={problem.note}>
-    <span className="size-1.5 shrink-0 rounded-full bg-hue-amber" /><span className="shrink-0 font-medium text-hue-amber">{problem.title}</span><span className="text-mute">·</span><span className="truncate phone:whitespace-normal">{note}</span>
-  </span> : note
-  const action = <Button ref={reconnectButton} variant="secondary" aria-expanded={field ? keying : undefined} disabled={!fresh || authorize.isPending || reconnect.isPending} onClick={() => keying ? setKeying(false) : start()}
-    className={cn('text-caption', problem && 'bg-[color-mix(in_oklch,var(--hue-amber)_16%,transparent)] text-[color-mix(in_oklch,var(--hue-amber)_60%,var(--ink))] hover:bg-[color-mix(in_oklch,var(--hue-amber)_24%,transparent)]')}>
+  const blurb = problem ? <span className="flex flex-wrap items-center gap-x-2" title={problem.note}><Status tone="bad">{problem.title}</Status><span className="min-w-0 wrap-anywhere">{note}</span></span> : note
+  const action = <Button ref={reconnectButton} variant="secondary" aria-expanded={field ? keying : undefined} disabled={!fresh || authorize.isPending || reconnect.isPending} onClick={() => keying ? setKeying(false) : start()}>
     <I icon={RefreshIcon} size={14} />{label}
   </Button>
   return <ConnectionSetup brand={connectionBrand(connection)} title={connection.name} blurb={blurb} action={action} error={field ? formError(reconnect.error, [field.name]) : undefined} onClose={close}
     safe={`Added ${shortDate.format(new Date(connection.createdAt))}`}
     foot={<>
-      <ConfirmButton variant="destructive-ghost" disabled={!fresh || !connection.canDelete} question={`Delete ${connection.name}?`} detail="Every bot stops being able to use it." action="Delete" failure="Couldn’t delete this app. Check your apps and try again." onConfirm={() => remove.mutateAsync().then(close)}>Delete</ConfirmButton>
+      <ConfirmButton variant="destructive-ghost" disabled={!fresh || !connection.canDelete} question={`Delete ${connection.name}?`} detail="Every bot stops being able to use it." action="Delete" failure="Couldn’t delete this connection. Check your connections and try again." onConfirm={() => remove.mutateAsync().then(close)}>Delete</ConfirmButton>
       <Button data-cancel variant="secondary" onClick={close}>Done</Button>
     </>}>
     <Feedback error={incomplete || (returned && authorize.isIdle && reconnect.isIdle)} message="Couldn’t reconnect. Check the account and try again." />
     {confirmed && <Feedback message="Reconnected" />}
-    {keying && field && <form onSubmit={save} className="flex animate-grow flex-col gap-2 rounded-lg border border-hair bg-tint p-3">
+    {keying && field && <form onSubmit={save} className="flex animate-grow flex-col gap-2">
       <Field label={problem ? `${problem.title}. ${field.label}` : field.label} error={fieldError(reconnect.error, field.name)}>
         <span className="flex gap-2 phone:grid phone:grid-cols-2 phone:[&>input]:col-span-full"><Input mono name={field.name} type="password" required autoFocus autoComplete="off" placeholder={field.placeholder} className="min-w-0 flex-1" />
-          <Button variant="ghost" onClick={() => { setKeying(false); reconnectButton.current?.focus() }}>Cancel</Button><Button type="submit" disabled={!fresh || reconnect.isPending}>{reconnect.isPending ? 'Checking…' : 'Save'}</Button></span>
+          <Button variant="secondary" onClick={() => { setKeying(false); reconnectButton.current?.focus() }}>Cancel</Button><Button type="submit" disabled={!fresh || reconnect.isPending}>{reconnect.isPending ? 'Checking…' : 'Save'}</Button></span>
       </Field>
     </form>}
     <Section flush title="Who can use it"><BotGrants fresh={fresh} connection={connection} bots={bots} /></Section>
     {connection.kind === 'github' && <Repositories disabled={!fresh} connection={connection} />}
-    <Capabilities disabled={!fresh || !authoritative(grants)} connection={connection} bots={bots.filter((bot) => grants.data?.some((grant) => grant.agentId === bot.id))} />
+    <Capabilities disabled={!fresh || !settled(grants)} connection={connection} bots={bots.filter((bot) => grants.data?.some((grant) => grant.agentId === bot.id))} />
   </ConnectionSetup>
 }

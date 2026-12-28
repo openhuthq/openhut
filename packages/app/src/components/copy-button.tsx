@@ -39,7 +39,7 @@ export function useCopy(success = 'Copied') {
   const hint = 'Select the text and copy it, or try again.'
   const feedback = manual === undefined
     ? copied && <Feedback message={success} />
-    : <Dialog size="confirm" phoneTitle={title} nested onClose={clear}>
+    : <Dialog size="confirm" phoneTitle={title} onClose={clear}>
       {phone ? <DialogDescription className="mt-0 px-5">{hint}</DialogDescription> : <DialogHead title={title} subtitle={hint} onClose={clear} />}
       <div className="px-5 py-2">
         <Textarea readOnly aria-label="Text to copy" autoComplete="off" spellCheck={false} value={manual} className="max-h-[35dvh] select-text" onFocus={(event) => event.currentTarget.select()} />
@@ -52,10 +52,10 @@ export function useCopy(success = 'Copied') {
   return { copy, clear, copied, feedback }
 }
 
-export function CopyButton({ text, label, plain = false, variant = 'secondary', size = 'sm', className }: { text: string; label: string; plain?: boolean; className?: string } & ButtonVariants) {
+export function CopyButton({ text, label, name, plain = false, variant = 'secondary', size = 'sm', className }: { text: string; label: string; name?: string; plain?: boolean; className?: string } & ButtonVariants) {
   const { copy, feedback, copied } = useCopy()
   return <>
-    <Button variant={variant} size={size} className={className} onClick={() => void copy(text)}>
+    <Button variant={variant} size={size} aria-label={name} className={className} onClick={() => void copy(text)}>
       <span aria-hidden className="inline-flex w-4 shrink-0 justify-center">{copied ? ICONS.check : !plain && ICONS.copy}</span>
       {label}
     </Button>

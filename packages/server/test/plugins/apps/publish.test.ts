@@ -1,14 +1,16 @@
 import { test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
-import { seal, sha } from '../../../src/server/platform/secrets.ts'
+import { seal, sha, unseal } from '../../../src/server/platform/secrets.ts'
 import { addPeople } from '../../server/people.ts'
 import { botTools } from '../../helpers/bot-tools.ts'
 import { botApps, refreshViewers, resumePublish } from '../../../src/plugins/apps/apps.ts'
 import { orgScope } from '../../../src/server/platform/org-scope.ts'
+import { settings } from '../../../src/server/platform/settings.ts'
 import { appsController } from '../../../src/plugins/apps/index.ts'
 
 test('bot draft → admin OAuth → domain → publish → update → revoke (simulated Cloudflare)', async (t) => {
@@ -53,7 +55,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   })
   const tools = await botTools('ag_ops')
   const make = async (args: Record<string, unknown>) => {
-    const r = await tools.callTool({ name: 'publish_artifact', arguments: { title: 'Expenses', ...args } })
+    const r = await tools.callTool({ name: 'publish_artifact', arguments: { title: 'Expenses\u202e', ...args } })
     assert.ok(!r.isError, r.content[0].text)
     return r.content[0].text.match(/art_[a-z0-9]+/)![0]
   }
@@ -78,16 +80,32 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   assert.equal((await call('/' + id)).json().artifact, artifact)
   const shared = async () => (await call('/', undefined, 'sam')).json()
   assert.deepEqual(await shared(), { base: null, apps: [] })
+  let gitAllowed = false
+  globalThis.fetch = async () => Response.redirect('https://app.example/callback?' + (gitAllowed ? 'login' : 'error=invalid_scope'))
+  const early = new URL((await call('/authorize', { id })).json().url)
+  assert.doesNotMatch(early.searchParams.get('scope')!, /artifacts/)
+  gitAllowed = true
   const start = await call('/authorize', { id })
   assert.equal(start.statusCode, 200, start.body)
-  const auth = new URL(start.json().url)
+  let auth = new URL(start.json().url)
   assert.equal(auth.searchParams.get('code_challenge_method'), 'S256')
-  assert.ok(auth.searchParams.get('scope')?.split(' ').includes('workers-scripts.admin'))
+  for (const scope of ['workers-scripts.admin', 'artifacts.write', 'artifacts.read']) assert.ok(auth.searchParams.get('scope')?.split(' ').includes(scope))
+  assert.doesNotMatch(auth.searchParams.get('scope')!, /access-(org|idp)\.write/)
   const callback = '/callback?state=' + auth.searchParams.get('state') + '&code=abc'
   let worker = '',
     host = '',
     databases = 0,
-    protectedHost = false
+    protectedHost = false,
+    denySignIn = '',
+    denyUpload = false,
+    icon = 200,
+    refreshes = 0,
+    registered = false
+  let design: Record<string, string> = {}
+  let providers: { type: string; name: string; config?: object }[] = []
+  const wiki = { id: 'other', type: 'self_hosted', domain: 'wiki.example.com' }
+  let accessApps: object[] = [wiki]
+  const signInChanges: object[] = []
   const zone = { id: 'b'.repeat(32), status: 'active', name: 'example.com', account: { id: 'a'.repeat(32), name: 'Acme' } }
   const issuer = 'https://acme.cloudflareaccess.com'
   const uploads: string[] = []
@@ -95,29 +113,46 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   const api = (result: unknown) => Response.json({ success: true, result })
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input))
+    if (url.pathname === '/oauth2/auth') return Response.redirect('https://app.example/callback?' + (registered ? 'login' : 'error=invalid_scope'))
     if (url.hostname === 'dash.cloudflare.com') {
+      if ((init?.body as URLSearchParams).get('grant_type') === 'refresh_token') {
+        refreshes++
+        return Response.json({ access_token: 'confidential-test-value' })
+      }
       assert.equal(
         sha((init?.body as URLSearchParams).get('code_verifier')!),
         Buffer.from(auth.searchParams.get('code_challenge')!, 'base64url').toString('hex'),
       )
-      return Response.json({ access_token: 'confidential-test-value' })
+      const second = auth.searchParams.get('scope') === 'access-org.write access-idp.write'
+      return Response.json({ access_token: second ? 'sign-in-test-value' : 'confidential-test-value', refresh_token: 'refresh' })
     }
+    if (url.hostname === 't3.gstatic.com') return new Response('png', { status: icon })
     if (url.origin === issuer) return Response.json({ keys: [{}] })
     if (host && url.hostname === host)
       return protectedHost ? Response.redirect(issuer + '/cdn-cgi/access/login/' + host) : new Response('unprotected')
     assert.equal(url.hostname, 'api.cloudflare.com')
-    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer confidential-test-value')
     const path = url.pathname.replace(/^\/client\/v4(\/accounts\/[a-z0-9]+)?/, '')
+    const accountWide = ['/access/organizations', '/access/identity_providers'].includes(path) && init?.method !== 'GET'
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + (accountWide ? 'sign-in-test-value' : 'confidential-test-value'))
     if (path === '/zones') return api([zone])
     if (path.endsWith('/dns_records')) return denyDns
       ? Response.json({ success: false, errors: [{ code: 10000, message: 'confidential-test-value' }] }, { status: 403 })
       : api([])
     if (path.startsWith('/zones/')) return api(zone)
-    if (path === '/access/organizations') return api({ auth_domain: 'acme.cloudflareaccess.com' })
-    if (path === '/access/identity_providers') return api([])
+    if (accountWide) {
+      if (denySignIn.includes(path)) return Response.json({ success: false, errors: [{ code: 10000 }] }, { status: 403 })
+      signInChanges.push({ method: init?.method, ...JSON.parse(String(init?.body)) })
+      return api({})
+    }
+    if (path === '/access/organizations') return api({ auth_domain: 'acme.cloudflareaccess.com', login_design: design })
+    if (path === '/access/identity_providers') return api(providers)
     if (path.startsWith('/access/apps')) {
-      if (init?.method === 'GET') return api(path === '/access/apps' ? [] : { name: worker, domain: host })
+      const page = Number(url.searchParams.get('page'))
+      if (page) return api(accessApps.slice(page - 1, page))
+      if (init?.method === 'GET') return api(path === '/access/apps' ? accessApps : { name: worker, domain: host })
       const body = JSON.parse(String(init?.body))
+      assert.equal(body.name, 'Expenses')
+      assert.match(body.policies[0].name, /^oh-app-/)
       assert.deepEqual(body.policies[0].include, allowed.map(email => ({ email: { email } })))
       return api({ id: 'access', aud: 'aud' })
     }
@@ -129,6 +164,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
     }
     if (path.endsWith('/subdomain')) return api({ enabled: false, previews_enabled: false })
     if (path.startsWith('/workers/scripts/')) {
+      if (denyUpload) return Response.json({ success: false, errors: [{ code: 10013 }] }, { status: 500 })
       const form = init?.body as FormData
       uploads.push(await (form.get('index.js') as Blob).text())
       return api({})
@@ -140,6 +176,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
       worker = body.service
       return api({ id: 'domain' })
     }
+    if (path.startsWith('/artifacts/')) return Response.json({ success: false, errors: [{ code: 10003 }] }, { status: 403 })
     if (path === '/workers/domains/domain') return api({ hostname: host, service: worker })
     throw Error('Unexpected path ' + path)
   }
@@ -148,9 +185,27 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   const ticket = new URL(returned.headers.location!, 'https://app.example').searchParams.get('ticket')
   assert.equal((await call(callback)).statusCode, 409)
   assert.equal((await call('/zones', { ticket })).json()[0].name, zone.name)
+  const offer = async () => (await call('/zones', { ticket })).json()[0].signIn
+  const launcher = { id: 'launcher', type: 'app_launcher' }
+  accessApps = [launcher]
+  assert.equal(await offer(), null)
+  registered = true
+  assert.deepEqual(await offer(), { design: false, codes: true, others: false })
+  await settings.setTeamName('Acme')
+  assert.deepEqual(await offer(), { design: true, codes: true, others: false })
+  accessApps = [launcher, wiki]
+  assert.deepEqual(await offer(), { design: true, codes: false, others: true })
+  design = { header_text: 'Welcome' }
+  assert.equal(await offer(), null)
+  accessApps = [launcher]
+  assert.deepEqual(await offer(), { design: false, codes: true, others: false })
+  providers = [{ type: 'onetimepin', name: '' }]
+  assert.equal(await offer(), null)
+  design = {}
+  providers = []
   const connected = await call('/connect', { ticket, zone: zone.id })
   assert.equal(connected.statusCode, 200, connected.body)
-  assert.equal(connected.json().base, 'internal.example.com')
+  assert.deepEqual(connected.json(), { base: 'internal.example.com' })
   assert.equal((await call('/connect', { ticket, zone: zone.id })).statusCode, 409)
   assert.ok(!(await db.selectFrom('app_hosting').select('config').executeTakeFirstOrThrow()).config.includes('confidential-test-value'))
   const read = async () => {
@@ -201,6 +256,8 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   assert.equal(invited.apps[0].resources, undefined)
   assert.equal(invited.apps[0].viewers, undefined)
   assert.equal((await call('/' + id, undefined, 'sam')).statusCode, 403)
+  while ((await db.selectFrom('team_app').select('lease').executeTakeFirstOrThrow()).lease) await sleep(10)
+  assert.deepEqual((await call('/' + id)).json().code, { remote: null, note: null, reconnect: true })
   const stale = await read()
   await make({ artifact, ver: 1, files: [{ path: 'index.html', text: '<h1>New version</h1>' }] })
   assert.equal((await call(path, stale)).statusCode, 409)
@@ -208,11 +265,72 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   assert.deepEqual(await lookup(), [{ title: 'Expenses', draftVersion: 2, liveVersion: 1, url: 'https://' + host }])
   assert.deepEqual(await shared(), invited)
   assert.deepEqual(await botApps('ag_other'), [])
+  denyUpload = true
+  assert.equal((await call(path, await read())).statusCode, 424)
+  denyUpload = false
+  assert.doesNotMatch(uploads.at(-1)!, /Offline/, 'a failed update leaves the live version running')
+  assert.equal((await lookup())[0].liveVersion, 1)
   assert.equal((await call(path, await read())).statusCode, 200)
   assert.deepEqual(await shared(), { base: null, apps: [] })
   assert.equal(databases, 1)
   assert.match(uploads.at(-1)!, /New version/)
   assert.deepEqual(renewed.at(-1), ['maya@example.com'])
+  assert.deepEqual(signInChanges, [])
+  await settings.setWebsite('https://acme.example')
+  const returnTo = async (url: string) => {
+    auth = new URL(url)
+    const back = await call('/callback?state=' + auth.searchParams.get('state') + '&code=abc')
+    assert.equal(back.statusCode, 302, back.body)
+    return new URL(back.headers.location!, 'https://app.example').searchParams
+  }
+  const saved = () => db.selectFrom('app_hosting').select('config').executeTakeFirstOrThrow()
+  const chooseSignIn = async () => {
+    signInChanges.length = 0
+    const ticket = (await returnTo((await call('/authorize', { id })).json().url)).get('ticket')
+    const { url } = (await call('/connect', { ticket, zone: zone.id, id, signIn: true })).json()
+    assert.equal(new URL(url).searchParams.get('scope'), 'access-org.write access-idp.write')
+    assert.deepEqual(signInChanges, [])
+    const before = await saved()
+    const query = await returnTo(url)
+    assert.deepEqual(await saved(), before)
+    assert.equal(query.get('id'), id)
+    return query.get('canceled')
+  }
+  const changed = () => signInChanges.map((change) => (change as { method: string }).method)
+  denySignIn = '/access/organizations /access/identity_providers'
+  assert.equal(await chooseSignIn(), 'none')
+  assert.equal((await call(path, await read())).statusCode, 200)
+  denySignIn = '/access/organizations'
+  assert.equal(await chooseSignIn(), 'codes')
+  denySignIn = '/access/identity_providers'
+  assert.equal(await chooseSignIn(), 'design')
+  denySignIn = ''
+  icon = 500
+  assert.equal(await chooseSignIn(), 'codes')
+  assert.deepEqual(changed(), ['POST'])
+  icon = 404
+  assert.equal(await chooseSignIn(), null)
+  assert.ok(signInChanges.some((change) => JSON.stringify(change) === '{"method":"PATCH","login_design":{"header_text":"Acme"}}'))
+  icon = 200
+  accessApps = [{ id: 'access', type: 'self_hosted' }, wiki]
+  assert.equal(await chooseSignIn(), null)
+  assert.deepEqual(changed(), ['PATCH'])
+  accessApps = [{ id: 'access', type: 'self_hosted' }]
+  design = { header_text: 'Welcome' }
+  assert.equal(await chooseSignIn(), null)
+  assert.deepEqual(signInChanges, [{ method: 'POST', name: 'One-time PIN login', type: 'onetimepin', config: {} }])
+  design = {}
+  providers = [{ type: 'onetimepin', name: '' }, { type: 'okta', name: 'Okta' }, { type: 'cloudflare', name: 'Cloudflare', config: { restrict_to_account_members: true } }]
+  assert.equal(await chooseSignIn(), null)
+  assert.equal(signInChanges.length, 1)
+  assert.partialDeepStrictEqual(signInChanges[0], { method: 'PATCH', login_design: { header_text: 'Acme' } })
+  assert.match(JSON.stringify(signInChanges[0]), /logo_path.*acme\.example/)
+  assert.deepEqual((await call('/sign-in')).json(), { ways: ['an email code', 'Okta', 'a login to your Cloudflare account'] })
+  assert.equal((await call('/sign-in', undefined, 'sam')).statusCode, 403)
+  const expired = { ...JSON.parse(unseal((await saved()).config)), expires: 0 }
+  await db.updateTable('app_hosting').set({ config: seal(JSON.stringify(expired)) }).execute()
+  assert.deepEqual((await Promise.all([call('/sign-in'), call('/sign-in')])).map((r) => r.statusCode), [200, 200])
+  assert.equal(refreshes, 1)
   await orgScope.run('org_another', async () => {
     assert.equal(await db.selectFrom('app_hosting').selectAll().executeTakeFirst(), undefined)
     assert.equal(await db.selectFrom('team_app').selectAll().executeTakeFirst(), undefined)
@@ -235,5 +353,8 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   await resumePublish(id)
   assert.equal((await call('/' + id)).json().publishing, false)
   assert.match(uploads.at(-1)!, /Offline/)
+  const blank = await make({ title: '\u3164', files: [{ path: 'index.html', text: '<h1>Blank</h1>' }] })
+  assert.ok(!(await tools.callTool({ name: 'request_publish', arguments: { artifact: blank, ver: 1 } })).isError)
+  assert.equal((await db.selectFrom('team_app').select('title').where('artifact', '=', blank).executeTakeFirstOrThrow()).title, 'Team app')
   t.diagnostic('Access pending → offline until the saved approval can resume. Member → 403. Stale approval → 409. Two versions, one D1, then offline.')
 })

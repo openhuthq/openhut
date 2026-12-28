@@ -4,6 +4,7 @@ import { Channel, Conversation, TelegramInvite, type CreateChannel, type UpdateC
 import { defineStore } from '@/db/store'
 import { request } from '@/lib/api-client'
 import { conversationsKey } from '@/lib/query-keys'
+import { notice } from '@/lib/toast'
 
 const CHANNEL_LIST = List(Channel)
 const CONVERSATION_LIST = List(Conversation)
@@ -71,8 +72,9 @@ export function useConversations(channel: Channel | undefined, { waiting = false
 }
 
 export function useDeleteChannel() {
-  return useMutation({
-    mutationFn: (channel: Channel) => request({ schema: DELETED_CHANNEL, of: channel.agentId, path: pathOf(channel.id), method: 'DELETE' }),
-    onSuccess: (_, channel) => channels.drop(channel.id),
+  return channels.useChange({
+    to: ({ id }: Channel) => ({ id, patch: null }),
+    send: (channel) => request({ schema: DELETED_CHANNEL, of: channel.agentId, path: pathOf(channel.id), method: 'DELETE' }).then(() => null),
+    onError: () => notice({ title: 'Couldn’t disconnect the channel', note: 'It’s still connected. Try again.', failure: true }),
   })
 }

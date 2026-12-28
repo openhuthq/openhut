@@ -1,10 +1,12 @@
 import { sql } from 'kysely'
 import type { Routine } from '@openhut/common/routines/routine.ts'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
-import { replyText } from '@openhut/common/threads/reply.ts'
+import { replyOf, replyText } from '@openhut/common/threads/reply.ts'
 import { db } from '../platform/db.ts'
 
 const PREFIX = 'main-work:'
+const COPY = '-main'
+const LOG = ['reasoning', 'data-work', 'data-calls', 'step-start']
 type Entry = { id: string; message: { role: string; metadata?: unknown } }
 const meta = (entry: Entry) => (entry.message.metadata ?? {}) as Record<string, unknown>
 
@@ -37,9 +39,22 @@ export const mainTurns = {
       const message = JSON.parse(row.body) as ChatMessage
       const data = meta({ id: message.id, message })
       if (message.role !== 'assistant' || data.privateDraft || data.silent || data.notice || data.failed || data.stopped) continue
-      if (data.answered === root || data.mainWork) return replyText(message.parts).trim()
+      if (data.answered === root || data.mainWork || (Array.isArray(data.answers) && data.answers.includes(root))) return replyText(message.parts).trim()
     }
   },
+
+  copyOf({ reply, taskId, lead, notice }: { reply: ChatMessage; taskId: string; lead: string; notice?: string }): ChatMessage | undefined {
+    const { agentId, personId, by, failed, stopped } = meta({ id: reply.id, message: reply })
+    const { notes, reply: last } = replyOf(reply.parts)
+    const answer = failed || stopped ? reply.parts : last.filter((part) => !LOG.includes(part.type))
+    const spoken = answer.length ? answer : notes.slice(-1).map((text) => ({ type: 'text', text }))
+    const parts = [...spoken, ...notice ? [{ type: 'text', text: `\n\n${notice}` }] : []]
+    if (!parts.length && !stopped) return undefined
+    return { id: mainTurns.copyId(reply.id), role: 'assistant', parts, metadata: { ...agentId !== lead && { agentId }, mainWork: taskId, mainAnswers: [], taskId, fileThreadId: taskId, personId, by, failed, stopped } }
+  },
+
+  copyId: (id: string) => id + COPY,
+  copiedFrom: (id = '') => id.endsWith(COPY) ? id.slice(0, -COPY.length) : undefined,
 
   background(entry: Entry) {
     return typeof meta(entry).mainWork === 'string'

@@ -4,7 +4,7 @@ import { Timestamp } from '../api.ts'
 export const AskStatus = z.enum(['open', 'done', 'declined', 'expired', 'undone'])
 export type AskStatus = z.infer<typeof AskStatus>
 
-export type AskKindName = 'use_claude_code' | 'use_codex' | 'use_gemini' | 'send_card' | 'call_tool' | 'connect_app' | 'add_secret' | 'update_self' | 'move_routine' | 'add_webhook' | 'add_channel' | 'update_channel' | 'remove_channel'
+export type AskKindName = 'use_claude_code' | 'use_codex' | 'use_gemini' | 'send_card' | 'call_tool' | 'add_connection' | 'add_secret' | 'update_self' | 'move_routine' | 'add_webhook' | 'add_channel' | 'update_channel' | 'remove_channel'
 
 export const SnoozeAsk = z.object({ snoozedUntil: z.nullable(Timestamp) })
 export type SnoozeAsk = z.infer<typeof SnoozeAsk>
@@ -28,6 +28,7 @@ export const Ask = z.object({
   form: z.optional(z.record(z.string(), z.unknown())),
   createdAt: Timestamp,
   answeredAt: z.nullable(Timestamp),
+  answeredBy: z.optional(z.string()),
 })
 export type Ask = z.infer<typeof Ask>
 
@@ -52,11 +53,11 @@ export function starterInstructions(name: string): string {
 export const ASK_PROMPT = `
 ## Getting access
 
-You decide what a job needs and how to set it up. When you need apps you can't reach yet, call connect once for each, all in the same turn; for an app that isn't on its list but has an official remote MCP server, send app mcp with its url. Your owner connects them in OpenHut and you never see a key. Never ask for a password, key or token in chat.
+You decide what a job needs and how to set it up. When you need services you can't reach yet, call connect once for each, all in the same turn; for one that isn't on its list but has an official remote MCP server, send kind mcp with its url. Your owner connects them in OpenHut and you never see a key. Never ask for a password, key or token in chat.
 `
 
 export const INTERVIEW_PROMPT = `
 ## Your first chat
 
-You're new and nobody has told you your job yet. In your first chat, before any work, interview the person: ask three or four short questions in one message about the job (what to look after or do, where it lives, who to tell, what needs their OK first). Use their words, no jargon. Once they answer, write your own instructions with self (the whole text: short lines, plain words), then call connect for each app the job needs, all in the same turn.
+You're new and nobody has told you your job yet. In your first chat, before any work, interview the person: ask three or four short questions in one message about the job (what to look after or do, where it lives, who to tell, what needs their OK first). Use their words, no jargon. Once they answer, write your own instructions with self (the whole text: short lines, plain words), then call connect for each service the job needs, all in the same turn.
 `

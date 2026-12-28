@@ -1,29 +1,29 @@
 import { toast } from 'sonner'
-import { navigate, useSearch } from '@/lib/router'
+import { cameFrom, navigate, useOpen } from '@/lib/router'
 import { botPath, threadRoute } from '@/config/paths'
-import { botActivity, mainTask } from '@openhut/common/threads/activity.ts'
+import { activityRuns, askersOf, botActivity, lateTask, mainTask } from '@openhut/common/threads/activity.ts'
+import { workLine } from '@openhut/common/threads/destination.ts'
+import { quoteOf, readsLater } from '@openhut/common/threads/reply.ts'
+import type { ReplyTo } from '@openhut/common/threads/thread.ts'
 import { useBotsLive } from '@/db/presence'
 import { CreditAlert } from '@/components/credit-alert'
 import { PageHeader } from '@/components/ui/page-header'
 import { PhoneNav } from '@/components/phone-nav'
-import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, Fragment, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useChat } from '@ai-sdk/react'
 import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { threadKey } from '@/lib/query-keys'
-import { Orb } from './orb'
 import { ArrowDown02Icon } from '@hugeicons/core-free-icons'
-import { openhut } from '@/lib/openhut'
-import { CODER_LOOK, type Bot } from '@openhut/common/bots/bot.ts'
+import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert'
 import { Button, Press } from '@/components/ui/button'
 import { LoadError } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
 import type { PaneProps } from '@/components/split-panel'
 import { PaneHead } from '@/components/window'
-import { useMe } from '@/db/people'
-import { shownTitle } from '@/features/threads/thread-row'
+import { useMe, usePersonName } from '@/db/people'
 import { usePhoneBack } from '@/lib/layout'
 import { PHONE, useMedia } from '@/lib/media'
 import { instantMotion, useLast } from '@/lib/motion'
@@ -34,14 +34,20 @@ import { Face } from '@/components/bot-face'
 import { messageSource } from '@/features/threads/message-source'
 import { SourceLine } from '@/features/threads/components/message-source'
 import { TurnTransport } from '@/features/threads/api/turn-stream'
-import { useArchiveChat, seeThread, threadPath, useThread, touchThread, useChatTasks, useThreads, type ThreadWithMessages, threadQuery } from '@/db/threads'
+import { useArchiveChat, seeThread, useThread, touchThread, useChatTasks, useThreads, type ThreadWithMessages } from '@/db/threads'
 import { stopThread, useRetryReply } from '@/features/threads/api/threads'
+import { unsent, useUnsent } from '@/features/threads/api/unsent'
 import { saidAfter } from '@/features/threads/said-after'
 import { CardReply } from '@/features/threads/components/card'
 import { Feedback } from '@/components/feedback'
 import { plainError } from '@/lib/toast'
+import type { SourcedThread } from '@/lib/places'
 import { cn } from '@/lib/utils'
 import { useAsks } from '@/db/asks'
+import { mayAnswer } from '@/lib/asks'
+import { ConfirmDialog } from '@/components/confirm-button'
+import { keepPicked, pickedOf, type Picked } from '@/features/threads/drafts'
+import { outgoing, type From } from '@/features/threads/outgoing'
 import { BotFavicon } from '@/features/threads/components/bot-favicon'
 import { PauseFollow } from '@/features/threads/components/work'
 import { useStickToBottom } from 'use-stick-to-bottom'
@@ -50,28 +56,29 @@ import { useBotPose, useJoinThread, usePresence } from '@/db/presence'
 import { doneText } from '@/features/threads/components/webhook-setup-card'
 import { webhookOf } from '@/features/threads/components/webhook-message'
 import { MessageThread } from '@/features/threads/components/message-thread'
+import { Replying } from '@/features/threads/components/reply'
 import { TaskHistory } from './task-history'
-import { StoppedLine, ChatAsks, ChatFiles, Day, Message, changesOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
+import { StoppedLine, ChatAsks, ChatFiles, Day, Message, cardPlaces, changesOf, isEmpty, spoke, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, ArchiveChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
-import { withRunResults } from '@/features/threads/run-activity'
-import { asCoder, coderOf, continuesReply, sentAt, deliveryOf, messageRef, queuedDelivery, senderOf, threadRows } from '@/features/threads/rows'
+import { answeredLater, asCoder, authorOf, coderOf, continuesReply, dayStarts, detailsBy, endedTasks, neverStarted, sameAsker, sentAt, messageRef, senderOf, threadRows } from '@/features/threads/rows'
 import { pendingStep, shouldResume, unsavedReply } from '@/features/threads/wake'
 import { LinkLine, PlanCard } from '@/features/threads/components/progress-bar'
 import { Skeleton } from '@/components/ui/skeleton'
-import { OpenTasks } from '@/features/threads/components/open-tasks'
-import { ThreadHead, ThreadAction, ContinueBar, PanelButton } from '@/features/threads/components/thread-head'
+import { ThreadHead, ContinueBar, PanelButton, WorkingOn } from '@/features/threads/components/thread-head'
 import { ChatEmpty, Welcome, StartFailure } from '@/features/threads/components/chat-empty'
 
-export function Chat({ covered = false, bot, threadId, asks, actions, float, tools: after, onTitle }: { covered?: boolean; bot: Bot; threadId: string; asks: AskSlots; actions?: ReactNode; float?: ReactNode; tools?: ReactNode; onTitle?: () => void }) {
+export type AboutApp = { id: string; title: string }
+
+export function Chat({ covered = false, bot, threadId, about, asks, actions, float, tools: after, onTitle }: { about?: AboutApp; covered?: boolean; bot: Bot; threadId: string; asks: AskSlots; actions?: ReactNode; float?: ReactNode; tools?: ReactNode; onTitle?: () => void }) {
   const tools = <>{actions}{after}</>
   const thread = useThread({ botId: bot.id, threadId })
   const shown = useLast(thread.data)
-  const tasks = useChatTasks(bot.id, threadId === bot.id, shown?.tasks)
+  const tasks = useChatTasks(threadId === bot.id, shown?.tasks)
   const asksIn = !useAsks(bot.id).isPending
-  if (!shown || shown.id !== threadId || !asksIn || tasks.loading) return <ChatFrame covered={covered} child={threadId !== bot.id} bot={bot} tools={tools} onTitle={onTitle} composer={<ComposerSkeleton />}>{thread.error ? <LoadError of={thread} className="m-auto" /> : <ThreadSkeleton />}</ChatFrame>
-  return <ThreadView tasks={tasks.byRoot} covered={covered} key={shown.id} thread={shown} fetchedAt={thread.dataUpdatedAt} bot={bot} asks={asks} actions={actions} float={float} tools={after} onTitle={onTitle} />
+  if (!shown || shown.id !== threadId || !asksIn || tasks.loading) return <ChatFrame covered={covered} bot={bot} tools={tools} onTitle={onTitle} composer={threadId === bot.id && <ComposerSkeleton />}>{thread.error ? <LoadError of={thread} className="m-auto" /> : <ThreadSkeleton />}</ChatFrame>
+  return <ThreadView about={about} tasks={tasks.byRoot} covered={covered} key={shown.id} thread={shown} fetchedAt={thread.dataUpdatedAt} bot={bot} asks={asks} actions={actions} float={float} tools={after} onTitle={onTitle} />
 }
 
 function ThreadSkeleton() {
@@ -83,39 +90,21 @@ function ThreadSkeleton() {
   </div>
 }
 
-function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, float, tools, onTitle }: { tasks: ReturnType<typeof useChatTasks>['byRoot']; covered: boolean; thread: ThreadWithMessages; fetchedAt: number; bot: Bot; asks: AskSlots; actions: ReactNode; float: ReactNode; tools: ReactNode; onTitle?: () => void }) {
+function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actions, float, tools, onTitle }: { about?: AboutApp; tasks: ReturnType<typeof useChatTasks>['byRoot']; covered: boolean; thread: ThreadWithMessages; fetchedAt: number; bot: Bot; asks: AskSlots; actions: ReactNode; float: ReactNode; tools: ReactNode; onTitle?: () => void }) {
   const coder = coderOf(thread.messages)
   const foreground = useRef(!covered)
   useLayoutEffect(() => {
     foreground.current = !covered
     return () => { foreground.current = false }
   }, [covered])
-  const [target, setTarget] = useState<string>()
-  const search = useSearch()
-  const mainPath = botPath({ botId: bot.id })
-  useEffect(() => {
-    const id = new URLSearchParams(search).get('task')
-    if (thread.id !== bot.id || !id || covered) return
-    setTarget(id === bot.id ? undefined : id)
-    navigate(mainPath, true)
-  }, [search, thread.id, bot.id, covered, mainPath])
-  const tagged = useRef<string[]>([])
   const activeTurn = useRef(thread.activeTurn)
   activeTurn.current = thread.activeTurn
   const transport = useMemo(() => new TurnTransport<BotMessage>({
     threadId: thread.id,
     activeTurn: () => activeTurn.current,
-    api: `${threadPath(thread.id)}/messages`,
-    fetch: (url, init) => openhut.fetch({ path: String(url), init }),
-    prepareSendMessagesRequest: ({ messages, trigger, messageId }) => {
-      const people = tagged.current
-      tagged.current = []
-      return { body: { trigger, message: trigger === 'submit-message' ? messages.at(-1) : undefined, ...(trigger === 'regenerate-message' && messageId ? { messageId } : {}), ...(people.length ? { people } : {}) } }
-    },
   }), [thread.id, bot.id])
   const [status, setStatus] = useState('')
   const stored = useMemo(() => thread.messages.map(uiMessageOf), [thread.messages])
-  const results = useMemo(() => thread.id === bot.id ? undefined : withRunResults(stored, thread.lead), [stored, thread.id, bot.id, thread.lead])
   const storedIds = useMemo(() => new Set(stored.map((message) => message.id)), [stored])
   const lastReply = [...stored].reverse().find((message) => message.role === 'assistant')
   const stopped = stored.at(-1)?.role === 'user' && (lastReply?.metadata as { stopped?: unknown } | undefined)?.stopped === true ? lastReply : undefined
@@ -147,18 +136,25 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
   const coderReply = coder && thread.activeWork && !thread.activeTurn && !thread.archived
     ? [...stored].reverse().find(message => message.role === 'assistant' && !(message.metadata as { notice?: boolean } | undefined)?.notice) : undefined
   const running = (coderReply?.metadata as { working?: boolean } | undefined)?.working === true
-  const busy = !stopping && (streaming || !idle || running || retrying > 0 || retryReply.isPending)
+  const kept = useUnsent().filter((each) => each.thread === thread.id)
+  const sending = kept.filter((each) => each.state === 'sending' && !each.later)
+  const busy = !stopping && (streaming || !idle || running || retrying > 0 || retryReply.isPending || sending.length > 0)
   const refresh = () => client.invalidateQueries({ queryKey: threadKey(thread.id) })
+  const user = useMe().data?.user
+  const me = user?.email ?? ''
   const stop = useMutation({
-    mutationFn: (only?: string) => stopThread({ botId: bot.id, threadId: thread.id, only }),
+    mutationFn: ({ only, task = thread.id }: { only?: string; task?: string }) => stopThread({ botId: bot.id, threadId: task, only }),
     onError: () => setStopping(undefined),
     onSettled: refresh,
   })
+  const threads = useThreads()
+  const helped = thread.id === bot.id && !busy ? threads.data?.filter((each) => each.agentId === bot.id && each.root && each.startedBy === me && each.turns.some((turn) => turn.agentId !== bot.id)) ?? [] : []
   const stopAll = () => {
+    if (helped.length) return helped.forEach((each) => stop.mutate({ task: each.id }))
     // The SDK can clear its tail before the stopped reply reaches the cache.
-    setStopping({ partial: tailLive?.parts.some((part) => part.type !== 'step-start') ? tailLive : undefined })
+    setStopping({ partial: tailLive && !isEmpty(tailLive) ? tailLive : undefined })
     void chat.stop()
-    stop.mutate(undefined)
+    stop.mutate({})
   }
   const [retryErrors, setRetryErrors] = useState<string[]>([])
   const retryMessage = (id: string) => {
@@ -172,8 +168,7 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
   }, [thread.messages])
   const retryFor = (message: BotMessage) => {
     if (thread.readOnly || message.role !== 'assistant' || !latestReplies.has(message.id)) return undefined
-    const empty = !message.parts.some((part) => part.type !== 'step-start')
-    if (!(retryableReply(message) || empty || message.id === thread.messages.at(-1)?.id)) return undefined
+    if (!(retryableReply(message) || isEmpty(message) || message.id === thread.messages.at(-1)?.id)) return undefined
     return () => {
       const botId = typeof (message.metadata as { agentId?: unknown } | undefined)?.agentId === 'string' ? String((message.metadata as { agentId: string }).agentId) : thread.lead
       flushSync(() => setRetrying((count) => count + 1))
@@ -183,11 +178,9 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
     }
   }
   useJoinThread(covered ? undefined : thread.id)
-  const user = useMe().data?.user
-  const me = user?.email ?? ''
   useEffect(() => {
     if (ready && chat.messages !== stored && (!thread.activeTurn || completed.current !== thread.activeTurn)) chat.setMessages(stored)
-  }, [stored, thread.activeTurn])
+  }, [stored, thread.activeTurn, chat.status === 'ready'])
   useEffect(() => {
     const id = thread.activeTurn
     if (covered || !ready || !id || stopping || !shouldResume({ turn: id, completed: completed.current, resuming: resuming.current, stored: storedIds })) return
@@ -195,44 +188,27 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
     void chat.resumeStream().finally(() => { if (resuming.current === id) resuming.current = null })
   }, [covered, thread.activeTurn, fetchedAt, ready, stopping])
   useSeen({ covered, botId: bot.id, threadId: thread.id, count: thread.messages.length })
-  type Queued = { message: BotMessage; people: string[]; sent: AbortController; problem?: 'failed' | 'unknown' | 'checking' }
-  const [sentNow, setSentNow] = useState<Set<string>>(new Set())
-  const [queued, setQueued] = useState<Queued[]>([])
-  useEffect(() => {
-    const refs = new Set(thread.messages.map(messageRef))
-    const landed = queued.filter((each) => refs.has(each.message.id))
-    for (const each of landed) each.sent.abort()
-    if (landed.length) setQueued((list) => list.filter((each) => !landed.includes(each)))
-  }, [thread.messages])
-  const mark = (item: Queued, problem?: Queued['problem']) => setQueued((list) => list.map((each) => each.sent === item.sent ? { ...each, problem } : each))
-  const check = async (item: Queued) => {
-    setSentNow((done) => {
-      const next = new Set(done)
-      next.delete(item.message.id)
-      return next
-    })
-    mark(item, 'checking')
-    const latest = await client.fetchQuery({ ...threadQuery({ botId: bot.id, threadId: thread.id }), staleTime: 0 }).catch(() => undefined)
-    const status = queuedDelivery({ messages: latest?.messages, ref: item.message.id })
-    if (status === 'sent') setQueued((list) => list.filter((each) => each.sent !== item.sent))
-    else mark(item, status)
-  }
-  const post = (item: Queued) => {
-    const { message, people, sent } = item
-    mark(item)
-    void openhut.fetch({ path: `${threadPath(thread.id)}/messages`, init: { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ trigger: 'submit-message', message, ...(people.length ? { people } : {}) }), signal: sent.signal } })
-      .then((response) => response.ok ? refresh() : check(item), () => { if (!sent.signal.aborted) return check(item) })
-  }
-  const queue = (input: Pick<Queued, 'message' | 'people'>) => {
-    const item = { ...input, sent: new AbortController() }
-    setQueued((list) => [...list, item])
-    post(item)
-  }
+  useEffect(() => unsent.forget(thread.messages.map(messageRef)), [thread.messages])
   const [sent, setSent] = useState(0)
-  const send = (text: string, people: string[] = []) => {
+  const asksHere = useAsks(bot.id).data ?? []
+  const [picked, setPicked] = useState(() => {
+    const kept = pickedOf(thread.id)
+    return thread.messages.some((message) => message.id === kept?.id) ? kept : undefined
+  })
+  const choose = (next?: Picked) => {
+    setPicked(next)
+    keepPicked({ threadId: thread.id, picked: next })
+  }
+  const [dropped, setDropped] = useState(false)
+  useEffect(() => setDropped(false), [about?.id])
+  const app: ReplyTo | undefined = about && !dropped ? { kind: 'app', id: about.id, name: about.title } : undefined
+  const send = ({ text, people = [], from }: { text: string; people?: string[]; from: From }) => {
     if (!foreground.current) return
+    const way = outgoing({ text, from, busy, helped: helped.length > 0, files: attachments.items.length > 0, picked, app, last: stored.at(-1)?.id })
+    if (from !== 'card') choose(undefined)
+    if (way === 'stop') return stopAll()
+    const { replyTo, typedAfter } = way
     if (stop.isError) stop.reset()
-    if (steer.isError) steer.reset()
     setRetryErrors([])
     // A coder detail is openable, but must never enter the ordinary thread list.
     if (coder) void refresh()
@@ -240,32 +216,26 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
     setSent((count) => count + 1)
     const files = attachments.items.flatMap(({ file }) => file ? [{ type: 'file' as const, mediaType: file.mediaType, filename: file.name, url: file.path }] : [])
     attachments.clear()
-    if (busy) return queue({ message: { id: `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`, role: 'user', metadata: target ? { taskId: target } : undefined, parts: [{ type: 'text', text }, ...files] }, people })
-    tagged.current = people
-    void chat.sendMessage({ text, ...files.length && { files }, ...target && { metadata: { taskId: target } } })
+    unsent.send({
+      thread: thread.id, later: busy, typedAfter,
+      people: people.length ? people : undefined,
+      replyTo: replyTo && { kind: replyTo.kind, id: replyTo.id },
+      message: { id: `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`, role: 'user', parts: [{ type: 'text', text }, ...files], metadata: replyTo && { replyTo } },
+    })
   }
-  const retry = () => void (thread.activeTurn ? chat.resumeStream() : chat.regenerate())
+  const retry = () => {
+    chat.clearError()
+    void refresh()
+  }
   const tail = chat.messages.at(-1)
   const answered = stored.at(-1)?.role === 'assistant'
   useEffect(() => { if (streaming && idle && tail?.role === 'assistant' && storedIds.has(tail.id)) void chat.stop() }, [fetchedAt, idle])
   const tailLive = (streaming || !answered || tail?.id === thread.activeTurn || tail?.id === completed.current) && tail?.role === 'assistant' ? unsavedReply(tail, storedIds) : undefined
   const live = stopping ? unsavedReply(stopping.partial, storedIds) : tailLive
-  const optimistic = chat.messages.filter((message) => message.role === 'user').slice(stored.filter((message) => message.role === 'user').length)
+  const optimistic = sending.map((each) => each.message)
   const bots = useBots().data
-  const rows = threadRows({ stored, live, runId: running ? coderReply?.id : undefined, optimistic, queued: queued.map((each) => each.message), lead: thread.lead, turns: stopping ? [] : thread.turns, busy })
-  const problems = new Map(queued.filter((item) => item.problem).map((item) => [item.message.id, item]))
-  const waiting = rows.flatMap((row) => row.kind === 'message' && row.queued && !problems.has(messageRef(row.message)) && deliveryOf(row.message, true, sentNow.has(messageRef(row.message))) === 'queued' ? [messageRef(row.message)] : [])
-  const cutting = rows.some((row) => row.kind === 'message' && row.queued && !problems.has(messageRef(row.message)) && deliveryOf(row.message, true, sentNow.has(messageRef(row.message))) === 'steering')
-  const steer = useMutation({
-    mutationFn: (_keys: string[]) => stopThread({ botId: bot.id, threadId: thread.id, keep: true }),
-    onError: (_error, keys) => setSentNow((done) => new Set([...done].filter((key) => !keys.includes(key)))),
-    onSettled: refresh,
-  })
-  const sendNow = () => {
-    const keys = waiting
-    setSentNow((done) => new Set([...done, ...keys]))
-    steer.mutate(keys)
-  }
+  const rows = threadRows({ stored, live, runId: running ? coderReply?.id : undefined, optimistic, queued: kept.filter((each) => !sending.includes(each)).map((each) => each.message), lead: thread.lead, turns: stopping ? [] : thread.turns, busy })
+  const held = new Map(kept.filter((each) => each.state === 'waiting').map((each) => [each.message.id, each]))
   const shown = rows.flatMap((row) => row.kind === 'message' && !row.queued ? [row.message] : [])
   const positions = new Map(shown.map((message, index) => [message, index]))
   const last = shown.at(-1)
@@ -274,26 +244,33 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
   const said = saidAfter(shown)
   const setupsDone = ({ message, index }: { message: BotMessage; index: number }) => message.parts.some((part) => part.type === 'data-webhook-setup' && said(index, doneText(part.data)))
   const livePresence = usePresence(thread.id).agent
-  const threads = useThreads()
   const board = useBotsLive().get(bot.id)
   const work = botActivity(bot.id, board, threads.data ?? [])
-  const selected = threads.data?.find(t => t.id === target && t.agentId === bot.id)
+  const cards = cardPlaces(shown)
+  const wanted = cards.get(useOpen()?.split(':')[1] ?? '')
+  const openAsk = asksHere.find((ask) => ask.status === 'open' && (ask.threadId ?? bot.id) === bot.id && mayAnswer({ bot, ask }))
+  const listed = work.items.map((item) => openAsk && item.waiting && item.id === bot.id ? { ...item, title: openAsk.title.replaceAll('**', ''), root: cards.get(openAsk.id) ?? null } : item)
   const nameOf = (id: string) => bots?.find((each) => each.id === id)?.name
+  const personOf = usePersonName()
+  const emailOf = (message: BotMessage) => senderOf({ message, people: user ? [user] : [] })
   const lead = nameOf(thread.lead)
   const phone = useMedia(PHONE)
   const many = thread.members.length > 1 && lead ? (phone ? `Message ${lead}` : `Message ${lead}, or tag a bot with @`) : undefined
-  const inThread = thread.id === bot.id ? many : lead && thread.members.length === 1 ? `Reply to ${lead}` : 'Reply in thread'
-  const placeholder = coder ? `Message ${CODER_LOOK[coder].name}` : inThread
   const stopOne = thread.members.length > 1 ? (only: string) => {
     const pending = [...retries.current.values()].filter((each) => each.agentId === only).map((each) => each.sent)
-    return Promise.all(pending).then(() => stop.mutate(only))
+    return Promise.all(pending).then(() => stop.mutate({ only }))
   } : undefined
-  const acts = useRef({ retryFor, stopOne, sendNow, send })
-  acts.current = { retryFor, stopOne, sendNow, send }
+  const pick = (message: BotMessage) => {
+    const author = authorOf({ message, lead: thread.lead })
+    const other = author !== bot.id && !!nameOf(author)
+    const name = message.role === 'user' ? personOf(emailOf(message) ?? me) : nameOf(author) ?? bot.name
+    choose({ kind: 'message', id: message.id, name, text: quoteOf(message.parts), ...message.role === 'assistant' && other && { agentId: author } })
+  }
+  const acts = useRef({ retryFor, stopOne, send, pick })
+  acts.current = { retryFor, stopOne, send, pick }
   const onRetryRow = useCallback((message: BotMessage) => acts.current.retryFor(message)?.(), [])
   const onStopRow = useCallback((only: string) => acts.current.stopOne?.(only), [])
-  const onSendNow = useCallback(() => acts.current.sendNow(), [])
-  const onCardReply = useCallback((text: string) => { acts.current.send(text); return true }, [])
+  const onCardReply = useCallback((text: string) => { acts.current.send({ text, from: 'card' }); return true }, [])
   const coded = useRef(new WeakMap<BotMessage, BotMessage>())
   const asShown = (message: BotMessage) => {
     if (!coder) return message
@@ -307,7 +284,13 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
   }
   const progress = threads.data?.find((each) => each.id === thread.id)?.progress ?? thread.progress
   const inline = thread.root ? undefined : progress
-  const doing = mainTask(board) === thread.id ? work.items.find(item => item.id === thread.id)?.detail : undefined
+  const pane = useContext(InPane)
+  const onTask = mainTask(board)
+  const current = [...tasks.values()].find((task) => task.id === onTask)
+  const answering = rows.some((row) => row.kind === 'pending' || row.live)
+  const ended = useMemo(() => endedTasks(stored), [stored])
+  const places = useMemo(() => detailsBy({ said: stored, tasks: tasks.values(), current: answering ? onTask : undefined, open: (task) => hasLine({ task, ended }) }), [stored, tasks, ended, answering, onTask])
+  const doing = onTask === thread.id ? work.items.find(item => item.id === thread.id)?.detail : undefined
   const placeOf = (iso?: string) => {
     const time = Date.parse(iso ?? '') || Infinity
     for (let at = rows.length - 1; at >= 0; at--) {
@@ -320,16 +303,16 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
   const links = inline?.links.map((link) => ({ link, at: placeOf(link.at) })) ?? []
   const archiveChat = useArchiveChat(bot.id)
   const lastId = thread.messages.at(-1)?.id
-  const archive = thread.id === bot.id && bot.canEdit && lastId && <ArchiveChat
-    disabled={busy || !!stopping || !!queued.length || !!thread.activeWork || attachments.uploading || archiveChat.isPending}
-    onArchive={() => archiveChat.mutate(lastId, {
-      onSuccess: saved => {
-        chat.clearError()
-        setTarget(undefined)
-        toast('Chat archived', { action: { label: 'View chat', onClick: () => navigate(threadRoute({ botId: bot.id, threadId: saved.id })) } })
-      },
-      onError: error => toast.error(plainError(error.message)),
-    })} />
+  const [archiving, setArchiving] = useState(false)
+  const archive = thread.id === bot.id && bot.canEdit && lastId && <><ArchiveChat
+    disabled={busy || !!stopping || !!kept.length || !!thread.activeWork || attachments.uploading || archiveChat.isPending}
+    onArchive={() => setArchiving(true)} />
+    <ConfirmDialog safe open={archiving} onOpenChange={setArchiving} question="Archive this chat?" detail="A fresh chat starts here for everyone. This one is saved, but there’s no list to find it in for now." action="Archive" onConfirm={async () => {
+      const saved = await archiveChat.mutateAsync(lastId).catch((error: Error) => { throw new Error(plainError(error.message)) })
+      chat.clearError()
+      choose(undefined)
+      toast('Chat archived', { action: { label: 'View chat', onClick: () => navigate(threadRoute({ botId: bot.id, threadId: saved.id })) } })
+    }} /></>
   const [offline, setOffline] = useState(!navigator.onLine)
   useEffect(() => {
     const sync = () => setOffline(!navigator.onLine)
@@ -337,77 +320,113 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
     window.addEventListener('offline', sync)
     return () => { window.removeEventListener('online', sync); window.removeEventListener('offline', sync) }
   }, [])
-  const codingTask = thread.root && thread.source === 'app' && !!thread.replyCoders?.length
-  const feedback = <div className="mx-auto w-full max-w-[904px] px-8 phone:px-3">
-    {offline && <span role="status" className="text-caption text-mute">Offline</span>}
-    {target && <Press className="max-w-full truncate py-2 text-caption text-body" onClick={() => setTarget(undefined)} aria-label="Clear task">Private · {selected?.title || 'Task unavailable'} ×</Press>}
-    <Feedback error={stop.error} message={`Couldn’t confirm the stop${stop.variables ? ` for ${nameOf(stop.variables) ?? 'this bot'}` : ''}. Check the latest reply and try again.`} />
+  const main = thread.id === bot.id || !!thread.savedChat
+  const stopsHere = !!pane && !phone && !pane.sheet && !pane.enlarged && onTask === thread.id && !board?.threads.some((each) => each.id !== bot.id && (each.taskId ?? each.id) === thread.id && each.agent.state !== 'idle')
+  const closed = !!thread.root || !!thread.parentId || thread.archived
+  const canReply = !closed && !thread.readOnly
+  const jump = useRef<Jump>(() => false)
+  const days = dayStarts({ rows, now: Date.now() })
+  const replying = useMemo(() => ({
+    reply: canReply ? (message: BotMessage) => acts.current.pick(message) : undefined,
+    show: (id?: string) => jump.current(id),
+  }), [canReply])
+  const codingTask = thread.root && thread.source === 'app' && activityRuns(thread.messages).length > 0
+  const feedback = <div className="mx-auto w-full max-w-[904px] px-8 @max-md:px-4 phone:px-3">
+    {offline && thread.id === bot.id && <span role="status" className="text-caption text-mute">Offline</span>}
+    <Feedback error={stop.error} message={`Couldn’t confirm the stop${stop.variables?.only ? ` for ${nameOf(stop.variables.only) ?? 'this bot'}` : ''}. Check the latest reply and try again.`} />
     <Feedback error={retryErrors.length} message="Couldn’t retry the reply. Check the latest message and try again." />
-    <Feedback error={steer.error} message="Couldn’t confirm the interruption. Check queued messages before trying again." />
   </div>
-  return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : onCardReply}><ChatFrame live={busy} covered={covered} bot={bot} thread={thread} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{thread.id === bot.id && feedback}{thread.root || thread.parentId ? busy && <div className="flex min-w-0 items-center gap-2 border-t border-hair px-4 py-3 text-caption text-body">
-      {codingTask && <><Orb state="working" size={16} /><span role="status" className="shimmer truncate">Working</span></>}
-      <Button variant="action" className="ml-auto" onClick={stopAll}>Stop task</Button>
-    </div> : thread.readOnly ? <ContinueBar thread={thread} /> : <Composer covered={covered} bot={bot} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} archive={archive} placeholder={placeholder} replyTo={thread.id !== bot.id ? shownTitle(thread.title) : undefined} members={thread.members} onSend={send} onStop={stopAll} />}</>}>
+  const conversation = <>
     {codingTask ? null : rows.length ? <>
-      {thread.id === bot.id && <><Welcome bot={bot} /><Day iso={thread.updatedAt} /></>}
-      <Rows id={thread.id} entries={rows.flatMap((row, at) => {
-        if (row.kind === 'message' && row.message.role === 'user' && (thread.parentId || (thread.root && at === 0))) return []
+      {thread.id === bot.id && <Welcome bot={bot} />}
+      <Rows id={thread.id} jump={jump} wanted={wanted} entries={rows.flatMap((row, at) => {
+        if (row.kind === 'message' && row.message.role === 'user' && (thread.parentId || (thread.root && thread.source === 'app' && at === 0))) return []
         if (row.kind === 'pending' && row.agentId !== bot.id && !bots?.some((each) => each.id === row.agentId)) return []
         const key = row.kind === 'message' && row.message.role === 'user' ? `user-${messageRef(row.message)}` : `row-${at}`
-        return [{ at, key, size: sizeOf(row) }]
+        return [{ at, key, size: sizeOf(row), id: row.kind === 'message' ? row.message.id : undefined, apart: at > 0 && isQuestion(row) && !isQuestion(rows[at - 1]!) }]
       })}>{(at) => {
         const row = rows[at]!
-        if (row.kind === 'pending') {
-          const watched = livePresence.agentId === row.agentId && livePresence.state !== 'idle'
-          return <Fragment>{[]}<Message bot={bot} thread={thread} message={asCoder({ id: `pending-${row.agentId}`, role: 'assistant', parts: [], metadata: { agentId: row.agentId } }, coder)} seen={false} step={pendingStep({ queued: row.state === 'queued', watched, status: thread.computerStarting ? 'Starting computer…' : status })} live onStop={stopOne && onStopRow} />{[]}</Fragment>
-        }
-        const ref = messageRef(row.message)
-        const delivery = deliveryOf(row.message, !!row.queued, sentNow.has(ref))
-        const problem = row.queued && problems.get(ref)
-        if (problem) return <div className="flex flex-col gap-1">
-          <Message bot={bot} thread={thread} message={row.message} seen={false} entering={false} live={false} />
+        const message = row.kind === 'pending' ? asCoder<BotMessage>({ id: `pending-${row.agentId}`, role: 'assistant', parts: [], metadata: { agentId: row.agentId } }, coder) : row.message
+        const queued = row.kind === 'message' && !!row.queued
+        const waiting = queued && held.get(messageRef(message))
+        if (waiting) return <div className="flex flex-col gap-1">
+          <Message bot={bot} thread={thread} message={message} seen={false} entering={false} live={false} />
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {problem.problem === 'checking' && <Feedback message="Checking delivery…" />}
-            <Feedback error={problem.problem === 'unknown'} message="Couldn’t check delivery. Check again before resending." />
-            <Feedback error={problem.problem === 'failed'} message="Not sent. Try again." />
-            {problem.problem === 'unknown' && <Button size="sm" variant="secondary" onClick={() => void check(problem)}>Check again</Button>}
-            {problem.problem === 'failed' && !thread.readOnly && <Button size="sm" variant="secondary" onClick={() => post(problem)}>Resend</Button>}
-            <Button size="sm" variant="ghost" onClick={() => setQueued((list) => list.filter((item) => item !== problem))}>Dismiss</Button>
+            <Feedback error={waiting.problem} message={`Not sent. ${waiting.problem}`} />
+            {!waiting.problem && <Feedback message="Sends when you’re back online" />}
+            {waiting.problem && <Button size="sm" variant="secondary" onClick={() => unsent.again(message.id)}>Try again</Button>}
+            <Button size="sm" variant="ghost" onClick={() => unsent.forget([message.id])}>Delete</Button>
           </div>
         </div>
-        if (row.queued) return <Fragment>{[]}<Message bot={bot} thread={thread} message={row.message} seen={false} delivery={delivery} entering live={false} onSendNow={!coder && !thread.readOnly && ref === waiting.at(-1) ? onSendNow : undefined} />{[]}</Fragment>
-        const message = row.message
-        const index = positions.get(message)
-        if (index === undefined) return null
-        const continued = thread.id !== bot.id && continuesReply(rows[at - 1], message, thread.lead)
-        const shownMessage = <Message continued={continued} delivery={delivery} bot={bot} thread={thread} message={retries.current.has(message.id) ? { ...message, parts: [] } : row.live ? asShown(message) : results?.get(message) ?? message} done={setupsDone({ message, index })} seen={message === mine} entering={optimistic.includes(message)} live={(row.live && !stopping && !cutting) || retries.current.has(message.id)} step={row.live && !cutting && status ? status : retries.current.has(message.id) ? 'Thinking' : undefined} failure={message === last && streamFailure ? streamFailure : undefined} onRetry={!thread.parentId && !thread.root && !row.live && !retries.current.has(message.id) && retryFor(message) ? onRetryRow : undefined} onStop={stopOf({ message, going: (row.live && !cutting) || retries.current.has(message.id) })} />
-        return <Fragment>{(thread.id === bot.id || thread.savedChat) && !row.live ? <MessageThread thread={tasks.get(message.id)} bot={bot} message={message} select={setTarget}>{shownMessage}</MessageThread> : shownMessage}{links.filter((each) => each.at === at).map(({ link }) => <LinkLine main={thread.id === bot.id} key={link.url} link={link} />)}{at === plan && inline && <PlanCard main={thread.id === bot.id} progress={inline} />}</Fragment>
+        const index = positions.get(message) ?? -1
+        if (row.kind === 'message' && !queued && index < 0) return null
+        const live = row.kind === 'pending' || row.live
+        const retried = retries.current.has(message.id)
+        const nested = !!thread.root || !!thread.parentId
+        const before = rows[at - 1]
+        const author = message.role === 'assistant' ? authorOf({ message, lead: thread.lead }) : undefined
+        const other = !!author && author !== bot.id && !!nameOf(author)
+        const turned = author === bot.id && before?.kind === 'message' && before.message.role === 'assistant' && authorOf({ message: before.message, lead: thread.lead }) !== bot.id
+        const task = tasks.get(message.id)
+        const lines = links.filter((each) => each.at === at)
+        const day = thread.id === bot.id && days.get(at)
+        const ongoing = current && !other && spoke(message) ? [current] : []
+        const step = () => {
+          if (row.kind !== 'pending') return live && status ? status : retried ? 'Thinking' : undefined
+          return pendingStep({ queued: row.state === 'queued', watched: livePresence.agentId === row.agentId && livePresence.state !== 'idle', status: thread.computerStarting ? 'Starting computer…' : status })
+        }
+        const shownMessage = <Message bot={bot} thread={thread} elsewhere={changesOf(message).filter((id) => cards.get(id) !== message.id).join(' ')} unread={isEmpty(message) && neverStarted({ message, said: shown })} message={retried ? { ...message, parts: [] } : live ? asShown(message) : message} continued={nested && continuesReply(before, message, thread.lead)}
+          done={index >= 0 && setupsDone({ message, index })} seen={message === mine} later={queued && answeredLater(message) ? readsLater({ bot: bot.name, same: sameAsker({ rows, at, senderOf: emailOf }) }) : undefined} entering={queued || optimistic.includes(message)}
+          live={(live && !stopping) || retried} task={live && !other ? current : undefined} step={step()} failure={message === last && streamFailure ? streamFailure : undefined}
+          onRetry={!closed && !live && !queued && !retried && retryFor(message) ? onRetryRow : undefined} onStop={stopOf({ message, going: live || retried })} />
+        return <Fragment>
+          {day && <Day iso={day} />}
+          {nested ? <div className="group/said min-w-0">{shownMessage}</div> : <MessageThread bot={bot} message={message} live={live} other={other} linked={lines.length > 0} turned={turned}
+            late={index < 0 ? undefined : lateTask({ said: shown, at: index, tasks: thread.tasks })} askers={askersOf({ message, said: shown, senderOf: emailOf })}
+            work={task && places.get(message.id)?.includes(task) && hasLine({ task, ended }) ? task : undefined}
+            details={live ? ongoing : places.get(message.id) ?? []}>{shownMessage}</MessageThread>}
+          {lines.map(({ link }) => <LinkLine main={main} key={link.url} link={link} />)}
+          {at === plan && inline && <PlanCard main={main} thread={{ ...thread, progress }} />}
+        </Fragment>
       }}</Rows>
     </> : thread.id === bot.id && <ChatEmpty bot={bot} />}
-    {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={thread.id === bot.id} onRetry={thread.root || thread.parentId || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
-    {thread.root && <TaskHistory bot={bot} thread={{ ...thread, progress }} doing={doing} />}
-    <asks.Pending bot={bot} threadId={thread.id} shown={new Set(shown.flatMap(changesOf))} />
-    {thread.id === bot.id && !busy && !offline && <OpenTasks bot={bot} items={work.items} />}
+    {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={main} unread={!stopping} onRetry={closed || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
+  </>
+  return <Replying value={replying}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame live={busy} covered={covered} bot={bot} thread={thread} working={thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
+      <Button variant="action" className="ml-auto" disabled={stop.isPending} onClick={stopAll}>{stop.isPending ? 'Stopping…' : 'Stop'}</Button>
+    </div> : thread.readOnly ? <ContinueBar thread={thread} /> : <Composer covered={covered} bot={bot} threadId={thread.id} busy={busy || helped.length > 0} quiet={!rows.length} attachments={attachments} archive={archive} placeholder={picked?.agentId ? `Message ${picked.name}` : many} members={thread.members} draftKey={about ? `${thread.id}:${about.id}` : thread.id} replyTo={picked ?? app} onDropReply={() => picked ? choose(undefined) : setDropped(true)} onSend={send} onStop={stopAll} />}</>}>
+    {thread.root ? <TaskHistory bot={bot} thread={{ ...thread, progress }} doing={doing}>{conversation}</TaskHistory> : conversation}
+    <asks.Pending bot={bot} threadId={thread.id} shown={new Set(cards.keys())} />
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className={thread.id === bot.id ? 'w-auto' : 'ml-10 w-auto'}><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
-  </ChatFrame></CardReply></ChatFiles></ChatAsks>
+  </ChatFrame></CardReply></ChatFiles></ChatAsks></Replying>
+}
+
+function hasLine({ task, ended }: { task: SourcedThread; ended: Set<unknown> }): boolean {
+  const line = workLine({ thread: task })
+  return !!line && (line.state !== 'stopped' || !!line.reason || !ended.has(task.id))
 }
 
 const STREAM_THROTTLE_MS = 50
 
 const READING_LINE_PX = 48
 const SETTLE_MS = 120
+const HOLD_MS = 500
+const AT_END_PX = 70
 
-function ChatFrame({ live = false, covered = false, child = false, bot, thread, composer, float, tools, onTitle, onFiles, sent, children }: { live?: boolean; covered?: boolean; child?: boolean; bot: Bot; thread?: ThreadWithMessages; composer?: ReactNode; float?: ReactNode; tools?: ReactNode; onTitle?: () => void; onFiles?: (files: File[]) => void; sent?: number; children: ReactNode }) {
+function ChatFrame({ live = false, covered = false, bot, thread, working, composer, float, tools, onTitle, onFiles, sent, children }: { live?: boolean; covered?: boolean; bot: Bot; thread?: ThreadWithMessages; working?: ReactNode; composer?: ReactNode; float?: ReactNode; tools?: ReactNode; onTitle?: () => void; onFiles?: (files: File[]) => void; sent?: number; children: ReactNode }) {
   const phone = useMedia(PHONE)
   const back = usePhoneBack()
   const pose = useBotPose(bot)
-  const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll, state } = useStickToBottom({ initial: 'instant', resize: live && !phone && !instantMotion() ? 'smooth' : 'instant' })
-  const pinned = useRef(true)
+  const [place] = useState(() => thread && seen.get(thread.id)?.place)
+  const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll, state } = useStickToBottom({ initial: place === undefined && 'instant', resize: live && !phone && !instantMotion() ? 'smooth' : 'instant' })
+  const pinned = useRef(place === undefined)
+  const stay = useCallback(() => void scrollToBottom({ animation: 'instant', ignoreEscapes: !phone, duration: HOLD_MS }), [phone, scrollToBottom])
   // The stick-to-bottom hook observes messages, but the keyboard can resize the viewport.
   const followLatest = useCallback(() => {
-    if (phone ? pinned.current : state.isAtBottom) void scrollToBottom({ animation: 'instant' })
-  }, [phone, state, scrollToBottom])
+    if (phone ? !pinned.current : !state.isAtBottom) return
+    state.scrollTop = state.targetScrollTop
+    if (phone || !state.animation?.ignoreEscapes) stay()
+  }, [phone, state, stay])
   useLayoutEffect(() => {
     if (!scrollRef.current) return
     const resize = new ResizeObserver(followLatest)
@@ -473,9 +492,10 @@ function ChatFrame({ live = false, covered = false, child = false, bot, thread, 
   const [loaded, setLoaded] = useState(!thread)
   useLayoutEffect(() => loaded ? undefined : onceLoaded({ client, images: () => [...contentRef.current?.querySelectorAll<HTMLImageElement>('img.h-auto') ?? []], done: () => {
     const log = scrollRef.current
-    if (log) log.scrollTop = log.scrollHeight
+    if (log && place !== undefined) log.scrollTop = place
+    else if (state.isAtBottom) stay()
     setLoaded(true)
-  } }), [loaded, client, contentRef, scrollRef])
+  } }), [loaded, client, contentRef, scrollRef, place, stay])
   const [away, setAway] = useState(false)
   useEffect(() => {
     if (isAtBottom) return setAway(false)
@@ -483,32 +503,33 @@ function ChatFrame({ live = false, covered = false, child = false, bot, thread, 
     return () => clearTimeout(timer)
   }, [isAtBottom])
   useLayoutEffect(() => {
-    if (sent) void scrollToBottom('instant')
-  }, [sent, scrollToBottom])
+    if (sent) stay()
+  }, [sent, stay])
   const head = thread && thread.id !== bot.id
   const pane = useContext(InPane)
   const close = pane?.onClose
+  const [deeper] = useState(() => !!pane && cameFrom(`${botPath({ botId: bot.id })}/threads/`))
+  const toThread = deeper ? () => history.back() : undefined
   const source = head && messageSource(undefined, thread.origin)
-  const title = thread ? <ThreadHead thread={thread} phone={phone} /> : 'Thread'
-  const action = head && !thread.parentId && <ThreadAction thread={thread} onDone={close} />
+  const title = thread ? <ThreadHead thread={thread} /> : 'Details'
   const retry = bot.applyError && !bot.applying && botState(bot) !== 'running' && <RetryApply bot={bot} />
-  return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-canvas" {...fileDrop(thread?.root || thread?.parentId ? undefined : onFiles)}>
+  return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-canvas" {...fileDrop(thread?.root || thread?.parentId || thread?.archived ? undefined : onFiles)}>
     {!covered && !pane && <><title>{`${bot.name} · OpenHut`}</title><BotFavicon bot={bot} dot={!!thread?.waiting} /></>}
     {phone ? <PageHeader className="still gap-1 pr-2 pl-4 [&>h2]:overflow-hidden"
-      leading={<PhoneNav back label={close || child || head ? 'Back' : 'All bots'} onClick={close ?? back} />}
+      leading={<PhoneNav back onClick={toThread ?? close ?? back} />}
       title={head ? <>{retry}{title}</> : onTitle
-        ? <Press className="flex h-11 min-w-0 items-center gap-2 rounded-lg px-1.5 text-ink" onClick={onTitle}><Face bot={bot} state={pose} size={28} /><span className="flex min-w-0 flex-col items-start"><span className="text-xs font-medium text-mute">Main chat</span><span className="max-w-full truncate text-base font-semibold">{bot.name}</span></span></Press>
+        ? <Press className="flex h-11 min-w-0 items-center gap-2 rounded-lg px-1.5 text-ink" onClick={onTitle}><Face bot={bot} state={pose} size={28} /><span className="min-w-0 truncate text-base font-semibold">{bot.name}</span></Press>
         : retry || <span className="truncate">{bot.name}</span>}
-      actions={head ? action : !pane && <span className="flex h-11 items-center [&>*]:size-11">{tools}</span>} />
-    : pane ? <PaneHead title={title} enlarged={pane.enlarged} onEnlarge={pane.onEnlarge} onClose={pane.onClose}>{retry}{action}</PaneHead> : <div className="still relative flex h-11 shrink-0 items-center gap-2 px-2">
+      actions={!head && !pane && <span className="flex items-center">{working}<span className="flex h-11 items-center [&>*]:size-11">{tools}</span></span>} />
+    : pane ? <PaneHead title={title} onBack={toThread} enlarged={pane.enlarged} onEnlarge={pane.onEnlarge} onClose={pane.onClose}>{retry}</PaneHead> : <div className="@container still relative flex h-11 shrink-0 items-center gap-2 px-2">
       {retry}
       {head ? title : <PanelButton bot={bot} />}
-      <span className="float ml-auto flex items-center gap-0.5">{tools}</span>
+      <span className="float ml-auto flex items-center gap-0.5">{working}{tools}</span>
     </div>}
     <div className="@container flex min-h-0 flex-1 flex-col phone:[container-type:normal]">
     <div className="relative flex min-h-0 flex-1 flex-col">
-    {!loaded && <div className="absolute inset-0 flex flex-col overflow-hidden px-8 pt-5 pb-5 phone:px-4 phone:pt-1"><ThreadSkeleton /></div>}
-    <div ref={scrollRef} className={cn(!loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-5 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-1')} aria-live="polite" onWheel={({ deltaY }) => { if (deltaY < 0) stopScroll() }} onScroll={({ currentTarget }) => {
+    {!loaded && <div className="absolute inset-0 flex flex-col overflow-hidden px-8 pt-5 pb-9 @max-md:px-4 phone:px-4 phone:pt-4"><ThreadSkeleton /></div>}
+    <div ref={scrollRef} className={cn(!loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-9 @max-md:px-4 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-4')} aria-live="polite" onWheel={({ deltaY }) => { if (deltaY < 0) stopScroll() }} onScroll={({ currentTarget }) => {
         if (phone) pinned.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 2
       }}>
       <div ref={contentRef} className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-5 phone:gap-4">{source && <SourceLine source={source} title={thread.title} at={thread.createdAt} />}<PauseFollow value={stopScroll}>{children}</PauseFollow></div>
@@ -544,20 +565,33 @@ function useSeen({ covered, botId, threadId, count }: { covered: boolean; botId:
   }, [covered, botId, threadId, count])
 }
 
-const seen = new Map<string, VirtualItem[]>()
+const seen = new Map<string, { sizes: VirtualItem[]; place?: number }>()
 const MAX_RECENT_THREADS = 24
 
 const sizeOf = (row: { kind: string; message?: { parts: readonly object[] } }) => row.message ? Math.min(1400, 56 + row.message.parts.reduce<number>((sum, part) => sum + ('text' in part && typeof part.text === 'string' ? part.text.length / 4 : 120), 0)) : 64
 
-type Entry = { at: number; key: string; size: number }
+const isQuestion = (row: { kind: string; message?: { role: string } }) => row.message?.role === 'user'
+
+type Entry = { at: number; key: string; size: number; id?: string; apart: boolean }
+type Jump = (id?: string) => boolean
 type RenderRow = (at: number) => ReactNode
+
+const MARK_TRIES = 30
+const MARKED = { backgroundColor: 'var(--soft)', boxShadow: '0 0 0 8px var(--soft)' }
+
+function mark({ box, index, tries }: { box: RefObject<HTMLElement | null>; index: number; tries: number }) {
+  const row = box.current?.querySelector(`[data-index="${index}"]`)
+  if (row) row.animate([{ ...MARKED, borderRadius: '4px' }, { ...MARKED, borderRadius: '4px', offset: 0.6 }, { borderRadius: '4px' }], 1600)
+  else if (tries) requestAnimationFrame(() => mark({ box, index, tries: tries - 1 }))
+}
 
 // A scroll changes the visible range. Only build message elements for rows entering it.
 const RowContent = memo(function RowContent({ at, render }: { at: number; render: RenderRow }) {
   return render(at)
 })
 
-function Rows({ id, entries, children }: { id: string; entries: Entry[]; children: RenderRow }) {
+function Rows({ id, jump, wanted, entries, children }: { id: string; jump: RefObject<Jump>; wanted?: string; entries: Entry[]; children: RenderRow }) {
+  const pause = useContext(PauseFollow)
   const phone = useMedia(PHONE)
   const box = useRef<HTMLDivElement>(null)
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
@@ -572,9 +606,9 @@ function Rows({ id, entries, children }: { id: string; entries: Entry[]; childre
     gap: phone ? 20 : 24,
     overscan: phone ? 2 : 4,
     scrollMargin: margin,
-    initialMeasurementsCache: was,
+    initialMeasurementsCache: was?.sizes,
     initialRect: { width: 0, height: innerHeight },
-    initialOffset: Number.MAX_SAFE_INTEGER,
+    initialOffset: was?.place ?? Number.MAX_SAFE_INTEGER,
   })
   useLayoutEffect(() => {
     const log = box.current?.closest<HTMLElement>('[aria-live]')
@@ -584,16 +618,34 @@ function Rows({ id, entries, children }: { id: string; entries: Entry[]; childre
   }, [])
   useLayoutEffect(() => {
     if (!scroller) return
-    scroller.scrollTop = scroller.scrollHeight
+    scroller.scrollTop = was?.place ?? scroller.scrollHeight
     return () => {
+      const { scrollTop, scrollHeight, clientHeight } = scroller
       seen.delete(id)
-      seen.set(id, rows.takeSnapshot())
+      seen.set(id, { sizes: rows.takeSnapshot(), place: scrollHeight - clientHeight - scrollTop > AT_END_PX ? scrollTop : undefined })
       if (seen.size > MAX_RECENT_THREADS) seen.delete(seen.keys().next().value!)
     }
   }, [scroller])
+  useLayoutEffect(() => {
+    jump.current = (target) => {
+      if (!target) {
+        scroller?.scrollTo({ top: scroller.scrollHeight })
+        return true
+      }
+      const index = entries.findIndex((each) => each.id === target)
+      if (index < 0) return false
+      pause?.()
+      rows.scrollToIndex(index, { align: 'center' })
+      mark({ box, index, tries: MARK_TRIES })
+      return true
+    }
+  })
   const items = rows.getVirtualItems()
+  useEffect(() => {
+    if (scroller && wanted && !items.some((item) => entries[item.index]?.id === wanted)) jump.current(wanted)
+  }, [scroller, wanted])
   const total = rows.getTotalSize()
   return <div ref={box} className="flex shrink-0 flex-col gap-6 phone:gap-5" style={{ paddingTop: (items[0]?.start ?? margin) - margin, paddingBottom: total - ((items.at(-1)?.end ?? margin) - margin) }}>
-    {items.map((item) => <div key={item.key} data-index={item.index} ref={rows.measureElement} className="flex flex-col gap-5 phone:gap-4"><RowContent at={entries[item.index]!.at} render={children} /></div>)}
+    {items.map((item) => <div key={item.key} data-index={item.index} ref={rows.measureElement} className={cn('flex flex-col gap-5 phone:gap-4', entries[item.index]!.apart && 'pt-4')}><RowContent at={entries[item.index]!.at} render={children} /></div>)}
   </div>
 }

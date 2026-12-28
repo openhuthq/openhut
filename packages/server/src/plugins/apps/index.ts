@@ -1,13 +1,15 @@
+import { readFileSync } from 'node:fs'
 import { sql } from 'kysely'
 import { z } from 'zod'
 import { definePlugin, defineTool } from '../../core/plugin.ts'
 import { sitePath } from '../../server/platform/address.ts'
 import { defineController, securityAccess } from '../../server/platform/security-access.ts'
 import { finishHosting, startHosting } from '../connections/cloudflare.ts'
-import { startRenewal, botApps, listApps, choices, connect, publish, publishStatus, requestPublish, review } from './apps.ts'
+import { startRenewal, botApps, listApps, choices, connect, publish, publishStatus, requestPublish, review, setSignIn, signInWays } from './apps.ts'
 
 const id = z.string().regex(/^app_[a-z0-9]{8}$/)
 const params = z.object({ id })
+const draft = z.union([id, z.literal('')])
 const ticket = z.string().startsWith('zones_').max(100)
 const config = { security: securityAccess.admin() }
 const release = z.object({ release: z.string().max(100), host: z.hostname() })
@@ -17,7 +19,7 @@ export const appsController = defineController(async (app) => {
     reply.header('cache-control', 'no-store').header('referrer-policy', 'no-referrer')
   })
   app.get('/', { config: { security: securityAccess.member() } }, req => listApps(req.actor))
-  app.post('/authorize', { config, schema: { body: z.object({ id: z.union([id, z.literal('')]) }) } }, (req) =>
+  app.post('/authorize', { config, schema: { body: z.object({ id: draft }) } }, (req) =>
     startHosting(req.actor.id, req.body.id),
   )
   app.get(
@@ -25,18 +27,22 @@ export const appsController = defineController(async (app) => {
     { config, schema: { querystring: z.object({ state: z.string().max(100).regex(/^(?:org_[\w-]+\.)?host_[\w-]+$/), code: z.string().max(4096).optional() }) } },
     async (req, reply) => {
       const result = await finishHosting(req.actor.id, req.query.state, req.query.code)
+      const canceled = result.signIn ? await setSignIn(result.grant).catch(() => 'none') : '1'
       const query = new URLSearchParams({
         open: 'team-apps',
         id: result.app,
-        ...(result.ticket ? { ticket: result.ticket } : { canceled: '1' }),
+        ...(result.ticket ? { ticket: result.ticket } : canceled && { canceled }),
       })
-      return reply.redirect(sitePath('/work?' + query))
+      return reply.redirect(sitePath('/apps?' + query))
     },
   )
   app.post('/zones', { config, schema: { body: z.object({ ticket }) } }, (req) => choices(req.actor.id, req.body.ticket))
-  app.post('/connect', { config, schema: { body: z.object({ ticket, zone: z.string().regex(/^[a-f0-9]{32}$/) }) } }, (req) =>
-    connect(req.actor.id, req.body.ticket, req.body.zone),
+  app.post(
+    '/connect',
+    { config, schema: { body: z.object({ ticket, zone: z.string().regex(/^[a-f0-9]{32}$/), id: draft.default(''), signIn: z.boolean().default(false) }) } },
+    (req) => connect(req.actor.id, req.body),
   )
+  app.get('/sign-in', { config }, () => signInWays())
   app.get('/:id/status', { config, schema: { params } }, (req) => publishStatus(req.params.id))
   app.get('/:id', { config, schema: { params } }, (req) => review(req.params.id))
   app.post(
@@ -64,9 +70,8 @@ export const apps = definePlugin({
       live integer, resources text not null, lease text, locked_until timestamptz)`.execute(db)
   },
   skill: {
-    description: 'Build private team apps, check publication status and find live Cloudflare links.',
-    guide:
-      'For a live URL or publishing status, call list_team_apps first. Only a returned url is a live link. A private preview is separate. Build on your computer. Save a self-contained index.html under 400 KB with publish_artifact, private, with inline CSS and JavaScript. External requests are blocked. Each signed-in viewer has private JSON storage at /api/state (GET returns null initially, PUT application/json up to 64 KB). Submit its artifact ID and ver with request_publish. Reply with the single app link from request_publish and one short sentence about how to use the app. Never send separate preview or review links. Never ask for credentials or publish on behalf of an admin. Update the same artifact for later releases.',
+    description: 'How to make an app for your team, like a checklist, a tracker or a dashboard: how it looks, how it works, its icon and its link. Read it before you build or change one.',
+    guide: readFileSync(new URL('./GUIDE.md', import.meta.url), 'utf8'),
   },
   tools: {
     list_team_apps: defineTool({
@@ -77,7 +82,7 @@ export const apps = definePlugin({
     request_publish: defineTool({
       description: 'Prepare a private draft for an admin to publish. Returns one app link.',
       input: { artifact: z.string().max(60), ver: z.number().int().positive() },
-      run: ({ artifact, ver }, { bot }) => requestPublish(bot.id, artifact, ver),
+      run: ({ artifact, ver }, { bot }) => requestPublish({ bot: bot.id, artifact, version: ver }),
     }),
   },
 })

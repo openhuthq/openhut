@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef } from 'react'
 import { TOUCH, useMedia } from '@/lib/media'
 import { mount, type AvatarState } from '@openhut/common/brand/avatars.js'
 
+const AT_WORK: AvatarState[] = ['activity', 'thinking', 'working']
+
 type Props = {
   head: string
   color?: string
@@ -14,7 +16,7 @@ type Props = {
 
 export function Avatar({ head, color, state = 'idle', still: fixed, size, className, fallback }: Props) {
   const touch = useMedia(TOUCH)
-  const still = fixed || (touch && state !== 'activity')
+  const still = fixed || (touch && !AT_WORK.includes(state))
   const host = useRef<HTMLSpanElement>(null)
   const avatar = useRef<ReturnType<typeof mount> | null>(null)
   useLayoutEffect(() => {

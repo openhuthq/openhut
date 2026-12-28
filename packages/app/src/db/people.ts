@@ -1,8 +1,10 @@
+import { useCallback } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { List } from '@openhut/common/api.ts'
 import { Me, Person } from '@openhut/common/team/team.ts'
 import { defineStore } from '@/db/store'
 import { request, RequestError } from '@/lib/api-client'
+import { personName } from '@/lib/format'
 import { openhut } from '@/lib/openhut'
 import { ME_KEY } from '@/lib/query-keys'
 
@@ -15,6 +17,11 @@ export const people = defineStore<Person>({
 
 export function usePeople() {
   return people.use()
+}
+
+export function usePersonName(): (email: string) => string {
+  const all = usePeople().data
+  return useCallback((email) => all?.find((person) => person.email === email)?.name || personName(email), [all])
 }
 
 export function useMe({ fresh = false }: { fresh?: boolean } = {}) {

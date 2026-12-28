@@ -1,9 +1,8 @@
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import * as z from 'zod/mini'
-import { Clock01Icon } from '@hugeicons/core-free-icons'
+import type { ReplyTo } from '@openhut/common/threads/thread.ts'
 import { Button } from '@/components/ui/button'
-import { I } from '@/components/ui/icon'
-import { askerOf, senderOf, type Delivery } from '@/features/threads/rows'
+import { askerOf, senderOf, sentAt } from '@/features/threads/rows'
 import { useMe, usePeople } from '@/db/people'
 import { personName } from '@/lib/format'
 import { PersonFace } from '@/components/person-face'
@@ -14,18 +13,17 @@ import { filesNamedIn, mediaTypeOf, RASTER } from '@/features/threads/files'
 import { cn } from '@/lib/utils'
 import { Md } from '@/components/markdown'
 import { SeenBy } from '@/features/threads/components/live'
+import { Quoted, ReplyButton } from '@/features/threads/components/reply'
 import { CallText } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
 import { SourceLine } from '@/features/threads/components/message-source'
-import { SourceMessage } from '@/features/threads/components/message-thread'
 import { messageSource } from '@/features/threads/message-source'
 import { CallCardMessage } from '@/components/call-card'
 import { SentFile, nameOf } from '@/features/threads/components/chat-files'
 import { ChatFiles, type BotMessage, USER_EXTENSIONS, USER_PARTS, CopyMenu, textOf } from '@/features/threads/components/messages'
 
-export function UserMessage({ message, seen, delivery, entering, onSendNow }: { message: BotMessage; seen?: string; delivery?: Delivery; entering: boolean; onSendNow?: () => void }) {
-  const sourced = useContext(SourceMessage)
-  const source = !sourced && messageSource(message.metadata)
+export function UserMessage({ message, seen, later, entering }: { message: BotMessage; seen?: string; later?: string; entering: boolean }) {
+  const source = messageSource(message.metadata)
   const [rising] = useState(entering)
   const { agentId, threadId } = useContext(ChatFiles)
   const raw = textOf(message)
@@ -34,7 +32,7 @@ export function UserMessage({ message, seen, delivery, entering, onSendNow }: { 
   const files = [...message.parts.flatMap((part) => part.type === 'file' ? [part] : []), ...mentioned]
   const call = callOf(message.metadata)
   const bots = useBots().data ?? []
-  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, bots, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said [&>:last-child]:mb-0!" extensions={USER_EXTENSIONS} components={USER_PARTS} />
+  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, bots, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said" extensions={USER_EXTENSIONS} components={USER_PARTS} />
   const user = useMe().data?.user
   const me = user?.email
   const people = usePeople().data
@@ -43,47 +41,41 @@ export function UserMessage({ message, seen, delivery, entering, onSendNow }: { 
   const steerer = bots.find((each) => each.id === askerOf(message))
   // A bot's brief to a coder is the bot's message, even when you own the bot.
   const other = steerer ? author ?? steerer.id : author && me && author !== me ? author : undefined
-  const email = other || me || ''
-  const name = steerer?.name || (other ? named(other) : user?.name || (me ? personName(me) : 'You'))
-  const signature = <div className="flex max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1 text-caption text-mute">
-    {delivery ? <DeliveryLine state={delivery} onSteer={onSendNow} seen={seen} /> : seen && <SeenBy threadId={seen} />}
-    <span className="flex min-w-0 items-center gap-1.5"><span className="truncate">{name}</span>
-      <span aria-hidden><PersonFace email={email} name={name} size={18} title="" /></span>
-    </span>
+  const replyTo = (message.metadata as { replyTo?: ReplyTo } | undefined)?.replyTo
+  const quoted = replyTo && <Quoted to={replyTo} botId={agentId} />
+  const name = steerer?.name || (other && named(other))
+  const signature = <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-caption text-mute empty:hidden">
+    {name && <span className="flex min-h-5 min-w-0 items-center gap-1.5"><span aria-hidden><PersonFace email={other!} name={name} size={18} title="" /></span><span className="truncate">{name}</span></span>}
+    {later && <span role="status">{later}</span>}
+    {seen && <SeenBy threadId={seen} />}
+    {name && <ReplyButton message={message} />}
   </div>
-  if (other && call?.card) return <div className="flex flex-col items-end gap-1.5"><CallCardMessage call={call} card={call.card} name={other} text={text} />{signature}</div>
+  if (other && call?.card) return <div className="flex flex-col items-start gap-1.5">{signature}<CallCardMessage call={call} card={call.card} name={other} text={text} /></div>
   const sent = (list: typeof files) => list.map((file) => <SentFile key={file.url} name={file.filename ?? nameOf(file.url)} path={file.url} mediaType={file.mediaType} />)
   const images = files.filter((file) => RASTER.includes(file.mediaType))
   const docs = files.filter((file) => !RASTER.includes(file.mediaType))
-  const sentFiles = files.length > 0 && <div className={cn('flex max-w-[84%] flex-col gap-1.5', sourced || source ? 'items-start' : 'items-end')}>
-    {images.length > 0 && <div className={cn('flex flex-wrap gap-1.5', !sourced && !source && 'justify-end', images.length > 1 && '[&_.thumb]:h-40')}>{sent(images)}</div>}
+  const left = !!source || !!other
+  const shownFiles = files.length > 0 && <div className={cn('flex max-w-[84%] flex-col gap-1.5', left ? 'items-start' : 'items-end')}>
+    {images.length > 0 && <div className={cn('flex flex-wrap gap-1.5', !left && 'justify-end', images.length > 1 && '[&_.thumb]:h-40')}>{sent(images)}</div>}
     {sent(docs)}
   </div>
-  const plain = text && <CopyMenu text={raw}><div className="min-w-0 max-w-full text-sm text-ink [overflow-wrap:anywhere]"><Folded>{body}</Folded></div></CopyMenu>
-  if (sourced || source) return <div className="flex min-w-0 flex-col gap-1">
-    {source && <SourceLine source={source} />}
-    {other && <span className="text-caption font-medium">{named(other)}</span>}
-    {sentFiles}
-    {plain}
+  const sentFiles = shownFiles && !text ? <CopyMenu text="" message={message}>{shownFiles}</CopyMenu> : shownFiles
+  const plain = text && <CopyMenu text={raw} message={message}><div className="min-w-0 max-w-full text-sm text-ink [overflow-wrap:anywhere]"><Folded>{body}</Folded></div></CopyMenu>
+  if (source) return <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex min-w-0 items-center gap-2"><SourceLine source={source} at={sentAt(message.id)} title={raw} /><ReplyButton message={message} /></div>
+    <div className="ml-[13px] flex min-w-0 flex-col gap-1 border-l-2 border-mid pl-[21px]">
+      {other && <span className="text-caption font-medium">{named(other)}</span>}
+      {quoted}
+      {sentFiles}
+      {plain}
+    </div>
   </div>
-  return <div data-moves={rising || undefined} className={cn('flex min-w-0 flex-col items-end gap-1.5', rising && 'animate-bubble')}>
+  return <div data-moves={rising || undefined} className={cn('relative flex min-w-0 flex-col gap-1.5', other ? 'items-start' : 'items-end', rising && 'animate-bubble')}>
+    {other && signature}
+    {quoted}
     {sentFiles}
-    {text && <CopyMenu text={raw}><div className="max-w-[84%] origin-bottom-right rounded-xl bg-bubble px-4 py-2.5 text-sm text-primary-foreground [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none"><Folded>{body}</Folded></div></CopyMenu>}
-    {signature}
-  </div>
-}
-
-const DELIVERY = { queued: 'Queued · Waiting to be read', steering: 'Steer · Waiting to be read', waiting: 'Waiting to be read', steered: 'Steered · Read', read: 'Read' }
-
-function DeliveryLine({ state, onSteer, seen }: { state: Delivery; onSteer?: () => void; seen?: string }) {
-  const read = state === 'read' || state === 'steered'
-  return <div className="flex max-w-full items-center gap-2 text-xs text-mute">
-    <span role="status" className="flex min-w-0 items-center gap-1">
-      {!read && <I icon={Clock01Icon} size={12} />}
-      <span className="truncate">{DELIVERY[state]}</span>
-    </span>
-    {state === 'queued' && onSteer && <Button variant="quiet" size="xs" title="Stop the current reply and answer queued messages now" onClick={onSteer}>Steer now</Button>}
-    {seen && <SeenBy threadId={seen} />}
+    {text && <CopyMenu text={raw} message={message}><div className={cn('max-w-[84%] rounded-xl px-4 py-2.5 text-sm [overflow-wrap:anywhere] transition-[scale,box-shadow] data-popup-open:scale-[1.03] data-popup-open:shadow-menu pointer-coarse:select-none', other ? 'origin-bottom-left bg-soft text-ink data-popup-open:bg-raised' : 'origin-bottom-right rounded-br-[4px] bg-bubble text-primary-foreground')}><Folded>{body}</Folded></div></CopyMenu>}
+    {!other && <><span className="sr-only">You</span>{signature}<ReplyButton message={message} className="absolute top-full right-0" /></>}
   </div>
 }
 

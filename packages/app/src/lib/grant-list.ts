@@ -1,11 +1,7 @@
-type Authority = { data?: unknown; isError: boolean; isPaused?: boolean; isPlaceholderData?: boolean; isFetching: boolean }
+type Authority = { data?: unknown; isError: boolean; isPaused?: boolean; isPlaceholderData?: boolean }
 
-export function settled(query: Omit<Authority, 'isFetching'>) {
+export function settled(query: Authority) {
   return query.data != null && !query.isError && !query.isPlaceholderData && !query.isPaused
-}
-
-export function authoritative(query: Authority) {
-  return settled(query) && !query.isFetching
 }
 
 type Query<T> = Authority & { data?: T[] }
@@ -18,6 +14,6 @@ export function grantList<T extends { id: string }>(connections: Query<T>, grant
     state: 'ready',
     used: connections.data.filter(connection => granted.has(connection.id)),
     other: connections.data.filter(connection => !granted.has(connection.id)),
-    writable: canEdit && authoritative(connections) && authoritative(grants),
+    writable: canEdit && settled(connections) && settled(grants),
   } as const
 }

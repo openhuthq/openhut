@@ -1,7 +1,7 @@
 import { type UIMessage, type UIMessageChunk } from 'ai'
 import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } from '@json-render/core'
 import * as z from 'zod/mini'
-import { ChatMessage, fileInHome, MAX_FILES, ToolProgress, UPLOADS, uploadName, type ChatCall } from '@openhut/common/threads/thread.ts'
+import { ChatMessage, fileInHome, MAX_FILES, ToolProgress, UPLOADS, uploadName, Work, type ChatCall } from '@openhut/common/threads/thread.ts'
 import { STEP } from '@openhut/common/threads/reply.ts'
 import { bot as autonomous } from '../../core/bot.ts'
 import { log } from '../platform/events.ts'
@@ -10,30 +10,29 @@ import { providers } from '../../plugins/models/providers/index.ts'
 import { type LiveTurnHandle } from './live.ts'
 import { statusChunk } from './turns.ts'
 import { chatFiles } from './chat-files.ts'
-import { toLive, TEXT_MS, CHAT_NOTE, MAX_IMAGE_BASE64, MAX_IMAGES_BASE64, MAX_NAME, MAX_NAME_BYTES, TURN_MS, IMAGE_TYPES, SpecPatch, FilePart, PNG, JPEG, type ImagePart, type OpenAiMessage, type BotRow, type TurnWork } from './thread-service.ts'
+import { BOOKKEEPING } from './work.ts'
+import { SILENT, toLive, TEXT_MS, CHAT_NOTE, MAX_IMAGE_BASE64, MAX_IMAGES_BASE64, MAX_NAME, MAX_NAME_BYTES, TURN_MS, IMAGE_TYPES, SpecPatch, FilePart, PNG, JPEG, type ImagePart, type OpenAiMessage, type BotRow, type TurnWork } from './thread-service.ts'
 
-type AnswerInput = { agent: BotRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; onTokens?: (tokens: number) => void }
+const SILENT_PART = 'data-silent'
+const SILENT_SIGNS = ['[SILENT]', '[NO_REPLY]', '[NO REPLY]', 'SILENT', 'NO_REPLY', 'NO REPLY']
 
-export function answerStream({ live, ...input }: AnswerInput & { live: LiveTurnHandle }): ReadableStream<UIMessageChunk> {
-  const tapped = pipeJsonRender(relayed(input)).pipeThrough(new TransformStream<UIMessageChunk, UIMessageChunk>({
+type AnswerInput = { agent: BotRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; from?: string; onTokens?: (tokens: number) => void; onTaken?: (id: string) => void }
+
+export async function* answerStream({ live, ...input }: AnswerInput & { live: LiveTurnHandle }): AsyncGenerator<UIMessageChunk> {
+  let failed: unknown
+  const said = new ReadableStream<UIMessageChunk>({
+    start: (controller) => relay({ ...input, writer: { write: (chunk) => controller.enqueue(chunk) } })
+      .then((reason) => { if (reason) throw new HttpError(502, reason) })
+      .catch((err: unknown) => { failed = err })
+      .finally(() => controller.close()),
+  })
+  yield* joinText(pipeJsonRender(said).pipeThrough(new TransformStream<UIMessageChunk, UIMessageChunk>({
     transform: (chunk, controller) => {
       toLive({ live, chunk })
       controller.enqueue(chunk)
     },
-  }))
-  return joinText(tapped)
-}
-
-export function relayed(input: AnswerInput): ReadableStream<UIMessageChunk> {
-  return new ReadableStream({
-    start: (controller) => {
-      const writer = { write: (chunk: UIMessageChunk) => controller.enqueue(chunk) }
-      return relay({ ...input, writer }).then((reason) => {
-        if (reason) stopped({ writer, reason })
-        controller.close()
-      }, (err: unknown) => controller.error(err))
-    },
-  })
+  })))
+  if (failed !== undefined) throw failed
 }
 
 export function stopped({ writer, reason }: { writer: { write: (chunk: UIMessageChunk) => void }; reason: string }): void {
@@ -66,6 +65,14 @@ export function joinText(stream: ReadableStream<UIMessageChunk>): ReadableStream
   }))
 }
 
+export function mayBeSilent(text: string): boolean {
+  return SILENT.test(text) || SILENT_SIGNS.some((sign) => sign.startsWith(text.trimStart().toUpperCase()))
+}
+
+export function showSilent(message: UIMessage): UIMessage {
+  return { ...message, parts: message.parts.map((part) => part.type === SILENT_PART && 'data' in part ? { type: 'text', text: String(part.data) } : part) }
+}
+
 export function foldCard(message: UIMessage): UIMessage {
   const patches = message.parts.flatMap((part) => part.type === SPEC_DATA_PART_TYPE ? z.safeParse(SpecPatch, part.data).data ?? [] : [])
   if (!patches.length) return message
@@ -78,10 +85,11 @@ export function foldCard(message: UIMessage): UIMessage {
   }) }
 }
 
-export async function relay({ agent: bot, session, message, writer, signal, work, onTokens }: Omit<AnswerInput, 'work'> & { writer: { write: (chunk: UIMessageChunk) => void }; work?: TurnWork }): Promise<string | undefined> {
+export async function relay({ agent: bot, session, message, writer, signal, work, from, onTokens, onTaken }: Omit<AnswerInput, 'work'> & { writer: { write: (chunk: UIMessageChunk) => void }; work?: TurnWork }): Promise<string | undefined> {
   const asked = await openAiOf({ botId: bot.id, message })
   let text = 0
   let open = false
+  let held = ''
   let thought = 0
   let thinking = 0
   let finish: string | null | undefined
@@ -91,18 +99,30 @@ export async function relay({ agent: bot, session, message, writer, signal, work
     if (text !== status) writer.write(statusChunk(text))
     status = text
   }
+  const write = (delta: string) => {
+    if (!open) writer.write({ type: 'text-start', id: `t${++text}` })
+    open = true
+    writer.write({ type: 'text-delta', id: `t${text}`, delta })
+  }
+  const release = () => {
+    if (held && SILENT.test(held)) writer.write({ type: SILENT_PART, id: `s${++text}`, data: held })
+    else if (held) write(held)
+    held = ''
+  }
   const timeout = AbortSignal.timeout(TURN_MS)
-  const events = autonomous.chat({ agent: bot, session, message: asked, system: CHAT_NOTE, webSearch: true, signal: AbortSignal.any([signal, timeout]), id: message.id, onTokens })
+  const events = autonomous.chat({ agent: bot, session, message: asked, system: CHAT_NOTE, webSearch: true, signal: AbortSignal.any([signal, timeout]), id: message.id, from, onTokens })
   let since = Date.now()
   for await (const event of timedOut({ events, timeout, name: bot.name })) {
     if (event.type === 'error') throw new Error(modelFailure({ name: bot.name, message: event.message }))
     if (event.type === 'done') ({ finish, ended } = event)
     if (event.type === 'status') say(event.text)
+    if (event.type === 'taken') onTaken?.(event.id)
     if (event.type === 'tool' || event.type === 'text' || event.type === 'reasoning') say('')
     if (thinking && event.type !== 'reasoning' && event.type !== 'status') {
       writer.write({ type: 'reasoning-end', id: `r${thought}`, providerMetadata: { openhut: { ms: Date.now() - thinking } } })
       thinking = 0
     }
+    if (event.type === 'tool' || event.type === 'reasoning') release()
     if (event.type === 'reasoning') {
       if (open) writer.write({ type: 'text-end', id: `t${text}` })
       open = false
@@ -120,16 +140,18 @@ export async function relay({ agent: bot, session, message, writer, signal, work
       if (shown) writer.write({ type: 'data-work', id: 'work', data: shown })
     }
     if (event.type !== 'text') continue
-    if (!open) writer.write({ type: 'text-start', id: `t${++text}` })
-    open = true
-    writer.write({ type: 'text-delta', id: `t${text}`, delta: event.delta })
+    held += event.delta
+    if (!open && mayBeSilent(held)) continue
+    write(held)
+    held = ''
   }
+  release()
   if (thinking) writer.write({ type: 'reasoning-end', id: `r${thought}`, providerMetadata: { openhut: { ms: Date.now() - thinking } } })
   if (open) writer.write({ type: 'text-end', id: `t${text}` })
   if (text || signal.aborted) return undefined
-  if (finish === 'cancelled') return `Stopped: ${bot.name} was interrupted before it answered. Ask again.`
+  if (finish === 'cancelled') return `${bot.name} was interrupted before it answered. Ask again.`
   if (!ended && !finish) return dropped(bot.name)
-  return `Stopped: ${bot.name} ended its turn without an answer. Ask again.`
+  return `${bot.name} ended its turn without an answer. Ask again.`
 }
 
 export async function* timedOut<T>({ events, timeout, name }: { events: AsyncIterable<T>; timeout: AbortSignal; name: string }): AsyncGenerator<T> {
@@ -142,15 +164,15 @@ export async function* timedOut<T>({ events, timeout, name }: { events: AsyncIte
   if (timeout.aborted) throw new Error(tooLong(name))
 }
 
-export const tooLong = (name: string): string => `Stopped: ${name} worked on this for ${TURN_MS / 3_600_000} hours without finishing. Ask again, or split it into smaller steps.`
+export const tooLong = (name: string): string => `${name} worked on this for ${TURN_MS / 3_600_000} hours without finishing. Ask again, or split it into smaller steps.`
 
-export const dropped = (name: string): string => `Stopped: the connection to ${name} dropped before it answered. Ask again.`
+export const dropped = (name: string): string => `The connection to ${name} dropped before it answered. Ask again.`
 
 export function modelFailure({ name, message }: { name: string; message: string }): string {
   log.warn({ event: 'agent.chat_failed', agent: name, error: message.slice(0, 500) })
   if (/\b401\b|not logged in|sign-in|setup-token/i.test(message)) return `${name} isn't ready: its Claude seat isn't signed in. An owner or admin connects the seat in Admin, then try again.`
   if (/\b429\b|rate limit/i.test(message)) return `${name}'s model is rate limited right now. Try again in a few minutes.`
-  if (/^(request )?aborted\.?$|timed? ?out/i.test(message.trim())) return `Stopped: ${name}'s model took too long to answer. Ask again.`
+  if (/^(request )?aborted\.?$|timed? ?out/i.test(message.trim())) return `${name}'s model took too long to answer. Ask again.`
   if (/\b402\b|out of credits|insufficient credits/i.test(message)) return `${name}'s model is out of credits.`
   return `${name}'s model failed: ${shortReason(message)}`
 }
@@ -226,6 +248,12 @@ export function shownCall(tool: string) {
 
 export function withoutPlumbing(message: ChatMessage): ChatMessage {
   const parts = message.parts.flatMap((part) => {
+    if (part.type === 'data-work') {
+      const work = z.safeParse(Work, part.data).data
+      if (!work?.calls.some((call) => call.tool === BOOKKEEPING)) return [part]
+      const calls = work.calls.filter((call) => call.tool !== BOOKKEEPING)
+      return calls.length || work.error ? [{ ...part, data: { ...work, calls } }] : []
+    }
     if (part.type !== 'data-calls' || !Array.isArray(part.data)) return [part]
     const data = (part.data as ChatCall[]).filter((call) => shownCall(call.tool))
     return data.length ? [{ ...part, data }] : []

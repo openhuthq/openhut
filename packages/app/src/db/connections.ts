@@ -38,18 +38,17 @@ export function useGrants(filter: { agentId: string } | { connectionId: string }
 
 export function useCreateGrant() {
   return grants.useChange({
-    send: ({ botId, connectionId }: { botId: string; connectionId: string }) => openhut.connections.grant({ bot: botId, connection: connectionId }),
+    to: ({ botId, connectionId }: { botId: string; connectionId: string }) => ({ id: `${botId}:${connectionId}`, patch: { id: `${botId}:${connectionId}`, agentId: botId, connectionId } }),
+    send: ({ botId, connectionId }) => openhut.connections.grant({ bot: botId, connection: connectionId }),
     after: () => void connections.again(),
   })
 }
 
 export function useDeleteGrant() {
-  return useMutation({
-    mutationFn: (grant: Grant) => request({ schema: DELETED_GRANT, of: grant.agentId, path: `/api/connection-access/${encodeURIComponent(grant.id)}`, method: 'DELETE' }),
-    onSuccess: async (_, grant) => {
-      await grants.drop(grant.id)
-      void connections.again()
-    },
+  return grants.useChange({
+    to: ({ id }: Grant) => ({ id, patch: null }),
+    send: (grant) => request({ schema: DELETED_GRANT, of: grant.agentId, path: `/api/connection-access/${encodeURIComponent(grant.id)}`, method: 'DELETE' }).then(() => null),
+    after: () => void connections.again(),
   })
 }
 

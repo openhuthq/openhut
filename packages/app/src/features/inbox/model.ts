@@ -29,6 +29,10 @@ export function hinted(card: Pick<Card, 'actions'>): boolean {
   return card.actions.some((action) => action.hint?.trim())
 }
 
+export function refuses(card: Pick<Card, 'actions'>): boolean {
+  return card.actions.some(({ label }) => /^(no|not|don[’']t|do not|never|skip|cancel)\b/i.test(label.trim()))
+}
+
 export function replyOf({ reply, draft, edited }: { reply: string; draft: string; edited: boolean }): string {
   if (reply.includes(DRAFT)) return reply.replaceAll(DRAFT, () => draft)
   return edited ? `${reply}\n\n${draft}` : reply
@@ -40,7 +44,7 @@ export function shortReply({ reply, label }: Pick<Card['actions'][number], 'repl
 
 export function saidOf({ verb, said }: Pick<Answer, 'verb' | 'said'>): string {
   if (said) return `You: ${said}`
-  return verb === 'declines' ? 'Dismissed' : 'You: Approved'
+  return verb === 'declines' ? 'Declined' : 'You: Approved'
 }
 
 export function tooLate({ answer, answered }: { answer: Pick<Answer, 'verb' | 'body'>; answered: Pick<Ask, 'status' | 'note'> }): { title: string; note: string } | undefined {
@@ -55,6 +59,11 @@ export function keepOrder({ seen, asks }: { seen: Ask[]; asks: Ask[] }): Ask[] {
   const known = new Set(seen.map((ask) => ask.id))
   const next = [...seen.map((ask) => now.get(ask.id) ?? ask), ...asks.filter((ask) => !known.has(ask.id))]
   return next.length === seen.length && next.every((ask, index) => ask === seen[index]) ? seen : next
+}
+
+export function onReturn({ seen, asks }: { seen: Ask[]; asks: Ask[] }): Ask[] {
+  const has = (list: Ask[], { id }: Ask) => list.some((each) => each.id === id)
+  return [...asks.filter((ask) => !has(seen, ask)), ...seen.filter((ask) => has(asks, ask))]
 }
 
 export function openAfter({ order, live, open }: { order: string[]; live: Set<string>; open: string | null | undefined }): string | null | undefined {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link01Icon, Mail01Icon, MoreHorizontalIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import { Link01Icon, Mail01Icon, MoreHorizontalIcon } from '@hugeicons/core-free-icons'
 import type { Invite, MemberRole, Person } from '@openhut/common/team/team.ts'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-button'
@@ -9,6 +9,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { PHONE, useMedia } from '@/lib/media'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Badge } from '@/components/ui/badge'
+import { PageAction } from '@/components/ui/page-header'
 import { Input } from '@/components/ui/input'
 import { useSetup } from '@/db/setup'
 import { formValues } from '@/lib/form'
@@ -34,45 +35,44 @@ export function PeopleSettings() {
   const people = usePeople()
   const admin = useIsAdmin()
   const me = useMe().data?.user.id
-  const inviteButton = useRef<HTMLButtonElement>(null)
-  const [sent, setSent] = useState('')
-  const afterRemoval = () => {
-    requestAnimationFrame(() => { if (document.activeElement === document.body) inviteButton.current?.focus() })
-  }
   const invites = useInvites({ enabled: admin })
-  if (!people.data) return people.error ? <LoadError of={people} /> : <Section title={<Bone>3 members</Bone>} action={admin && <InviteButton triggerRef={inviteButton} onSent={setSent} />}><SettingsSkeleton rows={Array(3).fill({ title: 'Person name', note: phone ? PHONE_BONE : 'person@example.com' })} /></Section>
+  if (!people.data) return people.error ? <LoadError of={people} /> : <Section title={<Bone>3 members</Bone>}><SettingsSkeleton rows={Array(3).fill({ title: 'Person name', note: phone ? PHONE_BONE : 'person@example.com' })} /></Section>
   return <div className="flex flex-col gap-6">
-    <Section title={people.data.length === 1 ? '1 member' : `${people.data.length} members`} action={admin ? <InviteButton triggerRef={inviteButton} onSent={setSent} /> : undefined}>
+    <Section title={people.data.length === 1 ? '1 member' : `${people.data.length} members`}>
       <Rows>
-        {people.data.map((person) => <div key={person.id}><PersonRow person={person} you={person.id === me} admin={admin} onRemoved={afterRemoval} /></div>)}
+        {people.data.map((person) => <div key={person.id}><PersonRow person={person} you={person.id === me} admin={admin} /></div>)}
       </Rows>
     </Section>
-    {sent && !invites.data?.some((each) => each.id === sent) && invites.isError && <Feedback message="Invite sent. Refresh to check pending invites." />}
     {!!invites.data?.length && <Section title={invites.data.length === 1 ? '1 pending invite' : `${invites.data.length} pending invites`}>
-      <Rows>{invites.data.map((invite) => <div key={invite.id}><InviteRow invite={invite} sent={sent === invite.id} onRemoved={afterRemoval} /></div>)}</Rows>
+      <Rows>{invites.data.map((invite) => <div key={invite.id}><InviteRow invite={invite} /></div>)}</Rows>
     </Section>}
   </div>
 }
 
-function InviteRow({ invite, sent, onRemoved }: { invite: Invite; sent: boolean; onRemoved: () => void }) {
-  const revoke = useRevokeInvite(onRemoved)
+const INVITE_ID = 'invite'
+
+function afterRemoval() {
+  requestAnimationFrame(() => { if (document.activeElement === document.body) document.getElementById(INVITE_ID)?.focus() })
+}
+
+function InviteRow({ invite }: { invite: Invite }) {
+  const revoke = useRevokeInvite(afterRemoval)
   const [asking, setAsking] = useState(false)
   return <>
     <Row icon={<I icon={invite.email ? Mail01Icon : Link01Icon} size={16} className="text-mute" />} title={<span className="phone:whitespace-normal phone:wrap-anywhere">{invite.email ?? `${ROLE[invite.role]} invite link`}</span>}
       note={<>{invite.email ? `${ROLE[invite.role]} · sent` : 'Made'} {shortDate.format(new Date(invite.createdAt))} · <span className="phone:whitespace-nowrap">expires {shortDate.format(new Date(invite.expiresAt))}</span></>}>
-      <Button variant="destructive-ghost" size="sm" className="phone:-mr-2" disabled={revoke.isPending} onClick={() => setAsking(true)}>Revoke</Button>
+      <Button variant="destructive-ghost" size="sm" disabled={revoke.isPending} onClick={() => setAsking(true)}>Revoke</Button>
       <ConfirmDialog open={asking} onOpenChange={setAsking} question="Revoke this invite link?" detail="Anyone who has it can’t join with it anymore." action="Revoke"
         onConfirm={() => revoke.mutate({ id: invite.id })} />
     </Row>
-    <Feedback className="px-3 pb-2" error={revoke.error} message="This link may still work. Check pending invites and try Revoke again." />
-    {sent && <Feedback className="px-3 pb-2" message="Invite sent. The link works once, for 7 days." />}
+    <Feedback className="px-2.5 pb-2 phone:px-4" error={revoke.error} message="This link may still work. Check pending invites and try Revoke again." />
   </>
 }
 
-function PersonRow({ person, you, admin, onRemoved }: { person: Person; you: boolean; admin: boolean; onRemoved: () => void }) {
+function PersonRow({ person, you, admin }: { person: Person; you: boolean; admin: boolean }) {
   const phone = useMedia(PHONE)
   const setRole = useSetRole()
-  const remove = useRemovePerson(onRemoved)
+  const remove = useRemovePerson(afterRemoval)
   const resetTwoFactor = useResetTwoFactor()
   const [asking, setAsking] = useState(false)
   const next = person.role === 'admin' ? 'member' : 'admin'
@@ -94,14 +94,15 @@ function PersonRow({ person, you, admin, onRemoved }: { person: Person; you: boo
       <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Remove ${person.name}?`} detail={`${person.name} is signed out and can’t sign in again. Their bots stay.`} action="Remove"
         onConfirm={() => remove.mutate({ id: person.id })} />
     </Row>
-    <Feedback className="px-3 pb-2" error={setRole.error} message="Couldn’t change this person’s role. Check their role and try again." />
-    {resetTwoFactor.isSuccess && !person.twoFactor && <Feedback className="px-3 pb-2" message="Two-factor is off. They can turn it back on in Settings › Security." />}
-    <Feedback className="px-3 pb-2" error={resetTwoFactor.error} message="Couldn’t confirm two-factor is off. Check their security settings and try again." />
-    <Feedback className="px-3 pb-2" error={remove.error} message="This person may still have access. Refresh the list before trying again." />
+    <Feedback className="px-2.5 pb-2 phone:px-4" error={setRole.error} message="Couldn’t change this person’s role. Check their role and try again." />
+    {resetTwoFactor.isSuccess && !person.twoFactor && <Feedback className="px-2.5 pb-2 phone:px-4" message="Two-factor is off. They can turn it back on in Settings › Security." />}
+    <Feedback className="px-2.5 pb-2 phone:px-4" error={resetTwoFactor.error} message="Couldn’t confirm two-factor is off. Check their security settings and try again." />
+    <Feedback className="px-2.5 pb-2 phone:px-4" error={remove.error} message="This person may still have access. Refresh the list before trying again." />
   </>
 }
 
-function InviteButton({ triggerRef, onSent }: { triggerRef: React.RefObject<HTMLButtonElement | null>; onSent: (id: string) => void }) {
+export function InviteButton() {
+  const admin = useIsAdmin()
   const opened = useOpen() === 'invite'
   const phone = useMedia(PHONE)
   const invite = useCreateInvite()
@@ -137,7 +138,7 @@ function InviteButton({ triggerRef, onSent }: { triggerRef: React.RefObject<HTML
   })
   const send = (event: FormEvent<HTMLFormElement>) => {
     const to = formValues(event)('email')
-    invite.mutate({ role, email: to }, { onSuccess: (made) => { onSent(made.id); close() } })
+    invite.mutate({ role, email: to }, { onSuccess: close })
   }
   const byEmail = email && <form className="flex flex-col gap-2" onSubmit={send}>
     <Input name="email" type="email" required autoComplete="off" placeholder="sam@company.com" aria-label="Their email" className={phone ? 'h-11 text-base' : undefined} />
@@ -151,9 +152,9 @@ function InviteButton({ triggerRef, onSent }: { triggerRef: React.RefObject<HTML
     </ToggleGroup>
     <span className="text-xs text-body phone:text-base">{role === 'admin' ? 'Also invites people and changes settings.' : 'Chats with the bots the team shares, and makes their own.'}</span>
   </>
-  const trigger = <Button tint size="sm" ref={triggerRef} onClick={phone ? () => open('invite') : undefined}><I icon={PlusSignIcon} size={14} />Invite</Button>
+  if (!admin) return null
   if (phone) return <>
-    {trigger}
+    <PageAction id={INVITE_ID} onClick={() => open('invite')}>Invite</PageAction>
     {opened && <Dialog size="full" label="Invite someone" onClose={close} className="flex flex-col">
       <PhoneHeader label="Invite someone" title="Invite someone" onClose={close} />
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-4 [&>*]:shrink-0">
@@ -177,7 +178,7 @@ function InviteButton({ triggerRef, onSent }: { triggerRef: React.RefObject<HTML
     </Dialog>}
   </>
   return <Popover open={opened} onOpenChange={(on) => on ? open('invite') : close()}>
-    <PopoverTrigger render={<Button tint size="sm" ref={triggerRef} />}><I icon={PlusSignIcon} size={14} />Invite</PopoverTrigger>
+    <PopoverTrigger render={<PageAction id={INVITE_ID} />}>Invite</PopoverTrigger>
     <PopoverContent className="w-[280px] gap-2.5 text-sm">
       {link ? <>
         {field}

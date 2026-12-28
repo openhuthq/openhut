@@ -23,12 +23,12 @@ export function dbStore(db: Kysely<Database>): FileStore {
   return {
     async put(key, body) {
       await table()
-      await sql`insert into file_blob (key, body) values (${checked(key)}, ${body}) on conflict (key) do update set body = excluded.body`.execute(db)
+      await sql`insert into file_blob (key, body) values (${checked(key)}, decode(${body.toString('base64')}, 'base64')) on conflict (key) do update set body = excluded.body`.execute(db)
     },
     async get(key) {
       await table()
-      const row = (await sql<{ body: Uint8Array }>`select body from file_blob where key = ${checked(key)}`.execute(db)).rows[0]
-      return row ? Buffer.from(row.body.buffer, row.body.byteOffset, row.body.byteLength) : null
+      const row = (await sql<{ body: string }>`select encode(body, 'base64') as body from file_blob where key = ${checked(key)}`.execute(db)).rows[0]
+      return row ? Buffer.from(row.body, 'base64') : null
     },
     async remove(key) {
       await table()

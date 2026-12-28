@@ -11,8 +11,8 @@ export const dispatch = definePlugin({
   tools: {
     list_tools: defineTool({
       description: 'List the tools you may call, one line each.',
-      input: { app: z.string().max(40).optional() },
-      run: async ({ app }, { bot }) => external()?.list(bot, app) ?? 'No connected tools.',
+      input: { connection: z.string().max(60).optional().describe('Only this connection, by name.') },
+      run: async ({ connection }, { bot }) => external()?.list(bot, connection) ?? 'No connected tools.',
     }),
     read_skill: defineTool({
       description: 'Read a skill: one of your OpenHut skills, like openhut-artifacts (what it is for, how to use it, and its tools; run those with call_tool), or one you saved, by its name or path.',

@@ -15,7 +15,7 @@ export type Template = {
   about: string
   category: Exclude<Category, 'All'>
   featured?: boolean
-  apps: ConnectionKind[]
+  connections: ConnectionKind[]
   examples: Example[]
   instructions: string
   kickoff?: string
@@ -25,7 +25,7 @@ export type Template = {
 type Draft = Omit<Template, 'face' | 'instructions' | 'about'> & { description: string; does: [string, string, string]; guide?: string }
 
 const X_SCHEDULER_GUIDE = `## Setup, the first time you talk
-1. Apps: if you don't have the Composio app, ask for it with a connect card and wait. Once you have it, search its tools for X (Twitter). If X isn't connected in Composio yet, send Composio's sign-in link for X in one line and wait.
+1. Connections: if you don't have Composio, ask for it with a connect card and wait. Once you have it, search its tools for X (Twitter). If X isn't connected in Composio yet, send Composio's sign-in link for X in one line and wait.
 2. Voice: if you have a how-i-write skill, say you'll write like it. If not, ask for 3 to 5 posts they like that they wrote, then save what you learn as a skill named how-i-write.
 3. Times: say the team's time zone and suggest one post a day at 9:00 in it. Ask only what you still need, all in one message.
 4. Schedule one repeating routine, "Check the X queue", every day at 9:00. Its plan: list its routines with routine and count the one-time "Post on X" routines left. With fewer than 2 days of posts left, tell the person in this chat how many days are left and ask for ideas. Stay silent otherwise. Scheduling it gives you its link: send that link and ask the person to turn on No end date there, or it stops after 90 days.
@@ -42,7 +42,7 @@ const X_SCHEDULER_GUIDE = `## Setup, the first time you talk
 
 const DRAFTS: Draft[] = [
   {
-    id: 'ci-fixer', name: 'CI Fixer', category: 'Engineering', featured: true, apps: ['github'],
+    id: 'ci-fixer', name: 'CI Fixer', category: 'Engineering', featured: true, connections: ['github'],
     summary: 'Keeps main green and fixes what breaks it.',
     description: 'Watches your CI. When main goes red it finds the commit that broke it, fixes the cause and opens one small pull request, with the test that proves it.',
     does: ['Reads the failing job and finds the commit that broke it', 'Opens one small pull request with the fix and a test', 'Tells the author in the thread, and tags who owns the code'],
@@ -52,7 +52,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'pr-reviewer', name: 'PR Reviewer', category: 'Engineering', apps: ['github'],
+    id: 'pr-reviewer', name: 'PR Reviewer', category: 'Engineering', connections: ['github'],
     summary: 'Catches bugs before they merge.',
     description: 'Reviews each pull request like a careful teammate: real bugs first, then missing tests, and nothing about style your linter already checks.',
     does: ['Reviews new pull requests within minutes', 'Comments only on bugs and missing tests', 'Approves small, safe changes so they don’t wait'],
@@ -62,7 +62,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'ai-qa', name: 'AI QA', category: 'Engineering', apps: ['github'],
+    id: 'ai-qa', name: 'AI QA', category: 'Engineering', connections: ['github'],
     summary: 'Every pull request tested in a real browser.',
     description: 'Opens every new pull request in a real browser, clicks through what changed and posts what passed and what failed, with screenshots.',
     does: ['Runs the flows a pull request touches in a real browser', 'Posts what passed and what failed, with screenshots', 'Comes back when the pull request changes'],
@@ -72,7 +72,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'incident-commander', name: 'Incident Commander', category: 'Engineering', apps: ['betterstack'],
+    id: 'incident-commander', name: 'Incident Commander', category: 'Engineering', connections: ['betterstack'],
     summary: 'Incidents handled calmly, with one clear timeline.',
     description: 'When an alert fires it opens an incident thread, pulls in the owners, keeps a timeline and writes the summary when it’s over.',
     does: ['Opens one thread per incident and pulls in the owners', 'Keeps a timeline of what happened and what was tried', 'Writes the summary and the follow-ups when it’s resolved'],
@@ -82,7 +82,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'log-watcher', name: 'Log Watcher', category: 'Engineering', apps: ['betterstack'],
+    id: 'log-watcher', name: 'Log Watcher', category: 'Engineering', connections: ['betterstack'],
     summary: 'Catches production errors before customers do.',
     description: 'Reads your production logs, groups new errors, and tags the person or bot who owns the code that throws them.',
     does: ['Groups new errors and ignores the noise you already know', 'Finds the code and the owner behind each one', 'Posts one short note per new error, not one per line'],
@@ -92,7 +92,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'db-keeper', name: 'DB Keeper', category: 'Engineering', apps: ['postgres'],
+    id: 'db-keeper', name: 'DB Keeper', category: 'Engineering', connections: ['postgres'],
     summary: 'Your database stays fast and healthy.',
     description: 'Keeps an eye on your database. It flags slow queries and replication lag, and reads every migration before it ships.',
     does: ['Checks slow queries and replication lag every hour', 'Reads new migrations and flags the ones that lock big tables', 'Suggests the index or the fix, with the query plan'],
@@ -102,7 +102,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'dependency-updater', name: 'Dependency Updater', category: 'Engineering', apps: ['github'],
+    id: 'dependency-updater', name: 'Dependency Updater', category: 'Engineering', connections: ['github'],
     summary: 'Dependencies kept current, one safe update at a time.',
     description: 'Keeps your dependencies up to date. It opens one small pull request per update, reads the changelog for breaking changes, and puts security fixes first.',
     does: ['Checks for new versions every week', 'Opens one pull request per update, with what changed in it', 'Flags breaking changes and security fixes first'],
@@ -112,7 +112,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'docs-writer', name: 'Docs Writer', category: 'Engineering', apps: ['github'],
+    id: 'docs-writer', name: 'Docs Writer', category: 'Engineering', connections: ['github'],
     summary: 'Docs that match what you shipped.',
     description: 'Reads every merged pull request that changes what people see, and opens a docs pull request that says what changed, in plain words.',
     does: ['Reads merged pull requests that change what people see', 'Opens a docs pull request in your docs’ own style', 'Flags docs pages that no longer match the product'],
@@ -122,7 +122,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'lead-researcher', name: 'Lead Researcher', category: 'GTM', featured: true, apps: ['gmail'],
+    id: 'lead-researcher', name: 'Lead Researcher', category: 'GTM', featured: true, connections: ['gmail'],
     summary: 'Every new lead researched before you reply.',
     description: 'When a new lead comes in, it looks up the person and their company and writes a short brief: who they are, what they likely need and how to start the conversation.',
     does: ['Reads each new lead as it reaches your inbox', 'Looks up the person, the company, its size and recent news', 'Writes a short brief with a suggested first reply'],
@@ -132,7 +132,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'outbound-writer', name: 'Outbound Writer', category: 'GTM', apps: ['gmail'],
+    id: 'outbound-writer', name: 'Outbound Writer', category: 'GTM', connections: ['gmail'],
     summary: 'Personal first emails, ready for you to send.',
     description: 'Writes first emails to the people on your list, each based on something real about them. It saves drafts in Gmail and never sends on its own.',
     does: ['Looks up each person before writing to them', 'Writes a short first email with one clear ask', 'Saves drafts in Gmail for you to check and send'],
@@ -142,7 +142,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'x-scheduler', name: 'X Scheduler', category: 'GTM', apps: ['composio'],
+    id: 'x-scheduler', name: 'X Scheduler', category: 'GTM', connections: ['composio'],
     summary: 'A week of posts on X, written in your voice.',
     description: 'Keeps the next 7 days of posts on X (Twitter) scheduled, written in your voice, and tells you before they run out. It posts through Composio, so you sign in to Composio and connect X there.',
     does: ['Turns your ideas, links and notes into posts in your voice', 'Schedules them across the next 7 days and posts each one on time', 'Reminds you when fewer than 2 days of posts are left'],
@@ -154,7 +154,7 @@ const DRAFTS: Draft[] = [
     kickoff: 'Set me up to post on X.',
   },
   {
-    id: 'meeting-prep', name: 'Meeting Prep', category: 'GTM', apps: ['google'],
+    id: 'meeting-prep', name: 'Meeting Prep', category: 'GTM', connections: ['google'],
     summary: 'A one-page brief before every sales call.',
     description: 'Before each sales call on your calendar, it writes a one-page brief: who’s on the call, what they care about and what happened last time.',
     does: ['Checks your calendar for sales calls each morning', 'Looks up everyone on the call and their company', 'Sends you a one-page brief an hour before'],
@@ -164,7 +164,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'crm-keeper', name: 'CRM Keeper', category: 'GTM', apps: ['gmail'],
+    id: 'crm-keeper', name: 'CRM Keeper', category: 'GTM', connections: ['gmail'],
     summary: 'Deals and contacts kept up to date after every call.',
     description: 'After each call and email thread, it updates your deals and contacts with the next step, the dates and who’s involved, so your pipeline stays true.',
     does: ['Reads call notes and email threads after each conversation', 'Updates the deal stage, next step and close date', 'Flags deals with no next step or no reply in two weeks'],
@@ -174,7 +174,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'competitor-watch', name: 'Competitor Watch', category: 'GTM', apps: [],
+    id: 'competitor-watch', name: 'Competitor Watch', category: 'GTM', connections: [],
     summary: 'Know when a competitor ships, prices or hires.',
     description: 'Watches your competitors’ pricing pages, changelogs and job posts, and tells you what changed and why it matters to you.',
     does: ['Checks competitors’ pricing, changelogs and job posts every day', 'Posts only real changes, with a link to each', 'Sums up the month on the first Monday'],
@@ -184,7 +184,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'growth-report', name: 'Growth Report', category: 'GTM', apps: ['posthog'],
+    id: 'growth-report', name: 'Growth Report', category: 'GTM', connections: ['posthog'],
     summary: 'Your growth numbers every Monday.',
     description: 'Every Monday it posts what changed in signups, traffic and conversion, and the one thing worth looking at.',
     does: ['Pulls the week’s numbers every Monday morning', 'Compares them with the weeks before', 'Calls out the one change worth your time'],
@@ -194,7 +194,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'content-writer', name: 'Content Writer', category: 'GTM', apps: ['google'],
+    id: 'content-writer', name: 'Content Writer', category: 'GTM', connections: ['google'],
     summary: 'Blog posts and launch posts in your voice.',
     description: 'Writes blog posts, launch posts and newsletters from your notes, in the voice of what you’ve already published. Drafts go to Google Docs for you to edit.',
     does: ['Learns your voice from posts you’ve already published', 'Turns notes and release details into a first draft', 'Saves each draft in Google Docs for you to edit'],
@@ -204,7 +204,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'social-listener', name: 'Social Listener', category: 'GTM', apps: [],
+    id: 'social-listener', name: 'Social Listener', category: 'GTM', connections: [],
     summary: 'Mentions of your product, sorted by what needs a reply.',
     description: 'Finds where people mention your product online and sorts what they say: questions to answer, problems to fix and praise worth sharing.',
     does: ['Searches the web for mentions of your product every few hours', 'Sorts them into needs a reply, worth sharing and noise', 'Drafts replies for you to post'],
@@ -214,7 +214,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'support', name: 'Support Bot', category: 'Support', apps: ['gmail'],
+    id: 'support', name: 'Support Bot', category: 'Support', connections: ['gmail'],
     summary: 'Customers answered fast. Hard cases go to your team.',
     description: 'Answers customer questions from your docs and past tickets, and hands anything it can’t answer to a person, with the context filled in.',
     does: ['Answers from your docs and past tickets', 'Hands the hard ones to a person, with the context filled in', 'Files a ticket when a customer finds a bug'],
@@ -224,7 +224,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'ticket-triage', name: 'Ticket Triage', category: 'Support', apps: ['linear'],
+    id: 'ticket-triage', name: 'Ticket Triage', category: 'Support', connections: ['linear'],
     summary: 'Every ticket tagged, prioritized and routed.',
     description: 'Reads each new ticket, tags it, sets its priority and sends it to the right person, so nothing sits in a shared queue.',
     does: ['Reads every new ticket within minutes', 'Tags it and sets a priority from what the customer says', 'Sends it to the right person and files bugs in Linear'],
@@ -234,7 +234,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'help-center-writer', name: 'Help Center Writer', category: 'Support', apps: [],
+    id: 'help-center-writer', name: 'Help Center Writer', category: 'Support', connections: [],
     summary: 'Help articles written from the questions customers ask.',
     description: 'Finds the questions customers ask again and again, and writes help articles that answer them. You check each one before it goes live.',
     does: ['Finds questions that keep coming up in tickets', 'Writes a help article for each, with clear steps', 'Flags articles that no longer match the product'],
@@ -244,7 +244,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'customer-health', name: 'Customer Health', category: 'Support', apps: ['posthog'],
+    id: 'customer-health', name: 'Customer Health', category: 'Support', connections: ['posthog'],
     summary: 'Know which accounts are at risk, and why.',
     description: 'Watches how each account uses your product and tells you which ones are slipping, with the reason and a next step.',
     does: ['Checks usage for every account each week', 'Flags accounts whose usage drops or who stop signing in', 'Suggests who should reach out and what to say'],
@@ -254,7 +254,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'escalation-helper', name: 'Escalation Helper', category: 'Support', apps: ['linear'],
+    id: 'escalation-helper', name: 'Escalation Helper', category: 'Support', connections: ['linear'],
     summary: 'Bugs from customers turned into clear issues for engineering.',
     description: 'Turns customer bug reports into issues engineers can act on, with steps, the expected result and who’s affected. It tells support when the fix ships.',
     does: ['Reads bug reports in support tickets', 'Writes a Linear issue with steps, the expected result and who’s affected', 'Tells support when the fix ships'],
@@ -264,7 +264,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'feedback-synthesizer', name: 'Feedback Synthesizer', category: 'Product', apps: ['linear'],
+    id: 'feedback-synthesizer', name: 'Feedback Synthesizer', category: 'Product', connections: ['linear'],
     summary: 'What customers ask for, grouped and counted every week.',
     description: 'Reads feedback from tickets and calls, groups the requests and posts a weekly count of what customers ask for most.',
     does: ['Collects requests from tickets, calls and issues', 'Groups the same request said in different words', 'Posts the top requests every week, with quotes'],
@@ -274,7 +274,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'spec-writer', name: 'Spec Writer', category: 'Product', apps: ['linear'],
+    id: 'spec-writer', name: 'Spec Writer', category: 'Product', connections: ['linear'],
     summary: 'A first draft spec from a rough idea.',
     description: 'Turns a rough idea into a first draft spec: the problem, who it’s for, what’s in and what’s out. It links the requests and issues it’s based on.',
     does: ['Asks a few questions to fill the gaps in the idea', 'Writes the problem, the users, the scope and open questions', 'Links the customer requests and issues behind it'],
@@ -284,7 +284,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'data-analyst', name: 'Data Analyst', category: 'Product', apps: ['postgres', 'posthog'],
+    id: 'data-analyst', name: 'Data Analyst', category: 'Product', connections: ['postgres', 'posthog'],
     summary: 'Answers from your data, with numbers you can check.',
     description: 'Ask it anything about your data. It writes the query, runs it read-only and answers with the numbers and the query, so you can check.',
     does: ['Writes and runs read-only queries for your questions', 'Shows the query with every answer', 'Saves the queries your team asks for often'],
@@ -294,7 +294,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'release-notes', name: 'Release Notes', category: 'Product', apps: ['github'],
+    id: 'release-notes', name: 'Release Notes', category: 'Product', connections: ['github'],
     summary: 'Release notes for every release.',
     description: 'Turns what merged since the last release into release notes people want to read: what’s new, what’s fixed, what to do.',
     does: ['Collects merged pull requests since the last tag', 'Writes notes in plain words, grouped by what people notice', 'Posts a draft for you to approve before it ships'],
@@ -304,7 +304,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'interview-notes', name: 'Interview Notes', category: 'Product', apps: ['google'],
+    id: 'interview-notes', name: 'Interview Notes', category: 'Product', connections: ['google'],
     summary: 'Customer calls summarized, with quotes and next steps.',
     description: 'After each customer call on your calendar, it writes a short summary with the best quotes, the problems raised and the next steps.',
     does: ['Picks up customer calls from your calendar', 'Writes a summary with quotes, problems raised and next steps', 'Keeps one Google Doc of notes per customer'],
@@ -314,7 +314,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'roadmap-keeper', name: 'Roadmap Keeper', category: 'Product', apps: ['linear'],
+    id: 'roadmap-keeper', name: 'Roadmap Keeper', category: 'Product', connections: ['linear'],
     summary: 'The roadmap stays in step with what the team is building.',
     description: 'Compares your roadmap with what’s happening in Linear, and flags projects that slipped, stalled or quietly grew.',
     does: ['Checks every roadmap project against its issues each week', 'Flags projects that slipped, stalled or grew', 'Updates dates and status once you approve'],
@@ -324,7 +324,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'standup-summary', name: 'Standup Summary', category: 'Team', apps: ['github', 'linear'],
+    id: 'standup-summary', name: 'Standup Summary', category: 'Team', connections: ['github', 'linear'],
     summary: 'Yesterday’s work across the team, in one post each morning.',
     description: 'Each morning it posts what the team shipped, what’s in review and what’s blocked, from GitHub and Linear. Nobody has to write a standup.',
     does: ['Reads yesterday’s pull requests and issue updates', 'Posts one summary each morning: shipped, in review, blocked', 'Calls out work that’s been stuck for more than two days'],
@@ -334,7 +334,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'meeting-notes', name: 'Meeting Notes', category: 'Team', apps: ['google'],
+    id: 'meeting-notes', name: 'Meeting Notes', category: 'Team', connections: ['google'],
     summary: 'Notes and action items from every meeting.',
     description: 'Turns each meeting on your calendar into short notes: what was decided, who does what and by when. Notes go to Google Docs.',
     does: ['Reads the meeting’s transcript or shared notes', 'Writes the decisions and action items, each with an owner', 'Reminds owners before their items are due'],
@@ -344,7 +344,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'recruiting-coordinator', name: 'Recruiting Coordinator', category: 'Team', apps: ['gmail', 'google'],
+    id: 'recruiting-coordinator', name: 'Recruiting Coordinator', category: 'Team', connections: ['gmail', 'google'],
     summary: 'Candidates screened, interviews scheduled, nobody forgotten.',
     description: 'Screens new applicants against the role, schedules interviews on your team’s calendars and makes sure every candidate hears back.',
     does: ['Reads new applications and compares them with the role', 'Finds times that work and sends the invites', 'Reminds you when a candidate has waited more than 3 days'],
@@ -363,7 +363,7 @@ export const TEMPLATES: Template[] = [...DRAFTS.map(({ description, does, guide,
 }))]
 
 export function fromTeam(team: TeamTemplate): Template {
-  return { id: team.id, name: team.name, face: team.face ?? '', summary: team.summary, about: '', category: 'Team', apps: team.apps, examples: [], instructions: team.instructions, team }
+  return { id: team.id, name: team.name, face: team.face ?? '', summary: team.summary, about: '', category: 'Team', connections: team.connections, examples: [], instructions: team.instructions, team }
 }
 
 export function inCategory({ templates, category }: { templates: Template[]; category: Category }): Template[] {

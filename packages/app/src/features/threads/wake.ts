@@ -1,4 +1,5 @@
 import { WAITING } from '@openhut/common/threads/thread.ts'
+import { sentAt } from './rows.ts'
 
 export function pendingStep({ queued, watched, status }: { queued: boolean; watched: boolean; status: string }): string | undefined {
   if (queued) return WAITING
@@ -13,6 +14,9 @@ export function shouldResume({ turn, completed, resuming, stored }: { turn: stri
 }
 
 // Both the active stream and a partial reply retained on Stop yield to storage.
+// A reply older than the first saved message belongs to a chat that was archived.
 export function unsavedReply<T extends { id: string }>(reply: T | undefined, stored: ReadonlySet<string>): T | undefined {
-  return reply && !stored.has(reply.id) ? reply : undefined
+  const [first] = stored
+  const archived = !!reply && !!first && sentAt(first) > sentAt(reply.id)
+  return reply && !archived && !stored.has(reply.id) ? reply : undefined
 }

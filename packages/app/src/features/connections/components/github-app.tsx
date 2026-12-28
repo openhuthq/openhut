@@ -213,7 +213,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
   const installed = stage === 'done' || (!started && !!app.repositories)
   const live = started && !installed
   const line = () => {
-    if (installed) return <Status icon={<I icon={CheckmarkCircle02Icon} size={20} className="text-hue-green" />}><a href={app.installUrl} target="_blank" rel="noreferrer" className="text-ink underline-offset-2 hover:underline">Installed on {repos(app.repositories, '')}</a></Status>
+    if (installed) return <Status icon={<I icon={CheckmarkCircle02Icon} size={20} className="text-pass" />}><a href={app.installUrl} target="_blank" rel="noreferrer" className="text-ink underline-offset-2 hover:underline">Installed on {repos(app.repositories, '')}</a></Status>
     if (live && !lost) return <Status icon={pending}>Installing…</Status>
     if (lost) return <Status icon={stopped}>{CLOSED_EARLY}</Status>
     return <Status icon={idle}>{app.repositories === null ? 'GitHub didn’t answer' : 'Not installed yet'}</Status>

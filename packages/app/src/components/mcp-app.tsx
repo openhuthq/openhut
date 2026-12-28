@@ -11,12 +11,12 @@ const LOCAL: [RegExp, BrandName][] = [[/^t3(?:[ -]?code)?\b/i, 't3code'], [/^cla
 const HOSTS: Record<string, BrandName> = { 'claude.ai': 'claude', 'claude.com': 'claude', 'chatgpt.com': 'openai' }
 
 export const MCP_SCOPES: Record<McpScope, { long: string; short: string }> = {
-  read: { long: 'See your bots, chats, apps, costs and teammates', short: 'see' },
+  read: { long: 'See your bots, chats, connections, costs and teammates', short: 'see' },
   chat: { long: 'Chat with your bots and give them work', short: 'chat' },
-  manage: { long: 'Create and change bots, and connect apps', short: 'build' },
+  manage: { long: 'Create and change bots, and add connections', short: 'build' },
   memory_read: { long: 'Search organization Memory', short: 'read Memory' },
   memory_write: { long: 'Update organization Memory', short: 'edit Memory' },
-  apps: { long: 'Use the apps your bots can use', short: 'use apps' },
+  apps: { long: 'Use the connections your bots can use', short: 'use connections' },
   feedback: { long: 'Send product feedback to the OpenHut team', short: 'send feedback' },
 }
 

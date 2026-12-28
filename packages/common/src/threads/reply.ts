@@ -1,5 +1,3 @@
-import type { Thread } from './thread.ts'
-
 // The current bot is already named in the header. Preserve all other mentions.
 export function addressedText(text: string, bot: string, metadata: unknown) {
   if (!text.startsWith('@') || !metadata || typeof metadata !== 'object' || !('mentions' in metadata) || !Array.isArray(metadata.mentions)) return text
@@ -21,11 +19,14 @@ export function replyOf<P extends Part>(parts: P[]): { notes: string[]; reply: P
 
 export const replyText = (parts: Part[]): string => replyOf(parts).reply.map(textIn).join('')
 
-export function cardPreview(thread: Pick<Thread, 'firstReply' | 'replies' | 'preview' | 'previewBy' | 'lead'>) {
-  const { preview, previewBy } = thread.firstReply ?? thread
-  return { text: thread.replies ? preview : '', by: thread.replies ? previewBy ?? thread.lead : thread.lead }
+const QUOTE_MAX = 500
+
+export function quoteOf(parts: Part[]): string {
+  const file = parts.find((part) => part.type === 'file')
+  const text = replyText(parts).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^#+ |[*`~]/gm, '').replace(/\s+/g, ' ').trim()
+  return text.slice(0, QUOTE_MAX) || (file && 'filename' in file && typeof file.filename === 'string' ? file.filename : 'An attachment')
 }
 
-// The tool wraps the actual brief in instructions. Keep older builds compact too.
-export const BUILD_APP = 'Build a private team app on your computer using the apps skill.'
-export const isAppBuild = (text: string) => text.startsWith(BUILD_APP + '\n\n')
+export const stoppedText = (by: unknown): string => typeof by === 'string' ? `${by} stopped this reply.` : 'Stopped.'
+
+export const readsLater = ({ bot, same }: { bot: string; same: boolean }): string => same ? `${bot} reads this after the current step` : `${bot} answers this after the current reply`

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { hasParentEntry, linkToken, routeOf } from '../../src/app/routes.ts'
-import { botPath, artifactPath, goneBotPath, threadRoute } from '../../src/config/paths.ts'
+import { askPath, botPath, artifactPath, goneBotPath, threadRoute } from '../../src/config/paths.ts'
 
 test('every screen has one path and the dialog lives in it', () => {
   assert.deepEqual(routeOf('/'), { page: 'home', adding: false })
@@ -15,13 +15,19 @@ test('every screen has one path and the dialog lives in it', () => {
   assert.deepEqual(routeOf('/connections/new/postgres'), { page: 'connections' })
   assert.deepEqual(routeOf('/inbox'), { page: 'inbox' })
   assert.deepEqual(routeOf('/home'), { page: 'inbox' })
-  assert.deepEqual(routeOf('/work'), { page: 'work' })
-  assert.deepEqual(routeOf('/tasks'), { page: 'work' })
+  assert.deepEqual(routeOf('/apps/app_1'), { page: 'apps', appId: 'app_1' })
   assert.deepEqual(routeOf('/issues'), { page: 'missing' })
   assert.deepEqual(routeOf('/settings'), { page: 'settings', tab: '' })
   assert.deepEqual(routeOf('/settings/updates'), { page: 'settings', tab: 'updates' })
   assert.deepEqual(routeOf('/bots/ag_1/does/x'), { page: 'missing' })
   assert.deepEqual(routeOf('/people'), { page: 'missing' })
+})
+
+test('asking for a change opens the bot\'s chat with the app in the address', () => {
+  const at = new URL(askPath({ botId: 'ag_1', artifactId: 'art_1' }), 'https://app.openhut.dev')
+  assert.deepEqual(routeOf(at.pathname), { page: 'bot', botId: 'ag_1', dialog: undefined, detail: undefined })
+  assert.equal(at.searchParams.get('app'), 'art_1')
+  assert.equal(askPath({ botId: 'ag_1' }), '/bots/ag_1')
 })
 
 test('botPath round-trips through routeOf', () => {

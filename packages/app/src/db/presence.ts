@@ -144,15 +144,8 @@ export function presenceOf(live: ThreadLive | LiveThreadBoard | undefined): { pe
 const inactive = () => () => {}
 
 export function usePresence(thread: string | undefined): { people: LivePerson[]; typing: LivePerson[]; agent: BotLive } {
-  return presenceOf(useSyncExternalStore(thread ? liveThreads.subscribe : inactive, () => !thread ? undefined : liveThreads.joined(thread) ? liveThreads.get(thread) : liveThreads.board(thread)))
-}
-
-export function busyOf({ live, board }: { live: ThreadLive | undefined; board: LiveThreadBoard | undefined }): boolean {
-  return [live, board].some((each) => !!each && each.agent.state !== 'idle')
-}
-
-export function busyNow(thread: string): boolean {
-  return busyOf({ live: liveThreads.joined(thread) ? liveThreads.get(thread) : undefined, board: liveThreads.board(thread) })
+  const read = () => !thread ? undefined : liveThreads.joined(thread) ? liveThreads.get(thread) : liveThreads.board(thread)
+  return presenceOf(useSyncExternalStore(thread ? liveThreads.subscribe : inactive, read, read))
 }
 
 export function useLiveVersion(): number {

@@ -1,4 +1,4 @@
-import { Children, createContext, useContext } from 'react'
+import { Children, createContext, useContext, useState } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { Alert02Icon, ArrowUpRight01Icon, BarChartIcon, Calendar03Icon, CheckmarkCircle02Icon, Clock01Icon, File01Icon, Link01Icon, Location01Icon, Mail01Icon, Money03Icon, SourceCodeIcon, StarIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { createRenderer } from '@json-render/react'
@@ -8,20 +8,23 @@ import { isBrand } from '@/config/brand-icons'
 import { Glyph } from '@/components/glyph'
 import { integration } from '@/config/catalog'
 import { ZoomImage } from '@/features/threads/components/image-viewer'
+import { staysWhole } from '@/features/threads/table-fit'
 import { ChatCard, CardBody, CardHead, FieldRow, Fields, type CardTone } from '@/components/chat-card'
 import { I } from '@/components/ui/icon'
 import { Md } from '@/components/markdown'
+import { cn } from '@/lib/utils'
 
 type CardIcon = typeof CARD_ICONS[number]
 type CardStatus = typeof CARD_STATUSES[number]
 
 export const CardReply = createContext<((text: string) => boolean) | undefined>(undefined)
 
+const IN_VIEW = 4
 const VARIANTS = { primary: 'default', danger: 'destructive' } as const
 
 const ICON: Record<CardIcon, IconSvgElement> = { place: Location01Icon, time: Clock01Icon, date: Calendar03Icon, star: StarIcon, link: Link01Icon, person: UserIcon, file: File01Icon, code: SourceCodeIcon, chart: BarChartIcon, alert: Alert02Icon, check: CheckmarkCircle02Icon, money: Money03Icon, mail: Mail01Icon }
 const TONE: Record<CardStatus, CardTone> = { needs_you: 'needs', done: 'done', info: 'info', failed: 'failed' }
-const STATUS: Record<CardStatus, string> = { needs_you: 'Waiting for input', done: 'Done', info: '', failed: 'Failed' }
+const STATUS: Record<CardStatus, string> = { needs_you: 'Waiting for an answer', done: 'Done', info: '', failed: 'Failed' }
 
 export const MessageCard = createRenderer(cardCatalog, {
   Card: ({ element: { props }, children }) => {
@@ -46,7 +49,7 @@ export const MessageCard = createRenderer(cardCatalog, {
   Meta: ({ element: { props } }) => <span className="flex min-w-0 items-center gap-2 text-caption text-mute">{props.icon && <I icon={ICON[props.icon]} size={14} className="shrink-0" />}<span className="min-w-0"><Md text={props.text} inline /></span></span>,
   Table: ({ element: { props } }) => <div className="msg-t compact card-table"><div className="table-scroll"><table>
     <thead><tr>{props.headers.map((header, i) => <th key={i} className={typeof props.rows[0]?.[i] === 'number' ? 'text-right' : undefined}>{header}</th>)}</tr></thead>
-    <tbody>{props.rows.map((row, r) => <tr key={r}>{row.map((cell, c) => <td key={c} className={typeof cell === 'number' ? 'text-right' : undefined}>{typeof cell === 'string' ? <Md text={cell} inline /> : cell}</td>)}</tr>)}</tbody>
+    <tbody>{props.rows.map((row, r) => <tr key={r}>{row.map((cell, c) => <td key={c} className={cn(typeof cell === 'number' && 'text-right', typeof cell === 'string' && staysWhole(cell) && 'whitespace-nowrap')}>{typeof cell === 'string' ? <Md text={cell} inline /> : cell}</td>)}</tr>)}</tbody>
   </table></div></div>,
   Chart: ({ element: { props } }) => {
     const top = Math.max(...props.values.map(Math.abs), 1)
@@ -64,7 +67,15 @@ export const MessageCard = createRenderer(cardCatalog, {
   },
   Image: ({ element: { props } }) => <ZoomImage src={props.url} name={props.alt ?? ''} className="rounded-md" />,
   Divider: () => <hr className="m-0 border-0 border-t border-hair" />,
-  Actions: ({ children }) => <div className="flex flex-wrap items-center gap-2 last:-mx-3.5 last:mt-0.5 last:-mb-3.5 last:justify-end last:border-t last:border-hair last:px-3.5 last:py-2.5">{children}</div>,
+  Actions: ({ children }) => {
+    const [all, showAll] = useState(false)
+    const buttons = Children.toArray(children)
+    const more = !all && buttons.length > IN_VIEW
+    return <div className="flex flex-wrap items-center gap-2 last:-mx-3.5 last:mt-0.5 last:-mb-3.5 last:justify-end last:border-t last:border-hair last:px-3.5 last:py-2.5">
+      {more ? buttons.slice(0, IN_VIEW) : buttons}
+      {more && <Button size="xs" variant="ghost" onClick={() => showAll(true)}>More</Button>}
+    </div>
+  },
   Button: ({ element: { props } }) => {
     const reply = useContext(CardReply)
     return <Button size="xs" variant={props.style ? VARIANTS[props.style] : 'secondary'} disabled={!reply} onClick={() => reply?.(props.label)}>{props.label}</Button>

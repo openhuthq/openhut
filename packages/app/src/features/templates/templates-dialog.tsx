@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils'
 import { CATEGORIES, fromTeam, inCategory, TEMPLATES, type Category, type Template } from '@/features/templates/catalog'
 import { useCreateFromTemplate, useRemoveTemplate, useTeamTemplates } from '@/features/templates/api'
 
-const BLANK = { title: 'Blank bot', note: 'Name it and tell it its job.' }
+const BLANK = { title: 'Blank bot', note: 'Start from scratch and name it.' }
 
 const shown = (template: Template) => ({ id: template.id, instructions: '', face: template.face })
 
@@ -33,7 +33,7 @@ export function TemplatesDialog({ opened, onClose, onScratch }: { opened: string
   const [category, setCategory] = useState<Category>('All')
   const body = useRef<HTMLDivElement>(null)
   const show = (id?: string) => { open(id ? `templates:${id}` : 'templates'); body.current?.scrollTo({ top: 0 }) }
-  return <Dialog size="full" label="Templates" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5">
+  return <Dialog size="full" label="New bot" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5">
     <Header detail={detail} onBack={() => show()} onClose={onClose} />
     {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library templates={[...TEMPLATES, ...team]} category={category} onCategory={setCategory} body={body} onOpen={show} onScratch={onScratch} />}
   </Dialog>
@@ -41,9 +41,9 @@ export function TemplatesDialog({ opened, onClose, onScratch }: { opened: string
 
 function Header({ detail, onBack, onClose }: { detail?: Template; onBack: () => void; onClose: () => void }) {
   const phone = useMedia(PHONE)
-  if (phone) return <PhoneHeader back={!!detail} label={detail?.name ?? 'Templates'} title={detail?.name ?? 'Templates'} onClose={detail ? onBack : onClose} />
-  return <PageHeader as={DialogTitle} title={detail?.name ?? 'Templates'} className="mb-0 min-h-14 border-b border-hair"
-    leading={detail ? <DesktopNav back label="Back to Templates" onClick={onBack} /> : undefined}
+  if (phone) return <PhoneHeader back={!!detail} label={detail?.name ?? 'New bot'} title={detail?.name ?? 'New bot'} onClose={detail ? onBack : onClose} />
+  return <PageHeader as={DialogTitle} title={detail?.name ?? 'New bot'} className="mb-0 min-h-14 border-b border-hair"
+    leading={detail ? <DesktopNav back label="Back to New bot" onClick={onBack} /> : undefined}
     trailing={<DesktopNav onClick={onClose} />} />
 }
 
@@ -63,7 +63,7 @@ function Library({ templates, category, onCategory, body, onOpen, onScratch }: {
         {category === 'All' && <Row icon={<span className="-m-1.5 grid size-10 place-items-center rounded-full border border-dashed border-mid text-body"><I icon={PlusSignIcon} size={20} /></span>} title={BLANK.title} note={BLANK.note} onClick={onScratch} />}
         {picked.map((template) => <Row key={template.id} icon={<span className="-m-1.5 grid"><Face bot={shown(template)} size={40} /></span>} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}
       </Rows>}
-      {!phone && big.length > 0 && <div className="mb-4"><Grid><Scratch onClick={onScratch} />{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
+      {!phone && big.length > 0 && <div className="mb-3"><Grid><Scratch onClick={onScratch} />{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
       {!phone && <Grid>{rest.map((template) => <Card key={template.id} template={template} onOpen={onOpen} by={template.team?.sharedBy} />)}</Grid>}
     </div>
   </>
@@ -146,14 +146,14 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
   return <>
     <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 phone:px-4 phone:-mb-(--safe-bottom) phone:pb-(--safe-bottom)">
       <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 phone:pb-4 animate-fade phone:my-0 phone:pt-0">
-        <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:gap-3.5 phone:rounded-2xl phone:border-0 phone:bg-card phone:p-4 dark:phone:bg-raised/75">
+        <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:gap-3.5 phone:rounded-lg phone:border-[0.5px] phone:bg-card phone:p-4">
           <span className="shrink-0"><Face bot={shown(template)} size={phone ? 56 : 96} /></span>
           <div className="flex min-w-0 flex-col phone:w-full">
             {!phone && <h2 className="m-0 text-[24px]/[32px] font-semibold text-ink wrap-anywhere">{template.name}</h2>}
             <p className="m-0 mt-2 phone:mt-0 text-base/[1.55] text-body phone:text-base/[20px]">{template.summary}</p>
             {!phone && <div className="mt-5 flex flex-wrap items-center gap-2"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>}
-            {template.apps.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-caption text-mute">Works with
-              {template.apps.filter(isBrand).map((kind) => <span key={kind} role="img" aria-label={CONNECTION_TITLES[kind]} title={CONNECTION_TITLES[kind]} className="inline-flex"><Glyph name={kind} size={16} /></span>)}</p>}
+            {template.connections.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-caption text-mute">Works with
+              {template.connections.filter(isBrand).map((kind) => <span key={kind} role="img" aria-label={CONNECTION_TITLES[kind]} title={CONNECTION_TITLES[kind]} className="inline-flex"><Glyph name={kind} size={16} /></span>)}</p>}
             {template.team && <Shared team={template.team} onRemoved={onBack} />}
           </div>
         </div>

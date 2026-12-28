@@ -49,7 +49,7 @@ export const jsonOf = (input: Json): string => cut(JSON.stringify(input, null, 1
 export function appCall({ name, input }: { name: string; input: Json }): Call {
   const label = typeof input.description === 'string' && input.description ? input.description : undefined
   if (name !== 'call_tool') return { tool: name, label: name, past: name, kind: 'read', input: jsonOf(input) }
-  return { tool: String(input.name ?? name), label: label ?? 'Use an app', past: label ?? 'Used an app', kind: 'other', input: jsonOf((input.arguments ?? {}) as Json) }
+  return { tool: String(input.name ?? name), label: label ?? 'Use a connection', past: label ?? 'Used a connection', kind: 'other', input: jsonOf((input.arguments ?? {}) as Json) }
 }
 
 export function readLog({ log, event }: { log: string; event: (read: Read, event: Json) => void }): Read {

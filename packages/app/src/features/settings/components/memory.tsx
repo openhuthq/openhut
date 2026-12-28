@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useInfiniteQuery } from '@tanstack/react-query'
 import { History, Pages, type Change, type Page } from '@openhut/common/team/memory.ts'
-import { ArrowLeft01Icon, ArrowRight01Icon, BookOpen01Icon, File02Icon, Folder01Icon, HistoryIcon } from '@hugeicons/core-free-icons'
+import { ArrowRight01Icon, File02Icon, Folder01Icon } from '@hugeicons/core-free-icons'
 import { I } from '@/components/ui/icon'
 import { Button, Press } from '@/components/ui/button'
+import { PageAction } from '@/components/ui/page-header'
+import { EmptyState } from '@/components/empty-state'
 import { LoadError } from '@/components/error-note'
 import { SettingsSkeleton } from '@/components/rows'
 import { Md } from '@/components/markdown'
-import { Face, FaceStack } from '@/components/bot-face'
+import { Face } from '@/components/bot-face'
 import { PersonFace } from '@/components/person-face'
 import { useBots } from '@/db/bots'
 import { useOwner, usePeople } from '@/db/people'
@@ -15,6 +17,7 @@ import { request } from '@/lib/api-client'
 import { MEMORY_KEY } from '@/lib/query-keys'
 import { useSearch, navigate } from '@/lib/router'
 import { ago } from '@/lib/format'
+import { PHONE, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 
 const path = '/api/memory'
@@ -74,10 +77,8 @@ export function MemorySettings() {
   const params = new URLSearchParams(useSearch())
   const requested = params.get('page')
   const revision = Number(params.get('revision')) || undefined
-  const [menu, setMenu] = useState(false)
-  const showHistory = !!revision || params.has('history')
+  const phone = useMedia(PHONE)
   const pages = useQuery({ queryKey: [...MEMORY_KEY, 'pages'], queryFn: () => request({ schema: Pages, path }) })
-  const bots = useBots().data ?? []
   const all = new Map(pages.data?.map((p) => [p.id, p]))
   const active = [...all.values()].filter((p) => !p.redirect)
   const topics = new Map<string, Page[]>()
@@ -88,52 +89,35 @@ export function MemorySettings() {
   const resolve = (id: string) => all.get(all.get(id)?.redirect ?? id)
   const page = requested ? resolve(requested) : active[0]
   const related = page ? active.filter((p) => p.id !== page.id && (page.links.some((id) => resolve(id)?.id === p.id) || p.links.some((id) => resolve(id)?.id === page.id))) : []
-  function open(id?: string, history?: number | true) {
-    setMenu(false)
-    const query = new URLSearchParams()
-    if (id) query.set('page', id)
-    if (history) query.set(history === true ? 'history' : 'revision', String(history))
-    navigate('/settings/memory' + (query.size ? '?' + query : ''))
-  }
-  return <section className="flex min-h-0 min-w-0 flex-1 flex-col text-sm text-ink">
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-hair pr-14 pl-6 phone:gap-1 phone:px-2">
-      <Button className="hidden phone:flex" variant="ghost" size="icon" aria-label="Back" title="Back to Settings" onClick={() => navigate('/settings')}><I icon={ArrowLeft01Icon} /></Button>
-      <h2 className="m-0 text-xl font-semibold tracking-tight phone:text-base">Memory</h2>
-      <FaceStack size={25} max={6} faces={bots.map((bot) => ({ key: bot.id, name: bot.name, face: <Face bot={bot} size={25} still /> }))} className="max-[860px]:hidden" />
-      <div className="ml-auto flex items-center gap-1">
-        <Button aria-label="Pages" variant={!showHistory ? 'secondary' : 'quiet'} size="default" onClick={() => { open(page?.id); setMenu(!menu && !showHistory) }}><I icon={BookOpen01Icon} /><span className="phone:hidden">Pages</span></Button>
-        <Button aria-label="History" variant={showHistory ? 'secondary' : 'quiet'} size="default" onClick={() => open(page?.id, true)}><I icon={HistoryIcon} /><span className="phone:hidden">History</span></Button>
-      </div>
-    </header>
-    <LoadError of={[pages]} />
-    {pages.isPending ? <SettingsSkeleton count={4} />
-      : showHistory ? <Timeline key={revision} revision={revision} resolve={resolve} open={open} />
-      : !active.length ? <div className="m-auto p-7 text-center">
-        <I icon={BookOpen01Icon} size={32} className="mx-auto mb-4 text-hue-violet" />
-        <h3 className="text-lg font-semibold">Your team’s first page</h3>
-        <p className="mt-2 text-body">Tell a bot what to remember. It will create a page here for your team.</p>
-      </div> : <div className="flex min-h-0 flex-1">
-        <nav className={cn('no-scrollbar w-[206px] shrink-0 overflow-y-auto border-r border-hair px-2.5 py-5 max-[840px]:w-[178px] phone:w-full phone:border-0', !menu && 'phone:hidden')} aria-label="Memory pages">
-          {[...topics].map(([name, items], index) => <Topic key={name} name={name} pages={items} active={page?.id} hue={hues[index % hues.length]!} open={open} />)}
-        </nav>
-        <div key={page?.id} className={cn('no-scrollbar min-w-0 flex-1 overflow-y-auto px-8 py-7 max-[840px]:px-5 phone:px-5 phone:py-4', menu && 'phone:hidden')}>
-          {!page ? <p className="text-mute">This page is no longer available.</p> : <article className="mx-auto max-w-[680px]">
-            <Press aria-label="All pages" onClick={() => setMenu(true)} className="hidden items-center gap-2 text-caption text-mute phone:flex">
-              <I icon={Folder01Icon} className={hues[[...topics.keys()].indexOf(page.topic) % hues.length]} />
-              <span className="truncate">{page.topic}</span><Chevron open={false} />
-            </Press>
-            <h3 className="mt-0 phone:mt-4 mb-2.5 text-[28px]/[36px] font-semibold tracking-tight wrap-anywhere">{page.title}</h3>
+  const open = (id: string, revision?: number) => navigate(`/settings/memory?page=${encodeURIComponent(id)}${revision ? `&revision=${revision}` : ''}`)
+  if (!pages.data) return pages.error ? <LoadError of={pages} /> : <SettingsSkeleton count={4} />
+  return <>
+    {revision || params.has('history') ? <Timeline key={revision} revision={revision} resolve={resolve} open={open} />
+      : !active.length ? <EmptyState art="memory" title="Your team’s first page" line="Tell a bot what to remember. It makes a page here for your team." />
+      : <div className="flex gap-6">
+        {!(phone && requested) && <nav className="no-scrollbar sticky top-0 max-h-[calc(100dvh-160px)] w-[206px] shrink-0 self-start overflow-y-auto max-[840px]:w-[178px] phone:static phone:max-h-none phone:w-full" aria-label="Memory pages">
+          {[...topics].map(([name, items], index) => <Topic key={name} name={name} pages={items} active={phone ? undefined : page?.id} hue={hues[index % hues.length]!} open={open} />)}
+        </nav>}
+        {(!phone || requested) && <div key={page?.id} className="min-w-0 flex-1 px-2.5 pt-1 pb-7 text-sm phone:px-0">
+          {!page ? <p className="m-0 text-mute">This page is no longer available</p> : <article>
+            <h3 className="mt-0 mb-2.5 text-[20px]/[28px] font-semibold wrap-anywhere">{page.title}</h3>
             <Press className="mb-7 flex max-w-full items-center hover:underline" title="View this change" onClick={() => open(page.id, page.revision)}><Byline record={page} /></Press>
             {page.question && <div className="mb-5 rounded-lg bg-soft p-4"><strong>Needs clarification</strong><p>{page.question}</p></div>}
-            <Md text={articleText(page)} components={noImages} className="text-[15px] leading-7 wrap-anywhere [&_h3]:text-lg [&_h3]:tracking-tight" />
+            <Md text={articleText(page)} components={noImages} className="doc wrap-anywhere" />
             {!!related.length && <div className="mt-8 flex flex-wrap items-center gap-2 border-t border-hair pt-5 text-caption text-mute">
               <span className="mr-1">Related</span>
               {related.map((p) => <Button key={p.id} size="sm" variant="secondary" onClick={() => open(p.id)}><I icon={File02Icon} />{p.title}</Button>)}
             </div>}
           </article>}
-        </div>
+        </div>}
       </div>}
-  </section>
+  </>
+}
+
+export function MemoryAction() {
+  const params = new URLSearchParams(useSearch())
+  const history = params.has('history') || params.has('revision')
+  return <PageAction variant="secondary" onClick={() => navigate(`/settings/memory${history ? '' : '?history'}`)}>{history ? 'Pages' : 'History'}</PageAction>
 }
 
 function Timeline({ revision, resolve, open }: { revision?: number; resolve: (id: string) => Page | undefined; open: (id: string) => void }) {
@@ -143,10 +127,10 @@ function Timeline({ revision, resolve, open }: { revision?: number; resolve: (id
     getNextPageParam: (last) => last.length === 30 ? last.at(-1)?.revision : undefined,
   })
   const versions = history.data?.pages.flat() ?? []
-  return <div className="no-scrollbar flex-1 overflow-y-auto px-8 phone:px-5">
+  return <div className="px-2.5 text-sm phone:px-0">
     <LoadError of={history} />
-    {history.isPending ? <SettingsSkeleton count={4} /> : !versions.length && <p className="py-8 text-center text-mute">No changes yet.</p>}
-    {versions.map((v) => <article className="border-b border-hair py-6" key={v.revision}>
+    {history.isPending ? <SettingsSkeleton count={4} /> : history.data && !versions.length && <p className="m-0 text-caption text-mute">No changes yet</p>}
+    {versions.map((v) => <article className="border-b border-hair py-6 first:pt-1 last:border-0" key={v.revision}>
       <Byline record={v} large />
       <div className="ml-[38px]">
         <h3 className="mt-1 mb-2 text-base font-medium wrap-anywhere">{v.summary}</h3>
@@ -158,7 +142,7 @@ function Timeline({ revision, resolve, open }: { revision?: number; resolve: (id
             </summary>
             <div className="mt-4 grid gap-5 border-l-2 border-hair pl-5">
               {[before, after].map((item, i) => item && <div key={i}>
-                <div className={cn('mb-1.5 text-caption font-medium', i ? 'text-hue-green' : 'text-mute')}>{i ? 'After' : 'Before'}{before && after && (before.title !== after.title || before.topic !== after.topic) && ` · ${item.topic} / ${item.title}`}</div>
+                <div className={cn('mb-1.5 text-caption font-medium', i ? 'text-ink' : 'text-mute')}>{i ? 'After' : 'Before'}{before && after && (before.title !== after.title || before.topic !== after.topic) && ` · ${item.topic} / ${item.title}`}</div>
                 <Md components={noImages} className="wrap-anywhere" text={changedText(item.body, (i ? before : after)?.body)} />
                 {item.question && <p>{item.question}</p>}
                 {before?.links.join() !== after?.links.join() && item.links.map((id) => <span key={id} className="mr-2 text-mute">{resolve(id)?.title ?? id}</span>)}

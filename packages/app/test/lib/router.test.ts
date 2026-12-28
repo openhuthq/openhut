@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { botsPath, inAppPath, navigate } from '../../src/lib/router.ts'
+import { movedPath, inAppPath, navigate } from '../../src/lib/router.ts'
 
 const link = (href: string, here: string, more: { target?: string; download?: boolean } = {}) => inAppPath({ href, target: more.target ?? '', download: more.download ?? false, here })
 
@@ -29,11 +29,31 @@ test('under an organization path, links inside it stay in the page without the p
 })
 
 test('an old /agents link lands on the same /bots page, keeping the rest of the path', () => {
-  assert.equal(botsPath('/agents'), '/bots')
-  assert.equal(botsPath('/agents/ag_1'), '/bots/ag_1')
-  assert.equal(botsPath('/agents/ag_1/threads/th_2/a/art_3'), '/bots/ag_1/threads/th_2/a/art_3')
-  assert.equal(botsPath('/agents?new=1'), '/bots?new=1')
-  assert.equal(botsPath('/agentsmith'), '/agentsmith')
-  assert.equal(botsPath('/settings/agents'), '/settings/agents')
-  assert.equal(botsPath('/bots/ag_1'), '/bots/ag_1')
+  assert.equal(movedPath('/agents'), '/bots')
+  assert.equal(movedPath('/agents/ag_1'), '/bots/ag_1')
+  assert.equal(movedPath('/agents/ag_1/threads/th_2/a/art_3'), '/bots/ag_1/threads/th_2/a/art_3')
+  assert.equal(movedPath('/agents?new=1'), '/bots?new=1')
+  assert.equal(movedPath('/agentsmith'), '/agentsmith')
+  assert.equal(movedPath('/settings/agents'), '/settings/agents')
+  assert.equal(movedPath('/bots/ag_1'), '/bots/ag_1')
+})
+
+test('the Work board\'s address opens Apps', () => {
+  assert.equal(movedPath('/work'), '/apps')
+  assert.equal(movedPath('/tasks?mine=1'), '/apps?mine=1')
+  assert.equal(movedPath('/workers'), '/workers')
+})
+
+test('an old link to a connection, from when they were called apps, lands on the same page', () => {
+  for (const [old, now] of [
+    ['/settings/apps', '/settings/connections'],
+    ['/settings/apps?for=ag_1', '/settings/connections?for=ag_1'],
+    ['/bots/ag_1/apps/cn_2', '/bots/ag_1/connections/cn_2'],
+    ['/agents/ag_1/apps/cn_2', '/bots/ag_1/connections/cn_2'],
+    ['/bots/ag_1/setup/apps', '/bots/ag_1/setup/connections'],
+    ['/bots/ag_1/setup?open=apps%3Acn_2', '/bots/ag_1/setup?open=connections%3Acn_2'],
+    ['/bots/ag_1/setup?open=apps:cn_2', '/bots/ag_1/setup?open=connections:cn_2'],
+    ['/bots/ag_1/setup?open=add-app', '/bots/ag_1/setup?open=add-connection'],
+  ] as const) assert.equal(movedPath(old), now)
+  for (const team of ['/apps', '/apps/app_1', '/apps?open=team-apps&id=app_1', '/bots/apps', '/bots/ag_1/connections/cn_2']) assert.equal(movedPath(team), team)
 })

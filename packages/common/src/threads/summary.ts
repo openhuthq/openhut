@@ -3,17 +3,27 @@ import type { ToolCall, Work } from './thread.ts'
 const ORDER: Record<ToolCall['kind'], number> = { delete: 0, change: 1, other: 2, read: 3 }
 const SHOWN = new Set<ToolCall['status']>(['done', 'running'])
 
-export function summaryOf(work: Work): string {
+// The bot's own words are the same before and after. A raw shell command isn't: "Run git log", "Ran git log".
+export function plainStep(call: ToolCall): ToolCall {
+  const command = (call.tool === 'terminal' || call.tool === 'Bash') && call.label !== call.past
+  return command ? { ...call, label: 'Run a command', past: 'Ran a command' } : call
+}
+
+export function summaryOf(work: Work, room = Infinity): string {
   const groups = new Map<string, ToolCall[]>()
   for (const call of work.calls.filter((each) => SHOWN.has(each.status))) groups.set(call.past, [...groups.get(call.past) ?? [], call])
-  const ordered = [...groups.values()].sort((a, b) => ORDER[a[0].kind] - ORDER[b[0].kind])
+  // A newer server can send the phone a kind this build doesn't know.
+  const rank = ([call]: ToolCall[]) => ORDER[call.kind] ?? ORDER.other
+  const ordered = [...groups.values()].sort((a, b) => rank(a) - rank(b))
   if (!ordered.length) return work.calls[0] ? `Tried to ${lower(work.calls[0].label)}` : ''
   const clauses = ordered.slice(0, 2).map((group, index) => {
-    const clause = group.length > 1 ? `${group[0].past} ${times(group.length)}` : group[0].past
+    const past = group[0].past.replace(/([^.])\.$/, '$1')
+    const clause = group.length > 1 ? `${past} ${times(group.length)}` : past
     return index ? lower(clause) : clause
   })
-  const rest = ordered.slice(2).reduce((sum, group) => sum + group.length, 0)
-  return rest ? `${clauses.join(', ')} and ${rest} more` : clauses.join(' and ')
+  const after = (shown: number) => ordered.slice(shown).reduce((sum, group) => sum + group.length, 0)
+  const line = after(2) ? `${clauses.join(', ')} and ${after(2)} more` : clauses.join(' and ')
+  return clauses.length > 1 && line.length > room ? `${clauses[0]} and ${after(1)} more` : line
 }
 
 export function troubleOf(work: Work) {

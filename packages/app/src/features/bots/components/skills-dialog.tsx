@@ -8,18 +8,18 @@ import { SKILL_MAX_LENGTH, type Skill } from '@openhut/common/bots/skill.ts'
 import { isBrand } from '@/config/brand-icons'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ListRow, SettingsSkeleton } from '@/components/rows'
+import { Line, Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ConfirmIcon } from '@/components/confirm-button'
 import { CopyButton } from '@/components/copy-button'
-import { SceneLoading } from '@/components/empty-art'
 import { EmptyState } from '@/components/empty-state'
 import { LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { skillIcon } from '@/components/icons'
-import { Loading } from '@/components/status'
 import { I } from '@/components/ui/icon'
+import { Skeleton } from '@/components/ui/skeleton'
+import { PaneBody } from '@/features/bots/components/pane-body'
 import { useDeleteSkill, useSkill, useSkills, useUpdateSkill } from '@/features/bots/api/skills'
 import { readable } from '@/features/bots/skill-text'
 import { Feedback } from '@/components/feedback'
@@ -40,14 +40,13 @@ export function SkillsBrowser({ bot, head, selection }: { selection?: SkillSelec
   const { id, select } = selection ?? { id: local, select: setLocal }
   const picked = skills.data?.find((skill) => skill.id === id)
   const detail = useRef<HTMLDivElement>(null)
-  const list = useRef<HTMLElement>(null)
   const previous = useRef(id)
   useLayoutEffect(() => {
     const saved = previous.current
     previous.current = id
     if (id) return afterPageChange(() => detail.current?.querySelector('button')?.focus({ preventScroll: true }))
     if (saved) return afterPageChange(() => {
-      const row = list.current?.querySelector<HTMLElement>(`[data-skill="${CSS.escape(saved)}"]`)
+      const row = document.querySelector<HTMLElement>(`[data-skill="${CSS.escape(saved)}"] button`)
       row?.focus({ preventScroll: true })
       row?.scrollIntoView({ block: 'nearest' })
     })
@@ -60,33 +59,34 @@ export function SkillsBrowser({ bot, head, selection }: { selection?: SkillSelec
     <div ref={detail}>{head({ label: picked?.name ?? 'Skills', onBack: back })}</div>
     {picked ? <SkillDetail key={id} bot={bot} skillId={id} draft={drafts[id]} setDraft={(body) => setDraft(id, body)} onDeleted={back} />
       : skills.error ? <LoadError of={skills} />
-      : skills.data ? <p>This skill is no longer available.</p> : <SceneLoading />}
+      : skills.data ? <p>This skill is no longer available.</p> : <SkillBones />}
   </>
-  const groups: [string, Skill[]][] = [['Learned', all.filter((skill) => !skill.builtIn)], ['Built in', all.filter((skill) => skill.builtIn)]]
+  const groups = [{ label: 'Learned', skills: all.filter((skill) => !skill.builtIn) }, { label: 'Built in', skills: all.filter((skill) => skill.builtIn) }].filter((group) => group.skills.length)
   return <>
-    {head(undefined, all.length ? (all.length === 1 ? '1 skill' : `${all.length} skills`) : ' ')}
-    <LoadError of={skills} />
-    {!skills.data && !skills.error && <SettingsSkeleton count={4} />}
-    {skills.data && !all.length && <EmptyState art="skills" title="No skills yet" line={`Show ${bot.name} how to do something once, and it remembers how.`} />}
-    {all.length > 0 && <nav ref={list} aria-label="Skills" className="no-scrollbar -ml-2.5 flex min-h-0 flex-1 flex-col overflow-y-auto pr-8 phone:pr-0 pb-2">
-      {groups.filter(([, list]) => list.length).map(([label, list]) => <section key={label} className="flex flex-col not-first:mt-4">
-        <h3 className="m-0 px-2.5 pb-1 text-xs font-medium text-mute">{label}</h3>
-        {list.map((skill) => <ListRow size="lg" key={skill.id} data-skill={skill.id} onClick={() => select(skill.id)}
-         >
-          <SkillMark skill={skill} />
-          <span className="grid min-w-0 flex-1"><span className="truncate text-sm font-medium text-ink">{skill.name}</span><span className="truncate text-caption text-mute">{skill.description || skill.path}</span></span>
-          {skill.id in drafts && <span className="size-1.5 shrink-0 rounded-full bg-ink" title="Unsaved changes" aria-label="Unsaved changes" />}
-        </ListRow>)}
-      </section>)}
-    </nav>}
+    {head(undefined, all.length ? `${all.length} ${all.length === 1 ? 'skill' : 'skills'}` : undefined)}
+    <PaneBody>
+      <LoadError of={skills} />
+      {!skills.data && !skills.error && <Section title="Learned"><SettingsSkeleton plain count={4} /></Section>}
+      {skills.data && !all.length && <EmptyState art="skills" title="No skills yet" line={`Show ${bot.name} how to do something once, and it remembers how.`} />}
+      {groups.map((group) => <Section key={group.label} title={group.label}>
+        <Rows>{group.skills.map((skill) => <div key={skill.id} data-skill={skill.id}>
+          <Row icon={<SkillMark skill={skill} />} title={skill.name} note={<Line>{skill.description || skill.path}</Line>} onClick={() => select(skill.id)}>
+            {skill.id in drafts && <span className="text-caption text-mute">Not saved</span>}
+          </Row>
+        </div>)}</Rows>
+      </Section>)}
+    </PaneBody>
   </>
 }
 
 function SkillMark({ skill }: { skill: Skill }) {
-  if (!skill.builtIn) return <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-ink text-card"><I icon={SparklesIcon} size={15} /></span>
   const brand = skill.name.split('-')[0]
-  if (isBrand(brand)) return <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-card shadow-[inset_0_0_0_1px_var(--hair)]"><Glyph name={brand} size={16} /></span>
-  return <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-body">{skillIcon(skill.path.split('/').at(-2) ?? '')}</span>
+  if (skill.builtIn && isBrand(brand)) return <Glyph name={brand} size={20} />
+  return <I icon={skill.builtIn ? skillIcon(skill.path.split('/').at(-2) ?? '') : SparklesIcon} size={20} className="text-hue-amber" />
+}
+
+function SkillBones() {
+  return <div role="status" aria-label="Loading skill" className="flex flex-col gap-2.5"><Skeleton className="h-3.5 w-[78%]" /><Skeleton className="h-3.5 w-[92%]" /><Skeleton className="h-3.5 w-[64%]" /></div>
 }
 
 function SkillDetail({ bot, skillId, draft, setDraft, onDeleted }: { bot: Bot; skillId: string; draft: string | undefined; setDraft: (body: string | undefined) => void; onDeleted: () => void }) {
@@ -106,14 +106,13 @@ function SkillDetail({ bot, skillId, draft, setDraft, onDeleted }: { bot: Bot; s
       {skill.data?.builtIn && <Badge variant="secondary">Built in · read-only</Badge>}
       <span className="ml-auto flex items-center gap-1">
         {skill.data && skill.data.path !== skill.data.name && <CopyButton text={skill.data.path} label="Copy path" variant="ghost" size="xs" className="text-mute" />}
-        {editable && <ConfirmIcon label="Delete skill" icon={Delete02Icon} danger question={`Delete ${skill.data?.name}?`} action="Delete" busy={deleteSkill.isPending}
-          onConfirm={(done) => deleteSkill.mutate(undefined, { onSuccess: () => { done(); setDraft(undefined); onDeleted() } })} />}
+        {editable && <ConfirmIcon label="Delete skill" icon={Delete02Icon} danger question={`Delete ${skill.data?.name}?`} action="Delete" busy={false}
+          onConfirm={() => { deleteSkill.mutate(); setDraft(undefined); onDeleted() }} />}
       </span>
     </div>
     <LoadError of={skill} />
-    <Feedback error={deleteSkill.error} message="Couldn’t delete this skill. Check the skill list and try again." />
     <Feedback error={changed && updateSkill.error} message="Couldn’t save this skill. Check your changes and try again." />
-    {!skill.data && !skill.error && <Loading />}
+    {!skill.data && !skill.error && <SkillBones />}
     {skill.data && (view === 'rendered'
       ? <div className="no-scrollbar min-h-0 flex-1 overflow-auto pb-4">
         {skill.data.description && <p className="m-0 mb-3 text-caption/[19px] text-body">{skill.data.description}</p>}
