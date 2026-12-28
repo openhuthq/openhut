@@ -8,9 +8,12 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "node --test \"test/**/*.test.ts\"",
+    "demo:security": "node src/security/build.ts"
   },
   "devDependencies": {
-    "@types/node": "26.6.2"
+    "@openhut/common": "*",
+    "@types/node": "26.6.2",
+    "esbuild": "0.28.2"
   }
 }

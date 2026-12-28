@@ -40,6 +40,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   server.setValidatorCompiler(validatorCompiler)
   server.setSerializerCompiler(serializerCompiler)
   await server.register(appsController, { prefix: '/api/team-apps' })
+  let denyDns = false
   const original = globalThis.fetch
   const old = process.env.OPENHUT_CLOUDFLARE_CLIENT_ID
   process.env.OPENHUT_CLOUDFLARE_CLIENT_ID = 'test'
@@ -77,6 +78,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   assert.equal(start.statusCode, 200, start.body)
   const auth = new URL(start.json().url)
   assert.equal(auth.searchParams.get('code_challenge_method'), 'S256')
+  assert.ok(auth.searchParams.get('scope')?.split(' ').includes('workers-scripts.admin'))
   const callback = '/callback?state=' + auth.searchParams.get('state') + '&code=abc'
   let worker = '',
     host = '',
@@ -103,7 +105,9 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer confidential-test-value')
     const path = url.pathname.replace(/^\/client\/v4(\/accounts\/[a-z0-9]+)?/, '')
     if (path === '/zones') return api([zone])
-    if (path.endsWith('/dns_records')) return api([])
+    if (path.endsWith('/dns_records')) return denyDns
+      ? Response.json({ success: false, errors: [{ code: 10000, message: 'confidential-test-value' }] }, { status: 403 })
+      : api([])
     if (path.startsWith('/zones/')) return api(zone)
     if (path === '/access/organizations') return api({ auth_domain: 'acme.cloudflareaccess.com' })
     if (path === '/access/identity_providers') return api([])
@@ -156,6 +160,12 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   const path = '/' + id + '/publish'
   assert.equal((await call(path, v1, 'sam')).statusCode, 403)
   assert.equal((await call(path, { ...v1, viewers: ['outsider@example.com'] })).statusCode, 403)
+  denyDns = true
+  const denied = await call(path, v1)
+  assert.equal(denied.statusCode, 424)
+  assert.match(denied.json().error.message, /GET dns_records .*403, 10000/)
+  assert.ok(!denied.body.includes('confidential-test-value'))
+  denyDns = false
   assert.equal((await call(path, v1)).statusCode, 409)
   assert.equal(uploads.length, 1)
   assert.ok(!uploads[0].includes('Expenses'))

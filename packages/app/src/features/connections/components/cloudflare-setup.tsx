@@ -105,7 +105,7 @@ export function CloudflareSetup({
         <div className="grid gap-4 text-sm text-body">
           {canceled && <p>Sign-in canceled. Your draft is still private.</p>}
           <Step n={1} title="Sign in to Cloudflare">
-            Use an account with an active domain and Zero Trust. You’ll approve access to Workers, D1 and Access policies. OpenHut also reads your domains and DNS records.
+            Use an account with an active domain and Zero Trust. OpenHut needs Workers Admin to create apps. It can manage Workers, D1 and Access policies and read your domains and DNS records.
           </Step>
           <Step n={2} title="Choose your domain">
             OpenHut checks the account and sets up a private address for each app when you publish.

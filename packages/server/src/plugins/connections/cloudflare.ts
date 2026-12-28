@@ -9,7 +9,7 @@ import { broker } from './broker.ts'
 // A hosting grant is deliberately separate from discovery and bot tool permissions.
 const oauth = 'https://dash.cloudflare.com/oauth2/'
 const scopes =
-  'zone.read dns.read access-org.read access-idp.read access-app.write access-app.read access-policy.write workers-scripts.edit d1.write d1.read offline_access'
+  'zone.read dns.read access-org.read access-idp.read access-app.write access-app.read access-policy.write workers-scripts.admin d1.write d1.read offline_access'
 const redirect = () => config.cloud ? broker.redirectUrl() : publicAddress() + '/api/team-apps/callback'
 const client = () => {
   // Public PKCE identifier registered for the hosted callback only.

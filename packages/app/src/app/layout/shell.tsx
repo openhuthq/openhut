@@ -30,7 +30,7 @@ import { NewBotDialog } from '@/features/bots'
 import { Inbox, OneAsk, useInboxCount } from '@/features/inbox'
 import { NewBotSteps } from '@/features/models'
 import { TemplatesDialog } from '@/features/templates'
-import { WorkBoard } from '@/features/work'
+import { SecurityDemo, WorkBoard } from '@/features/work'
 
 const TeamApps = lazyView(() => import('./team-apps').then(module => module.TeamApps))
 
@@ -97,6 +97,7 @@ export function Shell({ route }: { route: ShellRoute }) {
     else navigate(parent, true)
   }
   const dialogs = <>
+    {opened === 'security-demo' && <SecurityDemo onClose={() => open()} />}
     {opened === 'team-apps' && <TeamApps onClose={() => open()} />}
     {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newBot} />}
   </>

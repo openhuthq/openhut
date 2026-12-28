@@ -192,7 +192,7 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
 
     build_team_app: tool({
       scope: 'chat', annotations: TALKS,
-      description: `Ask an OpenHut bot from list_bots to build a private team app on its computer. Share the bot’s preview and admin review links. Only an admin can choose viewers and publish. Use reply_thread for changes. ${WAITS}`,
+      description: 'Ask an OpenHut bot from list_bots to build a private team app on its computer. Returns the thread immediately. Use read_thread for progress and the preview and review links. Only an admin can choose viewers and publish. Use reply_thread for changes.',
       input: { bot: BotId, brief: Text.trim().min(1).describe('What the app should do, including any example data. Leave out credentials.') },
       run: async ({ bot, brief }) => {
         const message = [
@@ -201,7 +201,7 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
           'Save a self-contained index.html with publish_artifact. Use request_publish with its current artifact and ver. Send me the preview and review links. Leave publishing and viewer access to an admin.',
         ].join('\n\n')
         const id = await started({ access, bot, message })
-        return answered({ api, id, name: await nameOf(), waitMs })
+        return `thread: ${id}\nstate: submitted\nopen: ${publicAddress()}/bots/${bot}/threads/${id}\n\nUse read_thread to follow this build.`
       },
     }),
 

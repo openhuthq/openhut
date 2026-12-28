@@ -17,15 +17,16 @@ export function cloudflareApi(token: string) {
       headers: { Authorization: 'Bearer ' + token, ...(multipart ? {} : { 'Content-Type': 'application/json' }) },
       body: multipart ? body : JSON.stringify(body),
     }).catch(() => {
-      throw new HttpError(502, 'Cloudflare did not respond. Check the connection and retry.')
+      throw new HttpError(424, 'Cloudflare did not respond. Check the connection and retry.')
     })
     const result = (await response.json().catch(() => {
-      throw new HttpError(502, 'Cloudflare returned an unexpected response. Retry the request.')
+      throw new HttpError(424, 'Cloudflare returned an unexpected response. Retry the request.')
     })) as { success: boolean; result: T; errors?: { code: number }[] }
     if (!response.ok || !result.success) {
-      const operation = path.split('/').slice(3, 5).join('/')
+      // Keep upstream errors out of proxy-generated 5xx pages. Never include a token, URL or response body.
+      const operation = path.split('?')[0]!.split('/').slice(3, 5).join('/')
       throw new HttpError(
-        502,
+        424,
         'Cloudflare rejected ' +
           method +
           ' ' +
@@ -65,7 +66,7 @@ export function cloudflare(config: Hosting) {
 
   async function query(database: string, sql: string, params: string[] = []) {
     const result = await api<{ success: boolean }[]>(root + '/d1/database/' + database + '/query', 'POST', { sql, params })
-    if (!result[0]?.success) throw new HttpError(502, 'Cloudflare could not prepare the app database.')
+    if (!result[0]?.success) throw new HttpError(424, 'Cloudflare could not prepare the app database.')
   }
 
   // A disconnected publisher must never turn an old membership list into indefinite access.
@@ -95,7 +96,7 @@ export function cloudflare(config: Hosting) {
     async function routesOff() {
       await api(path + '/subdomain', 'POST', { enabled: false, previews_enabled: false })
       const state = await api<{ enabled: boolean; previews_enabled: boolean }>(path + '/subdomain')
-      if (state.enabled !== false || state.previews_enabled !== false) throw new HttpError(502, 'Disable public Worker and preview URLs first.')
+      if (state.enabled !== false || state.previews_enabled !== false) throw new HttpError(424, 'Disable public Worker and preview URLs first.')
     }
 
     async function verifyAccess() {
@@ -126,7 +127,7 @@ export function cloudflare(config: Hosting) {
         resources.access ? 'PUT' : 'POST',
         { name, type: 'self_hosted', domain: host, session_duration: '1h', app_launcher_visible: false, policies: [policy] },
       )
-      if (!access.id || !access.aud) throw new HttpError(502, 'Cloudflare Access did not confirm the application.')
+      if (!access.id || !access.aud) throw new HttpError(424, 'Cloudflare Access did not confirm the application.')
       resources.access = access.id
       await save(resources)
       const aud = access.aud
