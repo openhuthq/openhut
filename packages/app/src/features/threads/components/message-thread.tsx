@@ -135,7 +135,8 @@ function SourceGroup({ bot, thread, source, title }: { bot: Bot; thread: Sourced
 function BuildRow({ thread, client }: { thread: SourcedThread; client: string }) {
   const admin = useIsAdmin()
   const page = thread.replyArtifact
-  const app = useTeamApps(admin && !!page).data?.apps.find(a => a.artifact === page?.id && a.bot === thread.agentId)
+  const list = useTeamApps(admin && !!page).data
+  const app = list?.apps.find(a => a.artifact === page?.id && a.bot === thread.agentId)
   const live = app && app.live === app.version
   const t3 = /\bt3\s*code\b/i.test(client)
   const status = thread.activeWork ? 'Building…' : live ? 'Published' : app ? 'Draft' : page ? 'Preview' : 'View thread'
@@ -147,7 +148,8 @@ function BuildRow({ thread, client }: { thread: SourcedThread; client: string })
         <span className="truncate text-caption text-mute">{t3 ? 'T3 Code' : client} · {status}</span>
       </span>
     </Press>
-    {page && <Press className="py-2 text-sm text-hue-blue" onClick={() => navigate(artifactPath({ botId: thread.agentId, threadId: thread.agentId, artifactId: page.id }))}>Preview</Press>}
+    {live && list?.base ? <a className="py-2 text-sm text-hue-blue" href={'https://' + app.slug + '.' + list.base} target="_blank" rel="noopener noreferrer">Open app</a>
+      : page && <Press className="py-2 text-sm text-hue-blue" onClick={() => navigate(artifactPath({ botId: thread.agentId, threadId: thread.agentId, artifactId: page.id }))}>Preview</Press>}
     {app && <Press className="rounded-lg bg-soft px-3 py-2 text-sm font-medium" onClick={() => navigate('/work?open=team-apps&id=' + encodeURIComponent(app.id))}>{live ? 'Manage' : 'Publish'}</Press>}
   </div>
 }

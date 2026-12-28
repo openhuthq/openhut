@@ -1,5 +1,5 @@
 import { blockedGroups } from '@openhut/common/threads/activity.ts'
-import type { ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import { ArrowRight01Icon, Cancel01Icon, CircleIcon, FilterHorizontalIcon, GitPullRequestIcon, KanbanIcon, Search01Icon, UserIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Face } from '@/components/bot-face'
@@ -13,7 +13,7 @@ import { I } from '@/components/ui/icon'
 import { PhoneNav } from '@/components/phone-nav'
 import { usePhoneBack } from '@/lib/layout'
 import { StatusMark } from '@/components/status-mark'
-import { threadRoute } from '@/config/paths'
+import { Dialog } from '@/components/ui/dialog'
 import { ago } from '@/lib/format'
 import { useBots } from '@/db/bots'
 import { usePeople } from '@/db/people'
@@ -22,8 +22,27 @@ import { cn } from '@/lib/utils'
 import { useWork } from '@/features/work/api'
 import { STATE_LABEL, STATE_MARK, STATE_POSE, STATES, filterBoard, filterSearch, linkTip, readFilter, shownLinks, toggled, unmatched, type BoardFilter, type Column, type Work } from '@/features/work/model'
 
-export function WorkBoard() {
-  return <BoardView roster={useBots()} work={useWork()} filter={readFilter(useSearch())} />
+export function WorkBoard({ Task }: { Task: ComponentType<{ bot: Bot; threadId: string; onClose: () => void }> }) {
+  const roster = useBots()
+  const work = useWork()
+  const search = useSearch()
+  const filter = readFilter(search)
+  const id = new URLSearchParams(search).get('task')
+  const task = id && work.data?.find(thread => thread.id === id)
+  const bot = task && roster.data?.find(bot => bot.id === task.agentId)
+  const board = '/work' + filterSearch(filter)
+  const close = () => {
+    // A slow Stop and settle can finish after another task has opened.
+    if (location.search !== search) return
+    if (history.state?.from === board) history.back()
+    else navigate(board, true)
+  }
+  return <>
+    <BoardView roster={roster} work={work} filter={filter} />
+    {task && bot && <Dialog size="full" label={task.title || 'Task'} onClose={close} className="max-w-[880px]">
+      <Task key={task.id} bot={bot} threadId={task.id} onClose={close} />
+    </Dialog>}
+  </>
 }
 
 export function BoardView({ roster, work, filter }: { roster: ReturnType<typeof useBots>; work: ReturnType<typeof useWork>; filter: BoardFilter }) {
@@ -62,7 +81,7 @@ export function BoardView({ roster, work, filter }: { roster: ReturnType<typeof 
       </span>
     </header>
     {work.data && unmatched({ columns, filter }) ? <NoMatches /> : <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pt-4 phone:px-4 pb-4">
-      {columns.map((column) => <Lane key={column.state} column={column} byId={byId} loaded={!!work.data} pending={work.isPending || (!!column.threads.length && roster.isPending)} />)}
+      {columns.map((column) => <Lane key={column.state} column={column} filter={filter} byId={byId} loaded={!!work.data} pending={work.isPending || (!!column.threads.length && roster.isPending)} />)}
     </div>}
   </section>
 }
@@ -127,7 +146,7 @@ function linkTone(link: Work['progress']['links'][number]) {
 const CARD = 'flex h-[120px] shrink-0 gap-2 rounded-lg py-3 pr-3 pl-2'
 const CHIP = 'flex h-5 shrink-0 items-center gap-1 rounded-md border-[0.5px] border-hair px-1.5 text-xs text-mute tabular-nums'
 
-function Lane({ column, byId, loaded, pending }: { pending: boolean; column: Column; byId: Map<string, Bot>; loaded: boolean }) {
+function Lane({ column, filter, byId, loaded, pending }: { filter: BoardFilter; pending: boolean; column: Column; byId: Map<string, Bot>; loaded: boolean }) {
   return <section aria-label={column.label} className="flex min-w-[220px] flex-1 basis-0 flex-col">
     <h2 className="m-0 flex h-9 shrink-0 items-center gap-2 px-1 text-caption font-medium text-ink"><LaneTitle column={column} loaded={loaded} /></h2>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-1 pb-2">
@@ -139,7 +158,7 @@ function Lane({ column, byId, loaded, pending }: { pending: boolean; column: Col
           {bot && <span className="flex items-center gap-2 font-medium"><Face bot={bot} size={24} still />{bot.name}</span>}
           <div className="flex flex-col gap-2 border-l-2 border-mid pl-3">
             <span className="text-body wrap-anywhere">{first.progress.waitingOn || 'Task paused'}</span>
-            {tasks.map(t => <a key={t.id} href={threadRoute({ botId: t.agentId, threadId: t.id })} className="flex items-center gap-2 py-1 hover:text-hue-blue">
+            {tasks.map(t => <a key={t.id} href={'/work' + filterSearch(filter, t.id)} aria-haspopup="dialog" className="flex items-center gap-2 py-1 hover:text-hue-blue">
               <span className="min-w-0 flex-1 wrap-anywhere">{t.title}</span><I icon={ArrowRight01Icon} size={14} className="shrink-0 text-mute" />
             </a>)}
           </div>
@@ -147,7 +166,7 @@ function Lane({ column, byId, loaded, pending }: { pending: boolean; column: Col
       })}
       {!pending && column.state !== 'blocked' && column.threads.map(thread => {
         const bot = byId.get(thread.agentId)
-        return bot ? <Card key={thread.id} thread={thread} bot={bot} state={column.state} />
+        return bot ? <Card key={thread.id} href={'/work' + filterSearch(filter, thread.id)} thread={thread} bot={bot} state={column.state} />
           : <div key={thread.id} className={cn(CARD, 'text-sm text-mute')}>Bot unavailable</div>
       })}
       {loaded && column.threads.length === 0 && <Empty state={column.state} />}
@@ -177,14 +196,14 @@ function Empty({ state }: { state: Column['state'] }) {
   </div>
 }
 
-function Card({ thread, bot, state }: { thread: Work; bot: Bot; state: Column['state'] }) {
+function Card({ href, thread, bot, state }: { href: string; thread: Work; bot: Bot; state: Column['state'] }) {
   const { steps, waitingOn, owner, links } = thread.progress
   const person = usePeople().data?.find((each) => each.email === owner)
   const handle = owner?.split('@')[0] ?? ''
   const name = person?.name ?? handle.charAt(0).toUpperCase() + handle.slice(1)
   const done = steps.filter((step) => step.done).length
   const { shown, more } = shownLinks(links)
-  return <a href={threadRoute({ botId: thread.agentId, threadId: thread.id })}
+  return <a href={href} aria-haspopup="dialog"
     title={waitingOn ? `Waiting on: ${waitingOn}` : undefined}
     className="group flex h-[120px] shrink-0 gap-3 rounded-lg border-[0.5px] border-hair bg-card p-3 no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_4%)]">
     <span className="relative flex size-9 shrink-0">

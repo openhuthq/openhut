@@ -4,7 +4,7 @@ import { definePlugin, defineTool } from '../../core/plugin.ts'
 import { sitePath } from '../../server/platform/address.ts'
 import { defineController, securityAccess } from '../../server/platform/security-access.ts'
 import { finishHosting, startHosting } from '../connections/cloudflare.ts'
-import { startRenewal, listApps, choices, connect, publish, publishStatus, requestPublish, review } from './apps.ts'
+import { startRenewal, botApps, listApps, choices, connect, publish, publishStatus, requestPublish, review } from './apps.ts'
 
 const id = z.string().regex(/^app_[a-z0-9]{8}$/)
 const params = z.object({ id })
@@ -64,11 +64,16 @@ export const apps = definePlugin({
       live integer, resources text not null, lease text, locked_until timestamptz)`.execute(db)
   },
   skill: {
-    description: 'Build and update private internal apps that a team admin publishes on Cloudflare.',
+    description: 'Build private team apps, check publication status and find live Cloudflare links.',
     guide:
-      'Build on your computer. Save a self-contained index.html under 400 KB with publish_artifact, private, with inline CSS and JavaScript. External requests are blocked. Each signed-in viewer has private JSON storage at /api/state (GET returns null initially, PUT application/json up to 64 KB). Submit its artifact ID and ver with request_publish. Return the admin review link. Never ask for credentials or claim the app is live. Update the same artifact for later releases.',
+      'For a live URL or publishing status, call list_team_apps first. Only a returned url is a live link. A private preview is separate. Build on your computer. Save a self-contained index.html under 400 KB with publish_artifact, private, with inline CSS and JavaScript. External requests are blocked. Each signed-in viewer has private JSON storage at /api/state (GET returns null initially, PUT application/json up to 64 KB). Submit its artifact ID and ver with request_publish. Return the admin review link. Never ask for credentials or publish on behalf of an admin. Update the same artifact for later releases.',
   },
   tools: {
+    list_team_apps: defineTool({
+      description: 'Find the live Cloudflare URL and version of this bot’s own team apps. A null URL means there is no published link.',
+      input: {},
+      run: async (_, { bot }) => JSON.stringify(await botApps(bot.id)),
+    }),
     request_publish: defineTool({
       description: 'Prepare a private draft for an admin to publish. Returns a review link.',
       input: { artifact: z.string().max(60), ver: z.number().int().positive() },

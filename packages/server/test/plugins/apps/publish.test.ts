@@ -7,7 +7,7 @@ import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal, sha } from '../../../src/server/platform/secrets.ts'
 import { addPeople } from '../../server/people.ts'
 import { botTools } from '../../helpers/bot-tools.ts'
-import { refreshViewers, resumePublish } from '../../../src/plugins/apps/apps.ts'
+import { botApps, refreshViewers, resumePublish } from '../../../src/plugins/apps/apps.ts'
 import { orgScope } from '../../../src/server/platform/org-scope.ts'
 import { appsController } from '../../../src/plugins/apps/index.ts'
 
@@ -156,6 +156,12 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
     const { host, release } = r.json()
     return { host, release, viewers: ['maya@example.com'] }
   }
+  const lookup = async () => {
+    const result = await tools.callTool({ name: 'list_team_apps', arguments: {} })
+    assert.ok(!result.isError, result.content[0].text)
+    return JSON.parse(result.content[0].text)
+  }
+  assert.deepEqual(await lookup(), [{ title: 'Expenses', draftVersion: 1, liveVersion: null, url: null }])
   const v1 = await read()
   const path = '/' + id + '/publish'
   assert.equal((await call(path, v1, 'sam')).statusCode, 403)
@@ -185,6 +191,8 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   await make({ artifact, ver: 1, files: [{ path: 'index.html', text: '<h1>New version</h1>' }] })
   assert.equal((await call(path, stale)).statusCode, 409)
   assert.equal(await submit(2), id)
+  assert.deepEqual(await lookup(), [{ title: 'Expenses', draftVersion: 2, liveVersion: 1, url: 'https://' + host }])
+  assert.deepEqual(await botApps('ag_other'), [])
   assert.equal((await call(path, await read())).statusCode, 200)
   assert.equal(databases, 1)
   assert.match(uploads.at(-1)!, /New version/)
@@ -200,6 +208,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   const { release } = await read()
   assert.equal((await call('/' + id + '/unpublish', { release, host })).statusCode, 200)
   assert.match(uploads.at(-1)!, /Offline/)
+  assert.equal((await lookup())[0].url, null)
   protectedHost = false
   const final = await read()
   assert.deepEqual((await call(path, final)).json(), { publishing: true })

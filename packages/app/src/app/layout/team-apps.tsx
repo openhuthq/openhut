@@ -219,7 +219,7 @@ function Publish({ data, onClose, reconnect }: { data: z.infer<typeof review>; o
         </div>}
       </div>
       <div className="flex shrink-0 items-center gap-2 px-5 pt-1 pb-5">
-        {bot && <Button size="block" className="w-auto flex-1" variant="secondary" href={preview} target="_blank" rel="noopener noreferrer">Preview</Button>}
+        {bot && <Button size="block" className="w-auto flex-1" variant="secondary" href={current && data.host ? 'https://' + data.host : preview} target="_blank" rel="noopener noreferrer">{current ? 'Open app' : 'Preview'}</Button>}
         {!data.host ? <Button size="block" className="w-auto flex-[2]" onClick={reconnect}>Connect Cloudflare</Button> :
           <Button size="block" variant="ink" className="w-auto flex-[2]" disabled={!viewers.length || viewers.length > 50 || change.isPending} onClick={() => change.mutate(false)}>
             {change.isPending ? 'Updating…' : current ? 'Save access' : 'Publish'}

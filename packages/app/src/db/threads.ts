@@ -107,7 +107,7 @@ export function useSavedChats(botId: string) {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
-export function useSettleChat(botId: string) {
+export function useArchiveChat(botId: string) {
   return useMutation({
     mutationFn: (lastMessageId: string) => request({ schema: SourcedThread, of: botId, path: threadPath(botId) + '/settle', method: 'POST', body: { lastMessageId } }),
     onSuccess: async (saved) => {

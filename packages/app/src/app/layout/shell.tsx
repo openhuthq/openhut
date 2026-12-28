@@ -12,7 +12,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { WORK_KEY } from '@/lib/query-keys'
 import { botPath } from '@/config/paths'
 import { useBots, useShareLocalFaces } from '@/db/bots'
-import { BotView } from '@/app/routes/bot'
+import { BotView, WorkTask } from '@/app/routes/bot'
 import { LoadError } from '@/components/error-note'
 import { Mark } from '@/components/mark'
 import { BotTrio } from '@/features/auth'
@@ -122,7 +122,7 @@ export function Shell({ route }: { route: ShellRoute }) {
       {route.page === 'bot' && <BotView key={route.botId} botId={route.botId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />}
       {route.page === 'home' && contacts[0] && <Home first={contacts[0]} ready={!!threads.data || threads.isError} adding={route.adding} />}
       {route.page === 'inbox' && <Inbox kinds={ASK_KINDS} Body={OneAsk} />}
-      {route.page === 'work' && <WorkBoard />}
+      {route.page === 'work' && <WorkBoard Task={WorkTask} />}
       {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
     </div>

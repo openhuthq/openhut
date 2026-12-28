@@ -11,8 +11,8 @@ function work(id: string, patch: Partial<Work['progress']> & { botId?: string; u
   return { id, agentId: botId, title: id, updatedAt, progress: { state: 'working', waitingOn: null, owner: null, steps: [], links: [], ...progress } } as Work
 }
 
-test('only threads with progress are work', () => {
-  assert.deepEqual(withProgress([{ id: 'a', progress: null }, work('b')] as Thread[]).map((each) => each.id), ['b'])
+test('Work includes tasks with progress and skips main chats even when they have progress', () => {
+  assert.deepEqual(withProgress([{ id: 'a', progress: null }, work('ag_1', { state: 'in_review' }), work('b')] as Thread[]).map((each) => each.id), ['b'])
 })
 
 test('every state is a column, newest first, even with nothing in it; done stays a week', () => {
@@ -30,6 +30,8 @@ test('settled and snoozed threads stay off the board', () => {
 test('the filter reads and writes the URL, and narrows by bot and status', () => {
   const filter = readFilter('?status=needs_you,bogus&agent=ag_2')
   assert.deepEqual(filter, { status: ['needs_you'], agent: ['ag_2'] })
+  assert.equal(filterSearch(filter, 'th_a'), '?status=needs_you&agent=ag_2&task=th_a')
+  assert.deepEqual(readFilter(filterSearch(filter, 'th_a')), filter)
   assert.equal(filterSearch(filter), '?status=needs_you&agent=ag_2')
   assert.equal(filterSearch({ status: [], agent: [] }), '')
   assert.deepEqual(toggled({ list: ['a'], value: 'a' }), [])

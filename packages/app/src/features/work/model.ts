@@ -17,7 +17,7 @@ export type Column = { state: ProgressState; label: string; threads: Work[] }
 export type BoardFilter = { status: ProgressState[]; agent: string[] }
 
 export function withProgress(threads: Thread[]): Work[] {
-  return threads.filter((thread): thread is Work => thread.progress !== null)
+  return threads.filter((thread): thread is Work => thread.id !== thread.agentId && thread.progress !== null)
 }
 
 export function boardColumns({ threads, now = Date.now() }: { threads: Work[]; now?: number }): Column[] {
@@ -34,10 +34,11 @@ export function readFilter(search: string): BoardFilter {
   return { status: list('status').filter((state): state is ProgressState => STATES.includes(state as ProgressState)), agent: list('agent') }
 }
 
-export function filterSearch(filter: BoardFilter) {
+export function filterSearch(filter: BoardFilter, task?: string) {
   const query = new URLSearchParams()
   if (filter.status.length) query.set('status', filter.status.join(','))
   if (filter.agent.length) query.set('agent', filter.agent.join(','))
+  if (task) query.set('task', task)
   const text = query.toString().replaceAll('%2C', ',')
   return text ? `?${text}` : ''
 }

@@ -34,7 +34,7 @@ import { Face } from '@/components/bot-face'
 import { messageSource } from '@/features/threads/message-source'
 import { SourceLine } from '@/features/threads/components/message-source'
 import { TurnTransport } from '@/features/threads/api/turn-stream'
-import { useSettleChat, seeThread, threadPath, useThread, touchThread, useChatTasks, useThreads, type ThreadWithMessages, threadQuery } from '@/db/threads'
+import { useArchiveChat, seeThread, threadPath, useThread, touchThread, useChatTasks, useThreads, type ThreadWithMessages, threadQuery } from '@/db/threads'
 import { stopThread, useRetryReply } from '@/features/threads/api/threads'
 import { saidAfter } from '@/features/threads/said-after'
 import { CardReply } from '@/features/threads/components/card'
@@ -52,7 +52,7 @@ import { webhookOf } from '@/features/threads/components/webhook-message'
 import { MessageThread } from '@/features/threads/components/message-thread'
 import { TaskHistory } from './task-history'
 import { StoppedLine, ChatAsks, ChatFiles, Day, Message, changesOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
-import { Composer, ComposerSkeleton, SettleChat } from '@/features/threads/components/composer'
+import { Composer, ComposerSkeleton, ArchiveChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
 import { withRunResults } from '@/features/threads/run-activity'
@@ -318,15 +318,15 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
   }
   const plan = inline?.steps.length ? placeOf(inline.at) : -1
   const links = inline?.links.map((link) => ({ link, at: placeOf(link.at) })) ?? []
-  const settleChat = useSettleChat(bot.id)
+  const archiveChat = useArchiveChat(bot.id)
   const lastId = thread.messages.at(-1)?.id
-  const settle = thread.id === bot.id && bot.canEdit && lastId && <SettleChat
-    disabled={busy || !!stopping || !!queued.length || !!thread.activeWork || attachments.uploading || settleChat.isPending}
-    onSettle={() => settleChat.mutate(lastId, {
+  const archive = thread.id === bot.id && bot.canEdit && lastId && <ArchiveChat
+    disabled={busy || !!stopping || !!queued.length || !!thread.activeWork || attachments.uploading || archiveChat.isPending}
+    onArchive={() => archiveChat.mutate(lastId, {
       onSuccess: saved => {
         chat.clearError()
         setTarget(undefined)
-        toast('Chat settled', { action: { label: 'View chat', onClick: () => navigate(threadRoute({ botId: bot.id, threadId: saved.id })) } })
+        toast('Chat archived', { action: { label: 'View chat', onClick: () => navigate(threadRoute({ botId: bot.id, threadId: saved.id })) } })
       },
       onError: error => toast.error(plainError(error.message)),
     })} />
@@ -348,7 +348,7 @@ function ThreadView({ tasks, covered, thread, fetchedAt, bot, asks, actions, flo
   return <ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly ? undefined : onCardReply}><ChatFrame live={busy} covered={covered} bot={bot} thread={thread} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{thread.id === bot.id && feedback}{thread.root || thread.parentId ? busy && <div className="flex min-w-0 items-center gap-2 border-t border-hair px-4 py-3 text-caption text-body">
       {codingTask && <><Orb state="working" size={16} /><span role="status" className="shimmer truncate">Working</span></>}
       <Button variant="action" className="ml-auto" onClick={stopAll}>Stop task</Button>
-    </div> : thread.readOnly ? <ContinueBar thread={thread} /> : <Composer covered={covered} bot={bot} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} settle={settle} placeholder={placeholder} replyTo={thread.id !== bot.id ? shownTitle(thread.title) : undefined} members={thread.members} onSend={send} onStop={stopAll} />}</>}>
+    </div> : thread.readOnly ? <ContinueBar thread={thread} /> : <Composer covered={covered} bot={bot} threadId={thread.id} busy={busy} quiet={!chat.messages.length} attachments={attachments} archive={archive} placeholder={placeholder} replyTo={thread.id !== bot.id ? shownTitle(thread.title) : undefined} members={thread.members} onSend={send} onStop={stopAll} />}</>}>
     {codingTask ? null : rows.length ? <>
       {thread.id === bot.id && <><Welcome bot={bot} /><Day iso={thread.updatedAt} /></>}
       <Rows id={thread.id} entries={rows.flatMap((row, at) => {

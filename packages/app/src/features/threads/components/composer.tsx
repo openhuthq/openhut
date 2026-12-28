@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { CornerDownLeftIcon, Attachment01Icon, Cancel01Icon, Mic01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { CornerDownLeftIcon, Archive02Icon, Attachment01Icon, Cancel01Icon, Mic01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Feedback } from '@/components/feedback'
@@ -31,7 +31,7 @@ export function ComposerSkeleton() {
   return <div className={DOCK}><div className={cn(BOX, 'h-[114.5px]')} /></div>
 }
 
-export function Composer({ covered = false, bot, threadId, draftKey = threadId, busy, quiet, attachments, settle, placeholder, replyTo, members = [], onSend, onStop }: { covered?: boolean; bot: Bot; threadId: string; draftKey?: string; busy: boolean; quiet: boolean; attachments: Attachments; settle?: ReactNode; placeholder?: string; replyTo?: string; members?: string[]; onSend: (text: string, people: string[], typed: string) => void; onStop: () => void }) {
+export function Composer({ covered = false, bot, threadId, draftKey = threadId, busy, quiet, attachments, archive, placeholder, replyTo, members = [], onSend, onStop }: { covered?: boolean; bot: Bot; threadId: string; draftKey?: string; busy: boolean; quiet: boolean; attachments: Attachments; archive?: ReactNode; placeholder?: string; replyTo?: string; members?: string[]; onSend: (text: string, people: string[], typed: string) => void; onStop: () => void }) {
   const touch = useMedia(TOUCH)
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
@@ -129,7 +129,7 @@ export function Composer({ covered = false, bot, threadId, draftKey = threadId, 
       </div>
       <div className="flex items-center gap-1">
         <Button size="icon" variant="ghost" aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>
-        {settle}
+        {archive}
         <span className="ml-auto flex items-center gap-2"><PresenceFaces bot={bot} threadId={threadId} members={members} />
           {waveform && <Tooltip label="Cancel (Esc)"><Button size="icon" variant="ghost" aria-label="Cancel recording" onClick={voice.cancel}><I icon={Cancel01Icon} size={16} /></Button></Tooltip>}
           {dictation && !listening && <Tooltip label="Dictate ⌥Space"><Button size="icon" variant="ghost" aria-label="Dictate" disabled={!ready} onPointerDown={() => { typed.current = document.activeElement === box.current }} onClick={() => void voice.start()}><I icon={Mic01Icon} size={16} /></Button></Tooltip>}
@@ -206,15 +206,15 @@ function NotReady({ bot }: { bot: Bot }) {
   return <Alert variant="warning" className="mx-auto mb-2 max-w-[720px]" role="status" title={bot.healthDetail || undefined}><AlertDescription><b>{bot.name} isn’t ready.</b> {reason} {state === 'no_seat' && <a href="/settings/models">Open Settings › AI Providers</a>}</AlertDescription></Alert>
 }
 
-export function SettleChat({ disabled, onSettle }: { disabled: boolean; onSettle: () => void }) {
+export function ArchiveChat({ disabled, onArchive }: { disabled: boolean; onArchive: () => void }) {
   // Permission and history can mount the button under a stationary mouse.
   const [hover, setHover] = useState(false)
-  return <Tooltip label="Settle chat" hover={hover && !disabled}>
-    <Button type="button" size="icon" variant="ghost" aria-label="Settle chat" disabled={disabled} onClick={onSettle}
+  return <Tooltip label="Archive chat" hover={hover && !disabled}>
+    <Button type="button" size="icon" variant="ghost" aria-label="Archive chat" disabled={disabled} onClick={onArchive}
       className={hover ? undefined : 'hover:bg-transparent hover:text-mute'}
       onMouseMove={event => { if (event.movementX || event.movementY) setHover(true) }}
       onMouseLeave={() => setHover(false)}>
-      <I icon={Tick02Icon} size={16} />
+      <I icon={Archive02Icon} size={16} />
     </Button>
   </Tooltip>
 }

@@ -33,6 +33,14 @@ import { Chat, ChatMarkdown, ChatParts, FILE_PREFIX, FilePane, HeadIcon, TABLE_P
 import { WebhooksDialog } from '@/features/webhooks'
 
 
+const taskParts = { Artifact: ArtifactCardLink, ArtifactName }
+
+export function WorkTask({ bot, threadId, onClose }: { bot: Bot; threadId: string; onClose: () => void }) {
+  return <ErrorBoundary onBack={onClose}><NotesMarkdown value={ChatMarkdown}><ChatParts value={taskParts}>
+    <ThreadPane bot={bot} threadId={threadId} asks={ASKS} covered={false} onClose={onClose} />
+  </ChatParts></NotesMarkdown></ErrorBoundary>
+}
+
 const LAST_THREAD = new Map<string, string>()
 const LAST_ARTIFACT = new Map<string, string>()
 
@@ -119,7 +127,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const computerMounted = artifactPane.mounted && shownArtifact === COMPUTER_PANE
   const [table, keepTable] = useState<OpenTable>()
   useEffect(() => { if (!artifactPane.mounted || !shownArtifact?.startsWith(TABLE_PREFIX)) keepTable(undefined) }, [artifactPane.mounted, shownArtifact])
-  const parts = useMemo(() => ({ Artifact: ArtifactCardLink, ArtifactName, keepTable }), [])
+  const parts = useMemo(() => ({ ...taskParts, keepTable }), [])
   if (away) return <Redirect to={away} />
   if (!bot.data) return <div className="flex min-w-0 flex-1 phone:flex-col">
     {phone && <PhoneHeader back label="Bot" title="Bot" onClose={back} />}

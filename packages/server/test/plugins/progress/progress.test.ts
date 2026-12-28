@@ -115,7 +115,7 @@ test('a PR that disappears puts its thread in needs you and wakes Main; 403 stop
   assert.deepEqual(await threadService.unanswered({ threadId: gone.id, botId: 'ag_progone1' }), [])
 })
 
-test('a bot\'s main chat holds its own progress: the checklist shows in its view and on the Work board, never as a second chat, and the next work replaces finished work', async () => {
+test('a bot\'s main chat holds its own progress: the checklist shows in its view and the progress API, never as a second chat, and the next work replaces finished work', async () => {
   await db.insertInto('agent').values({ id: 'ag_progmain', name: 'Builder', owner_id: 'usr_prown', shared: false, instructions: '#', model: 'sonnet', net: 151, channel_key: seal('m'.repeat(48)) }).execute()
   const main = { bot: { id: 'ag_progmain' }, origin: { platform: 'api_server', chat_id: 'ag_progmain' } }
   assert.equal(await update({ title: 'Ship the login fix', steps: [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }] }, main), '"Ship the login fix" is Working.')

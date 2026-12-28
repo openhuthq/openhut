@@ -121,3 +121,25 @@ test('exit copies have no active identifiers or field values, Work errors stay i
     await vite.close()
   }
 })
+
+test('Work cards and paused task links open dialogs on the filtered board', async () => {
+  const root = new URL('../../', import.meta.url).pathname
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const client = new QueryClient()
+  try {
+    const { BoardView } = await vite.ssrLoadModule('/src/features/work/board.tsx')
+    const data = ['working', 'blocked'].map(state => ({
+      id: 'th_' + state, agentId: 'ag_1', title: state, updatedAt: new Date().toISOString(), progress: { state, steps: [], links: [] },
+    }))
+    const board = createElement(BoardView, {
+      work: { data }, roster: { data: [{ id: 'ag_1', name: 'Support', instructions: '' }] },
+      filter: { status: ['working', 'blocked'], agent: ['ag_1'] },
+    })
+    const html = renderToStaticMarkup(createElement(QueryClientProvider, { client }, board))
+    for (const task of data) assert.ok(html.includes('href="/work?status=working,blocked&amp;agent=ag_1&amp;task=' + task.id + '" aria-haspopup="dialog"'))
+    assert.doesNotMatch(html, /href="\/bots\//)
+  } finally {
+    client.clear()
+    await vite.close()
+  }
+})

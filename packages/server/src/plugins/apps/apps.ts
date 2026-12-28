@@ -118,6 +118,18 @@ export async function requestPublish(bot: string, artifact: string, version: num
   return `Private preview: ${base}/bots/${bot}/a/${artifact}\nAn admin can review and publish it at ${base}/work?open=team-apps&id=${id}`
 }
 
+export async function botApps(bot: string) {
+  const row = await hosting()
+  const base = row && (JSON.parse(unseal(row.config)) as Saved).base
+  const apps = await db.selectFrom('team_app').select(['title', 'slug', 'live', 'version']).where('bot', '=', bot).orderBy('title').execute()
+  return apps.map(({ title, slug, live, version }) => ({
+    title,
+    draftVersion: version,
+    liveVersion: live,
+    url: live && base ? 'https://' + slug + '.' + base : null,
+  }))
+}
+
 export async function listApps() {
   const row = await hosting()
   const base = row ? (JSON.parse(unseal(row.config)) as Saved).base : null

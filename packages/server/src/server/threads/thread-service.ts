@@ -599,7 +599,7 @@ export const threadService = {
     const changed = () => new HttpError(409, 'The chat changed. Check the latest messages and try again.')
     const snapshot = await threadService.get({ actor, id, includeTasks: true })
     if (snapshot.messages.at(-1)?.id !== lastMessageId) throw changed()
-    if ((await waitingOn()).asks.has(id)) throw new HttpError(409, 'Answer the open requests before settling this chat.')
+    if ((await waitingOn()).asks.has(id)) throw new HttpError(409, 'Answer the open requests before archiving this chat.')
     const first = snapshot.messages.find(message => message.role === 'user' && !metaOf(message).via)
     const named = titleOf({ text: first ? textOf(first) : '', names: await namesNear() })
     const title = named === NEW_THREAD ? (first && filesOf(first)[0]?.filename) || bot.name : named
@@ -610,7 +610,7 @@ export const threadService = {
     await db.transaction().execute(async trx => {
       const children = await trx.selectFrom('delegation').select(['thread_id', 'status']).where('parent_id', 'in', [id, ...linked]).forUpdate().execute()
       const busy = () => turns.current(id) || linked.some(task => turns.current(task)) || snapshot.tasks?.some(task => task.activeWork) || children.some(row => row.status === 'working' || turns.current(row.thread_id))
-      if (busy() || mainTurns.open(said, id).length) throw new HttpError(409, 'Wait for the running work to finish before settling this chat.')
+      if (busy() || mainTurns.open(said, id).length) throw new HttpError(409, 'Wait for the running work to finish before archiving this chat.')
       const moved = await trx.updateTable('message').set(eb => ({
         thread_id: archived, session: eb.case().when('session', '=', id).then(archived).else(eb.ref('session')).end(),
       })).where('thread_id', '=', id).returning('id').execute()
