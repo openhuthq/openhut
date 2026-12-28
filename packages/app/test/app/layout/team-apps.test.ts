@@ -73,6 +73,37 @@ test('a picked bot shows at once, and goes back with the server’s reason when 
   }
 })
 
+test('deleting uses the confirmed revision and only removes the app after success', async (t) => {
+  const root = new URL('../../../', import.meta.url).pathname
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  try {
+    const { deletingApp } = await vite.ssrLoadModule('/src/db/team-apps.ts')
+    const { client } = await vite.ssrLoadModule('/src/db/client.ts')
+    const app = { id: 'app_1', artifact: 'art_1', release: 'rev_1' }
+    const other = { id: 'app_2' }
+    const list = ['team-apps']
+    client.setQueryData(list, { base: null, apps: [app, other] })
+    client.setQueryData(['artifacts', app.artifact], { id: app.artifact })
+    const answers = [
+      Response.json({ error: { type: 'invalid_request_error', message: 'Try again.' } }, { status: 424 }),
+      Response.json({ id: app.id, object: 'team_app', deleted: true }),
+    ]
+    t.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
+      assert.deepEqual([init.method, path, init.body], ['DELETE', '/api/team-apps/app_1', '{"release":"rev_1"}'])
+      return answers.shift()
+    })
+    const remove = new MutationObserver(client, deletingApp)
+    await assert.rejects(remove.mutate(app), /Try again/)
+    assert.deepEqual(client.getQueryData(list).apps, [app, other])
+    await remove.mutate(app)
+    assert.deepEqual(client.getQueryData(list).apps, [other])
+    assert.equal(client.getQueryData(['artifacts', app.artifact]), undefined)
+    client.clear()
+  } finally {
+    await vite.close()
+  }
+})
+
 test('code a person pushed says how many files and who pushed them', async () => {
   const root = new URL('../../../', import.meta.url).pathname
   const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })

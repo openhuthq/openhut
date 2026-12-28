@@ -253,6 +253,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   const invited = await shared()
   assert.equal(invited.apps[0].id, id)
   assert.equal(invited.apps[0].live, 1)
+  assert.equal(invited.apps[0].release, undefined)
   assert.equal(invited.apps[0].resources, undefined)
   assert.equal(invited.apps[0].viewers, undefined)
   assert.equal((await call('/' + id, undefined, 'sam')).statusCode, 403)
@@ -356,5 +357,29 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   const blank = await make({ title: '\u3164', files: [{ path: 'index.html', text: '<h1>Blank</h1>' }] })
   assert.ok(!(await tools.callTool({ name: 'request_publish', arguments: { artifact: blank, ver: 1 } })).isError)
   assert.equal((await db.selectFrom('team_app').select('title').where('artifact', '=', blank).executeTakeFirstOrThrow()).title, 'Team app')
+  const remove = (release: string, who = 'maya') => server.inject({
+    url: '/api/team-apps/' + id, method: 'DELETE', headers: { cookie: 'openhut_session=tok-' + who }, payload: { release },
+  })
+  assert.equal((await call(path, await read())).statusCode, 200)
+  const latest = (await call('/')).json().apps.find((app: { id: string }) => app.id === id).release
+  assert.equal((await remove(latest, 'sam')).statusCode, 403)
+  assert.equal((await remove(final.release)).statusCode, 409)
+  await db.updateTable('team_app').set({ lease: 'git_busy', locked_until: new Date(Date.now() + 60000) }).where('id', '=', id).execute()
+  assert.equal((await remove(latest)).statusCode, 409)
+  await db.updateTable('team_app').set({ lease: null, locked_until: null }).where('id', '=', id).execute()
+  denyUpload = true
+  assert.equal((await remove(latest)).statusCode, 424)
+  assert.doesNotMatch(uploads.at(-1)!, /Offline/)
+  assert.equal((await call('/' + id)).json().live, 2)
+  denyUpload = false
+  assert.deepEqual((await remove(latest)).json(), { id, object: 'team_app', deleted: true })
+  assert.match(uploads.at(-1)!, /Offline/)
+  assert.equal((await call('/' + id)).statusCode, 404)
+  assert.equal(await db.selectFrom('artifact').select('id').where('id', '=', artifact).executeTakeFirst(), undefined)
+  const remaining = (await call('/')).json().apps
+  assert.deepEqual(remaining.map((app: { artifact: string }) => app.artifact), [blank])
+  await db.deleteFrom('app_hosting').execute()
+  assert.equal((await server.inject({ url: '/api/team-apps/' + remaining[0].id, method: 'DELETE', headers: { cookie: 'openhut_session=tok-maya' }, payload: { release: remaining[0].release } })).statusCode, 200)
+  assert.deepEqual(await lookup(), [])
   t.diagnostic('Access pending → offline until the saved approval can resume. Member → 403. Stale approval → 409. Two versions, one D1, then offline.')
 })

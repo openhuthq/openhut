@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { ArrowUpRight01Icon, CircleArrowUp02Icon, CloudOffIcon, Message01Icon, PencilEdit02Icon, Robot02Icon, SquareLock02Icon, UnavailableIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpRight01Icon, CircleArrowUp02Icon, CloudOffIcon, Delete02Icon, MoreHorizontalIcon, PencilEdit02Icon, Robot02Icon, SquareLock02Icon, UnavailableIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { appState } from '@openhut/common/team-app.ts'
 import { hasParentEntry } from '@/app/routes'
 import { AppsEmpty } from '@/app/routes/apps-empty'
 import { Face } from '@/components/bot-face'
+import { ConfirmDialog } from '@/components/confirm-button'
 import { LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
 import { PhoneNav } from '@/components/phone-nav'
@@ -13,7 +14,7 @@ import { PhoneHeader } from '@/components/push-list'
 import { DOCK_FROM } from '@/components/split-panel'
 import { AppIcon, AppNote, AppTitle, connectCloudflare, manageApp, ManageApp, useAppBy } from '@/components/team-app-card'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSubmenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { I } from '@/components/ui/icon'
 import { DesktopNav, PageHeader } from '@/components/ui/page-header'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -21,17 +22,17 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { artifactPath, askPath } from '@/config/paths'
 import { useBots } from '@/db/bots'
 import { useIsAdmin, useMe, useOwner } from '@/db/people'
-import { assigning, useTeamApps, type TeamApp } from '@/db/team-apps'
+import { assigning, deletingApp, useTeamApps, type TeamApp } from '@/db/team-apps'
 import { RunningApp } from '@/features/artifacts'
 import { usePhoneBack } from '@/lib/layout'
-import { PHONE, TOUCH, useMedia } from '@/lib/media'
+import { PHONE, useMedia } from '@/lib/media'
 import { navigate } from '@/lib/router'
 import { useScrollMemory } from '@/lib/scroll-memory'
 import { cn } from '@/lib/utils'
 
 const backToApps = () => hasParentEntry(history.state?.from, '/apps') ? history.back() : navigate('/apps', true)
 
-function askForChange({ bot, artifact }: TeamApp) {
+function editApp({ bot, artifact }: TeamApp) {
   history.replaceState({ ...history.state, asked: true }, '')
   const width = document.querySelector('[data-page]')?.clientWidth ?? 0
   if (artifact && innerWidth > 900 && width >= DOCK_FROM) return navigate(artifactPath({ botId: bot, threadId: bot, artifactId: artifact }))
@@ -46,6 +47,8 @@ export function AppsPage({ appId }: { appId?: string }) {
   const admin = useIsAdmin()
   const phone = useMedia(PHONE)
   const back = usePhoneBack()
+  const [deleting, setDeleting] = useState<TeamApp>()
+  const remove = useMutation(deletingApp)
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   useScrollMemory({ key: 'apps', element: scroller })
   const shown = useRef(appId)
@@ -81,9 +84,15 @@ export function AppsPage({ appId }: { appId?: string }) {
       {empty ? known && bots && <AppsEmpty bots={bots} admin={admin} connected={!!base} />
         : <div aria-busy={apps.isPending} className="mx-auto grid w-full max-w-[820px] shrink-0 grid-cols-[repeat(auto-fill,minmax(160px,1fr))] items-start gap-2 px-6 pb-16 phone:px-2">
           {apps.isPending && [0, 1, 2, 3].map((each) => <span key={each} className="flex animate-late flex-col items-center gap-4 pt-4 pb-12"><Skeleton className="size-18 rounded-2xl" /><Skeleton className="h-3 w-24" /></span>)}
-          {list.map((each) => <AppTile key={each.id} app={each} admin={admin} base={base} />)}
+          {list.map((each) => <AppTile key={each.id} app={each} admin={admin} base={base} onDelete={setDeleting} />)}
         </div>}
     </div>
+    {deleting && <ConfirmDialog open onOpenChange={(open) => { if (!open) setDeleting(undefined) }}
+      question={`Delete ${deleting.title}?`}
+      detail={deleting.live
+        ? 'This permanently deletes the app and its drafts from OpenHut. Its link stops working for everyone. Code and data in Cloudflare stay there.'
+        : 'This removes the app from OpenHut for everyone. You can’t undo this.'}
+      action="Delete" onConfirm={() => remove.mutateAsync(deleting)} />}
   </section>
 }
 
@@ -128,31 +137,27 @@ function ConnectCard() {
   </div>
 }
 
-function AppTile({ app, admin, base }: { app: TeamApp; admin: boolean; base?: string | null }) {
+function AppTile({ app, admin, base, onDelete }: { app: TeamApp; admin: boolean; base?: string | null; onDelete: (app: TeamApp) => void }) {
   const { url, update, status } = appState(app, base)
   const by = useAppBy(app, 26)
   const assign = useAssignLabel(app)
   const deployed = app.version > 0
-  const ask = deployed && by?.bot
+  const edit = deployed && by?.bot
   const access = url && admin
-  const touch = useMedia(TOUCH)
+  const canDelete = admin && !!app.release
   const who = by && (by.bot ? `${by.name} looks after this app` : `${by.name} owns this app`)
   const link = { href: deployed ? url ?? `/apps/${app.id}` : undefined, target: url && '_blank', rel: url && 'noopener noreferrer' }
   const manage = () => navigate(manageApp('/apps', app.id), true)
   const face = <span className="grid size-7.5 place-items-center rounded-full bg-canvas">{by?.face ?? <I icon={Robot02Icon} size={18} />}</span>
-  return <div className={cn('group/tile relative flex min-w-0 flex-col items-center rounded-xl px-2 pt-4 pb-2 text-center select-none', deployed && 'transition-colors hover:bg-hover has-data-popup-open:bg-hover')}>
+  return <div className={cn('relative flex min-w-0 flex-col items-center rounded-xl px-2 pt-4 pb-2 text-center select-none', deployed && 'transition-colors hover:bg-hover has-data-popup-open:bg-hover')}>
     <div className="relative">
       <AppIcon app={app} className={cn('size-18 rounded-2xl text-2xl', !deployed && 'opacity-50')} />
       <span className="absolute -right-2.5 -bottom-2.5 z-1 flex phone:-right-4 phone:-bottom-4">
-        {assign || access || (ask && touch) ? <DropdownMenu>
-          <Tooltip side="right" label={who ?? 'Assign a bot'}><DropdownMenuTrigger render={<Button variant="ghost" size="icon" round />} aria-label={[who ?? 'No bot looks after this app', app.title, assign ?? 'More'].join('. ')}>{face}</DropdownMenuTrigger></Tooltip>
+        {assign ? <DropdownMenu>
+          <Tooltip side="right" label={who ?? 'Assign a bot'}><DropdownMenuTrigger render={<Button variant="ghost" size="icon" round />} aria-label={[who ?? 'No bot looks after this app', app.title, assign].join('. ')}>{face}</DropdownMenuTrigger></Tooltip>
           <DropdownMenuContent aria-label={app.title} align="center">
-            {ask && touch && <DropdownMenuItem onClick={() => askForChange(app)}><I icon={Message01Icon} size={20} />Ask for a change</DropdownMenuItem>}
-            {ask && touch && (assign || access) && <DropdownMenuSeparator />}
-            {assign && <DropdownMenuLabel>{assign}</DropdownMenuLabel>}
-            {assign && <BotChoices app={app} />}
-            {assign && access && <DropdownMenuSeparator />}
-            {access && <DropdownMenuItem onClick={manage}><I icon={SquareLock02Icon} size={20} />{update ? 'Review update' : 'Access'}</DropdownMenuItem>}
+            <DropdownMenuLabel>{assign}</DropdownMenuLabel>
+            <BotChoices app={app} />
           </DropdownMenuContent>
         </DropdownMenu> : who && <Tooltip side="right" label={who}><a {...link} tabIndex={-1} aria-hidden draggable={false} className="p-px">{face}</a></Tooltip>}
       </span>
@@ -164,7 +169,18 @@ function AppTile({ app, admin, base }: { app: TeamApp; admin: boolean; base?: st
     </a>
     {!url && <span className="mt-0.5 flex h-5 items-center gap-1 text-caption text-mute"><I icon={deployed ? PencilEdit02Icon : CloudOffIcon} size={14} />{status}</span>}
     {access && update && <Button variant="quiet" className="z-1 mt-0.5" aria-label={`Update ready for ${app.title}. Review it`} onClick={manage}><I icon={CircleArrowUp02Icon} size={14} />Update ready</Button>}
-    {ask && !touch && <Button variant="secondary" size="sm" className="z-1 mt-2 opacity-0 group-hover/tile:opacity-100 group-has-focus-visible/tile:opacity-100 group-has-data-popup-open/tile:opacity-100" title={`Ask ${ask.name} for a change`} aria-label={`Ask ${ask.name} for a change to ${app.title}`} onClick={() => askForChange(app)}>Ask</Button>}
+    {(edit || assign || access || canDelete) && <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" round className="absolute top-2 left-1/2 z-1 ml-10 phone:ml-9" />} aria-label={`More options for ${app.title}`} title="More">
+        <I icon={MoreHorizontalIcon} size={18} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent aria-label={app.title} align="end">
+        {edit && <DropdownMenuItem onClick={() => editApp(app)}><I icon={PencilEdit02Icon} />Edit</DropdownMenuItem>}
+        {assign && <DropdownMenuSubmenu label={assign} icon={<I icon={Robot02Icon} />}><BotChoices app={app} /></DropdownMenuSubmenu>}
+        {access && <DropdownMenuItem onClick={manage}><I icon={SquareLock02Icon} />{update ? 'Review update' : 'Access'}</DropdownMenuItem>}
+        {canDelete && (edit || assign || access) && <DropdownMenuSeparator />}
+        {canDelete && <DropdownMenuItem variant="destructive" onClick={() => onDelete(app)}><I icon={Delete02Icon} />Delete…</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>}
   </div>
 }
 
@@ -177,7 +193,7 @@ function OpenApp({ app, artifactId, bot, url }: { app: TeamApp; artifactId: stri
     <title>{`${app.title} · OpenHut`}</title>
     <AppBar title={<><AppTitle app={app} as="h1" />{!phone && live && <span className="@max-[640px]:hidden">{live}</span>}</>}
       actions={<>
-        {bot && <Button variant="secondary" size="sm" autoFocus={picked || !!history.state?.asked} onClick={() => askForChange(app)} aria-label={`Ask ${bot.name} for a change`}><Face bot={bot} size={18} state="idle" still /><span className="underline-offset-4 in-focus-visible:underline">Ask<span className="@max-[560px]:hidden"> for a change</span></span></Button>}
+        {bot && <Button variant="secondary" size="sm" autoFocus={picked || !!history.state?.asked} onClick={() => editApp(app)} aria-label={`Edit with ${bot.name}`}><Face bot={bot} size={18} state="idle" still /><span className="underline-offset-4 in-focus-visible:underline">Edit</span></Button>}
         {!app.bot && assign && <DropdownMenu>
           <DropdownMenuTrigger autoFocus={picked} render={<Button variant="secondary" size="sm" />} aria-label={assign}><span>Assign<span className="@max-[560px]:hidden"> a bot</span></span></DropdownMenuTrigger>
           <DropdownMenuContent aria-label={assign} align="end"><BotChoices app={app} onPick={() => setPicked(true)} /></DropdownMenuContent>

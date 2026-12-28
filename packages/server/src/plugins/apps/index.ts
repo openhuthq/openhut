@@ -5,7 +5,7 @@ import { definePlugin, defineTool } from '../../core/plugin.ts'
 import { sitePath } from '../../server/platform/address.ts'
 import { defineController, securityAccess } from '../../server/platform/security-access.ts'
 import { finishHosting, startHosting } from '../connections/cloudflare.ts'
-import { APP_NAME, assignBot, botApps, choices, connect, createApp, deployCommit, listApps, publish, publishStatus, requestPublish, review, setSignIn, signInWays, startRenewal, summary, writeKey } from './apps.ts'
+import { APP_NAME, assignBot, botApps, choices, connect, createApp, deleteApp, deployCommit, listApps, publish, publishStatus, requestPublish, review, setSignIn, signInWays, startRenewal, summary, writeKey } from './apps.ts'
 
 const id = z.string().regex(/^app_[a-z0-9]{8}$/)
 const params = z.object({ id })
@@ -13,7 +13,7 @@ const draft = z.union([id, z.literal('')])
 const ticket = z.string().startsWith('zones_').max(100)
 const config = { security: securityAccess.admin() }
 const member = { security: securityAccess.member() }
-const release = z.object({ release: z.string().max(100), host: z.hostname() })
+const release = z.object({ release: z.string().min(1).max(100), host: z.hostname() })
 
 export const appsController = defineController(async (app) => {
   app.addHook('onSend', async (_, reply) => {
@@ -47,6 +47,9 @@ export const appsController = defineController(async (app) => {
   app.get('/sign-in', { config }, () => signInWays())
   app.get('/:id/status', { config, schema: { params } }, (req) => publishStatus(req.params.id))
   app.get('/:id', { config, schema: { params } }, (req) => review(req.params.id))
+  app.delete('/:id', { config, schema: { params, body: release.pick({ release: true }).strict() } }, (req) =>
+    deleteApp({ actor: req.actor, id: req.params.id, release: req.body.release }),
+  )
   app.patch('/:id', { config: member, schema: { params, body: z.object({ bot: z.string().max(60).regex(/^(?:ag_[a-z0-9]+)?$/) }).strict() } }, (req) =>
     assignBot({ actor: req.actor, id: req.params.id, bot: req.body.bot }),
   )

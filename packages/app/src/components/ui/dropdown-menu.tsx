@@ -3,7 +3,7 @@ import { ContextMenu } from '@base-ui/react/context-menu'
 import { Menu } from '@base-ui/react/menu'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Icon } from '@/components/ui/icon'
-import { Tick02Icon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, ArrowRight01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { PHONE, TOUCH, useMedia } from '@/lib/media'
 import { usePath } from '@/lib/router'
@@ -21,11 +21,11 @@ export const PHONE_SHEET = {
   popup: 'phone:max-h-[min(78dvh,var(--available-height,78dvh))] phone:w-full phone:max-w-none phone:min-w-0 phone:origin-bottom phone:overflow-auto phone:rounded-t-[20px] phone:rounded-b-none phone:border-x-0 phone:border-b-0 phone:pb-[calc(12px+var(--safe-bottom)+var(--kb))] phone:shadow-[0_-10px_40px_oklch(0%_0_0/.2)] phone:animate-rise phone:data-ending-style:translate-y-full phone:data-ending-style:scale-100',
 }
 
-export function DropdownMenuContent({ className, side = 'bottom', align = 'start', sideOffset = 4, anchored: pinned = false, edge, children, ...props }: ComponentProps<typeof Menu.Popup> & Pick<ComponentProps<typeof Menu.Positioner>, 'align' | 'side' | 'sideOffset'> & { anchored?: boolean; edge?: number }) {
+export function DropdownMenuContent({ className, side = 'bottom', align = 'start', sideOffset = 4, anchored: pinned = false, submenu, edge, children, ...props }: ComponentProps<typeof Menu.Popup> & Pick<ComponentProps<typeof Menu.Positioner>, 'align' | 'side' | 'sideOffset'> & { anchored?: boolean; submenu?: boolean; edge?: number }) {
   const phone = useMedia(PHONE)
   const anchored = pinned || !phone
   return <Menu.Portal>
-    <Menu.Backdrop className={anchored ? 'fixed inset-0 z-50' : PHONE_SHEET.backdrop} />
+    {(!submenu || !anchored) && <Menu.Backdrop className={anchored ? 'fixed inset-0 z-50' : PHONE_SHEET.backdrop} />}
     <Menu.Positioner className={cn('z-50 outline-none', !anchored && PHONE_SHEET.positioner)} side={side} align={align} sideOffset={sideOffset} collisionPadding={anchored ? { ...CLEAR_STATUS_BAR, ...edge !== undefined && { left: edge, right: edge } } : 0}>
       <Menu.Popup data-moves={phone || undefined} className={cn(menuPopupClass, anchored ? 'min-w-[min(220px,var(--available-width))] phone:rounded-xl' : PHONE_SHEET.popup, className)} {...props}>
         {!anchored && <div aria-hidden className="flex justify-center pt-2 pb-1"><span className="h-1 w-9 rounded-full bg-mid" /></div>}
@@ -50,6 +50,26 @@ export const menuItemVariants = cva('flex shrink-0 cursor-default items-center r
 
 export function DropdownMenuItem({ className, variant, size, ...props }: ComponentProps<typeof Menu.Item> & VariantProps<typeof menuItemVariants>) {
   return <Menu.Item className={cn(menuItemVariants({ variant, size }), className)} {...props} />
+}
+
+export function DropdownMenuSubmenu({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  const phone = useMedia(PHONE)
+  const [open, setOpen] = useState(false)
+  return <Menu.SubmenuRoot open={open} onOpenChange={setOpen}>
+    <Menu.SubmenuTrigger openOnHover={false} className={cn(menuItemVariants(), 'data-popup-open:bg-tint')}>
+      <span className="flex flex-1 items-center gap-2">{icon}{label}</span>
+      <Icon icon={ArrowRight01Icon} size={14} className="pointer-coarse:order-first" />
+    </Menu.SubmenuTrigger>
+    <DropdownMenuContent aria-label={label} submenu side={phone ? 'bottom' : 'right'} sideOffset={6}>
+      {phone && <>
+        <DropdownMenuItem closeOnClick={false} onClick={() => setOpen(false)} aria-label="Back">
+          <span className="flex flex-1 items-center gap-2"><Icon icon={ArrowLeft01Icon} size={18} />{label}</span>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+      </>}
+      {children}
+    </DropdownMenuContent>
+  </Menu.SubmenuRoot>
 }
 
 export const MENU_TICK = <Icon icon={Tick02Icon} size={16} className="text-ink" />

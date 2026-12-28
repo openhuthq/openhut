@@ -1,5 +1,6 @@
 import { mutationOptions, useQuery } from '@tanstack/react-query'
 import * as z from 'zod/mini'
+import { Deleted } from '@openhut/common/api.ts'
 import { client } from '@/db/client'
 import { request } from '@/lib/api-client'
 import { notice } from '@/lib/toast'
@@ -14,7 +15,7 @@ export const app = {
 }
 const directory = z.object({
   base: z.nullable(z.string()),
-  apps: z.array(z.object({ ...app, artifact: z.optional(z.string()), slug: z.string(), icon: z.nullable(z.string()) })),
+  apps: z.array(z.object({ ...app, release: z.optional(z.string()), artifact: z.optional(z.string()), slug: z.string(), icon: z.nullable(z.string()) })),
 })
 const assigned = z.object({ id: z.string(), bot: z.string() })
 const KEY = ['team-apps']
@@ -31,6 +32,18 @@ export function useTeamApps(enabled = true) {
 
 type Directory = z.infer<typeof directory>
 export type TeamApp = Directory['apps'][number]
+
+export const deletingApp = mutationOptions({
+  networkMode: 'always',
+  mutationFn: ({ id, release }: TeamApp) => request({ schema: Deleted('team_app'), path: '/api/team-apps/' + id, method: 'DELETE', body: { release } }),
+  onSuccess: async ({ id }, { artifact }) => {
+    await client.cancelQueries({ queryKey: KEY })
+    client.setQueryData<Directory>(KEY, (data) => data && { ...data, apps: data.apps.filter((each) => each.id !== id) })
+    client.removeQueries({ queryKey: ['team-app', id] })
+    if (artifact) client.removeQueries({ queryKey: ['artifacts', artifact] })
+  },
+  onSettled: () => void client.invalidateQueries({ queryKey: KEY }),
+})
 
 export const assigning = ({ id, title }: TeamApp) => {
   const show = (bot: string) => client.setQueryData<Directory>(KEY, (data) => data && { ...data, apps: data.apps.map((each) => each.id === id ? { ...each, bot } : each) })

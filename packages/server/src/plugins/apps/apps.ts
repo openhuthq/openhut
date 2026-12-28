@@ -10,6 +10,7 @@ import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import { emit, log } from '../../server/platform/events.ts'
+import { deleted } from '../../server/platform/responses.ts'
 import { orgScope } from '../../server/platform/org-scope.ts'
 import { newId, newToken, seal, unseal } from '../../server/platform/secrets.ts'
 import { settings } from '../../server/platform/settings.ts'
@@ -210,7 +211,7 @@ export async function listApps(actor: Caller) {
     })
     return { base: apps.length ? base : null, apps }
   }
-  return { base, apps: (await query.execute()).map(shown) }
+  return { base, apps: (await query.select('release').execute()).map(shown) }
 }
 
 export async function review(id: string) {
@@ -297,14 +298,14 @@ export async function resumePublish(id: string) {
 
 const unlocked = (eb: ExpressionBuilder<Database, 'team_app'>) => eb.or([eb('lease', 'is', null), eb('locked_until', '<', new Date())])
 
-async function claim({ id, release }: { id: string; release?: string }) {
+async function claim({ id, release, exclusive }: { id: string; release?: string; exclusive?: boolean }) {
   const lease = newToken(release ? 'lock' : 'git')
   const app = await db
     .updateTable('team_app')
     .set({ lease, locked_until: sql<Date>`now() + interval '10 minutes'` })
     .where('id', '=', id)
     .where('release', '=', (eb) => (release ? eb.val(release) : eb.ref('release')))
-    .where((eb) => (release ? eb.or([unlocked(eb), eb('lease', 'like', 'git%')]) : unlocked(eb)))
+    .where((eb) => (release && !exclusive ? eb.or([unlocked(eb), eb('lease', 'like', 'git%')]) : unlocked(eb)))
     .returningAll()
     .executeTakeFirst()
   if (!app) return
@@ -528,6 +529,31 @@ export async function createApp({ actor, name }: { actor: Caller; name: string }
     .execute()
   emit({ name: 'app.created', actor, target: { type: 'team_app', id } })
   return { id, title }
+}
+
+export async function deleteApp({ actor, id, release }: { actor: Caller; id: string; release: string }) {
+  const claimed = await claim({ id, release, exclusive: true })
+  if (!claimed) throw new HttpError(409, 'This app changed or is busy. Refresh Apps and try again.')
+  const { app, resources, lease, free } = claimed
+  try {
+    if (resources.created) {
+      const config = await provider()
+      const worker = cloudflare(config).worker('oh-' + id.replace('_', '-'), app.slug + '.' + config.base)
+      await worker.close().catch(() => {
+        throw new HttpError(424, 'Cloudflare couldn’t take this app offline. Check the connection and try again.')
+      })
+    }
+    const cleanup = await db.transaction().execute(async (tx) => {
+      await tx.deleteFrom('team_app').where('id', '=', id).where('lease', '=', lease).returning('id').executeTakeFirstOrThrow()
+      if (app.artifact) return artifactService.drop({ tx, id: app.artifact, draft: app.version })
+    })
+    await cleanup?.()
+    emit({ name: 'app.deleted', actor, target: { type: 'team_app', id } })
+    return deleted({ id, object: 'team_app' })
+  } catch (error) {
+    await free()
+    throw error
+  }
 }
 
 export async function writeKey({ actor, id }: { actor: Caller; id: string }) {

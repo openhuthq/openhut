@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { extname } from 'node:path'
-import { sql, type ExpressionBuilder, type Selectable } from 'kysely'
+import { sql, type ExpressionBuilder, type Selectable, type Transaction } from 'kysely'
 import type { Artifact, ArtifactAccess, ArtifactCard, ArtifactKind, ArtifactVersion, ArtifactView, SharedArtifact, UpdateArtifact } from '@openhut/common/artifacts.ts'
 import { botService } from '../../server/bots/bot-service.ts'
 import { removal } from '../../server/bots/removal.ts'
@@ -262,9 +262,16 @@ export const artifactService = {
 
   async remove({ actor, id }: { actor: Caller; id: string }): Promise<void> {
     await managed({ actor, id })
-    const gone = await db.selectFrom('artifact_file').select('key').where('artifact_id', '=', id).execute()
-    await db.deleteFrom('artifact').where('id', '=', id).execute()
-    await forget(keysOf(gone))
+    const cleanup = await db.transaction().execute((tx) => artifactService.drop({ tx, id }))
+    await cleanup?.()
+  },
+
+  async drop({ tx, id, draft }: { tx: Transaction<Database>; id: string; draft?: number }) {
+    const row = await tx.selectFrom('artifact').select(['ver', 'access']).where('id', '=', id).forUpdate().executeTakeFirst()
+    if (!row || (draft !== undefined && (row.ver !== draft || row.access !== 'private'))) return
+    const gone = await tx.selectFrom('artifact_file').select('key').where('artifact_id', '=', id).execute()
+    await tx.deleteFrom('artifact').where('id', '=', id).execute()
+    return () => forget(keysOf(gone))
   },
 
   // Files saved before artifacts used the file store.
