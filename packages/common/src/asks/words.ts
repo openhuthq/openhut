@@ -18,6 +18,7 @@ function fieldsOf({ kind, title, input }: Asked): [string, unknown][] {
   const discord = input.kind === 'discord' || /\bon Discord\b/.test(title)
   switch (kind) {
     case 'add_secret': return [['Key name', input.name], ['Sent only to', list(input.hosts)]]
+    case 'add_app_key': return [['Key name', input.name]]
     case 'add_webhook': return [['Events', input.threads === 'each' ? 'Each one on its own' : 'Related ones together']]
     case 'add_connection': return connectionFields(input)
     case 'add_channel': case 'update_channel': return discord ? [['Channels', list(input.allowed)]] : [['Your Telegram ID', input.ownerAddress], ['Who can message it', whoCan(input)]]

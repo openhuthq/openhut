@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import { typeOf } from '../artifacts/service.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
+import { serverCode, type ServerCode } from './server-code.ts'
 
 const gateway = readFileSync(new URL('./gateway.js', import.meta.url), 'utf8')
 const closed = 'export default {fetch(){return new Response("Offline",{status:403})}}'
@@ -11,17 +12,19 @@ export const APP_MB = 5
 const FREE_DATABASES = 10
 
 export type AppFile = { path: string; body: Buffer }
-export type Release = { title: string; html: string; files?: AppFile[]; release: string; viewers: string[] }
+export type Release = { title: string; html: string; files?: AppFile[]; server?: string; release: string; viewers: string[] }
 export type Team = { name?: string; website?: string; ours: Set<string | undefined> }
 type Link = { host: string; access?: string; domain?: string; live?: boolean }
-export type Resources = { links?: Link[]; active?: string; members?: string[]; access?: string; database?: string; domain?: string; created?: boolean }
+export type Resources = { links?: Link[]; active?: string; members?: string[]; access?: string; database?: string; domain?: string; created?: boolean; server?: ServerCode }
 
 export class Rejected extends HttpError {
   readonly upstream: number
+  readonly code?: number
 
-  constructor(message: string, upstream: number) {
+  constructor(message: string, upstream: number, code?: number) {
     super(424, message)
     this.upstream = upstream
+    this.code = code
   }
 }
 
@@ -55,6 +58,7 @@ export function cloudflareApi(token: string) {
           (result.errors?.[0]?.code ?? 'unknown') +
           '). Check the account and token permissions.',
         response.status,
+        result.errors?.[0]?.code,
       )
     }
     return result.result
@@ -178,14 +182,14 @@ export function cloudflare(config: Hosting) {
       return { jwt, config: { run_worker_first: true, not_found_handling: 'none' } }
     }
 
-    async function upload(script: string, database?: string, files?: AppFile[]) {
+    async function upload(script: string, database?: string, files?: AppFile[], server?: object) {
       const form = new FormData()
       form.set(
         'metadata',
         JSON.stringify({
           main_module: 'index.js',
           compatibility_date: '2026-06-01',
-          bindings: [...(database ? [{ type: 'd1', name: 'DB', id: database }] : []), ...(files ? [{ type: 'assets', name: 'ASSETS' }] : [])],
+          bindings: [...(database ? [{ type: 'd1', name: 'DB', id: database }] : []), ...(files ? [{ type: 'assets', name: 'ASSETS' }] : []), ...(server ? [server] : [])],
           ...(files && { assets: await assets(files) }),
         }),
       )
@@ -211,8 +215,14 @@ export function cloudflare(config: Hosting) {
       throw new HttpError(409, `Cloudflare didn’t make a database for this app. A free Cloudflare account holds ${FREE_DATABASES}, and each app uses one. Delete one there or upgrade the account, then try again.`)
     }
 
-    async function deploy(resources: Resources, save: (state: Resources) => Promise<void>, { files, ...release }: Release, original = host) {
+    function code(resources: Resources, save: (state: Resources) => Promise<void>) {
+      const state = resources.server ??= { keys: [] }
+      return serverCode({ api, root, app: name, state, save: () => save(resources) })
+    }
+
+    async function deploy(resources: Resources, save: (state: Resources) => Promise<void>, { files, server, ...release }: Release, original = host) {
       const target = host
+      const attached = server === undefined ? undefined : await code(resources, save).deploy(server)
       const links = resources.links ??= []
       if (resources.access || resources.domain) {
         links.push({ host: original, access: resources.access, domain: resources.domain, live: !!resources.active })
@@ -246,7 +256,7 @@ export function cloudflare(config: Hosting) {
         const access = await api<{ id: string; aud: string }>(
           link.access ? appPath + '/' + link.access : appPath,
           link.access ? 'PUT' : 'POST',
-          { name: release.title, type: 'self_hosted', domain: host, session_duration: '1h', app_launcher_visible: false, policies: [policy] },
+          { name: release.title, type: 'self_hosted', domain: host, session_duration: '1h', app_launcher_visible: false, policies: [policy, ...(attached?.policies ?? [])] },
         )
         if (!access.id || !access.aud) throw new HttpError(424, 'Cloudflare Access did not confirm the application.')
         link.access = access.id
@@ -292,9 +302,10 @@ export function cloudflare(config: Hosting) {
         'CREATE TABLE IF NOT EXISTS grants (release TEXT PRIMARY KEY, viewers TEXT NOT NULL, expires INTEGER NOT NULL)',
       )
       await query(resources.database, 'DELETE FROM grants WHERE expires <= unixepoch()')
-      const settings = JSON.stringify({ ...release, ...(files && { html: null }), host, issuer, aud, aliases })
+      const settings = JSON.stringify({ ...release, ...(files && { html: null }), host, issuer, aud, aliases, bot: attached?.bot })
       await renew(resources.database, release.release, release.viewers)
-      await upload('const SETTINGS = ' + settings + '\n' + gateway, resources.database, files)
+      await upload('const SETTINGS = ' + settings + '\n' + gateway, resources.database, files, attached?.binding)
+      if (!attached && resources.server?.running) await code(resources, save).stop()
       if (await routesOff().then(ready, () => false)) {
         selected.live = true
         return true
@@ -303,7 +314,12 @@ export function cloudflare(config: Hosting) {
       return false
     }
 
-    return { deploy, ready, close: () => upload(closed) }
+    async function close(resources: Resources, save: (state: Resources) => Promise<void>) {
+      if (resources.created) await upload(closed)
+      if (resources.server) await code(resources, save).stop()
+    }
+
+    return { deploy, ready, close, code }
   }
   return { check, worker, renew, query }
 }

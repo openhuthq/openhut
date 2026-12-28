@@ -4,6 +4,7 @@ import * as z from 'zod/mini'
 import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { CopyButton } from '@/components/copy-button'
 import { ErrorNote } from '@/components/error-note'
+import { Field } from '@/components/ui/field'
 import { CloudflareSetup } from '@/features/connections'
 import { ICONS } from '@/components/icons'
 import { Glyph } from '@/components/glyph'
@@ -23,6 +24,7 @@ import { PhoneHeader } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
 import { personName } from '@/lib/format'
 import { useIsAdmin, useOwner, usePeople } from '@/db/people'
+import { formValues } from '@/lib/form'
 import { request, RequestError } from '@/lib/api-client'
 import { navigate, usePath, useSearch } from '@/lib/router'
 import { notice } from '@/lib/toast'
@@ -35,6 +37,8 @@ const review = z.object({
   release: z.string(),
   host: z.nullable(z.string()),
   html: z.string(),
+  server: z.nullable(z.string()),
+  keys: z.array(z.string()),
   publishing: z.optional(z.boolean()),
   suggested: z.optional(z.string()),
   publishingHost: z.optional(z.string()),
@@ -46,6 +50,7 @@ const review = z.object({
 })
 const result = z.union([z.object({ url: z.nullable(z.string()) }), z.object({ publishing: z.literal(true) })])
 type Draft = TeamApp & z.infer<typeof review>
+const keysSaved = z.object({ id: z.string(), keys: z.array(z.string()) })
 const signIn = z.object({ ways: z.array(z.string()) })
 const progress = z.object({ publishing: z.boolean(), published: z.nullable(z.string()) })
 const root = '/api/team-apps'
@@ -276,10 +281,11 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
             {!app.members.length ? <p className="m-0 text-mute">Apps open only for verified emails, and your team has none yet. Sign out, then sign in with an email code or Google.</p>
               : <Viewers members={app.members} value={viewers} onChange={setPicked} disabled={sending} />}
           </>}
+          {app.server !== null && app.host && <ServerCode id={app.id} title={app.title} keys={app.keys} disabled={sending} />}
           <Code {...app.code} files={app.files} pushed={app.pushed} reconnect={app.code.reconnect ? reconnect : undefined} />
           <div className="-mx-2.5 flex items-center justify-between phone:-mx-3">
-            <Review html={app.html} onRead={onRead} />
-            {app.live && <Unpublish title={app.title} viewers={app.pushed && !current ? [] : app.viewers} disabled={sending} onConfirm={() => send(null)}>{sending ? 'Unpublishing…' : 'Unpublish'}</Unpublish>}
+            <Review html={app.server === null ? app.html : app.server + '\n\n' + app.html} onRead={onRead} />
+            {app.live && <Unpublish title={app.title} keys={app.keys.length > 0} viewers={app.pushed && !current ? [] : app.viewers} disabled={sending} onConfirm={() => send(null)}>{sending ? 'Unpublishing…' : 'Unpublish'}</Unpublish>}
           </div>
         </div>
         <div className="sticky bottom-0 h-px bg-hair" />
@@ -318,12 +324,41 @@ function Review({ html, onRead }: { html: string; onRead: (open: boolean) => voi
   </Popover>
 }
 
-function Unpublish({ title, viewers, disabled, onConfirm, children }: { title: string; viewers: string[]; disabled: boolean; onConfirm: () => void; children: ReactNode }) {
+function ServerCode({ id, title, keys, disabled }: { id: string; title: string; keys: string[]; disabled: boolean }) {
+  const client = useQueryClient()
+  const [adding, setAdding] = useState(false)
+  const save = useMutation({
+    gcTime: 0,
+    mutationFn: ({ name, value }: { name: string; value: string }) => request({ schema: keysSaved, method: 'POST', path: `${root}/${id}/server-keys`, body: { name: name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_'), value } }),
+    onSuccess: ({ keys: saved }) => {
+      client.setQueryData<Draft>(['team-app', id], (data) => data && { ...data, keys: saved })
+      setAdding(false)
+    },
+  })
+  return <div className="grid min-w-0 gap-2">
+    <div className="flex min-w-0 items-center gap-1.5">
+      <span className="min-w-0 flex-1 font-medium">Works on its own</span>
+      <Button variant="ghost" size="sm" className="-mr-2.5 phone:-mr-3" disabled={disabled || save.isPending} aria-expanded={adding} aria-label={adding ? 'Close the key form' : `Add key to ${title}`} onClick={() => { setAdding(!adding); save.reset() }}>{adding ? 'Close' : 'Add key'}</Button>
+    </div>
+    <p className="m-0 text-caption text-mute">It can run when nobody has it open, contact any website and use its keys. Publish it only if you trust what it does.</p>
+    {keys.length > 0 && <p className="m-0 text-caption text-body wrap-anywhere">Keys: {keys.join(', ')}</p>}
+    {adding && <form className="grid gap-3" onSubmit={(event) => {
+      const value = formValues(event)
+      save.mutate({ name: value('name'), value: value('value') })
+    }}>
+      <Field label="Name">{(control) => <Input {...control} name="name" autoFocus required maxLength={40} autoComplete="off" autoCapitalize="characters" spellCheck={false} />}</Field>
+      <Field label="Key" error={save.error ? said(save.error) : undefined}>{(control) => <Input {...control} name="value" type="password" required maxLength={4000} autoComplete="off" />}</Field>
+      <Button type="submit" size="sm" variant="secondary" className="justify-self-end" disabled={save.isPending}>Save key</Button>
+    </form>}
+  </div>
+}
+
+function Unpublish({ title, keys, viewers, disabled, onConfirm, children }: { title: string; keys: boolean; viewers: string[]; disabled: boolean; onConfirm: () => void; children: ReactNode }) {
   const [asking, setAsking] = useState(false)
   const who = useWho()
   return <>
     <Button size="sm" variant="destructive-ghost" disabled={disabled} focusableWhenDisabled onClick={() => setAsking(true)}>{children}</Button>
-    <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Unpublish ${title}?`} detail={`It stops working right away for ${who(viewers)}. Its saved data stays.`} action="Unpublish" onConfirm={onConfirm} />
+    <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Unpublish ${title}?`} detail={`It stops working right away for ${who(viewers)}. Its saved data stays.${keys ? ' Its keys are deleted, so add them again if you publish it later.' : ''}`} action="Unpublish" onConfirm={onConfirm} />
   </>
 }
 

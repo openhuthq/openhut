@@ -11,6 +11,7 @@ const oauth = 'https://dash.cloudflare.com/oauth2/'
 const scopes =
   'zone.read dns.read access-org.read access-idp.read access-app.write access-app.read access-policy.write workers-scripts.admin d1.write d1.read offline_access'
 const gitScopes = 'artifacts.write artifacts.read'
+const botScopes = 'access-service-token.write'
 const signInScopes = 'access-org.write access-idp.write'
 const redirect = () => config.cloud ? broker.redirectUrl() : publicAddress() + '/api/team-apps/callback'
 const client = () => {
@@ -54,7 +55,8 @@ export const signInRegistered = () => registered(signInScopes)
 export const gitRegistered = () => registered(gitScopes).catch(() => undefined)
 
 async function hostingScopes() {
-  return (await gitRegistered()) !== false ? `${scopes} ${gitScopes}` : scopes
+  const [git, bots] = await Promise.all([gitRegistered(), registered(botScopes).catch(() => undefined)])
+  return [scopes, git !== false && gitScopes, bots && botScopes].filter(Boolean).join(' ')
 }
 
 async function registered(scope: string) {

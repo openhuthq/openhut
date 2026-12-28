@@ -29,10 +29,11 @@ test('publish_artifact points to the local design guide, served only on request'
   assert.match(readSkill({ name: 'openhut-artifacts/../DESIGN.md' }), /^No skill named/)
 })
 
-test('the skill for making apps names a design guide that opens, and says how to draw the icon', () => {
+test('the skill for making apps names guides for server code and design that open, and says how to draw the icon', () => {
   const skill = readSkill({ name: 'openhut-apps' }).split('## Tools')[0]!
-  const [, guide = ''] = /call read_skill with name "([^"]+)"/i.exec(skill) ?? []
-  assert.match(readSkill({ name: guide }), /^---\nversion/)
+  const [server = '', design = ''] = [...skill.matchAll(/call read_skill with name "([^"]+)"/gi)].map(([, name]) => readSkill({ name: name! }))
+  assert.match(server, /export class App extends DurableObject/)
+  assert.match(design, /^---\nversion/)
   assert.match(skill, /one solid colour.+No gradients/s)
 })
 

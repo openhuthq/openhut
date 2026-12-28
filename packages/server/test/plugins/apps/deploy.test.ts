@@ -45,6 +45,11 @@ let gitAllowed = true
 let registration = 'login'
 let full = false
 let live: { script: string; metadata: { bindings: { type: string }[]; assets?: { jwt: string; config: object } } } | undefined
+type ServerUpload = { source: string; metadata: { exports: object; bindings?: object[] } }
+const servers = new Map<string, { uploads: ServerUpload[]; keys: Map<string, string> }>()
+const botCalls: { url: string; headers: Headers; method?: string; body?: unknown }[] = []
+let tokensAllowed = true
+let broken = false
 let manifest: Record<string, { hash: string; size: number }> = {}
 
 const answer = (result: unknown) => Response.json({ success: true, result })
@@ -54,6 +59,26 @@ async function cloudflare(path: string, init?: RequestInit): Promise<Response> {
   const method = init?.method ?? 'GET'
   const leased = await db.selectFrom('team_app').select(['id', 'slug']).where('lease', 'is not', null).executeTakeFirst()
   const name = 'oh-' + leased?.id.replace('_', '-')
+  if (path === '/access/service_tokens') return tokensAllowed ? answer({ id: 'token', client_id: 'bot.access', client_secret: 'bot-secret' }) : refuse(403)
+  const at = path.match(/^\/workers\/scripts\/(oh-app-\w+-server)(?:(\/secrets)(?:\/(\w+))?)?$/)
+  if (at) {
+    const [, script, secrets, key] = at
+    const server = servers.get(script!) ?? { uploads: [], keys: new Map<string, string>() }
+    if (!secrets) {
+      const form = init!.body as FormData
+      if (broken) return refuse(400, 10021)
+      server.uploads.push({ source: await (form.get('_server.js') as Blob).text(), metadata: JSON.parse(form.get('metadata') as string) })
+      servers.set(script!, server)
+      return answer({})
+    }
+    if (!servers.has(script!)) return refuse(404, 10007)
+    if (method === 'DELETE') server.keys.delete(key!)
+    if (method === 'PUT') {
+      const { name, text } = JSON.parse(String(init!.body))
+      server.keys.set(name, text)
+    }
+    return answer([...server.keys.keys()].map((name) => ({ name })))
+  }
   if (path.startsWith('/access/apps')) {
     if (method === 'GET' && path.includes('?')) return answer([])
     if (method === 'GET') return answer({ domain: policies.get(path.slice('/access/apps/'.length)) })
@@ -114,6 +139,10 @@ before(async () => {
     if (url.pathname === '/oauth2/auth') return Response.redirect('https://app.example/callback?' + registration)
     if (url.hostname === waitingFor) return new Response('Waiting', { status: 403 })
     if (url.pathname.endsWith('/dns_records') && url.searchParams.get('name') === unavailable) return answer([{}])
+    if (url.pathname.startsWith('/api/app')) {
+      botCalls.push({ url: url.href, headers: new Headers(init?.headers), method: init?.method, body: init?.body })
+      return new Response('{"posts":[]}', { headers: url.pathname.endsWith('/away') ? {} : { 'X-OpenHut-App': '1' } })
+    }
     if (url.hostname.endsWith(org.base)) return Response.redirect(org.issuer + '/login')
     assert.equal(url.hostname, 'api.cloudflare.com')
     const path = url.href.split('/accounts/a')[1] ?? ''
@@ -420,6 +449,92 @@ test('an admin can give a legacy app a readable address without replacing its li
   const other = await as(sam).call('create_app', { name: 'Ops' })
   assert.equal(JSON.parse((await row(other.id)).resources).address, 'ops-2')
   assert.notEqual(other.git.address, git.address)
+})
+
+test('an app can run its own server code, hold keys and be used by its bot, and stops when it is taken offline', async () => {
+  await db.insertInto('agent').values({ id: 'ag_posts', name: 'Posts', owner_id: omar.id, shared: false, instructions: '#', model: 'sonnet', net: 122, channel_key: seal('k'.repeat(48)) }).execute()
+  await db.insertInto('agent').values({ id: 'ag_other', name: 'Other', owner_id: omar.id, shared: false, instructions: '#', model: 'sonnet', net: 123, channel_key: seal('k'.repeat(48)) }).execute()
+  const bot = await botTools('ag_posts')
+  const run = async (name: string, args: Record<string, unknown> = {}, from = bot) => {
+    const { content, isError } = await from.callTool({ name, arguments: args })
+    return { text: content[0]!.text, isError: !!isError }
+  }
+  const source = "import { DurableObject } from 'cloudflare:workers'\nexport class App extends DurableObject { fetch() { return new Response('hi') } }"
+  const send = async (files: { path: string; text: string }[]) => ({ id: (await run('publish_artifact', { title: 'Posts', files })).text.match(/art_\w+/)![0] })
+  const wrong = await send([{ path: 'index.html', text: '<title>Posts</title>' }, { path: '_server.js', text: 'export const nothing = 1' }])
+  assert.match((await run('request_publish', { artifact: wrong.id, ver: 1 })).text, /must export a class called App/)
+  const draft = await send([{ path: 'index.html', text: '<title>Posts</title>' }, { path: '_server.js', text: source }])
+  assert.equal((await run('request_publish', { artifact: draft.id, ver: 1 })).isError, false)
+  const { id } = await db.selectFrom('team_app').select('id').where('artifact', '=', draft.id).executeTakeFirstOrThrow()
+  const script = 'oh-' + id.replace('_', '-') + '-server'
+  type Review = { server: string | null; keys: string[]; release: string; host: string }
+  const review = () => as(admin).api<Review>({ path: '/api/team-apps/' + id })
+  const publish = async () => {
+    const { release, host } = await review()
+    await as(admin).api({ method: 'POST', path: `/api/team-apps/${id}/publish`, body: { release, host, viewers: [omar.email] } })
+    await settled(id)
+  }
+
+  const setKey = (who: Caller, name: string, value: string) => as(who).api({ method: 'POST', path: `/api/team-apps/${id}/server-keys`, body: { name, value } })
+  await assert.rejects(setKey(sam, 'X_KEY', 'v'), /owner or an admin/)
+  await assert.rejects(setKey(omar, 'x-key', 'v'), /capitals/)
+  await assert.rejects(setKey(omar, 'X_KEY', 'a\nb'), /one line/)
+  await setKey(omar, 'X_KEY', 'top-secret')
+  assert.match(servers.get(script)!.uploads.at(-1)!.source, /Offline/, 'a key can be saved before the code is approved, and the code doesn’t run yet')
+  assert.match((await run('call_app', { app: id, path: '/posts' })).text, /no live server code/)
+  assert.partialDeepStrictEqual(await review(), { server: source, keys: ['X_KEY'] })
+
+  await publish()
+  const server = servers.get(script)!
+  assert.equal(server.uploads.at(-1)!.source, source)
+  assert.deepEqual(server.uploads.at(-1)!.metadata.exports, { App: { type: 'durable-object', storage: 'sqlite' } })
+  assert.equal(server.keys.get('X_KEY'), 'top-secret')
+  assert.deepEqual(Object.keys(manifest), ['/index.html'], 'the server code is never a public file')
+  assert.doesNotMatch(live!.script, /top-secret|bot-secret|return new Response\('hi'\)/)
+  assert.partialDeepStrictEqual(live!.metadata.bindings.at(-1), { type: 'durable_object_namespace', name: 'APP', class_name: 'App', script_name: script })
+  assert.match(live!.script, /"bot":"bot.access"/)
+  const { resources } = await row(id)
+  assert.doesNotMatch(resources, /top-secret|bot-secret/, 'no key stays readable here')
+
+  const listed = JSON.parse((await run('list_team_apps')).text)
+  assert.partialDeepStrictEqual(listed, [{ id, keys: ['X_KEY'] }])
+  assert.deepEqual(await run('call_app', { app: id, method: 'POST', path: '/posts', body: { text: 'Hello' } }), { text: '200\n{"posts":[]}', isError: false })
+  const [sentCall] = botCalls.splice(0)
+  assert.deepEqual([sentCall!.url, sentCall!.method, sentCall!.body], ['https://posts.internal.example.com/api/app/posts', 'POST', '{"text":"Hello"}'])
+  assert.equal(sentCall!.headers.get('cf-access-client-secret'), 'bot-secret')
+  assert.match((await run('call_app', { app: id, path: '/away' })).text, /turned the bot away/)
+  assert.match((await run('call_app', { app: id, path: '/posts' }, await botTools('ag_other'))).text, /don’t look after that app/)
+  assert.equal((await run('call_app', { app: id, path: 'https://evil.example.com' })).isError, true)
+
+  await run('publish_artifact', { artifact: draft.id, ver: 1, files: [{ path: 'index.html', text: '<title>Posts</title>Two' }] })
+  assert.equal((await run('request_publish', { artifact: draft.id, ver: 2 })).isError, false)
+  broken = true
+  await assert.rejects(publish(), /couldn’t start _server.js/)
+  broken = false
+  await publish()
+  assert.equal(server.keys.get('X_KEY'), 'top-secret', 'an update keeps the keys')
+  const { release, host } = await review()
+  await as(admin).api({ method: 'POST', path: `/api/team-apps/${id}/unpublish`, body: { release, host } })
+  assert.match(server.uploads.at(-1)!.source, /Offline/)
+  assert.equal(server.keys.size, 0, 'offline means its keys are gone too')
+  assert.deepEqual((await review()).keys, [])
+  assert.match((await run('call_app', { app: id, path: '/posts' })).text, /no live server code/)
+
+  tokensAllowed = false
+  const { id: second, git } = await as(omar).call('create_app', { name: 'Reminders' })
+  const code = checkout(git)
+  const misplaced = code.push({ 'index.html': '<h1>Hi</h1>', '_server.js': source })
+  await assert.rejects(as(admin).call('deploy_app', { app: second, commit: misplaced }), /Put _server.js in dist/)
+  const commit = code.push({ ...site('Reminders'), 'dist/_server.js': source })
+  assert.equal((await as(admin).call('deploy_app', { app: second, commit })).status, 'live')
+  await settled(second)
+  assert.equal(servers.get('oh-' + second.replace('_', '-') + '-server')!.uploads.at(-1)!.source, source)
+  await as(omar).api({ method: 'PATCH', path: '/api/team-apps/' + second, body: { bot: 'ag_posts' } })
+  assert.match((await run('call_app', { app: second, path: '/' })).text, /reconnects Cloudflare/)
+  tokensAllowed = true
+  await as(admin).call('deploy_app', { app: second, commit: code.push({ 'dist/_server.js': undefined }) })
+  await settled(second)
+  assert.match(servers.get('oh-' + second.replace('_', '-') + '-server')!.uploads.at(-1)!.source, /Offline/, 'a version without server code stops the old one')
 })
 
 test('it says plainly when Cloudflare has no room, no Git or no connection', async () => {

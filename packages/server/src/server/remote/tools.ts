@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import * as z from 'zod'
 import { Feedback } from '@openhut/common/feedback.ts'
 import type { ArtifactView } from '@openhut/common/artifacts.ts'
@@ -62,10 +63,13 @@ const INSTRUCTIONS = Text.describe('The whole text, not a diff. To pass work to 
 const TALKS: McpTool['annotations'] = { destructiveHint: true, openWorldHint: true }
 const WAITS = 'Waits up to 45 seconds for the answer, and for bots it tags; if it’s still working, use read_thread later. When it needs the person, give them the link.'
 const READS: McpTool['annotations'] = { readOnlyHint: true }
+const SERVER_RULES = 'To act on a schedule, use an API key or call another site, add dist/_server.js, one bundled file (in Vite, put it in public/). ' + readFileSync(new URL('../../plugins/apps/SERVER.md', import.meta.url), 'utf8')
 const BUILD_RULES = [
   'Clone the Git address, sending the key as a header: git -c http.extraHeader="Authorization: Bearer <key>" clone <address>. Fetch and push the same way. Never save the key in the repo.',
   'Commit the source and what it builds to on main. The app is the dist folder (at most 200 files, 10 MB together), opened from dist/index.html. A page with no build step is one index.html at the top, up to 5 MB, with its styles, scripts and images inside.',
-  'Build with relative paths, like ./assets/app.js (in Vite, base: \'./\'), and use # links between screens. Requests to other sites are blocked, so bring fonts, images and scripts along. There is no server code and there are no API keys.',
+  'Build with relative paths, like ./assets/app.js (in Vite, base: \'./\'), and use # links between screens. Requests to other sites are blocked, so bring fonts, images and scripts along.',
+  SERVER_RULES,
+  'Keys never go in the repo or the page. An admin adds them in OpenHut under Apps, on the app’s Publish or Access screen, and the code reads them as this.env.NAME.',
   'People sign in before the app opens. What everyone shares is one JSON value up to 64 KB at /api/shared: GET it and keep its ETag, then PUT the whole value as application/json with If-Match. A 412 means someone saved first: take the value it returns, make your change again and retry. /api/state is the same for each person alone, without the ETag. A draft opened in OpenHut can’t save, so say so on the page when location.origin is "null".',
   'Give it an icon: <link rel="icon" href="data:image/svg+xml,..."> in the head, one solid colour with one white symbol, no letters.',
   'Pushing never puts anything live. Call deploy_app with the full hash of the commit. To go back, deploy an older commit.',

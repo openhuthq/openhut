@@ -6,6 +6,7 @@ import web, { type GitHttpRequest } from 'isomorphic-git/http/web'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { MAX_BYTES, MAX_FILES } from '../artifacts/service.ts'
 import { APP_MB, cloudflareApi, Rejected, type AppFile, type Hosting } from './cloudflare.ts'
+import { SERVER_FILE } from './server-code.ts'
 
 export type Code = {
   remote?: string
@@ -107,6 +108,7 @@ export function repos({ account, token }: Pick<Hosting, 'account' | 'token'>) {
         return typeof files === 'string' ? { refused: files } : { files, folder: true }
       }
       if (has('package.json')) return { refused: `That commit has no ${SITE} folder. Build the app and commit ${SITE} too: take it out of .gitignore.` }
+      if (has(SERVER_FILE)) return { refused: `Put ${SERVER_FILE} in ${SITE}, beside ${PAGE}.` }
       const page = await this.read({ name, head: commit, alone: false })
       return 'refused' in page ? page : { files: [{ path: PAGE, body: Buffer.from(page.html) }], folder: false }
     },

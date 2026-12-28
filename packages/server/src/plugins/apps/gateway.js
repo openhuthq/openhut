@@ -1,4 +1,5 @@
-// This trusted module is the only server-side code uploaded. App HTML is data.
+// This trusted module is the only code with a public address. App HTML is data, and an app's own server code is reached only from here.
+const BOT = 'bot'
 const decode = (part) => Uint8Array.from(atob(part.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))
 const parse = (part) => JSON.parse(new TextDecoder().decode(decode(part)))
 let keys,
@@ -27,6 +28,7 @@ async function viewer(request, app) {
   const now = Date.now() / 1000
   if (claims.iss !== app.issuer || !Array.isArray(claims.aud) || !claims.aud.includes(app.aud)) return
   if (!Number.isFinite(claims.exp) || claims.exp <= now || claims.nbf > now || claims.type !== 'app') return
+  if (app.bot && claims.common_name === app.bot) return BOT
   const email = claims.email?.toLowerCase()
   if (app.viewers.includes(email)) return email
 }
@@ -49,6 +51,21 @@ async function shared(db, status) {
   return new Response(row?.value ?? 'null', { status, headers: { ...tagged(row?.version ?? 0), 'Content-Type': 'application/json' } })
 }
 
+async function ask(server, request, url, viewer) {
+  const from = new Headers(request.headers)
+  for (const name of [...from.keys()]) if (/^(cf-|x-|cookie$|authorization$)/.test(name)) from.delete(name)
+  from.set('X-OpenHut-Viewer', viewer)
+  const to = new URL(url)
+  to.pathname = url.pathname.slice('/api/app'.length)
+  const said = await server
+    .fetch(new Request(to, { method: request.method, headers: from, body: request.body, redirect: 'manual' }))
+    .catch(() => new Response('The app hit an error.', { status: 500 }))
+  const answer = new Response(said.body, said)
+  answer.headers.delete('Set-Cookie')
+  for (const [name, value] of Object.entries({ ...headers, 'X-OpenHut-App': '1' })) answer.headers.set(name, value)
+  return answer
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
@@ -58,7 +75,12 @@ export default {
     const email = await viewer(request, app).catch(() => undefined)
     if (!email) return deny()
     const grant = await env.DB.prepare('SELECT viewers FROM grants WHERE release = ? AND expires > unixepoch()').bind(app.release).first()
-    if (!grant || !JSON.parse(grant.viewers).includes(email)) return deny()
+    if (!grant || (email !== BOT && !JSON.parse(grant.viewers).includes(email))) return deny()
+    if (env.APP && /^\/api\/app(\/|$)/.test(url.pathname)) {
+      if (email !== BOT && !['GET', 'HEAD'].includes(request.method) && request.headers.get('Origin') !== url.origin) return deny()
+      return ask(env.APP.getByName('app'), request, url, email)
+    }
+    if (email === BOT) return deny()
     if (env.ASSETS && !url.pathname.startsWith('/api/') && request.method === 'GET') {
       const file = await env.ASSETS.fetch(request)
       const own = { ...headers, 'Cache-Control': 'private, no-cache', 'Content-Security-Policy': site, 'X-OpenHut-Release': app.release }

@@ -19,6 +19,7 @@ import { exchange, gitRegistered, pendingGrant, signInRegistered, startHosting, 
 import { APP_MB, cloudflare, cloudflareApi, Rejected, signInPage, type AppFile, type Hosting, type Resources, type Team } from './cloudflare.ts'
 import { privateSnapshot, type Replacement } from './snapshots.ts'
 import { repos, type Code } from './git.ts'
+import { callApp, SERVER_FILE, serverIn, type AppCall } from './server-code.ts'
 import { chooseAddress, firstAddress, readable } from './addresses.ts'
 
 type Pending = { actor: string; host: string; release: string; viewers: string[]; members: string[]; until: number }
@@ -169,7 +170,8 @@ export async function requestPublish({ bot, artifact, version, held }: { bot: st
   const existing = await db.selectFrom('team_app').select(['id', 'title', 'resources']).where(held ? 'id' : 'artifact', '=', held?.id ?? artifact).executeTakeFirst()
   const { code }: Deployment = JSON.parse(held?.resources ?? existing?.resources ?? '{}')
   const meta = JSON.parse(await artifactService.read({ botId: bot, artifact, ver: version }))
-  if (!code?.folder && (meta.files.length !== 1 || meta.files[0].size > APP_MB * 1024 * 1024)) throw new HttpError(400, `Use a single self-contained HTML file up to ${APP_MB} MB.`)
+  const { files } = await artifactService.files({ botId: bot, artifact, ver: version })
+  if (serverIn(files) === undefined && !code?.folder && (meta.files.length !== 1 || meta.files[0].size > APP_MB * 1024 * 1024)) throw new HttpError(400, `Use a single self-contained HTML file up to ${APP_MB} MB.`)
   if (!held && plain(source.title) !== existing?.title && plain(source.title).length > APP_NAME) throw new HttpError(400, `That name is too long to read under an icon. Give the page a title of 1 to 3 words, at most ${APP_NAME} characters, then ask again.`)
   const html = await artifactService.read({ botId: bot, artifact, ver: version, path: source.entry })
   const data = { version, html, title: plain(source.title), release: newToken('rev'), ...(held && { artifact, resources: held.resources }) }
@@ -195,12 +197,14 @@ export async function requestPublish({ bot, artifact, version, held }: { bot: st
 export async function botApps(bot: string) {
   const row = await hosting()
   const base = row && (JSON.parse(unseal(row.config)) as Saved).base
-  const apps = await db.selectFrom('team_app').select(['title', ADDRESS, 'live', 'version']).where('bot', '=', bot).orderBy('title').execute()
-  return apps.map(({ title, slug, live, version }) => ({
+  const apps = await db.selectFrom('team_app').select(['id', 'title', ADDRESS, 'live', 'version', 'resources']).where('bot', '=', bot).orderBy('title').execute()
+  return apps.map(({ id, title, slug, live, version, resources }) => ({
+    id,
     title,
     draftVersion: version,
     liveVersion: live,
     url: live && base ? 'https://' + slug + '.' + base : null,
+    keys: (JSON.parse(resources) as Deployment).server?.keys,
   }))
 }
 
@@ -249,7 +253,7 @@ export async function review(id: string) {
   const row = await hosting()
   const base = row ? (JSON.parse(unseal(row.config)) as Saved).base : null
   const members = await people().execute()
-  const { pending, code, sent, asked, address }: Deployment = JSON.parse(app.resources)
+  const { pending, code, sent, asked, address, server }: Deployment = JSON.parse(app.resources)
   const pushed = sent?.ver === app.version ? sent : undefined
   const notes = [
     problem,
@@ -268,6 +272,8 @@ export async function review(id: string) {
     pushed: pushed?.by ?? null,
     title: app.title,
     html: app.html,
+    server: (await sourceOf(app)) ?? null,
+    keys: server?.keys ?? [],
     version: app.version,
     live: app.live,
     release: app.release,
@@ -279,6 +285,12 @@ export async function review(id: string) {
     publishingHost: publishing ? pending.host : undefined,
     code: { remote: code?.remote ?? null, note: notes.filter(Boolean).join(' ') || null, reconnect },
   }
+}
+
+async function sourceOf({ bot, artifact, version }: { bot: string; artifact: string | null; version: number }) {
+  if (!artifact) return
+  const { files } = await artifactService.files({ botId: bot || null, artifact, ver: version }).catch(() => ({ files: [] }))
+  return files.find((file) => file.path === SERVER_FILE)?.body.toString()
 }
 
 async function filesOf({ artifact, version }: { artifact: string | null; version: number }) {
@@ -406,14 +418,17 @@ async function saveInGit({ app, resources, save, config }: Held) {
   const version = await db.selectFrom('artifact_version').select(['title', 'note']).where('artifact_id', '=', app.artifact).where('ver', '=', live).executeTakeFirst()
   const bot = await db.selectFrom('agent').select('name').where('id', '=', app.bot).executeTakeFirst()
   const title = version?.title ?? app.title
+  const { files } = await artifactService.files(from)
+  const folder = code?.folder || files.length > 1
+  const deploys = code?.deploys || files.length > 1
   const saved = await git.commit({
     name: app.slug,
     title,
     bot: bot?.name ?? 'OpenHut',
     message: version?.note || title,
     html: live === app.version ? app.html : await artifactService.read({ ...from, path: 'index.html' }),
-    files: code?.folder ? (await artifactService.files(from)).files : undefined,
-    head: code?.deploys ? await git.head(app.slug) : code?.head,
+    files: folder ? files : undefined,
+    head: deploys ? await git.head(app.slug) : code?.head,
     before: async ({ remote, ...next }) => {
       resources.code = { ...code, remote, next: [...(code?.next ?? []), { ...next, ver: live }].slice(-20) }
       await save()
@@ -425,7 +440,7 @@ async function saveInGit({ app, resources, save, config }: Held) {
     }
     throw error
   })
-  resources.code = { ...saved, ver: live, pushed: code?.pushed, deploys: code?.deploys, folder: code?.folder }
+  resources.code = { ...saved, ver: live, pushed: code?.pushed, deploys, folder }
   await save()
 }
 
@@ -500,13 +515,15 @@ export async function publish(actor: string, id: string, release: string, host: 
       if (!app.artifact || current?.ver !== app.version) throw new HttpError(409, 'This isn’t the newest private draft. Reopen the app and try again.')
       const ids = viewers.map(email => members.find(m => m.email === email)!.id)
       if (resume && ids.some((value, i) => resume.members[i] !== value)) throw new HttpError(403, 'The people with access changed.')
-      const files = resources.code?.folder ? (await artifactService.files({ botId: app.bot || null, artifact: app.artifact, ver: app.version })).files : undefined
+      const { files } = await artifactService.files({ botId: app.bot || null, artifact: app.artifact, ver: app.version })
+      const server = serverIn(files)
+      const site = resources.code?.folder || server !== undefined ? files.filter((file) => file.path !== SERVER_FILE) : undefined
       const label = address ?? target.split('.')[0]!
       if (target !== label + '.' + config.base) throw new HttpError(409, 'The destination changed.')
       const reserved = target !== original && await chooseAddress({ db, id, name: label })
       attempted = true
       delete resources.failed
-      const deployed = await worker.deploy(resources, save, { title: app.title, release, html: app.html, files, viewers }, original).catch(async (error) => {
+      const deployed = await worker.deploy(resources, save, { title: app.title, release, html: app.html, files: site, server, viewers }, original).catch(async (error) => {
         if (reserved && !resources.links?.some((link) => link.host === target && link.access)) {
           await db.deleteFrom('team_app_address').where('app', '=', id).where('name', '=', label).execute()
         }
@@ -525,7 +542,7 @@ export async function publish(actor: string, id: string, release: string, host: 
       resources.active = release
       resources.members = ids
       resources.publishedTitle = app.title
-    } else if (resources.created) await worker.close()
+    } else await worker.close(resources, save)
     await update()
       .set({ resources: JSON.stringify(resources), viewers: viewers ?? [], live: viewers ? app.version : null, release: newToken('rev') })
       .returning('id')
@@ -580,12 +597,12 @@ export async function createApp({ actor, name }: { actor: Caller; name: string }
 export async function deleteApp({ actor, id, release }: { actor: Caller; id: string; release: string }) {
   const claimed = await claim({ id, release, exclusive: true })
   if (!claimed) throw new HttpError(409, 'This app changed or is busy. Refresh Apps and try again.')
-  const { app, resources, lease, free } = claimed
+  const { app, resources, lease, save, free } = claimed
   try {
-    if (resources.created) {
+    if (resources.created || resources.server) {
       const config = await provider()
       const worker = cloudflare(config).worker('oh-' + id.replace('_', '-'), (resources.address ?? app.slug) + '.' + config.base)
-      await worker.close().catch(() => {
+      await worker.close(resources, save).catch(() => {
         throw new HttpError(424, 'Cloudflare couldn’t take this app offline. Check the connection and try again.')
       })
     }
@@ -674,6 +691,37 @@ async function claimSoon(id: string) {
   throw new HttpError(409, 'Someone else is publishing this app. Try again in a minute.')
 }
 
+export async function setAppKey({ actor, id, name, value }: { actor: Caller; id: string; name: string; value: string }) {
+  await managed({ actor, id })
+  const config = await provider()
+  const { resources, save, free } = await claimSoon(id)
+  try {
+    await cloudflare(config).worker('oh-' + id.replace('_', '-'), '').code(resources, save).setKey({ key: name, value })
+    emit({ name: 'app.updated', actor, target: { type: 'team_app', id } })
+    return { id, keys: resources.server?.keys ?? [] }
+  } finally {
+    await free()
+  }
+}
+
+async function botApp({ bot, id }: { bot: string; id: string }) {
+  const app = await db.selectFrom('team_app').select(['id', 'title', ADDRESS, 'live', 'resources']).where('id', '=', id).where('bot', '=', bot).executeTakeFirst()
+  if (!app) throw new HttpError(404, 'You don’t look after that app. list_team_apps has the ids of yours.')
+  return app
+}
+
+export const appTitle = async ({ bot, id }: { bot: string; id: string }) => (await botApp({ bot, id })).title
+
+export async function useApp({ bot, id, ...call }: { bot: string; id: string } & AppCall) {
+  const { slug, live, resources } = await botApp({ bot, id })
+  const { server }: Deployment = JSON.parse(resources)
+  if (!live || !server?.running) throw new HttpError(409, 'This app has no live server code to call. Add _server.js, then an admin publishes it.')
+  const { base } = await provider()
+  const said = await callApp({ ...call, host: slug + '.' + base, token: server.token })
+  log.info({ event: 'app.called', app: id, bot, method: call.method, status: said.status })
+  return said
+}
+
 export async function deployCommit({ actor, id, commit, people: asked, from }: { actor: Caller; id: string; commit: string; people?: string[]; from: string }) {
   const { slug, live, viewers: before, resources } = await managed({ actor, id })
   const config = await provider()
@@ -683,6 +731,7 @@ export async function deployCommit({ actor, id, commit, people: asked, from }: {
   if (stranger) throw new HttpError(400, stranger + ' isn’t a teammate with a verified email, so the app can’t open for them.', { param: 'people' })
   const built = await repos(config).built({ name: slug, commit }).catch(needsGit)
   if ('refused' in built) throw new HttpError(400, built.refused, { param: 'commit' })
+  serverIn(built.files)
   const { release, version } = await saveDraft({ actor, id, commit, viewers, from, ...built })
   if (!isAdmin(actor)) return { id, version, status: 'waiting', review: `${publicAddress()}/apps?open=team-apps&id=${id}` }
   const host = ((JSON.parse(resources) as Deployment).address ?? slug) + '.' + config.base

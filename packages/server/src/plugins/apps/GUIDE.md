@@ -4,7 +4,9 @@ An app is a small tool your team opens in OpenHut: a place to answer refunds, a 
 
 Build the smallest thing that does the job, usually one screen. Guess the details and say what you guessed. Ask one question only when a wrong guess would waste the work.
 
-An app only shows and saves. It can’t move money, send messages or call other services, and you can’t see what people save in it. So say on the page what to ask you for, like “Ask Ops to send the refund”, and do that part in chat.
+Most apps only show and save, and need just a page. You can’t see what people save in one. When a person has to decide something each time, keep that part in chat: say on the page what to ask you for, like “Ask Ops to send the refund”.
+
+When something must happen by itself, the same way every time, add server code: posting at a set time, checking a site every hour, or calling a service with an API key. It runs without you. Call read_skill with name "openhut-apps/SERVER.md" before you write any.
 
 ## Its name
 
@@ -24,7 +26,7 @@ Call read_skill with name "openhut-artifacts/DESIGN.md" before you write any HTM
 
 ## How it works
 
-- One self-contained index.html, up to 5 MB. Requests to other sites are blocked, so no outside fonts, images or scripts.
+- One self-contained index.html, up to 5 MB, and _server.js beside it only if the app needs server code. The page’s requests to other sites are blocked, so no outside fonts, images or scripts.
 - It opens straight into the work with real or clearly marked example data. Say what to do when a list is empty.
 - What one press does, one press can undo.
 - It fits 390px and 1280px wide without scrolling sideways, reads without colour and works with the keyboard.
@@ -113,7 +115,7 @@ Use viewBox 0 0 100 100, one solid colour edge to edge, and one white symbol of 
 
 ## Its files
 
-Keep the app in a folder on your computer, like ~/launch-checklist, and publish that folder: publish_artifact with from. Never write the whole file out again to change a line. Keep only index.html in that folder. Screenshots and notes go elsewhere.
+Keep the app in a folder on your computer, like ~/launch-checklist, and publish that folder: publish_artifact with from. Never write the whole file out again to change a line. Keep only index.html, and _server.js if it has one, in that folder. Screenshots and notes go elsewhere.
 
 Someone may have changed the app since you last did, here or in Git. So before every change, call read_artifact with its artifact ID and to, a new folder, and work on those files. Then call publish_artifact with artifact, from and the ver you got.
 
@@ -123,6 +125,6 @@ An app you look after may be a built website with many files, made in a coding a
 
 Open it on your computer at 390px and at 1280px wide and look at it. Press every button, empty the list, reload. Fix what you see.
 
-Save it with publish_artifact, private, then pass its artifact ID and ver to request_publish. Reply with the one app link from request_publish and one short sentence about how to use it. Never send separate preview or review links. Never ask for credentials. An admin publishes the app and picks who can open it, so leave both to them. For a change, update the same artifact, so the app and its link stay the same.
+Save it with publish_artifact, private, then pass its artifact ID and ver to request_publish. Reply with the one app link from request_publish and one short sentence about how to use it. Never send separate preview or review links. Never ask for credentials in chat: use request_app_key for a key the app needs. An admin publishes the app and picks who can open it, so leave both to them. For a change, update the same artifact, so the app and its link stay the same.
 
 For a live link or publishing status, call list_team_apps first. Only a returned url is a live link.

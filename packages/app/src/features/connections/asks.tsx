@@ -96,7 +96,7 @@ const KeyAsk: AskView = ({ bot, ask }) => {
   const opened = useOpen() === `connect:${ask.id}`
   const hold = useContext(HoldAnswer)
   const { answer, finish } = useConnectionAnswer(bot.id)
-  const secret = z.safeParse(AddSecret, ask.input).data
+  const ready = ask.kind === 'add_app_key' || z.safeParse(AddSecret, ask.input).success
   const submit = (value: string) => {
     const choice = { id: ask.id, verb: 'approvals', body: { answer: { value } } } as const
     if (!hold) return finish(choice)
@@ -104,8 +104,8 @@ const KeyAsk: AskView = ({ bot, ask }) => {
     closeConnection()
   }
   return <>
-    <RequestCard bot={bot} change={ask} actions={<Button size="sm" disabled={!secret} onClick={() => openConnection(ask.id)}>Add key</Button>}><AskFields ask={ask} /></RequestCard>
-    {opened && secret && ask.status === 'open' && mayAnswer({ bot, ask }) && <ConnectionSetup modal brand="mcp" icon={<I icon={Key01Icon} size={24} />} title="Add key" blurb={ask.description} onClose={closeConnection}
+    <RequestCard bot={bot} change={ask} actions={<Button size="sm" disabled={!ready} onClick={() => openConnection(ask.id)}>Add key</Button>}><AskFields ask={ask} /></RequestCard>
+    {opened && ready && ask.status === 'open' && mayAnswer({ bot, ask }) && <ConnectionSetup modal brand="mcp" icon={<I icon={Key01Icon} size={24} />} title="Add key" blurb={ask.description} onClose={closeConnection}
       error={answer.error?.message} onSubmit={(event) => submit(formValues(event)('value'))}
       foot={<Button type="submit" disabled={answer.isPending}>Save key</Button>}>
       <AskFields ask={ask} />
@@ -114,7 +114,7 @@ const KeyAsk: AskView = ({ bot, ask }) => {
   </>
 }
 
-export const cards = { call_tool: ToolAsk, add_secret: KeyAsk }
+export const cards = { call_tool: ToolAsk, add_secret: KeyAsk, add_app_key: KeyAsk }
 
 const ToolIcon: AskIcon = ({ ask }) => {
   const connection = useConnections().data?.find((each) => each.id === ask.input.connectionId)
@@ -128,7 +128,7 @@ const ConnectIcon: AskIcon = ({ ask }) => {
 
 const KeyIcon: AskIcon = () => <I icon={Key01Icon} size={20} />
 
-export const icons = { call_tool: ToolIcon, add_connection: ConnectIcon, add_secret: KeyIcon }
+export const icons = { call_tool: ToolIcon, add_connection: ConnectIcon, add_secret: KeyIcon, add_app_key: KeyIcon }
 
 function ConnectDialog({ bot, ask, wanted, onClose }: { bot: Bot; ask: Ask; wanted: Wanted; onClose: () => void }) {
   const { answer, finish } = useConnectionAnswer(bot.id)

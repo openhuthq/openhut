@@ -220,7 +220,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
     assert.ok(!result.isError, result.content[0].text)
     return JSON.parse(result.content[0].text)
   }
-  assert.deepEqual(await lookup(), [{ title: 'Expenses', draftVersion: 1, liveVersion: null, url: null }])
+  assert.deepEqual(await lookup(), [{ id, title: 'Expenses', draftVersion: 1, liveVersion: null, url: null }])
   const v1 = await read()
   const path = '/' + id + '/publish'
   assert.equal((await call(path, v1, 'sam')).statusCode, 403)
@@ -266,7 +266,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   await make({ artifact, ver: 1, files: [{ path: 'index.html', text: '<h1>New version</h1>' }] })
   assert.equal((await call(path, stale)).statusCode, 409)
   assert.equal(await submit(2), id)
-  assert.deepEqual(await lookup(), [{ title: 'Expenses', draftVersion: 2, liveVersion: 1, url: 'https://' + host }])
+  assert.deepEqual(await lookup(), [{ id, title: 'Expenses', draftVersion: 2, liveVersion: 1, url: 'https://' + host }])
   assert.deepEqual(await shared(), invited)
   assert.deepEqual(await botApps('ag_other'), [])
   denyUpload = true

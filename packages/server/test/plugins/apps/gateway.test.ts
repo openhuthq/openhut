@@ -248,3 +248,93 @@ test('workerd enforces Access identity, audience, host, origin, private storage 
   assert.equal((await mf.dispatchFetch(origin, { headers: a })).status, 403)
   t.diagnostic('Valid viewer → 200. Wrong host, invalid token, wrong audience, expired, unlisted or cross-origin → 403. Private state per viewer, one shared copy, one winner per save.')
 })
+
+test('server code is reached only through the sign-in, and never sees what proves it', async (t) => {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const issuer = 'https://acme.cloudflareaccess.com'
+  const host = 'posts.internal.example.com'
+  const origin = 'https://' + host
+  const settings = { issuer, host, aud: 'app', bot: 'bot.access', html: '', release: 'v1', viewers: ['a@example.com'] }
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    modules: true,
+    compatibilityDate: '2026-06-01',
+    d1Databases: ['DB'],
+    durableObjects: { APP: 'App' },
+    script: `import { DurableObject } from 'cloudflare:workers'
+      const SETTINGS = ${JSON.stringify(settings)}
+      ${readFileSync(new URL('../../../src/plugins/apps/gateway.js', import.meta.url), 'utf8')}
+      export class App extends DurableObject {
+        async fetch(request) {
+          const { pathname, search } = new URL(request.url)
+          if (pathname === '/crash') throw new Error('private detail')
+          return Response.json({ path: pathname + search, method: request.method, body: await request.text(), headers: Object.fromEntries(request.headers) }, { headers: { 'Set-Cookie': 'a=b', 'Content-Security-Policy': 'default-src *' } })
+        }
+      }`,
+    outboundService: async () => Response.json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'test' }] }),
+  }))
+  t.after(() => mf.dispose())
+  const db = await mf.getD1Database('DB')
+  await db.exec('CREATE TABLE grants (release TEXT PRIMARY KEY, viewers TEXT NOT NULL, expires INTEGER NOT NULL)')
+  await db.prepare('INSERT INTO grants VALUES (?, ?, unixepoch() + 900)').bind('v1', '["a@example.com"]').run()
+  const enc = (data: object) => Buffer.from(JSON.stringify(data)).toString('base64url')
+  const as = (who: object) => {
+    const input = enc({ kid: 'test', alg: 'RS256' }) + '.' + enc({ aud: ['app'], iss: issuer, type: 'app', exp: Math.floor(Date.now() / 1000) + 60, ...who })
+    return { 'Cf-Access-Jwt-Assertion': input + '.' + sign('sha256', Buffer.from(input), privateKey).toString('base64url') }
+  }
+  const call = (path: string, headers: object = {}, method = 'GET') => mf.dispatchFetch(origin + path, { method, headers: { ...headers }, ...(method !== 'GET' && { body: '{}' }) })
+  const person = as({ email: 'a@example.com' })
+  const bot = as({ common_name: 'bot.access' })
+
+  assert.equal((await call('/api/app/posts')).status, 403)
+  assert.equal((await call('/api/app/posts', as({ email: 'other@example.com' }))).status, 403)
+  assert.equal((await call('/api/app/posts', as({ common_name: 'another.access' }))).status, 403)
+  const said = await call('/api/app/posts?month=1', { ...person, Cookie: 'CF_Authorization=secret', Authorization: 'secret', 'X-OpenHut-Viewer': 'bot', 'CF-Access-Client-Secret': 'secret' })
+  const seen = await said.json() as { path: string; headers: Record<string, string> }
+  assert.equal(seen.path, '/posts?month=1')
+  assert.equal(seen.headers['x-openhut-viewer'], 'a@example.com', 'nobody can pretend to be someone else')
+  assert.doesNotMatch(JSON.stringify(seen), /secret|jwt/)
+  assert.deepEqual([said.headers.get('set-cookie'), said.headers.get('x-openhut-app')], [null, '1'])
+  assert.match(said.headers.get('content-security-policy')!, /default-src 'none'/)
+  const outside = await call('/api/app//other.example.com/x', person)
+  assert.equal(outside.status, 200)
+
+  assert.equal((await call('/api/app/posts', person, 'POST')).status, 403, 'another site can’t send a change')
+  assert.equal((await call('/api/app/posts', { ...person, Origin: 'https://other.example.com' }, 'POST')).status, 403)
+  assert.equal((await call('/api/app/posts', { ...person, Origin: origin }, 'POST')).status, 200)
+  const byBot = await (await call('/api/app/posts', bot, 'POST')).json() as { body: string; headers: Record<string, string> }
+  assert.deepEqual([byBot.body, byBot.headers['x-openhut-viewer']], ['{}', 'bot'])
+  for (const path of ['/', '/api/shared', '/api/state', '/api/application']) assert.equal((await call(path, bot)).status, 403, 'a bot reaches only the server code')
+  const crash = await call('/api/app/crash', person)
+  assert.deepEqual([crash.status, await crash.text()], [500, 'The app hit an error.'])
+
+  await db.exec('UPDATE grants SET expires = 0')
+  assert.equal((await call('/api/app/posts', bot)).status, 403, 'a bot’s access ends with everyone’s')
+})
+
+test('the example server code sends each item once and on time', async (t) => {
+  const code = readFileSync(new URL('../../../src/plugins/apps/SERVER.md', import.meta.url), 'utf8').match(/```js\n([^`]+)```/)![1]!
+  const sent: string[] = []
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    modules: true,
+    compatibilityDate: '2026-06-01',
+    durableObjects: { APP: { className: 'App', useSQLite: true } },
+    bindings: { EXAMPLE_KEY: 'k' },
+    script: code + `\nexport default { fetch: (request, env) => env.APP.getByName('app').fetch(request) }`,
+    outboundService: async (request) => {
+      assert.equal(request.headers.get('authorization'), 'Bearer k')
+      const text = await request.text()
+      sent.push(text)
+      return new Response(null, { status: text === 'refused' ? 400 : 200 })
+    },
+  }))
+  t.after(() => mf.dispose())
+  const add = (body: object) => mf.dispatchFetch('http://app/items', { method: 'POST', body: JSON.stringify(body) })
+  const items = async () => Object.fromEntries((await (await mf.dispatchFetch('http://app/items')).json() as { text: string; status: string }[]).map((item) => [item.text, item.status]))
+  assert.equal((await add({ text: 'no time' })).status, 400)
+  const now = Date.now()
+  for (const [text, at] of [['one', now], ['two', now + 1], ['refused', now + 2], ['later', now + 3600_000]] as const) assert.equal((await add({ text, at })).status, 200)
+  for (let tries = 0; tries < 50 && (await items()).refused === 'waiting'; tries++) await new Promise((done) => setTimeout(done, 100))
+  await new Promise((done) => setTimeout(done, 300))
+  assert.deepEqual(await items(), { one: 'sent', two: 'sent', refused: 'failed', later: 'waiting' })
+  assert.deepEqual(sent, ['one', 'two', 'refused'])
+})
