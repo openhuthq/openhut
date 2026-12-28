@@ -1502,10 +1502,10 @@ function threadOf({ chat: { id, agent: bot, row }, said, view }: { chat: Chat; s
   const at = (each: string | undefined) => new Date(each ? timeOf(each) : row?.created_at ?? bot.created_at).toISOString()
   const member = view.members.get(id)
   const origin = row ? JSON.parse(row.origin) as ThreadOrigin : APP_ORIGIN
-  const { members, ends, sends, preview, previewBy, author, last, activeId, setups, replies, firstReply, taskTitle, replyCoders, lastReplyAt } = factsOf({ said, lead: bot.id, main: !row })
+  const { members, ends, sends, preview, previewBy, author, last, activeId, setups, replies, firstReply, taskTitle, replyArtifact, replyCoders, lastReplyAt } = factsOf({ said, lead: bot.id, main: !row })
   const source = origin.platform as ThreadSource
   return {
-    id, object: 'thread', ...row && isSavedChat(row) && { savedChat: true }, root: row?.root_id ?? null, replies, firstReply, replyCoders, lastReplyAt, mine: mineFor({ thread: { id, agentId: bot.id, source }, view }), agentId: bot.id, lead: bot.id, members, title: row?.root_id && row.title_by === 'auto' && taskTitle ? taskTitle : row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, setups, view }), activeTurn: turns.current(id), turns: turns.states(id), ends, sends, preview, previewBy, archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
+    id, object: 'thread', ...row && isSavedChat(row) && { savedChat: true }, root: row?.root_id ?? null, replies, firstReply, replyArtifact, replyCoders, lastReplyAt, mine: mineFor({ thread: { id, agentId: bot.id, source }, view }), agentId: bot.id, lead: bot.id, members, title: row?.root_id && row.title_by === 'auto' && taskTitle ? taskTitle : row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, waiting: isWaiting({ id, setups, view }), activeTurn: turns.current(id), turns: turns.states(id), ends, sends, preview, previewBy, archivedAt: row?.archived_at ? new Date(row.archived_at).toISOString() : null,
     activeWork: !!turns.current(id) || view.busy.has(id),
     archived: !!row && !!(row.archived_at || member?.archived_at), startedBy: typeof author === 'string' && view.people.has(author) ? author : null, status: statusOf({ id, last, view, member }),
     snoozedUntil: member?.snoozed_until && new Date(member.snoozed_until).getTime() > Date.now() ? new Date(member.snoozed_until).toISOString() : null,
@@ -1522,8 +1522,14 @@ function repliesIn({ said, lead, main }: { said: Said[]; lead: string; main: boo
   const coders = new Set<Coder>()
   const titles = new Set<string>()
   const repliesShown = shown.slice(start)
+  let replyArtifact: Thread['replyArtifact']
   for (const { message } of repliesShown) {
     if (message.role !== 'assistant') continue
+    if (!main) for (const part of message.parts) {
+      if (part.type !== 'data-artifact') continue
+      const card = part.data as { id?: unknown; title?: unknown; kind?: unknown } | undefined
+      if (card?.kind === 'page' && typeof card.id === 'string' && typeof card.title === 'string') replyArtifact = { id: card.id, title: card.title }
+    }
     for (const part of message.parts) if (part.type === 'data-runs' && Array.isArray(part.data)) {
       for (const run of part.data) if (isCoder(run?.coder)) {
         coders.add(run.coder)
@@ -1534,7 +1540,7 @@ function repliesIn({ said, lead, main }: { said: Said[]; lead: string; main: boo
   const replies = shown.length - start
   const last = replies && timeOf(shown.at(-1)!.id)
   const firstReply = main ? undefined : previewOf({ said, lead, replies: repliesShown })
-  return { taskTitle: titles.size === 1 ? [...titles][0] : undefined, replies, firstReply, replyCoders: [...coders], lastReplyAt: last ? new Date(last).toISOString() : undefined }
+  return { replyArtifact, taskTitle: titles.size === 1 ? [...titles][0] : undefined, replies, firstReply, replyCoders: [...coders], lastReplyAt: last ? new Date(last).toISOString() : undefined }
 }
 
 function progressOf({ row, links, working }: { row?: Selectable<Database['thread']>; links: Link[]; working: boolean }): Progress | null {

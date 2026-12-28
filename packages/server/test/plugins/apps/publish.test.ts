@@ -7,7 +7,7 @@ import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal, sha } from '../../../src/server/platform/secrets.ts'
 import { addPeople } from '../../server/people.ts'
 import { botTools } from '../../helpers/bot-tools.ts'
-import { refreshViewers } from '../../../src/plugins/apps/apps.ts'
+import { refreshViewers, resumePublish } from '../../../src/plugins/apps/apps.ts'
 import { orgScope } from '../../../src/server/platform/org-scope.ts'
 import { appsController } from '../../../src/plugins/apps/index.ts'
 
@@ -166,13 +166,17 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   assert.match(denied.json().error.message, /GET dns_records .*403, 10000/)
   assert.ok(!denied.body.includes('confidential-test-value'))
   denyDns = false
+  assert.deepEqual((await call(path, v1)).json(), { publishing: true })
+  assert.equal((await call('/' + id)).json().publishing, true)
   assert.equal((await call(path, v1)).statusCode, 409)
+  await resumePublish(id)
   assert.equal(uploads.length, 1)
   assert.ok(!uploads[0].includes('Expenses'))
   protectedHost = true
-  const live = await call(path, v1)
-  assert.equal(live.statusCode, 200, live.body)
-  assert.equal(live.json().url, 'https://' + host)
+  await resumePublish(id)
+  const status = await call('/' + id + '/status')
+  assert.deepEqual(status.json(), { publishing: false, published: v1.release })
+  await resumePublish(id)
   assert.match(host, /^expenses-[a-z0-9]+\.internal\.example\.com$/)
   assert.match(uploads.at(-1)!, /Expenses/)
   assert.ok(!uploads.at(-1)!.includes('confidential-test-value'))
@@ -196,5 +200,15 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   const { release } = await read()
   assert.equal((await call('/' + id + '/unpublish', { release, host })).statusCode, 200)
   assert.match(uploads.at(-1)!, /Offline/)
-  t.diagnostic('Access missing → 409 before upload of app content. Member → 403. Stale approval → 409. Two versions, one D1, then offline.')
+  protectedHost = false
+  const final = await read()
+  assert.deepEqual((await call(path, final)).json(), { publishing: true })
+  protectedHost = true
+  await db.updateTable('member').set({ removed_at: new Date() }).where('id', '=', 'usr_maya').execute()
+  await assert.rejects(resumePublish(id), /Only active teammates/)
+  await db.updateTable('member').set({ removed_at: null }).where('id', '=', 'usr_maya').execute()
+  await resumePublish(id)
+  assert.equal((await call('/' + id)).json().publishing, false)
+  assert.match(uploads.at(-1)!, /Offline/)
+  t.diagnostic('Access pending → offline until the saved approval can resume. Member → 403. Stale approval → 409. Two versions, one D1, then offline.')
 })

@@ -6,18 +6,20 @@ import { createContext, type ReactNode } from 'react'
 import { messageSource } from '@/features/threads/message-source'
 import { SourceLine } from '@/features/threads/components/message-source'
 import { ThreadAction } from '@/features/threads/components/thread-head'
-import { ArrowRight01Icon, Message01Icon, PanelRightIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { ArrowRight01Icon, Plug01Icon, Message01Icon, PanelRightIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { threadPreview } from '@/features/threads/run-activity'
-import { replyText } from '@openhut/common/threads/reply.ts'
+import { isAppBuild, replyText } from '@openhut/common/threads/reply.ts'
 import { threadActivity } from '@openhut/common/threads/destination.ts'
 import { Face } from '@/components/bot-face'
 import { PersonFace } from '@/components/person-face'
 import { Press } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
-import { threadRoute } from '@/config/paths'
+import { Glyph } from '@/components/glyph'
+import { useTeamApps } from '@/db/team-apps'
+import { artifactPath, threadRoute } from '@/config/paths'
 import { useBots } from '@/db/bots'
-import { usePeople } from '@/db/people'
+import { useIsAdmin, usePeople } from '@/db/people'
 import { busyNow } from '@/db/presence'
 import { membersOf } from '@/features/threads/components/thread-list'
 import { markOf, type RowStatus, rowStatus, shownTitle, unread } from '@/features/threads/thread-row'
@@ -35,6 +37,9 @@ export function MessageThread({ bot, message, children, select, thread }: { thre
   const source = message.role === 'user' && messageSource(message.metadata, thread?.origin)
   const prompt = message.role === 'user'
   const reply = shown ? () => navigate(threadRoute({ botId: thread.agentId, threadId: thread.id })) : undefined
+  if (source && source.kind === 'MCP' && thread && isAppBuild(replyText(message.parts))) {
+    return <BuildRow thread={thread} client={source.name} />
+  }
   if (source && thread && thread.source !== 'app' && message.parts.every(part => part.type === 'text')) {
     return <SourceGroup bot={bot} source={source} thread={thread} title={replyText(message.parts)} />
   }
@@ -124,4 +129,25 @@ function SourceGroup({ bot, thread, source, title }: { bot: Bot; thread: Sourced
       {!!thread.replies && (thread.replies > 1 || thread.source === 'routine') && <span className="text-caption text-hue-blue">{thread.replies === 1 ? '1 reply' : `${thread.replies} replies`}</span>}
     </span>
   </Press>
+}
+
+
+function BuildRow({ thread, client }: { thread: SourcedThread; client: string }) {
+  const admin = useIsAdmin()
+  const page = thread.replyArtifact
+  const app = useTeamApps(admin && !!page).data?.apps.find(a => a.artifact === page?.id && a.bot === thread.agentId)
+  const live = app && app.live === app.version
+  const t3 = /\bt3\s*code\b/i.test(client)
+  const status = thread.activeWork ? 'Building…' : live ? 'Published' : app ? 'Draft' : page ? 'Preview' : 'View thread'
+  return <div className="flex min-w-0 flex-wrap items-center gap-3 py-1">
+    <Press onClick={() => navigate(threadRoute({ botId: thread.agentId, threadId: thread.id }))} className="flex min-w-36 flex-1 items-center gap-3 text-left">
+      {t3 ? <Glyph name="t3code" size={32} /> : <I icon={Plug01Icon} size={22} />}
+      <span className="grid min-w-0">
+        <span className="truncate font-medium">{page?.title || 'Team app'}</span>
+        <span className="truncate text-caption text-mute">{t3 ? 'T3 Code' : client} · {status}</span>
+      </span>
+    </Press>
+    {page && <Press className="py-2 text-sm text-hue-blue" onClick={() => navigate(artifactPath({ botId: thread.agentId, threadId: thread.agentId, artifactId: page.id }))}>Preview</Press>}
+    {app && <Press className="rounded-lg bg-soft px-3 py-2 text-sm font-medium" onClick={() => navigate('/work?open=team-apps&id=' + encodeURIComponent(app.id))}>{live ? 'Manage' : 'Publish'}</Press>}
+  </div>
 }

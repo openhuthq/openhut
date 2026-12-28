@@ -1,3 +1,4 @@
+import { BUILD_APP } from '@openhut/common/threads/reply.ts'
 import { randomUUID } from 'node:crypto'
 import * as z from 'zod'
 import { Feedback } from '@openhut/common/feedback.ts'
@@ -196,7 +197,7 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
       input: { bot: BotId, brief: Text.trim().min(1).describe('What the app should do, including any example data. Leave out credentials.') },
       run: async ({ bot, brief }) => {
         const message = [
-          'Build a private team app on your computer using the apps skill.',
+          BUILD_APP,
           brief,
           'Save a self-contained index.html with publish_artifact. Use request_publish with its current artifact and ver. Send me the preview and review links. Leave publishing and viewer access to an admin.',
         ].join('\n\n')

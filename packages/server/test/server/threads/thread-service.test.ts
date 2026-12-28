@@ -1364,3 +1364,14 @@ test('a progress-only task shows its answer from Main without duplicating the tu
   }] })
   assert.equal((await history()).answer, 'A late result.')
 })
+
+test('the main chat gets the real app artifact from a bot reply, without reading links or user text', async () => {
+  const id = await threadService.begin({ actor: OWNER, botId: 'ag_chatrunn', text: 'Build my app' })
+  const card = { id: 'art_launch', title: 'Launch Check', kind: 'page', access: 'private', size: 123 }
+  const row = async () => Thread.parse((await threadService.list({ actor: OWNER })).find(thread => thread.id === id))
+  assert.equal((await row()).replyArtifact, undefined)
+  const now = Date.now() + 50
+  await threadService.save({ threadId: id, message: { id: placedId(now), role: 'assistant', parts: [{ type: 'data-artifact', data: card }] } })
+  await threadService.save({ threadId: id, message: { id: placedId(now + 1), role: 'user', parts: [{ type: 'text', text: 'Use another layout' }] } })
+  assert.deepEqual((await row()).replyArtifact, { id: card.id, title: card.title })
+})

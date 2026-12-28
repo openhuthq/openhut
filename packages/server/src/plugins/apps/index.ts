@@ -4,7 +4,7 @@ import { definePlugin, defineTool } from '../../core/plugin.ts'
 import { sitePath } from '../../server/platform/address.ts'
 import { defineController, securityAccess } from '../../server/platform/security-access.ts'
 import { finishHosting, startHosting } from '../connections/cloudflare.ts'
-import { startRenewal, listApps, choices, connect, publish, requestPublish, review } from './apps.ts'
+import { startRenewal, listApps, choices, connect, publish, publishStatus, requestPublish, review } from './apps.ts'
 
 const id = z.string().regex(/^app_[a-z0-9]{8}$/)
 const params = z.object({ id })
@@ -37,6 +37,7 @@ export const appsController = defineController(async (app) => {
   app.post('/connect', { config, schema: { body: z.object({ ticket, zone: z.string().regex(/^[a-f0-9]{32}$/) }) } }, (req) =>
     connect(req.actor.id, req.body.ticket, req.body.zone),
   )
+  app.get('/:id/status', { config, schema: { params } }, (req) => publishStatus(req.params.id))
   app.get('/:id', { config, schema: { params } }, (req) => review(req.params.id))
   app.post(
     '/:id/publish',

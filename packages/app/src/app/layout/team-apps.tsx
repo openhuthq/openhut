@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import './publish-motion.css'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { CloudflareSetup } from '@/features/connections'
 import { ICONS } from '@/components/icons'
@@ -19,27 +20,20 @@ import { useOwner, usePeople } from '@/db/people'
 import { request } from '@/lib/api-client'
 import { navigate, useSearch } from '@/lib/router'
 
-const app = {
-  id: z.string(),
-  bot: z.string(),
-  title: z.string(),
-  version: z.number(),
-  live: z.nullable(z.number()),
-}
-const directory = z.object({
-  base: z.nullable(z.string()),
-  apps: z.array(z.object({ ...app, slug: z.string() })),
-})
+import { app, useTeamApps } from '@/db/team-apps'
+
 const review = z.object({
   ...app,
   artifact: z.string(),
   release: z.string(),
   host: z.nullable(z.string()),
   html: z.string(),
+  publishing: z.optional(z.boolean()),
   viewers: z.array(z.string()),
   members: z.array(z.string()),
 })
-const result = z.object({ url: z.nullable(z.string()) })
+const result = z.union([z.object({ url: z.nullable(z.string()) }), z.object({ publishing: z.literal(true) })])
+const progress = z.object({ publishing: z.boolean(), published: z.nullable(z.string()) })
 const root = '/api/team-apps'
 const link = (id = '') => '/work?open=team-apps' + (id ? '&id=' + encodeURIComponent(id) : '')
 
@@ -47,14 +41,9 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
   const bots = useBots().data
   const query = new URLSearchParams(useSearch())
   const id = query.get('id') ?? ''
-  const [setup, setSetup] = useState(false)
+  const [setup, setSetup] = useState(query.get('setup') === '1')
   const [returned, setReturned] = useState(false)
-  const list = useQuery({
-    queryKey: ['team-apps'],
-    queryFn: () => request({ schema: directory, path: root + '/' }),
-    retry: false,
-    gcTime: 0,
-  })
+  const list = useTeamApps()
   const draft = useQuery({
     queryKey: ['team-app', id],
     enabled: !!id,
@@ -145,6 +134,7 @@ function Publish({ data, onClose, reconnect }: { data: z.infer<typeof review>; o
   const [picked, setPicked] = useState<string[]>()
   const viewers =
     picked ?? (data.viewers.length ? data.viewers.filter((v) => data.members.includes(v)) : data.members.filter((v) => v === email))
+  const client = useQueryClient()
   const change = useMutation({
     mutationFn: (remove: boolean) =>
       request({
@@ -158,22 +148,41 @@ function Publish({ data, onClose, reconnect }: { data: z.infer<typeof review>; o
         },
       }),
   })
-  if (change.data)
-    return (
-      <Dialog size="confirm" onClose={onClose}>
-        <DialogHead title={change.data.url ? 'App published' : 'App offline'} subtitle={change.data.url ?? 'Your app data is retained.'} />
-        <DialogFoot>
-          <Button variant="ghost" onClick={onClose}>
-            Done
-          </Button>
-          {change.data.url && (
-            <Button href={change.data.url} target="_blank" rel="noopener noreferrer">
-              Open app
-            </Button>
-          )}
-        </DialogFoot>
-      </Dialog>
-    )
+  const watching = change.data ? 'publishing' in change.data : !!data.publishing
+  const status = useQuery({
+    queryKey: ['publish', data.id, data.release], enabled: watching, gcTime: 0,
+    queryFn: () => request({ schema: progress, path: root + '/' + data.id + '/status' }),
+    refetchInterval: q => q.state.data?.publishing === false ? false : 4000,
+  })
+  const busy = (change.isPending && !change.variables) || (watching && status.data?.publishing !== false)
+  const done = change.data && 'url' in change.data ? change.data : undefined
+  const online = watching ? status.data?.published === data.release : !!done?.url
+  useEffect(() => {
+    if (online || done) void client.invalidateQueries({ queryKey: ['team-apps'] })
+  }, [online, done, client])
+  if (busy || online) {
+    const dots = online ? 16 : 4
+    return <Dialog size="confirm" onClose={onClose}>
+      <div className="flex flex-col items-center gap-3 px-6 pt-12 pb-7 text-center">
+        <div key={String(online)} className={'relative mb-4 grid size-[104px] place-items-center rounded-full ' + (online ? 'app-live bg-emerald-500/10' : 'bg-sky-500/10')}>
+          <div aria-hidden className="app-orbit">{Array.from({ length: dots }, (_, i) =>
+            <i key={i} style={{ '--i': i * 360 / dots + 'deg', background: ['#25b68b', '#9781ef', '#f9ad51', '#58afe6'][i % 4] } as CSSProperties} />)}</div>
+          <div className="app-flight">{bot ? <Face bot={bot} state="idle" size={64} still /> : <Glyph name="cloudflare" size={40} />}</div>
+          {online && <span aria-hidden className="absolute right-0 bottom-0 grid size-7 place-items-center rounded-full bg-emerald-600 text-white">✓</span>}
+        </div>
+        <DialogTitle aria-live="polite" className="text-xl font-semibold wrap-anywhere">{online ? data.title + ' is live' : 'Publishing ' + data.title + '…'}</DialogTitle>
+        <p className="m-0 flex items-center gap-1.5 text-sm text-mute wrap-anywhere">{ICONS.lock}{online ? data.host : watching ? 'You can close this window.' : 'Private access'}</p>
+      </div>
+      <DialogFoot>
+        <Button variant="ghost" onClick={onClose}>{online ? 'Done' : 'Close'}</Button>
+        {online && data.host && <Button href={'https://' + data.host} target="_blank" rel="noopener noreferrer">Open app</Button>}
+      </DialogFoot>
+    </Dialog>
+  }
+  if (done) return <Dialog size="confirm" onClose={onClose}>
+    <DialogHead title="App offline" subtitle="Your app data is saved." />
+    <DialogFoot><Button onClick={onClose}>Done</Button></DialogFoot>
+  </Dialog>
   const current = data.live === data.version
   const preview = withBase(artifactPath({ botId: data.bot, threadId: data.bot, artifactId: data.artifact }))
   return (
@@ -203,8 +212,9 @@ function Publish({ data, onClose, reconnect }: { data: z.infer<typeof review>; o
           <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-soft p-3 text-xs text-ink">{data.html}</pre>
         </details>
         {data.live && <Button variant="destructive-ghost" disabled={change.isPending} onClick={() => change.mutate(true)}>Unpublish</Button>}
+        {watching && <p role="alert">Couldn’t publish this version. Reopen the app to try again.</p>}
         {change.error && <div role="alert" className="grid gap-2 text-sm wrap-anywhere">
-          <p>{change.error.message}</p>
+          <p>{change.error.message.startsWith('Cloudflare ') ? 'Couldn’t publish. Check your connection.' : change.error.message}</p>
           <Button variant="ghost" onClick={reconnect}>Reconnect Cloudflare</Button>
         </div>}
       </div>

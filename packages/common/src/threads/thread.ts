@@ -54,6 +54,7 @@ export const Thread = z.object({
   replies: z.optional(z.number()),
   firstReply: z.optional(z.object({ preview: z.string(), previewBy: z.nullable(z.string()) })),
   replyCoders: z.optional(Coders),
+  replyArtifact: z.optional(z.object({ id: z.string(), title: z.string() })),
   milestones: z.optional(z.array(z.object({ id: z.string(), coder: z.enum(CODERS), now: z.string(), done: z.number(), total: z.number() }))),
   lastReplyAt: z.optional(Timestamp),
   agentId: z.string(),

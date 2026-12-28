@@ -9,6 +9,8 @@ import { artifactService } from '../artifacts/service.ts'
 import { exchange, pendingGrant, type Grant } from '../connections/cloudflare.ts'
 import { cloudflare, cloudflareApi, type Hosting, type Resources } from './cloudflare.ts'
 
+type Pending = { actor: string; host: string; release: string; viewers: string[]; members: string[]; until: number }
+type Deployment = Resources & { pending?: Pending }
 type Saved = Hosting & Grant
 type Zone = { id: string; name: string; account: { id: string; name: string } }
 const hosting = () => db.selectFrom('app_hosting').selectAll().executeTakeFirst()
@@ -119,7 +121,7 @@ export async function requestPublish(bot: string, artifact: string, version: num
 export async function listApps() {
   const row = await hosting()
   const base = row ? (JSON.parse(unseal(row.config)) as Saved).base : null
-  const apps = await db.selectFrom('team_app').select(['id', 'bot', 'title', 'slug', 'version', 'live']).orderBy('title').execute()
+  const apps = await db.selectFrom('team_app').select(['id', 'bot', 'artifact', 'title', 'slug', 'version', 'live']).orderBy('title').execute()
   return { base, apps }
 }
 
@@ -129,6 +131,8 @@ export async function review(id: string) {
   const row = await hosting()
   const base = row ? (JSON.parse(unseal(row.config)) as Saved).base : null
   const members = await people().execute()
+  const { pending }: Deployment = JSON.parse(app.resources)
+  const publishing = pending?.release === app.release && pending.until > Date.now()
   return {
     id,
     bot: app.bot,
@@ -138,13 +142,44 @@ export async function review(id: string) {
     version: app.version,
     live: app.live,
     release: app.release,
-    viewers: app.viewers,
+    publishing,
+    viewers: publishing ? pending.viewers : app.viewers,
     members: members.map((p) => p.email),
     host: base && app.slug + '.' + base,
   }
 }
 
-export async function publish(actor: string, id: string, release: string, host: string, viewers: string[] | null) {
+export async function publishStatus(id: string) {
+  const app = await db.selectFrom('team_app').select(['release', 'resources', 'live']).where('id', '=', id).executeTakeFirstOrThrow()
+  const { pending, active }: Deployment = JSON.parse(app.resources)
+  return { publishing: pending?.release === app.release && pending.until > Date.now(), published: app.live ? active : null }
+}
+
+// A saved approval can outlive the sheet. The lease, version, domain and identities are checked again before upload.
+const scheduled = new Set<string>()
+function schedule(id: string) {
+  const org = orgScope.current()
+  const key = org + '/' + id
+  if (scheduled.has(key)) return
+  scheduled.add(key)
+  setTimeout(() => {
+    scheduled.delete(key)
+    void orgScope.run(org, () => resumePublish(id)).catch(() => log.warn({ event: 'app.publish_failed', app: id }))
+  }, 15_000).unref()
+}
+
+export async function resumePublish(id: string) {
+  const row = await db.selectFrom('team_app').select(['release', 'resources']).where('id', '=', id).executeTakeFirst()
+  if (!row) return
+  const { pending }: Deployment = JSON.parse(row.resources)
+  if (!pending || pending.release !== row.release || pending.until <= Date.now()) return
+  const { host, actor, release, viewers } = pending
+  const worker = cloudflare(await provider()).worker('oh-' + id.replace('_', '-'), host)
+  if (!await worker.ready()) return schedule(id)
+  await publish(actor, id, release, host, viewers, pending)
+}
+
+export async function publish(actor: string, id: string, release: string, host: string, viewers: string[] | null, resume?: Pending) {
   const config = await provider()
   const lease = newToken('lock')
   const app = await db
@@ -157,10 +192,14 @@ export async function publish(actor: string, id: string, release: string, host: 
     .executeTakeFirst()
   if (!app) throw new HttpError(409, 'This draft changed or another release is in progress. Reopen the review.')
   const update = () => db.updateTable('team_app').where('id', '=', id).where('lease', '=', lease)
+  const resources: Deployment = JSON.parse(app.resources)
   try {
     if (app.slug + '.' + config.base !== host) throw new HttpError(409, 'The destination changed.')
     const worker = cloudflare(config).worker('oh-' + id.replace('_', '-'), host)
-    const resources: Resources = JSON.parse(app.resources)
+    const pending = resources.pending
+    if (resume && (!pending || pending.until !== resume.until || pending.until <= Date.now())) return
+    if (!resume && viewers && pending?.release === release && pending.until > Date.now()) throw new HttpError(409, 'This app is already publishing.')
+    if (!resume) delete resources.pending
     if (viewers) {
       const members = await people().execute()
       if (!members.some((m) => m.id === actor && m.role !== 'member') || viewers.some((v) => !members.some((m) => m.email === v))) {
@@ -174,7 +213,9 @@ export async function publish(actor: string, id: string, release: string, host: 
         .where('access', '=', 'private')
         .executeTakeFirst()
       if (current?.ver !== app.version) throw new HttpError(409, 'Ask the bot to submit the current private version.')
-      await worker.deploy(
+      const ids = viewers.map(email => members.find(m => m.email === email)!.id)
+      if (resume && ids.some((value, i) => resume.members[i] !== value)) throw new HttpError(403, 'The people with access changed.')
+      const deployed = await worker.deploy(
         resources,
         async (state) => {
           await update()
@@ -184,8 +225,15 @@ export async function publish(actor: string, id: string, release: string, host: 
         },
         { release, html: app.html, viewers },
       )
+      if (!deployed) {
+        resources.pending = resume ?? { actor, release, host, viewers, members: ids, until: Date.now() + 45 * 60_000 }
+        await update().set({ resources: JSON.stringify(resources) }).returning('id').executeTakeFirstOrThrow()
+        schedule(id)
+        return { publishing: true }
+      }
+      delete resources.pending
       resources.active = release
-      resources.members = viewers.map((email) => members.find((m) => m.email === email)!.id)
+      resources.members = ids
     } else if (resources.created) await worker.close()
     await update()
       .set({ resources: JSON.stringify(resources), viewers: viewers ?? [], live: viewers ? app.version : null, release: newToken('rev') })
@@ -193,13 +241,24 @@ export async function publish(actor: string, id: string, release: string, host: 
       .executeTakeFirstOrThrow()
     emit({ name: viewers ? 'app.published' : 'app.unpublished', actor: { id: actor }, target: { type: 'team_app', id, version: app.version } })
     return { url: viewers ? 'https://' + host : null }
+  } catch (error) {
+    if (resume) {
+      delete resources.pending
+      await update().set({ resources: JSON.stringify(resources) }).execute()
+    }
+    throw error
   } finally {
     await update().set({ lease: null, locked_until: null }).execute()
   }
 }
 
 export async function refreshViewers() {
-  const apps = await db.selectFrom('team_app').select(['id', 'resources', 'viewers']).where('live', 'is not', null).execute()
+  const rows = await db.selectFrom('team_app').select(['id', 'resources', 'viewers', 'live', 'release']).execute()
+  for (const row of rows) {
+    const { pending }: Deployment = JSON.parse(row.resources)
+    if (pending?.release === row.release && pending.until > Date.now()) schedule(row.id)
+  }
+  const apps = rows.filter(row => row.live !== null)
   if (!apps.length) return
   const cf = cloudflare(await provider())
   const active = new Map((await people().execute()).map((m) => [m.id, m.email]))

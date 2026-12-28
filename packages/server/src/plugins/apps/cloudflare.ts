@@ -99,12 +99,10 @@ export function cloudflare(config: Hosting) {
       if (state.enabled !== false || state.previews_enabled !== false) throw new HttpError(424, 'Disable public Worker and preview URLs first.')
     }
 
-    async function verifyAccess() {
+    async function ready() {
       const probe = await fetch('https://' + host + '/', { redirect: 'manual', signal: AbortSignal.timeout(8000) }).catch(() => undefined)
       const location = probe?.headers.get('location')
-      if (probe?.status !== 302 || !location || new URL(location, 'https://' + host).origin !== issuer) {
-        throw new HttpError(409, 'Waiting for HTTPS and Cloudflare Access on ' + host + '. Wait a moment, then retry publishing.')
-      }
+      return probe?.status === 302 && !!location && URL.canParse(location, 'https://' + host) && new URL(location, 'https://' + host).origin === issuer
     }
 
     async function deploy(resources: Resources, save: (state: Resources) => Promise<void>, release: Release) {
@@ -152,7 +150,7 @@ export function cloudflare(config: Hosting) {
       }
       const domain = await api<{ hostname: string; service: string }>(root + '/workers/domains/' + resources.domain)
       if (domain.hostname !== host || domain.service !== name) throw new HttpError(409, 'The app address changed.')
-      await verifyAccess()
+      if (!await ready()) return false
       if (!resources.database) {
         const database = await api<{ uuid: string }>(root + '/d1/database', 'POST', { name })
         resources.database = database.uuid
@@ -168,15 +166,16 @@ export function cloudflare(config: Hosting) {
       try {
         await upload('const SETTINGS = ' + settings + '\n' + gateway, resources.database)
         await routesOff()
-        await verifyAccess()
+        if (!await ready()) { await upload(closed); return false }
         await renew(resources.database, release.release, release.viewers)
+        return true
       } catch (error) {
         await upload(closed)
         throw error
       }
     }
 
-    return { deploy, close: () => upload(closed) }
+    return { deploy, ready, close: () => upload(closed) }
   }
   return { check, worker, renew }
 }

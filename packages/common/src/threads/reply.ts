@@ -25,3 +25,7 @@ export function cardPreview(thread: Pick<Thread, 'firstReply' | 'replies' | 'pre
   const { preview, previewBy } = thread.firstReply ?? thread
   return { text: thread.replies ? preview : '', by: thread.replies ? previewBy ?? thread.lead : thread.lead }
 }
+
+// The tool wraps the actual brief in instructions. Keep older builds compact too.
+export const BUILD_APP = 'Build a private team app on your computer using the apps skill.'
+export const isAppBuild = (text: string) => text.startsWith(BUILD_APP + '\n\n')
