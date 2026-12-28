@@ -9,6 +9,7 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/bots/signed-in.ts'
 import { addPeople } from '../../server/people.ts'
+import { fakeLoop } from '../../helpers/fake-loop.ts'
 
 await migrate()
 await addPeople({ id: 'usr_ghwaitow', email: 'wait@example.com', role: 'owner', removed_at: null })
@@ -21,6 +22,8 @@ await settings.setGithubApp({ id: 7, slug: 'acme-openhut', name: 'acme-openhut',
 installWaits.start()
 
 test('an install request waits for the owner, and the ask is approved once the new installation shows up', async (t) => {
+  const chat = fakeLoop(() => Promise.reject(new Error('Model unavailable.')))
+  t.after(() => chat.mock.restore())
   let installed: { id: number; account: object }[] = []
   t.mock.method(globalThis, 'fetch', async (input: string) => {
     const path = new URL(input).pathname
@@ -35,7 +38,7 @@ test('an install request waits for the owner, and the ask is approved once the n
   const started = await connectionAuthorizationService.create({ actor, kind: 'github', askId, permissions: { read: 'allow', create: 'ask' } })
   const back = await connectionAuthorizationService.finish({ state: started.id, setup_action: 'request' })
   assert.match(back.error ?? '', /connects it as soon as they approve/)
-  await new Promise((resolve) => setTimeout(resolve, 100))
+  for (let n = 0; n < 100 && !(await installWaits.waiting({ askIds: [askId] })).length; n++) await new Promise((resolve) => setTimeout(resolve, 10))
   assert.deepEqual((await installWaits.waiting({ askIds: [askId] })).map((each) => each.askId), [askId])
   await installWaits.poll()
   assert.equal((await asks.get({ actor, id: askId })).status, 'open')
@@ -45,4 +48,5 @@ test('an install request waits for the owner, and the ask is approved once the n
   assert.deepEqual(await installWaits.waiting({ askIds: [askId] }), [])
   const grant = await db.selectFrom('connection_access as g').innerJoin('connection as c', 'c.id', 'g.connection_id').select(['c.kind', 'c.account']).where('g.agent_id', '=', 'ag_ghwaitag').executeTakeFirst()
   assert.deepEqual(grant, { kind: 'github', account: 'acme · acme-openhut[bot]' })
+  assert.ok(chat.mock.callCount() > 0)
 })

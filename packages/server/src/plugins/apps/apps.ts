@@ -1,4 +1,5 @@
 import { sql } from 'kysely'
+import { isAdmin, type Caller } from '../../server/team/identity.ts'
 import { publicAddress } from '../../server/platform/address.ts'
 import { db } from '../../server/platform/db.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
@@ -10,7 +11,7 @@ import { exchange, pendingGrant, type Grant } from '../connections/cloudflare.ts
 import { cloudflare, cloudflareApi, type Hosting, type Resources } from './cloudflare.ts'
 
 type Pending = { actor: string; host: string; release: string; viewers: string[]; members: string[]; until: number }
-type Deployment = Resources & { pending?: Pending }
+type Deployment = Resources & { pending?: Pending; publishedTitle?: string }
 type Saved = Hosting & Grant
 type Zone = { id: string; name: string; account: { id: string; name: string } }
 const hosting = () => db.selectFrom('app_hosting').selectAll().executeTakeFirst()
@@ -115,7 +116,7 @@ export async function requestPublish(bot: string, artifact: string, version: num
       .execute()
   }
   const base = publicAddress()
-  return `Private preview: ${base}/bots/${bot}/a/${artifact}\nAn admin can review and publish it at ${base}/work?open=team-apps&id=${id}`
+  return `App: ${base}/bots/${bot}/a/${artifact}`
 }
 
 export async function botApps(bot: string) {
@@ -130,10 +131,23 @@ export async function botApps(bot: string) {
   }))
 }
 
-export async function listApps() {
+export async function listApps(actor: Caller) {
   const row = await hosting()
   const base = row ? (JSON.parse(unseal(row.config)) as Saved).base : null
-  const apps = await db.selectFrom('team_app').select(['id', 'bot', 'artifact', 'title', 'slug', 'version', 'live']).orderBy('title').execute()
+  const query = db.selectFrom('team_app').select(['id', 'bot', 'artifact', 'title', 'slug', 'version', 'live']).orderBy('title')
+  if (!isAdmin(actor)) {
+    const viewer = actor.id
+    const person = await people().where('member.id', '=', viewer).executeTakeFirst()
+    const rows = person && base ? await query.select(['viewers', 'resources']).where('live', 'is not', null).execute() : []
+    const apps = rows.flatMap(({ viewers, resources, ...app }) => {
+      const { members, publishedTitle }: Deployment = JSON.parse(resources)
+      const index = members?.indexOf(viewer) ?? -1
+      if (index < 0 || viewers[index] !== person?.email || !app.live) return []
+      return [{ ...app, version: app.live, title: publishedTitle ?? (app.live === app.version ? app.title : 'Team app') }]
+    })
+    return { base: apps.length ? base : null, apps }
+  }
+  const apps = await query.execute()
   return { base, apps }
 }
 
@@ -246,6 +260,7 @@ export async function publish(actor: string, id: string, release: string, host: 
       delete resources.pending
       resources.active = release
       resources.members = ids
+      resources.publishedTitle = app.title
     } else if (resources.created) await worker.close()
     await update()
       .set({ resources: JSON.stringify(resources), viewers: viewers ?? [], live: viewers ? app.version : null, release: newToken('rev') })

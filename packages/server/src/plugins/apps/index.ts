@@ -16,7 +16,7 @@ export const appsController = defineController(async (app) => {
   app.addHook('onSend', async (_, reply) => {
     reply.header('cache-control', 'no-store').header('referrer-policy', 'no-referrer')
   })
-  app.get('/', { config }, () => listApps())
+  app.get('/', { config: { security: securityAccess.member() } }, req => listApps(req.actor))
   app.post('/authorize', { config, schema: { body: z.object({ id: z.union([id, z.literal('')]) }) } }, (req) =>
     startHosting(req.actor.id, req.body.id),
   )
@@ -66,7 +66,7 @@ export const apps = definePlugin({
   skill: {
     description: 'Build private team apps, check publication status and find live Cloudflare links.',
     guide:
-      'For a live URL or publishing status, call list_team_apps first. Only a returned url is a live link. A private preview is separate. Build on your computer. Save a self-contained index.html under 400 KB with publish_artifact, private, with inline CSS and JavaScript. External requests are blocked. Each signed-in viewer has private JSON storage at /api/state (GET returns null initially, PUT application/json up to 64 KB). Submit its artifact ID and ver with request_publish. Return the admin review link. Never ask for credentials or publish on behalf of an admin. Update the same artifact for later releases.',
+      'For a live URL or publishing status, call list_team_apps first. Only a returned url is a live link. A private preview is separate. Build on your computer. Save a self-contained index.html under 400 KB with publish_artifact, private, with inline CSS and JavaScript. External requests are blocked. Each signed-in viewer has private JSON storage at /api/state (GET returns null initially, PUT application/json up to 64 KB). Submit its artifact ID and ver with request_publish. Reply with the single app link from request_publish and one short sentence about how to use the app. Never send separate preview or review links. Never ask for credentials or publish on behalf of an admin. Update the same artifact for later releases.',
   },
   tools: {
     list_team_apps: defineTool({
@@ -75,7 +75,7 @@ export const apps = definePlugin({
       run: async (_, { bot }) => JSON.stringify(await botApps(bot.id)),
     }),
     request_publish: defineTool({
-      description: 'Prepare a private draft for an admin to publish. Returns a review link.',
+      description: 'Prepare a private draft for an admin to publish. Returns one app link.',
       input: { artifact: z.string().max(60), ver: z.number().int().positive() },
       run: ({ artifact, ver }, { bot }) => requestPublish(bot.id, artifact, ver),
     }),

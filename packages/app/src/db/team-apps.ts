@@ -20,6 +20,14 @@ export function useTeamApps(enabled = true) {
     enabled,
     queryFn: () => request({ schema: directory, path: '/api/team-apps/' }),
     retry: false,
+    refetchOnWindowFocus: true,
     gcTime: 0,
   })
+}
+
+export type TeamApp = z.infer<typeof directory>['apps'][number]
+
+export function useAppForPage(id?: string) {
+  const { data } = useTeamApps(!!id)
+  return id ? data?.apps.find(app => app.artifact === id) : undefined
 }

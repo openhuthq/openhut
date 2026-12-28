@@ -20,7 +20,7 @@ import { Face } from '@/components/bot-face'
 import { troubleOf } from '@/components/bot-status'
 import { useScrollMemory } from '@/lib/scroll-memory'
 import { PHONE, useMedia } from '@/lib/media'
-import { useIsAdmin, useMe, useOwner, usePeople } from '@/db/people'
+import { useMe, useOwner, usePeople } from '@/db/people'
 import { useProviders } from '@/db/models'
 import { useCloud } from '@/lib/cloud'
 import { personName } from '@/lib/format'
@@ -222,14 +222,13 @@ function useEdges() {
 }
 
 export function FooterLinks({ wideInbox = false }: { wideInbox?: boolean }) {
-  const admin = useIsAdmin()
   const count = useInboxCount()
   const path = usePath()
   const apps = useOpen() === 'team-apps'
   return <>
     <FooterLink href={INBOX_PATH} label={count ? `Inbox · ${count}` : 'Inbox'} icon={InboxIcon} active={path.startsWith(INBOX_PATH)} dot={count > 0} text={wideInbox ? 'Inbox' : undefined} />
     <FooterLink href="/work" label="Work" icon={KanbanIcon} active={path.startsWith('/work') && !apps} />
-    {admin && <FooterLink href="/work?open=team-apps" label="Team apps" icon={GridViewIcon} active={apps} />}
+    <FooterLink href={path + '?open=team-apps'} label="Team apps" icon={GridViewIcon} active={apps} />
     <FooterLink href="/settings/general" label="Organization settings" icon={Settings02Icon} active={path.startsWith('/settings/general')} />
   </>
 }

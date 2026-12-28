@@ -40,6 +40,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   server.setValidatorCompiler(validatorCompiler)
   server.setSerializerCompiler(serializerCompiler)
   await server.register(appsController, { prefix: '/api/team-apps' })
+  let allowed = ['maya@example.com']
   let denyDns = false
   const original = globalThis.fetch
   const old = process.env.OPENHUT_CLOUDFLARE_CLIENT_ID
@@ -61,7 +62,8 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
     const result = await tools.callTool({ name: 'request_publish', arguments: { artifact, ver } })
     assert.ok(!result.isError, result.content[0].text)
     assert.ok(result.content[0].text.includes('/bots/ag_ops/a/' + artifact))
-    return result.content[0].text.match(/id=(app_[a-z0-9]+)/)![1]
+    assert.equal(result.content[0].text.split('://').length, 2)
+    return (await db.selectFrom('team_app').select('id').where('artifact', '=', artifact).executeTakeFirstOrThrow()).id
   }
   const id = await submit(1)
   const call = (path: string, payload?: object, who = 'maya') =>
@@ -74,6 +76,8 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   assert.equal((await call('/' + id, undefined, 'sam')).statusCode, 403)
   assert.equal((await call('/')).json().apps[0].bot, 'ag_ops')
   assert.equal((await call('/' + id)).json().artifact, artifact)
+  const shared = async () => (await call('/', undefined, 'sam')).json()
+  assert.deepEqual(await shared(), { base: null, apps: [] })
   const start = await call('/authorize', { id })
   assert.equal(start.statusCode, 200, start.body)
   const auth = new URL(start.json().url)
@@ -114,7 +118,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
     if (path.startsWith('/access/apps')) {
       if (init?.method === 'GET') return api(path === '/access/apps' ? [] : { name: worker, domain: host })
       const body = JSON.parse(String(init?.body))
-      assert.deepEqual(body.policies[0].include, [{ email: { email: 'maya@example.com' } }])
+      assert.deepEqual(body.policies[0].include, allowed.map(email => ({ email: { email } })))
       return api({ id: 'access', aud: 'aud' })
     }
     if (path === '/d1/database') return api(init?.method === 'POST' ? { uuid: 'db-' + ++databases } : [])
@@ -187,13 +191,25 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   assert.match(uploads.at(-1)!, /Expenses/)
   assert.ok(!uploads.at(-1)!.includes('confidential-test-value'))
   assert.equal((await call(path, v1)).statusCode, 409)
+  assert.deepEqual(await shared(), { base: null, apps: [] })
+  allowed = ['maya@example.com', 'sam@example.com']
+  assert.equal((await call(path, { ...await read(), viewers: allowed })).statusCode, 200)
+  allowed = ['maya@example.com']
+  const invited = await shared()
+  assert.equal(invited.apps[0].id, id)
+  assert.equal(invited.apps[0].live, 1)
+  assert.equal(invited.apps[0].resources, undefined)
+  assert.equal(invited.apps[0].viewers, undefined)
+  assert.equal((await call('/' + id, undefined, 'sam')).statusCode, 403)
   const stale = await read()
   await make({ artifact, ver: 1, files: [{ path: 'index.html', text: '<h1>New version</h1>' }] })
   assert.equal((await call(path, stale)).statusCode, 409)
   assert.equal(await submit(2), id)
   assert.deepEqual(await lookup(), [{ title: 'Expenses', draftVersion: 2, liveVersion: 1, url: 'https://' + host }])
+  assert.deepEqual(await shared(), invited)
   assert.deepEqual(await botApps('ag_other'), [])
   assert.equal((await call(path, await read())).statusCode, 200)
+  assert.deepEqual(await shared(), { base: null, apps: [] })
   assert.equal(databases, 1)
   assert.match(uploads.at(-1)!, /New version/)
   assert.deepEqual(renewed.at(-1), ['maya@example.com'])

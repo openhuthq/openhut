@@ -12,6 +12,7 @@ import { asks } from '../../../src/core/asks.ts'
 import { secretService } from '../../../src/server/bots/secret-service.ts'
 import { fakeAgentd, refresh, signIn } from './signed-in.ts'
 import { addPeople } from '../people.ts'
+import { fakeLoop } from '../../helpers/fake-loop.ts'
 
 fakeAgentd()
 await migrate()
@@ -54,7 +55,9 @@ test('only the owner changes who has access, and only to people on the team', as
   await assert.rejects(botService.update({ actor: owner, id: ID, patch: { people: ['stranger@example.com'] } }), { status: 400 })
 })
 
-test('a picked member can chat, but only the owner or an admin changes its tools, keys and token, or answers its requests', async () => {
+test('a picked member can chat, but only the owner or an admin changes its tools, keys and token, or answers its requests', async (t) => {
+  const chat = fakeLoop(() => Promise.reject(new Error('Model unavailable.')))
+  t.after(() => chat.mock.restore())
   await botService.update({ actor: owner, id: ID, patch: { shared: false, people: [picked.email] } })
   assert.equal(await canChat(picked), true)
   const app = Fastify()
@@ -72,6 +75,7 @@ test('a picked member can chat, but only the owner or an admin changes its tools
   await assert.rejects(asks.approve({ actor: picked, id: 'chg_accesst1' }), { status: 403 })
   await assert.rejects(asks.decline({ actor: picked, id: 'chg_accesst1' }), { status: 403 })
   assert.equal((await asks.decline({ actor: owner, id: 'chg_accesst1' })).status, 'declined')
+  assert.ok(chat.mock.callCount() > 0)
   await secretService.save({ botId: ID, input: { name: 'STRIPE_KEY', hosts: ['api.stripe.com'], placement: 'header', header: 'Authorization: Bearer {value}' }, value: 'sk_test_x' })
   const [key] = await secretService.list({ actor: picked, botId: ID })
   await assert.rejects(secretService.replace({ actor: picked, id: key.id, value: 'sk_test_y' }), { status: 403 })

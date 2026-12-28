@@ -2,13 +2,15 @@ import './publish-motion.css'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
+import { TeamAppCard } from '@/components/team-app-card'
+import { CopyButton } from '@/components/copy-button'
 import { CloudflareSetup } from '@/features/connections'
 import { ICONS } from '@/components/icons'
 import { Glyph } from '@/components/glyph'
 import { Face } from '@/components/bot-face'
 import { artifactPath } from '@/config/paths'
 import { useBots } from '@/db/bots'
-import { Button, Press } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Dialog, DialogFoot, DialogHead, DialogTitle } from '@/components/ui/dialog'
 import { Combobox, ComboboxChip, ComboboxChips, ComboboxChipsInput, ComboboxContent, ComboboxEmpty, ComboboxItem, ComboboxItemIndicator, ComboboxList } from '@/components/ui/combobox'
 import { MENU_TICK } from '@/components/ui/dropdown-menu'
@@ -16,7 +18,7 @@ import { PersonFace } from '@/components/person-face'
 import { PHONE, useMedia } from '@/lib/media'
 import { personName } from '@/lib/format'
 import { withBase } from '@/lib/base'
-import { useOwner, usePeople } from '@/db/people'
+import { useIsAdmin, useOwner, usePeople } from '@/db/people'
 import { request } from '@/lib/api-client'
 import { navigate, useSearch } from '@/lib/router'
 
@@ -38,9 +40,9 @@ const root = '/api/team-apps'
 const link = (id = '') => '/work?open=team-apps' + (id ? '&id=' + encodeURIComponent(id) : '')
 
 export function TeamApps({ onClose }: { onClose: () => void }) {
-  const bots = useBots().data
+  const admin = useIsAdmin()
   const query = new URLSearchParams(useSearch())
-  const id = query.get('id') ?? ''
+  const id = admin ? query.get('id') ?? '' : ''
   const [setup, setSetup] = useState(query.get('setup') === '1')
   const [returned, setReturned] = useState(false)
   const list = useTeamApps()
@@ -61,7 +63,7 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
         </DialogFoot>
       </Dialog>
     )
-  if (setup || (!returned && (query.has('ticket') || query.has('canceled')))) {
+  if (admin && (setup || (!returned && (query.has('ticket') || query.has('canceled'))))) {
     return (
       <CloudflareSetup
         id={id}
@@ -80,50 +82,17 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
   if (id && draft.data) return <Publish key={draft.data.release} data={draft.data} onClose={onClose} reconnect={() => setSetup(true)} />
   return (
     <Dialog size="confirm" onClose={onClose} className="flex flex-col overflow-hidden">
-      <DialogHead title="Team apps" onClose={onClose} subtitle={list.data.base ?? 'Connect Cloudflare to publish your first app.'} />
-      <div className="grid min-h-0 gap-2 overflow-y-auto p-4">
-        {!list.data.apps.length && (
-          <p className="text-sm text-mute">Ask a bot to build a private app. Its draft will appear here for review.</p>
-        )}
-        {list.data.apps.map((item) => {
-          const bot = bots?.find((b) => b.id === item.bot)
-          return (
-            <Press
-              key={item.id}
-              onClick={() => navigate(link(item.id))}
-              className="flex items-center justify-between rounded-lg p-3 text-left hover:bg-soft"
-            >
-              <span className="flex min-w-0 items-center gap-3">
-                {bot && <Face bot={bot} state="idle" size={28} still />}
-                <span className="grid min-w-0">
-                  <span className="truncate font-medium">{item.title}</span>
-                  <span className="truncate text-caption text-mute">
-                    {bot?.name ?? 'Bot unavailable'} · v{item.version}
-                  </span>
-                </span>
-              </span>
-              <span className="shrink-0 text-caption text-mute">{item.live === item.version ? 'Published' : 'Review draft'}</span>
-            </Press>
-          )
-        })}
-        <Press onClick={() => navigate('/settings/mcp')} className="flex items-center justify-between gap-3 rounded-lg p-3 text-left hover:bg-soft">
-          <span className="grid">
-            <span className="text-sm font-medium">Connect a coding agent</span>
-            <span className="text-caption text-mute">T3 Code, Claude Code or Codex</span>
-          </span>
-          <span className="flex items-center gap-2">
-            <Glyph name="t3code" size={28} />
-            <Glyph name="claude" size={21} />
-            <Glyph name="codex" size={21} />
-          </span>
-        </Press>
+      <DialogHead title="Team apps" onClose={onClose} />
+      <div className="grid min-h-0 gap-3 overflow-y-auto p-4">
+        {!list.data.apps.length && <p className="text-sm text-mute">{admin ? 'Ask a bot to build an app. You can try it here before publishing.' : 'Apps shared with you will appear here.'}</p>}
+        {list.data.apps.map(item => <TeamAppCard key={item.id} app={item} />)}
+        {admin && <div className="flex flex-wrap items-center justify-between gap-1">
+          <Button variant="quiet" size="sm" href="/settings/mcp">Coding agents</Button>
+          <Button size="sm" variant={list.data.base ? 'quiet' : 'ink'} onClick={() => setSetup(true)}>
+            <Glyph name="cloudflare" size={18} />{list.data.base ? 'Hosting' : 'Connect Cloudflare'}
+          </Button>
+        </div>}
       </div>
-      <DialogFoot>
-        <Button variant="ghost" onClick={onClose}>
-          Close
-        </Button>
-        <Button onClick={() => setSetup(true)}>{list.data.base ? 'Reconnect' : 'Connect Cloudflare'}</Button>
-      </DialogFoot>
     </Dialog>
   )
 }
@@ -175,6 +144,7 @@ function Publish({ data, onClose, reconnect }: { data: z.infer<typeof review>; o
       </div>
       <DialogFoot>
         <Button variant="ghost" onClick={onClose}>{online ? 'Done' : 'Close'}</Button>
+        {online && data.host && <CopyButton label="Copy link" text={'https://' + data.host} />}
         {online && data.host && <Button href={'https://' + data.host} target="_blank" rel="noopener noreferrer">Open app</Button>}
       </DialogFoot>
     </Dialog>
@@ -184,14 +154,14 @@ function Publish({ data, onClose, reconnect }: { data: z.infer<typeof review>; o
     <DialogFoot><Button onClick={onClose}>Done</Button></DialogFoot>
   </Dialog>
   const current = data.live === data.version
-  const preview = withBase(artifactPath({ botId: data.bot, threadId: data.bot, artifactId: data.artifact }))
+  const preview = withBase(artifactPath({ botId: data.bot, threadId: data.bot, artifactId: data.artifact })) + '?draft=1'
   return (
     <Dialog size="confirm" onClose={onClose} className="flex flex-col overflow-hidden">
       <div className="mx-auto mt-2 hidden h-1 w-9 shrink-0 rounded-full bg-mid phone:block" />
       <div className="flex items-center gap-3 px-5 pt-5 pb-4">
         {bot && <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-soft"><Face bot={bot} state="idle" size={36} still /></div>}
         <div className="min-w-0 flex-1">
-          <DialogTitle className="truncate text-lg font-semibold tracking-tight">{(current ? 'Manage ' : 'Publish ') + data.title}</DialogTitle>
+          <DialogTitle className="truncate text-lg font-semibold tracking-tight">{(current ? 'Access to ' : 'Publish ') + data.title}</DialogTitle>
           <p className="m-0 mt-0.5 truncate text-caption text-mute">{bot?.name ?? 'Bot unavailable'} · Version {data.version}</p>
         </div>
         <Button aria-label="Close" size="icon" variant="ghost" onClick={onClose}>{ICONS.x}</Button>
@@ -202,6 +172,7 @@ function Publish({ data, onClose, reconnect }: { data: z.infer<typeof review>; o
             <div className="flex min-w-0 items-center gap-2 rounded-lg bg-soft px-3 py-2.5">
               <Glyph name="cloudflare" size={20} />
               <span className="min-w-0 text-[13px] tracking-tight wrap-anywhere">{data.host.split('.')[0]}<span className="text-mute">{data.host.slice(data.host.indexOf('.'))}</span></span>
+              {data.live && <CopyButton label="Copy link" variant="ghost" text={'https://' + data.host} />}
             </div>
           </div>
           {!data.members.length ? <p className="text-mute">Verify your OpenHut email before publishing.</p>
@@ -219,7 +190,7 @@ function Publish({ data, onClose, reconnect }: { data: z.infer<typeof review>; o
         </div>}
       </div>
       <div className="flex shrink-0 items-center gap-2 px-5 pt-1 pb-5">
-        {bot && <Button size="block" className="w-auto flex-1" variant="secondary" href={current && data.host ? 'https://' + data.host : preview} target="_blank" rel="noopener noreferrer">{current ? 'Open app' : 'Preview'}</Button>}
+        {bot && <Button size="block" className="w-auto flex-1" variant="secondary" href={current && data.host ? 'https://' + data.host : preview} target="_blank" rel="noopener noreferrer">{current ? 'Open app' : 'Try draft'}</Button>}
         {!data.host ? <Button size="block" className="w-auto flex-[2]" onClick={reconnect}>Connect Cloudflare</Button> :
           <Button size="block" variant="ink" className="w-auto flex-[2]" disabled={!viewers.length || viewers.length > 50 || change.isPending} onClick={() => change.mutate(false)}>
             {change.isPending ? 'Updating…' : current ? 'Save access' : 'Publish'}

@@ -2,6 +2,9 @@ import { useState, type MouseEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight01Icon, BrowserIcon, Download04Icon, File01Icon, File02Icon, GridTableIcon, Image01Icon, Link01Icon, SquareLock02Icon, TextAlignLeftIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
+import { appState } from '@openhut/common/team-app.ts'
+import { useAppForPage, useTeamApps } from '@/db/team-apps'
+import { TeamAppCard } from '@/components/team-app-card'
 import { I } from '@/components/ui/icon'
 import { Press } from '@/components/ui/button'
 import { artifactPath } from '@/config/paths'
@@ -56,7 +59,10 @@ function LinkedCard({ botId, threadId, id }: { botId: string; threadId: string; 
 // A link to an artifact reads as its title in the sentence; its card shows under the message.
 export function ArtifactName({ id, href, fallback }: { id: string; href: string; fallback: ReactNode }) {
   const view = useQuery({ queryKey: artifactKey(id), queryFn: () => fetchArtifact(id), retry: retryUnlessGone }).data
-  return view ? <a href={href} className="text-ink underline decoration-mute-2 underline-offset-2">{view.title}</a> : fallback
+  const app = useAppForPage(view?.kind === 'page' ? id : undefined)
+  const base = useTeamApps(!!app).data?.base
+  const url = app && appState(app, base).url
+  return view ? <a href={url || href} target={url ? '_blank' : undefined} rel="noopener noreferrer" className="text-ink underline decoration-mute-2 underline-offset-2">{view.title}</a> : fallback
 }
 
 function CardLink({ botId, threadId, card }: { botId: string; threadId: string; card: ArtifactCard }) {
@@ -67,6 +73,8 @@ function CardLink({ botId, threadId, card }: { botId: string; threadId: string; 
   const { start, end } = titleParts(shown.title)
   const href = artifactPath({ botId, threadId, artifactId: card.id })
   const open = usePath() === href
+  const app = useAppForPage(card.kind === 'page' ? card.id : undefined)
+  if (app) return <TeamAppCard app={app} />
   const fetchSrc = () => client.fetchQuery({ queryKey: artifactKey(card.id), queryFn: () => fetchArtifact(card.id) }).then((view) => withBase(view.src))
   const download = async () => {
     setFailure(undefined)

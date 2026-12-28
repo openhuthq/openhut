@@ -3,6 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { ArrowDown01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, LinkSquare02Icon, MoreHorizontalIcon, Share03Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
+import { TeamAppCard } from '@/components/team-app-card'
+import { useAppForPage } from '@/db/team-apps'
+import { useSearch } from '@/lib/router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PhoneHeader } from '@/components/push-list'
@@ -55,6 +58,16 @@ export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, onEnlarg
   const phone = useMedia(PHONE)
   const compact = phone && sheet && data
   const confirmingInSheet = confirming && sheet
+  const app = useAppForPage(data?.kind === 'page' ? artifactId : undefined)
+  const draft = new URLSearchParams(useSearch()).has('draft')
+  if (app && data) return <div className="flex min-h-0 w-full flex-1 flex-col bg-card">
+    <PaneHead sheet={sheet} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} title={app.title} />
+    <div className="flex justify-center p-3"><TeamAppCard app={app} previewing /></div>
+    {(!app.live || (draft && app.live !== app.version)) && <>
+      <p className="m-0 px-3 pb-3 text-center text-caption text-mute">Draft · Changes here won’t be saved</p>
+      <div className="min-h-0 flex-1"><Viewer view={data} /></div>
+    </>}
+  </div>
   const own = confirming
     ? <ConfirmPills box={box} question="Delete for everyone?" action="Delete" danger busy={remove.isPending} onCancel={() => setConfirming(false)} onConfirm={() => remove.mutate()} />
     : <>
