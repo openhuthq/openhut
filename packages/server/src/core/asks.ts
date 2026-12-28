@@ -1,7 +1,7 @@
 import { orgScope } from '../server/platform/org-scope.ts'
 import * as z from 'zod'
 import { sql, type Kysely, type Selectable } from 'kysely'
-import { ApproveAsk, DeclineAsk, ListAsks, type Ask } from '@openhut/common/asks/ask.ts'
+import { ApproveAsk, DeclineAsk, SnoozeAsk, ListAsks, type Ask } from '@openhut/common/asks/ask.ts'
 import { botService } from '../server/bots/bot-service.ts'
 import { Origin } from '../plugins/inbox/routines.ts'
 import { allowOnly, db } from '../server/platform/db.ts'
@@ -15,6 +15,7 @@ import { newId } from '../server/platform/secrets.ts'
 import { who, type Caller } from '../server/team/identity.ts'
 import { APP_PLATFORM, MCP_PLATFORM, AskDescription, defineTool, type AskKind, type Plugin, type Tool } from './plugin.ts'
 import { plugins } from './plugins.ts'
+import { main } from '../plugins/inbox/main.ts'
 import { inbox } from '../plugins/inbox/inbox.ts'
 import { threadService } from '../server/threads/thread-service.ts'
 import type { CardElement, CardSpec } from '@openhut/common/cards/card.ts'
@@ -48,12 +49,14 @@ export const asks = {
     const same = JSON.stringify(parsed)
     const now = Date.now()
     const person = await personFor({ botId, origin: from })
-    const open = await db.selectFrom('ask').selectAll().where('agent_id', '=', botId).where('kind', '=', kind).where('status', '=', 'open').where('input', '=', same)
+    const turn = await threadService.turnOf({ botId, origin: from })
+    const wake_id = turn?.workId && turn.threadId === botId ? turn.askedId ?? null : null
+    const open = await db.selectFrom('ask').selectAll().where('agent_id', '=', botId).where('kind', '=', kind).where('status', '=', 'open').where('input', '=', same).where('wake_id', 'is not distinct from', wake_id)
       .$if(from.platform === MCP_PLATFORM, (query) => query.where('origin', '=', JSON.stringify(from)))
       .$if(from.platform !== MCP_PLATFORM, (query) => query.where('origin', 'not like', FROM_MCP))
       .$if(anyone({ kind, input: same }), (query) => query.where('member_id', 'is not distinct from', person)).executeTakeFirst()
     const alone = unattended && from.platform !== MCP_PLATFORM
-    const asked = { origin: JSON.stringify(from), member_id: person, carry_on_at: alone ? new Date(now + CARRY_ON_MS) : null, expires_at: alone ? new Date(now + UNATTENDED_MS) : null }
+    const asked = { origin: JSON.stringify(from), wake_id, member_id: person, carry_on_at: alone ? new Date(now + CARRY_ON_MS) : null, expires_at: alone ? new Date(now + UNATTENDED_MS) : null }
     const row = open
       ? await db.updateTable('ask').set(asked).where('id', '=', open.id).returningAll().executeTakeFirstOrThrow()
       : await db.insertInto('ask').values({ id: newId('ask'), agent_id: botId, kind, input: same, title: await kindOf(kind).title({ botId, input: parsed }), why: said, ...asked }).returningAll().executeTakeFirstOrThrow()
@@ -127,18 +130,36 @@ export const asks = {
     return Promise.all(rows.map(async (row) => shown({ row, yours: await isYours({ actor, row }) })))
   },
 
-  async waiting({ actor }: { actor: Caller }): Promise<Ask[]> {
+  async snooze({ actor, id, snoozedUntil }: SnoozeAsk & { actor: Caller; id: string }): Promise<Ask> {
+    const row = await owned({ actor, id })
+    if (!await isYours({ actor, row })) throw new HttpError(404, MISSING)
+    if (snoozedUntil && row.expires_at && Date.parse(snoozedUntil) >= row.expires_at.getTime()) throw new HttpError(400, 'This request expires before then.')
+    const saved = await db.updateTable('ask').set({ snoozed_until: snoozedUntil }).where('id', '=', id)
+      .where('status', '=', 'open').where('member_id', 'is not distinct from', row.member_id).returningAll().executeTakeFirst()
+    if (!saved) throw new HttpError(409, 'This question changed. Check Inbox again.')
+    emit({ name: 'ask.updated', actor, target: { type: 'ask', id, agentId: row.agent_id, kind: row.kind } })
+    return shown({ row: saved, yours: true })
+  },
+
+  async waiting({ actor, includeSnoozed = false }: { actor: Caller; includeSnoozed?: boolean }): Promise<Ask[]> {
     await sweep()
-    return (await answerable({ actor })).map((row) => shown({ row, yours: true }))
+    return (await answerable({ actor, includeSnoozed })).map((row) => shown({ row, yours: true }))
   },
 
   async waitingBots({ actor }: { actor: Caller }): Promise<Set<string>> {
     return new Set((await answerable({ actor })).map((row) => row.agent_id))
   },
 
-  async inChat({ botId, since }: { botId: string; since: Date }): Promise<string[]> {
+  async inChat({ botId, threadId = botId, since }: { botId: string; threadId?: string; since: Date }): Promise<string[]> {
     const rows = await db.selectFrom('ask').select(['id', 'origin']).where('agent_id', '=', botId).where('created_at', '>=', since).orderBy('created_at').execute()
-    return rows.filter((row) => originOf(row).platform !== MCP_PLATFORM).map((row) => row.id)
+    const ids: string[] = []
+    for (const row of rows) {
+      const origin = originOf(row)
+      if (origin.platform === MCP_PLATFORM) continue
+      const where = await inbox.whereOf({ botId, origin })
+      if ((typeof where === 'string' ? where : await threadService.placed(where)) === threadId) ids.push(row.id)
+    }
+    return ids
   },
 
   async result({ actor, id }: { actor: Caller; id: string }): Promise<{ status: Row['status']; title: string; reply: string | null }> {
@@ -246,8 +267,8 @@ export function asksPlugin(list: Plugin[]): Plugin {
     migrate: createTables,
     routes: () => ({ '/api/asks': controller }),
     tools,
-    afterTurn: async ({ botId, since }) => {
-      const ids = await asks.inChat({ botId, since })
+    afterTurn: async ({ botId, threadId, since }) => {
+      const ids = await asks.inChat({ botId, threadId, since })
       return ids.length ? { type: 'data-asks', data: ids } : undefined
     },
     start: () => {
@@ -354,14 +375,21 @@ async function sweep(): Promise<void> {
   const gone = await db.updateTable('ask').set((eb) => ({ status: 'expired', answered_at: now, reply: sql<string>`${eb.ref('title')} || ${' didn\'t happen: OpenHut can\'t do this kind of ask any more.'}` }))
     .where('status', '=', 'open').where('kind', 'not in', names.length ? names : ['']).returningAll().execute()
   await forget([...late, ...gone])
-  for (const row of [...unanswered, ...gone]) await tell(row)
+  const pending = await db.selectFrom('ask').selectAll().where('wake_id', 'is not', null).where('told', '=', false).where('status', 'in', ['done', 'declined', 'expired']).execute()
+  for (const row of [...unanswered, ...gone.filter(row => !row.wake_id), ...pending]) await tell(row)
   for (const row of [...late, ...gone]) emit({ name: 'ask.expired', target: { type: 'ask', id: row.id, agentId: row.agent_id, kind: row.kind } })
 }
 
 async function tell(row: Row): Promise<void> {
   const origin = originOf(row)
   if (origin.platform === MCP_PLATFORM) return
-  const open = await db.selectFrom('ask').select('title').where('agent_id', '=', row.agent_id).where('status', '=', 'open').where('origin', '=', row.origin).where('id', '!=', row.id).execute()
+  const open = await db.selectFrom('ask').select('title').where('agent_id', '=', row.agent_id).where('status', '=', 'open').where('origin', '=', row.origin).where('wake_id', 'is not distinct from', row.wake_id).where('id', '!=', row.id).execute()
+  if (row.wake_id && origin.platform === APP_PLATFORM && origin.chat_id === row.agent_id) {
+    await main.receive({ kind: 'decision', botId: row.agent_id, askId: row.id, wakeId: row.wake_id, status: row.status,
+      at: new Date(row.answered_at ?? row.created_at), text: noteOf({ row, open }), personId: row.member_id ?? undefined })
+      .catch((err: unknown) => log.warn({ event: 'ask.tell_failed', ask: row.id, error: messageOf(err) }))
+    return
+  }
   const said = [{ ref: `${row.id}${row.status}`, at: new Date(row.answered_at ?? Date.now()), author: 'OpenHut', text: noteOf({ row, open }), meta: { wake: true, silent: true, ask: row.id, origin, ...row.member_id && { personId: row.member_id } } }]
   await inbox.receive({ botId: row.agent_id, where: await inbox.whereOf({ botId: row.agent_id, origin }), said })
     .catch((err: unknown) => log.warn({ event: 'ask.tell_failed', ask: row.id, error: messageOf(err) }))
@@ -390,8 +418,10 @@ async function requireAnswer({ actor, row }: { actor: Caller; row: Row }): Promi
   if (kinds()[row.kind]?.replies && !await isFor({ actor, row })) throw new HttpError(404, MISSING)
 }
 
-async function answerable({ actor }: { actor: Caller }): Promise<Row[]> {
-  const rows = await db.selectFrom('ask').selectAll().where('status', '=', 'open').orderBy('created_at', 'desc').orderBy('id', 'desc').execute()
+async function answerable({ actor, includeSnoozed = false }: { actor: Caller; includeSnoozed?: boolean }): Promise<Row[]> {
+  const rows = await db.selectFrom('ask').selectAll().where('status', '=', 'open')
+    .$if(!includeSnoozed, query => query.where(eb => eb.or([eb('snoozed_until', 'is', null), eb('snoozed_until', '<=', new Date())])))
+    .orderBy('created_at', 'desc').orderBy('id', 'desc').execute()
   const may = await Promise.all(rows.map((row) => isYours({ actor, row })))
   return rows.filter((_, index) => may[index])
 }
@@ -467,6 +497,7 @@ function shown({ row, yours }: { row: Row; yours?: boolean }): Ask {
   const form = answer && row.status === 'open' ? z.toJSONSchema(answer, { io: 'input' }) : undefined
   return {
     id: row.id, object: 'ask', kind: row.kind, agentId: row.agent_id, title: row.title, description: row.why, input: withoutSecrets(row),
+    ...yours && row.snoozed_until && { snoozedUntil: row.snoozed_until.toISOString() },
     status: row.status, note: row.note, anyone: anyone(row), ...yours !== undefined && { yours }, threadId: threadOf(row), ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null,
   }
 }
@@ -474,11 +505,12 @@ function shown({ row, yours }: { row: Row; yours?: boolean }): Ask {
 const controller = defineController(async (app) => {
   app.get('/', { config: { security: securityAccess.member() }, schema: { querystring: ListAsks } }, async (req) => {
     const { agentId: botId } = req.query
-    if (!botId) return listOf({ req, data: await asks.waiting({ actor: req.actor }) })
+    if (!botId) return listOf({ req, data: await asks.waiting({ actor: req.actor, includeSnoozed: req.query.includeSnoozed === 'true' }) })
     await botService.requireVisible({ actor: req.actor, id: botId })
     return listOf({ req, data: await asks.list({ actor: req.actor, botId }) })
   })
   app.get('/:id', { config: { security: securityAccess.member() }, schema: { params: IdParams } }, async (req) => asks.view({ actor: req.actor, id: req.params.id }))
+  app.patch('/:id', { config: { security: securityAccess.member() }, schema: { params: IdParams, body: SnoozeAsk } }, async req => asks.snooze({ actor: req.actor, id: req.params.id, ...req.body }))
   app.post('/:id/approvals', { config: { security: securityAccess.member() }, schema: { params: IdParams, body: ApproveAsk } }, async (req) => asks.approve({ actor: req.actor, id: req.params.id, answer: req.body?.answer }))
   app.post('/:id/undos', { config: { security: securityAccess.member() }, schema: { params: IdParams } }, async (req) => asks.undo({ actor: req.actor, id: req.params.id }))
   app.post('/:id/declines', { config: { security: securityAccess.member() }, schema: { params: IdParams, body: DeclineAsk } }, async (req) => asks.decline({ actor: req.actor, id: req.params.id, note: req.body?.note }))
@@ -487,7 +519,7 @@ const controller = defineController(async (app) => {
 async function createTables(database: Kysely<Database>): Promise<void> {
   await sql`create table if not exists ask (
     id text primary key, agent_id text not null references agent(id) on delete cascade, kind text not null, input text not null, title text not null, why text not null,
-    origin text not null, status text not null default 'open', note text, reply text, told boolean not null default false, member_id text, wake_id text,
+    origin text not null, status text not null default 'open', note text, reply text, told boolean not null default false, member_id text, wake_id text, snoozed_until timestamptz,
     created_at timestamptz not null default now(), answered_at timestamptz, expires_at timestamptz, carry_on_at timestamptz)`.execute(database)
   await sql`alter table ask add column if not exists posted text`.execute(database)
   await sql`create index if not exists ask_by_agent on ask (agent_id, created_at desc)`.execute(database)

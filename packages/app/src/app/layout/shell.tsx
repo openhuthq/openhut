@@ -24,7 +24,7 @@ import { byCreation, previewOf } from '@/app/layout/bot-progress'
 import { PHONE, useMedia } from '@/lib/media'
 import { navigate, open, Redirect, useOpen, usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
-import { ErrorBoundary } from '@/components/error-boundary'
+import { ErrorBoundary, lazyView } from '@/components/error-boundary'
 import { ASK_KINDS } from '@/app/asks'
 import { NewBotDialog } from '@/features/bots'
 import { Inbox, OneAsk, useInboxCount } from '@/features/inbox'
@@ -32,6 +32,7 @@ import { NewBotSteps } from '@/features/models'
 import { TemplatesDialog } from '@/features/templates'
 import { WorkBoard } from '@/features/work'
 
+const TeamApps = lazyView(() => import('./team-apps').then(module => module.TeamApps))
 
 export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'bot' } | { page: 'inbox' } | { page: 'work' } | { page: 'missing' }>
 
@@ -96,6 +97,7 @@ export function Shell({ route }: { route: ShellRoute }) {
     else navigate(parent, true)
   }
   const dialogs = <>
+    {opened === 'team-apps' && <TeamApps onClose={() => open()} />}
     {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newBot} />}
   </>
   if (route.page === 'home' && bots.data?.length === 0) return <PhoneBack value={back}>

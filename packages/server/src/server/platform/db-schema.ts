@@ -57,7 +57,7 @@ export interface Database {
   incident: { org_id: Generated<string>; agent_id: string; chat_id: string; key: string; message_id: string; created_at: Generated<Date> }
   delegation: { org_id: Generated<string>;
     thread_id: string; parent_id: string; lead_id: string; settled_at: Timestamp | null; created_at: Generated<Date>; coder: string | null; cwd: string | null; flags: Generated<string>; session: Generated<string>
-    status: 'working' | 'paused' | 'done' | 'failed' | null; outcome: 'done' | 'failed' | null; reply_id: string | null; read_to: Generated<number>; restarts: Generated<number>; answered_at: Generated<Date>; finished_at: Timestamp | null
+    private_draft: Generated<boolean>; status: 'working' | 'paused' | 'done' | 'failed' | null; outcome: 'done' | 'failed' | null; reply_id: string | null; read_to: Generated<number>; restarts: Generated<number>; answered_at: Generated<Date>; finished_at: Timestamp | null
   }
   push_device: { org_id: Generated<string>; token: string; member_id: string; session_id: string | null; created_at: Generated<Date> }
   push_setting: { org_id: Generated<string>; member_id: string; value: string }
@@ -78,6 +78,12 @@ export interface Database {
     thread_id: string | null; message_id: string | null; last_at: Timestamp | null; created_at: Generated<Date>
   }
   webhook_thread: { org_id: Generated<string>; webhook_id: string; group_key: string; thread_id: string }
+  app_signin: { org_id: Generated<string>; id: string; actor: string; secret: string; expires: Date }
+  app_hosting: { org_id: Generated<string>; id: string; config: string }
+  team_app: {
+    org_id: Generated<string>; id: string; artifact: string; bot: string; slug: string; title: string; version: number; html: string
+    release: string; viewers: string[]; live: number | null; resources: string; lease: string | null; locked_until: Timestamp | null
+  }
   artifact: { org_id: Generated<string>;
     id: string; agent_id: string; created_by: string; title: string; titled: Generated<boolean>; access: Generated<'private' | 'team' | 'link'>; people: Generated<string[]>; entry: Generated<string>
     share_token: string | null; ver: Generated<number>; created_at: Generated<Date>; updated_at: Generated<Date>
@@ -92,7 +98,7 @@ export interface Database {
   ask: { org_id: Generated<string>;
     id: string; agent_id: string; kind: string; input: string; title: string; why: string; origin: string
     status: Generated<'open' | 'done' | 'declined' | 'expired' | 'undone'>; note: string | null; reply: string | null; told: Generated<boolean>; created_at: Generated<Date>
-    answered_at: Timestamp | null; expires_at: Timestamp | null; carry_on_at: Timestamp | null; member_id: string | null; wake_id: string | null; posted: Generated<string | null>
+    answered_at: Timestamp | null; expires_at: Timestamp | null; carry_on_at: Timestamp | null; member_id: string | null; wake_id: string | null; snoozed_until: Timestamp | null; posted: Generated<string | null>
   }
   chat_identity: { org_id: Generated<string>; platform: string; user_id: string; member_id: string; linked_at: Generated<Date> }
 }

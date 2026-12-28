@@ -4,15 +4,16 @@ import { CreateWebhook, ListWebhooks, UpdateWebhook } from '@openhut/common/webh
 import { IdParams, listOf } from '../../server/platform/responses.ts'
 import { defineController, RateLimits, securityAccess } from '../../server/platform/security-access.ts'
 import { BODY_MAX, inboxService } from './inbox-service.ts'
+import { routineService } from './routines.ts'
 
 export const routineController = defineController(async (app) => {
-  app.get('/', ListRoutinesRequest, async (req) => listOf({ req, data: await inboxService.routines({ actor: req.actor, botId: req.query.agentId }) }))
+  app.get('/', ListRoutinesRequest, async (req) => listOf({ req, data: await routineService.list({ actor: req.actor, botId: req.query.agentId }) }))
 
-  app.patch('/:id', UpdateRoutineRequest, async (req) => inboxService.updateRoutine({ actor: req.actor, id: req.params.id, ...req.body }))
+  app.patch('/:id', UpdateRoutineRequest, async (req) => routineService.update({ actor: req.actor, id: req.params.id, ...req.body }))
 
-  app.post('/:id/runs', RoutineOwnerRequest, async (req) => inboxService.runRoutine({ actor: req.actor, id: req.params.id }))
+  app.post('/:id/runs', RoutineOwnerRequest, async (req) => routineService.runNow({ actor: req.actor, id: req.params.id }))
 
-  app.delete('/:id', RoutineOwnerRequest, async (req) => inboxService.stopRoutine({ actor: req.actor, id: req.params.id }))
+  app.delete('/:id', RoutineOwnerRequest, async (req) => routineService.stop({ actor: req.actor, id: req.params.id }))
 })
 
 export const webhookController = defineController(async (app) => {

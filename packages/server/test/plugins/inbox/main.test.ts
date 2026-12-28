@@ -1,0 +1,216 @@
+import { test, mock } from 'node:test'
+import assert from 'node:assert/strict'
+import { setTimeout as pause } from 'node:timers/promises'
+import { briefing } from '../../../src/plugins/inbox/briefing.ts'
+import { db, migrate, store } from '../../../src/server/platform/db.ts'
+import { config } from '../../../src/server/platform/config.ts'
+import { seal } from '../../../src/server/platform/secrets.ts'
+import { startDurable, stopDurable } from '../../../src/core/durable.ts'
+import { chat } from '../../../src/plugins/chat/flush.ts'
+import { threadService } from '../../../src/server/threads/thread-service.ts'
+import { inboxService } from '../../../src/plugins/inbox/inbox-service.ts'
+import { routineService } from '../../../src/plugins/inbox/routines.ts'
+import { activity } from '../../../src/plugins/chat/activity.ts'
+import { main } from '../../../src/plugins/inbox/main.ts'
+import { runs } from '../../../src/plugins/coders/run.ts'
+import { fakeLoop } from '../../helpers/fake-loop.ts'
+import { addPeople } from '../../server/people.ts'
+
+config.durableInline = false
+const botId = 'ag_auditbot'
+const actor = { id: 'usr_qaownerr', email: 'qa@example.com', role: 'owner' as const }
+const replies = async () => (await threadService.get({ id: botId })).messages.filter((m) => m.role === 'assistant')
+const origin = { platform: 'api_server', chat_id: botId }
+let worker = ''
+fakeLoop(async ({ session, text }) => {
+  if (session !== botId) return 'QA'
+  if (text.includes('Webhook ') && text.includes('alert-payload')) {
+    await briefing.tool.run({ title: 'Database recovered' }, { bot: { id: botId, owner_id: actor.id, net: 150 }, origin })
+    return 'Database recovered.'
+  }
+  if (text.includes('video retry')) return 'Video ready'
+  if (text.includes('no device')) return '[SILENT]'
+  if (text.includes('check mobile')) {
+    const title = 'Fix navigation'
+    const parentId = await threadService.threadFor({ botId, origin, title })
+    worker = await runs.start({ botId, parentId, coder: 'codex', title, cwd: '~', flags: [] })
+    return 'Checking.'
+  }
+  return 'Other request.'
+})
+
+async function expectReplies(count: number) {
+  for (let n = 0; n < 100; n++) {
+    if ((await replies()).length >= count && !threadService.currentTurn(botId)) break
+    await pause(80)
+  }
+  const found = await replies()
+  assert.equal(found.length, count)
+  return found
+}
+
+async function missWake(event: Parameters<typeof main.receive>[0]) {
+  const flush = mock.method(chat, 'flush', async () => {
+    throw Error('queue unavailable')
+  })
+  try {
+    await assert.rejects(main.receive(event), /queue unavailable/)
+  } finally {
+    flush.mock.restore()
+  }
+}
+
+async function crash(id: string, inputIds: string[]) {
+  const chunks = [
+    { type: 'start', messageId: id, messageMetadata: { agentId: botId, inputIds } },
+    {
+      type: 'data-work',
+      id: 'work',
+      data: {
+        ms: 4,
+        calls: [
+          { id: 'tool', tool: 'terminal', app: null, kind: 'change', label: 'Run', past: 'Ran', ms: 4, status: 'done' },
+        ],
+      },
+    },
+  ]
+  await db.insertInto('turn').values({ id, thread_id: botId, agent_id: botId }).execute()
+  await db
+    .insertInto('turn_chunk')
+    .values(chunks.map((chunk, seq) => ({ turn_id: id, seq, chunk: JSON.stringify(chunk) })))
+    .execute()
+  await threadService.recover()
+}
+
+test('Main processes persisted inputs on ' + store.kind, { timeout: 40000 }, async (t) => {
+  await migrate()
+  await addPeople({ ...actor, removed_at: null })
+  await db
+    .insertInto('agent')
+    .values({
+      id: botId,
+      name: 'QA',
+      owner_id: actor.id,
+      instructions: '# QA',
+      model: 'sonnet',
+      net: 25,
+      channel_key: seal('k'.repeat(48)),
+      awake: true,
+    })
+    .execute()
+  await startDurable()
+  t.after(() => stopDurable())
+  const scheduledAt = new Date(Date.now() - 60_000)
+  const id = 'rt_mobcheck'
+  await db.insertInto('routine').values({ id, agent_id: botId, name: 'Mobile QA', plan: 'check mobile',
+    origin: JSON.stringify(origin), cron: '0 * * * *', next_run_at: scheduledAt }).execute()
+  const last = async () => (await routineService.list({ actor, botId })).find(row => row.id === id)?.last
+  const offline = mock.method(chat, 'flush', async () => { throw Error('queue unavailable') })
+  await routineService.tick(new Date())
+  offline.mock.restore()
+  assert.equal((await last())?.status, 'open')
+  await routineService.tick(new Date())
+  await chat.sweep()
+  const [initial] = await expectReplies(1)
+  assert.ok(worker)
+  const attempt = threadService.newMessageId()
+  await db.updateTable('delegation').set({ status: 'working', reply_id: attempt }).where('thread_id', '=', worker).execute()
+  assert.equal((await last())?.status, 'open', 'a progress reply is not a final outcome')
+  await assert.rejects(routineService.runNow({ botId, id }), { status: 409 })
+  const result = { kind: 'worker', botId, worker, attempt, status: 'paused', summary: 'no device' } as const
+  const outside = await runs.start({
+    botId,
+    parentId: 'th_missing1',
+    coder: 'codex',
+    title: 'Unrelated',
+    cwd: '~',
+    flags: [],
+  })
+  const outsideId = threadService.newMessageId()
+  await db
+    .updateTable('delegation')
+    .set({ status: 'working', reply_id: outsideId })
+    .where('thread_id', '=', outside)
+    .execute()
+  await assert.rejects(main.receive({ ...result, worker: outside, attempt: outsideId }), /outside Main/)
+  const other = await db.selectFrom('delegation').select('status').where('thread_id', '=', outside).executeTakeFirstOrThrow()
+  assert.equal(other.status, 'working')
+  await db.deleteFrom('delegation').where('thread_id', '=', outside).execute()
+
+  await missWake(result)
+  assert.equal((await last())?.status, 'open', 'the bot has not reviewed the result yet')
+  await assert.rejects(threadService.delete({ actor, id: botId, uploads: [] }), { status: 409 })
+  await assert.rejects(threadService.settleMain({ actor, id: botId, lastMessageId: initial.id }), { status: 409 })
+  await main.receive(result)
+  await threadService.add({
+    threadId: botId,
+    messages: [{ id: threadService.newMessageId(), role: 'user', parts: [{ type: 'text', text: 'What about CI?' }] }],
+  })
+  await chat.sweep()
+  const [, question, report] = await expectReplies(3)
+  assert.equal(question.parts[0].text, 'Other request.')
+  assert.match(String(report.parts[0].text), /worker paused/)
+  const work = (message: typeof initial) => (message.metadata as { mainWork?: string }).mainWork
+  assert.ok(work(initial))
+  assert.equal(work(report), work(initial))
+  assert.equal(work(question), undefined)
+
+  const retry = threadService.newMessageId()
+  await db.updateTable('delegation').set({ status: 'working', reply_id: retry }).where('thread_id', '=', worker).execute()
+  await main.receive(result)
+  await main.receive({ ...result, attempt: retry, status: 'done', summary: 'video retry' })
+  const video = (await expectReplies(4))[3]
+  assert.equal(video.parts[0].text, 'Video ready')
+  assert.equal(work(video), work(initial))
+  const task = (initial.metadata as { taskId: string }).taskId
+  assert.equal((await threadService.history(task)).answer, 'Video ready')
+  assert.equal((await last())?.text, 'Video ready')
+  assert.equal((await last())?.at, scheduledAt.toISOString())
+  const summary = await activity({ botId })
+  assert.match(summary, /ran routine "Mobile QA": Video ready/)
+  assert.doesNotMatch(summary, /Checking\./)
+  await crash(video.id, (video.metadata as { mainAnswers: string[] }).mainAnswers)
+  assert.equal((await replies())[3].parts[0].text, 'Video ready')
+
+  await missWake({ kind: 'job', botId, jobId: 'job_backup', at: new Date(), legacyThread: botId, summary: 'Backup complete' })
+  const pending = () => threadService.unanswered({ threadId: botId, botId })
+  const ids = (await pending()).map((each) => each.id)
+  assert.equal(ids.length, 1)
+  const interrupted = threadService.newMessageId()
+  const newer = threadService.newMessageId()
+  await threadService.add({
+    threadId: botId,
+    messages: [{ id: newer, role: 'user', parts: [{ type: 'text', text: 'Another request' }] }],
+  })
+  await crash(interrupted, ids)
+  assert.deepEqual(
+    (await pending()).map((each) => each.id),
+    [newer],
+  )
+  await chat.sweep()
+  await expectReplies(6)
+  assert.deepEqual(await pending(), [])
+  await threadService.delete({ actor, id: botId, uploads: [] })
+  await chat.sweep()
+  assert.deepEqual(await pending(), [])
+  assert.deepEqual(await replies(), [])
+  assert.deepEqual((await threadService.get({ id: botId, actor, includeTasks: true })).tasks, [])
+
+  const hook = await inboxService.createSource({ actor, agentId: botId, name: 'Database alerts' })
+  const source = await db.selectFrom('webhook').selectAll().where('id', '=', hook.id).executeTakeFirstOrThrow()
+  await inboxService.deliver({ source, body: 'alert-payload' })
+  await inboxService.deliver({ source, body: 'alert-payload' })
+  const [review] = await expectReplies(1)
+  assert.equal(review.parts[0].text, 'Database recovered.')
+  assert.deepEqual(await briefing.findings(actor), [{ id: review.id, threadId: botId, agentId: botId, title: 'Database recovered' }])
+  const log = (review.metadata as { taskId: string }).taskId
+  assert.deepEqual(await threadService.unanswered({ threadId: log, botId }), [])
+  assert.doesNotMatch(JSON.stringify((await threadService.get({ id: botId })).messages), /alert-payload/)
+  assert.match(await activity({ botId }), /answered webhook "Database alerts": Database recovered/)
+  await db.deleteFrom('delivery').where('webhook_id', '=', hook.id).execute()
+  await threadService.settleMain({ actor, id: botId, lastMessageId: review.id })
+  const [saved] = await briefing.findings(actor)
+  assert.equal(saved.id, review.id)
+  assert.notEqual(saved.threadId, botId)
+  assert.match(await activity({ botId }), /answered webhook "Database alerts": Database recovered/)
+})

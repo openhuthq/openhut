@@ -73,8 +73,12 @@ test('an MCP app lists the bots, gives one a task and reads the answer', async (
   assert.match(client.getInstructions() ?? '', /distinct job title/)
   const create = tools.find((tool) => tool.name === 'create_bot')!
   assert.match(JSON.stringify(create.inputSchema.properties?.name), /name the person gave you.*job title/)
-  assert.deepEqual(tools.map((tool) => tool.name), ['list_bots', 'read_bot', 'create_bot', 'update_bot', 'list_apps', 'connect_app', 'list_computers', 'connect_computer', 'start_thread', 'reply_thread', 'read_thread', 'list_tools', 'describe_tool', 'call_tool', 'recall', 'remember', 'read_request', 'submit_feedback'])
+  assert.deepEqual(tools.map((tool) => tool.name), ['list_bots', 'read_bot', 'create_bot', 'update_bot', 'list_apps', 'connect_app', 'list_computers', 'connect_computer', 'build_team_app', 'start_thread', 'reply_thread', 'read_thread', 'list_tools', 'describe_tool', 'call_tool', 'recall', 'remember', 'read_request', 'submit_feedback'])
   assert.match(await call('list_bots', {}), /"name":"Growth"/)
+  const draft = await call('build_team_app', { bot: 'ag_growthbt', brief: 'A launch checklist' })
+  assert.match(draft, /open: http\S+\/bots\/ag_growthbt\/threads\/th_/)
+  assert.match(draft, /A launch checklist[\s\S]+publish_artifact[\s\S]+request_publish/)
+  assert.match(await call('reply_thread', { thread: threadIn(draft), message: 'Add a reset button' }), /ECHO: Add a reset button/)
   const first = await call('start_thread', { bot: 'ag_growthbt', message: 'Ship the page' })
   assert.match(first, /^thread: th_\w+\nstate: answered\nopen: http\S+\/bots\/ag_growthbt\/threads\/th_\w+\n\nperson:\nShip the page\n\nGrowth:\nECHO: Ship the page$/)
   const second = await call('reply_thread', { thread: threadIn(first), message: 'And the blog' })
@@ -116,6 +120,7 @@ test('no token, a cookie or another website is refused', async () => {
 test('an app only gets what the person allowed', async () => {
   const read = remoteTools({ access: { caller: owner, scopes: new Set(['read']) } })
   assert.ok(!read.submit_feedback)
+  assert.ok(!read.build_team_app)
   assert.deepEqual(Object.keys(read).filter((name) => name.endsWith('_thread')), [])
   const chatOnly = remoteTools({ access: { caller: owner, scopes: new Set(['read', 'chat']) } })
   assert.deepEqual(Object.keys(chatOnly).filter((name) => ['create_bot', 'update_bot', 'connect_app', 'connect_computer', 'call_tool', 'recall', 'remember', 'read_request'].includes(name)), [])
@@ -125,7 +130,7 @@ test('an app only gets what the person allowed', async () => {
 test('a person never reaches a bot, a thread or an app through MCP that they can’t use in OpenHut', async () => {
   const theirs = remoteTools({ access: { caller: other, scopes: new Set(['read', 'chat', 'manage']) }, waitMs: 0 })
   assert.doesNotMatch((await run(theirs, 'list_bots', {})).text, /Growth/)
-  for (const [name, input] of [['read_bot', { bot: 'ag_growthbt' }], ['update_bot', { bot: 'ag_growthbt', instructions: 'x' }], ['update_bot', { bot: 'ag_growthbt', apps: ['cn_remoteapp'] }], ['start_thread', { bot: 'ag_growthbt', message: 'hi' }]] as const) await assert.rejects(run(theirs, name, input), (err: { status?: number }) => [403, 404].includes(err.status ?? 0), name)
+  for (const [name, input] of [['read_bot', { bot: 'ag_growthbt' }], ['update_bot', { bot: 'ag_growthbt', instructions: 'x' }], ['update_bot', { bot: 'ag_growthbt', apps: ['cn_remoteapp'] }], ['build_team_app', { bot: 'ag_growthbt', brief: 'test' }], ['start_thread', { bot: 'ag_growthbt', message: 'hi' }]] as const) await assert.rejects(run(theirs, name, input), (err: { status?: number }) => [403, 404].includes(err.status ?? 0), name)
   const thread = await db.selectFrom('thread').select('id').where('agent_id', '=', 'ag_growthbt').executeTakeFirstOrThrow()
   await assert.rejects(run(theirs, 'read_thread', { thread: thread.id }), /doesn't exist/)
   await assert.rejects(run(theirs, 'reply_thread', { thread: thread.id, message: 'hi' }), /give you access/)

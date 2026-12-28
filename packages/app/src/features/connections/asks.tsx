@@ -109,7 +109,7 @@ const ToolAsk: AskExtra = ({ bot, ask }) => {
   const lines = toolDetails(ask)
   const button = (choice: ToolChoice) => {
     const label = choice === 'decline' ? 'Deny' : LABEL[choice]
-    return <Button size="xs" key={choice} variant={BUTTON[choice]} className={cn(choice === 'decline' && 'ml-auto text-body phone:ml-0 phone:border-hair', 'phone:w-full phone:min-w-0 phone:[overflow-wrap:anywhere]')}
+    return <Button size="xs" key={choice} variant={BUTTON[choice]} className={cn(choice === 'decline' && 'order-last ml-auto text-body phone:ml-0 phone:border-hair', 'phone:w-full phone:min-w-0 phone:[overflow-wrap:anywhere]')}
       onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), ...choice !== 'decline' && { said: label } })} disabled={answer.isPending}>{label}</Button>
   }
   const action = ask.input.action

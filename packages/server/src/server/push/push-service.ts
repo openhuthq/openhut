@@ -72,13 +72,13 @@ export const pushService = {
     const said = rows.map((row) => ({ id: row.id, message: JSON.parse(row.body) as Said, at: new Date(row.created_at) }))
     const reply = said[0]
     const meta = reply?.message.metadata ?? {}
-    if (!reply || reply.message.role !== 'assistant' || meta.silent || meta.notice || meta.stopped) return
-    if (await backgroundUpdate(threadId, reply.message)) return
+    if (!reply || reply.message.role !== 'assistant' || meta.silent || meta.briefing || meta.privateDraft || meta.notice || meta.stopped) return
     const thread = await db.selectFrom('thread').select(['agent_id', 'channel', 'origin', 'archived_at']).where('id', '=', threadId).executeTakeFirst()
     if (thread?.archived_at) return
     if (thread && thread.channel !== 'web' && meta.answered) return
     if ((await db.selectFrom('push_sent').select('message_id').where('thread_id', '=', threadId).executeTakeFirst())?.message_id === reply.id) return
     const botId = thread?.agent_id ?? threadId
+    if (await backgroundUpdate(botId, threadId, reply.message)) return
     const bot = await db.selectFrom('agent').select(['name', 'owner_id']).where('id', '=', botId).executeTakeFirst()
     if (!bot) return
     const to = recipientOf({ said: said.map((each) => each.message), source: sourceOf(thread?.origin), owner: bot.owner_id })
@@ -102,14 +102,20 @@ export const pushService = {
   },
 }
 
-async function backgroundUpdate(threadId: string, { metadata, parts }: Said): Promise<boolean> {
-  if (metadata?.failed || parts.some((part) => part.type === 'data-asks')) return false
+async function backgroundUpdate(botId: string, threadId: string, { metadata, parts }: Said): Promise<boolean> {
+  if (metadata?.failed) return false
+  const ids = new Set(parts.flatMap(part => part.type === 'data-asks' && Array.isArray(part.data) ? part.data.filter((id): id is string => typeof id === 'string') : []))
+  if (ids.size) {
+    const quiet = await db.selectFrom('ask').select('id').where('agent_id', '=', botId).where('id', 'in', [...ids])
+      .where(eb => eb.or([eb('status', '!=', 'open'), eb('snoozed_until', '>', new Date())])).execute()
+    return quiet.length === ids.size
+  }
   const started = parts.find((part) => part.type === 'data-runs')
   if (!started) return false
   const runs = z.safeParse(z.array(StartedRun), started.data).data
   if (!runs?.length) return false
   // A run that failed to start may never wake the parent, so only quiet active runs.
-  const working = await db.selectFrom('delegation').select('thread_id').where('parent_id', '=', threadId)
+  const working = await db.selectFrom('delegation').select('thread_id').where('parent_id', '=', typeof metadata?.taskId === 'string' ? metadata.taskId : threadId)
     .where('thread_id', 'in', runs.map((run) => run.id)).where('status', '=', 'working').execute()
   return working.length === runs.length
 }
@@ -117,7 +123,8 @@ async function backgroundUpdate(threadId: string, { metadata, parts }: Said): Pr
 export function recipientOf({ said, source, owner }: { said: Said[]; source?: string; owner: string }): { kind: PushKind; personId: string } {
   const meta = said[0]?.metadata ?? {}
   if (typeof meta.personId === 'string' && !meta.wake) return { kind: 'mine', personId: meta.personId }
-  if (source === 'routine') return { kind: 'routines', personId: owner }
+  if (source === 'routine' || meta.routine) return { kind: 'routines', personId: owner }
+  if (meta.mainWork) return { kind: 'work', personId: owner }
   const asker = said.map((each) => each.metadata?.personId).find((id) => typeof id === 'string')
   return typeof asker === 'string' ? { kind: 'work', personId: asker } : { kind: 'routines', personId: owner }
 }

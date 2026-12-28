@@ -1,5 +1,6 @@
 import type { Selectable } from 'kysely'
 import type { Checks, PrState, ProgressState, Step } from '@openhut/common/threads/progress.ts'
+import { main } from '../inbox/main.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { botService } from '../../server/bots/bot-service.ts'
 import { Origin } from '../inbox/routines.ts'
@@ -132,7 +133,13 @@ async function room(threadId: string): Promise<void> {
 }
 
 async function tellBot({ row, text }: { row: ThreadRow; text: string }): Promise<void> {
-  const said = [{ ref: `progress:${row.id}:${Date.now()}`, at: new Date(), author: 'OpenHut', text, meta: { wake: true } }]
+  const ref = 'progress:' + row.id
+  const at = new Date(row.progress_at ?? Date.now())
+  if (await main.owns(row.agent_id, row.id)) {
+    await main.receive({ kind: 'progress', botId: row.agent_id, taskId: row.id, ref, at, text: row.title + ' — ' + text })
+    return
+  }
+  const said = [{ ref, at, author: 'OpenHut', text, meta: { wake: true } }]
   await inbox.receive({ botId: row.agent_id, where: row.id, said }).catch((err: unknown) => log.warn({ event: 'progress.tell_failed', thread: row.id, error: messageOf(err) }))
 }
 
@@ -257,9 +264,10 @@ export const progressService = {
     if (before.state === next.state || row.progress_state === 'done') return undefined
     const outcome = settle(await prsOf(threadId))
     if (!outcome || outcome.state === row.progress_state || (row.progress_state !== 'in_review' && outcome.state !== 'done')) return undefined
-    await move({ row, state: outcome.state, waitingOn: outcome.waitingOn })
+    const updated = await move({ row, state: outcome.state, waitingOn: outcome.waitingOn })
     changed(row)
-    if (outcome.state === 'needs_you') await tellBot({ row, text: `On this thread: ${outcome.waitingOn}, so it needs you now. Look into it and update the thread.` })
+    if (outcome.state === 'needs_you') await tellBot({ row: updated, text: `${outcome.waitingOn}. Look into it and report what needs attention.` })
+    if (outcome.state === 'done' && row.channel === 'web' && !row.place) await tellBot({ row: updated, text: `All tracked pull requests are closed or merged. ${url} is ${next.state}. Verify the result and report it here.` })
     log.info({ event: 'progress.pr_moved', agent: row.agent_id, thread: threadId, repo: before.repo, from: row.progress_state, to: outcome.state })
     return { from: row.progress_state, to: outcome.state }
   },

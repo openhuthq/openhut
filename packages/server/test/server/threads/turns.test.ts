@@ -269,3 +269,22 @@ test('maxTurns counts bots, not threads: one bot\'s threads share its slot, so i
   await Promise.all(done)
   assert.deepEqual(started.at(-1), 'th_other3')
 })
+
+test('failed saves preserve the original inputs until recovery commits', async () => {
+  const id = 'msg_unsaved'
+  const thread = 'th_retry'
+  await assert.rejects(turns.start({ id, thread, botId: 'ag_retry',
+    run: async ({ write }) => {
+      write({ type: 'start', messageId: id, messageMetadata: { inputIds: ['msg_a'] } })
+      for (const chunk of text('answer', 'Already ran')) write(chunk)
+    },
+    save: async () => { throw Error('could not save') },
+  }), /could not save/)
+  assert.equal(turns.current(thread), null)
+  await turns.recover(async () => { throw Error('still unavailable') })
+  const recovered: unknown[] = []
+  const recover = () => turns.recover(async ({ message }) => { recovered.push(message.metadata) })
+  await recover()
+  await recover()
+  assert.deepEqual(recovered, [{ inputIds: ['msg_a'] }])
+})

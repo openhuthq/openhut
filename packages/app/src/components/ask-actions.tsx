@@ -1,5 +1,5 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowUp02Icon } from '@hugeicons/core-free-icons'
+import { useContext, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ArrowUp02Icon, Clock01Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import { I } from '@/components/ui/icon'
@@ -7,7 +7,8 @@ import { PhoneHeader } from '@/components/push-list'
 import { Dialog } from '@/components/ui/dialog'
 import { PHONE, useMedia } from '@/lib/media'
 import { Button } from '@/components/ui/button'
-import { useAnswer } from '@/db/asks'
+import { HoldAnswer, snooze, useAnswer } from '@/db/asks'
+import { notice } from '@/lib/toast'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 const typed = new Map<string, string>()
@@ -17,6 +18,7 @@ export type Words = { placeholder: string; maxLength: number; onSend: (text: str
 
 export function AskActions({ bot, ask, words, children }: { bot: Bot; ask: Ask; words?: Words | false; children?: ReactNode }) {
   const answer = useAnswer(bot.id)
+  const inbox = useContext(HoldAnswer)
   const [text, setText] = useState(typed.get(ask.id) ?? '')
   const phone = useMedia(PHONE)
   const [writing, setWriting] = useState(!phone && !!text)
@@ -51,5 +53,9 @@ export function AskActions({ bot, ask, words, children }: { bot: Bot; ask: Ask; 
     <PopoverContent align="start" className="w-[min(360px,calc(100vw-24px))] p-2">{field}</PopoverContent>
   </Popover>
   const dismiss = ask.status === 'open' && ask.kind !== 'call_tool' && <Button size="xs" variant="quiet" data-tool onClick={() => answer.mutate({ id: ask.id, verb: 'declines', body: {}, said: 'Dismissed' })}>Dismiss</Button>
-  return <div data-answers className="flex min-w-0 flex-wrap [&>[data-tool]:first-child]:-ml-1.5 items-center gap-x-1.5 gap-y-1 [&_[data-slot=button]:not([data-tool])]:h-auto [&_[data-slot=button]:not([data-tool])]:min-h-[30px] [&_[data-slot=button]:not([data-tool])]:max-w-full [&_[data-slot=button]:not([data-tool])]:rounded-[15px] [&_[data-slot=button]:not([data-tool])]:px-3.5 [&_[data-slot=button]:not([data-tool])]:py-1 [&_[data-slot=button]:not([data-tool])]:whitespace-normal phone:[&_[data-slot=button]:not([data-tool])]:min-h-11 phone:[&_[data-slot=button]:not([data-tool])]:rounded-xl phone:[&_button]:min-h-11! phone:[&_button]:min-w-11 pointer-coarse:[&_button]:min-h-11! pointer-coarse:[&_button]:min-w-11">{children}{reply}{dismiss}</div>
+  return <div data-answers className="flex min-w-0 flex-wrap [&>[data-tool]:first-child]:-ml-1.5 items-center gap-x-1.5 gap-y-1 [&_[data-slot=button]:not([data-tool])]:h-auto [&_[data-slot=button]:not([data-tool])]:min-h-[30px] [&_[data-slot=button]:not([data-tool])]:max-w-full [&_[data-slot=button]:not([data-tool])]:rounded-[15px] [&_[data-slot=button]:not([data-tool])]:px-3.5 [&_[data-slot=button]:not([data-tool])]:py-1 [&_[data-slot=button]:not([data-tool])]:whitespace-normal phone:[&_[data-slot=button]:not([data-tool])]:min-h-11 phone:[&_[data-slot=button]:not([data-tool])]:rounded-xl phone:[&_button]:min-h-11! phone:[&_button]:min-w-11 pointer-coarse:[&_button]:min-h-11! pointer-coarse:[&_button]:min-w-11">{children}{reply}
+    {inbox && ask.status === 'open' && <Button size="xs" variant="secondary" onClick={() => snooze(ask.id, new Date(Date.now() + 3600_000).toISOString())
+      .catch((error: Error) => notice({ title: 'Couldn’t snooze request', note: error.message, failure: true }))}><I icon={Clock01Icon} size={15} />Snooze 1 hour</Button>}
+    {dismiss}
+  </div>
 }

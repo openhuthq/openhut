@@ -190,6 +190,21 @@ export function remoteTools({ access, api, waitMs = WAIT_MS }: { access: McpAcce
       run: async () => shown({ ...await api<ConnectCommand>({ method: 'POST', path: '/api/computers/links' }), runOn: 'Ubuntu 24.04, Debian 13 or newer', works: 'once, for 10 minutes' }),
     }),
 
+    build_team_app: tool({
+      scope: 'chat', annotations: TALKS,
+      description: `Ask an OpenHut bot from list_bots to build a private team app on its computer. Share the bot’s preview and admin review links. Only an admin can choose viewers and publish. Use reply_thread for changes. ${WAITS}`,
+      input: { bot: BotId, brief: Text.trim().min(1).describe('What the app should do, including any example data. Leave out credentials.') },
+      run: async ({ bot, brief }) => {
+        const message = [
+          'Build a private team app on your computer using the apps skill.',
+          brief,
+          'Save a self-contained index.html with publish_artifact. Use request_publish with its current artifact and ver. Send me the preview and review links. Leave publishing and viewer access to an admin.',
+        ].join('\n\n')
+        const id = await started({ access, bot, message })
+        return answered({ api, id, name: await nameOf(), waitMs })
+      },
+    }),
+
     start_thread: tool({
       scope: 'chat', annotations: TALKS,
       description: `Start a chat with a bot: give it work, or have it set itself up. ${WAITS}`,

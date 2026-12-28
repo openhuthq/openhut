@@ -124,6 +124,7 @@ export const chat = {
   async sweep(): Promise<void> {
     for (const threadId of await threadService.all()) {
       await nextTick()
+      if (threadId.startsWith('ag_')) threadService.reread(threadId)
       await chat.flush(threadId).catch((err: unknown) => log.warn({ event: 'chat.flush_failed', thread: threadId, error: messageOf(err) }))
     }
   },

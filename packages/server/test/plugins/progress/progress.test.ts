@@ -11,7 +11,7 @@ import { appWakes } from '../chat/app-wakes.ts'
 import { addPeople } from '../../server/people.ts'
 
 await migrate()
-const { told } = appWakes()
+appWakes()
 await addPeople({ id: 'usr_prown', email: 'pr@example.com', role: 'member', removed_at: null })
 await db.insertInto('agent').values({ id: 'ag_progone1', name: 'Ops', owner_id: 'usr_prown', shared: false, instructions: '#', model: 'sonnet', net: 150, channel_key: seal('k'.repeat(48)) }).execute()
 const OWNER = { id: 'usr_prown', email: 'pr@example.com', role: 'member' as const }
@@ -98,7 +98,7 @@ test('a linked PR puts the thread in review; the watcher moves it to done once e
   assert.deepEqual(await stateOf(id), { progress_state: 'done', waiting_on: null })
 })
 
-test('a PR that disappears puts its thread in needs you and wakes the bot there; 403 stops checking at once', async (t) => {
+test('a PR that disappears puts its thread in needs you and wakes Main; 403 stops checking at once', async (t) => {
   const gone = await thread()
   const refused = await thread()
   await update({ pr: 'https://github.com/acme/app/pull/3' }, gone.ctx)
@@ -109,7 +109,10 @@ test('a PR that disappears puts its thread in needs you and wakes the bot there;
   assert.equal((await db.selectFrom('thread_link').select('fails').where('number', '=', 2).executeTakeFirstOrThrow()).fails, PR_FAILS)
   assert.equal((await stateOf(refused.id)).progress_state, 'in_review')
   assert.deepEqual(await stateOf(gone.id), { progress_state: 'needs_you', waiting_on: '#3 can\'t be found on GitHub anymore' })
-  assert.ok(told.some((each) => each.agentId === 'ag_progone1' && each.text.includes('#3 can\'t be found')))
+  const main = await threadService.messages('ag_progone1')
+  const report = main.find(each => (each.message.metadata as { mainTask?: string })?.mainTask === gone.id)
+  assert.match(String(report?.message.parts[0].text), /#3 can't be found/)
+  assert.deepEqual(await threadService.unanswered({ threadId: gone.id, botId: 'ag_progone1' }), [])
 })
 
 test('a bot\'s main chat holds its own progress: the checklist shows in its view and on the Work board, never as a second chat, and the next work replaces finished work', async () => {

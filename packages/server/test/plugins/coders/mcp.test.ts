@@ -1,4 +1,4 @@
-import { mock, test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
@@ -13,7 +13,7 @@ import { asks } from '../../../src/core/asks.ts'
 import { adapters } from '../../../src/plugins/coders/adapters.ts'
 import { runOf, runs } from '../../../src/plugins/coders/run.ts'
 import { delegations } from '../../../src/plugins/delegations/service.ts'
-import { inbox } from '../../../src/plugins/inbox/inbox.ts'
+import { fakeLoop } from '../../helpers/fake-loop.ts'
 import { sleep } from '../../../src/server/bots/sleep.ts'
 import { gatewayServer } from '../../../src/server/gateway/gateway-server.ts'
 import { agentd } from '../../../src/computers/runtime.ts'
@@ -59,11 +59,9 @@ agentd.exec = async ({ command }) => sh('sh', ['-c', command], { env: { ...proce
 sleep.awake = async () => {}
 adapters.claude.line = ({ threadId, resume }) => `node ${fake} ${threadId} ${resume ? 'resumed' : ''}`
 const woken: string[] = []
-const receive = inbox.receive.bind(inbox)
-mock.method(inbox, 'receive', async (given: Parameters<typeof inbox.receive>[0]) => {
-  if (given.where !== BOT) return receive(given)
-  woken.push(given.said[0]!.text)
-  return BOT
+fakeLoop(({ session, text }) => {
+  if (session === BOT) woken.push(text)
+  return 'Reviewed the worker report.'
 })
 test.after(() => { gateway.close(); digitalocean?.close() })
 
@@ -119,7 +117,7 @@ test('a call that asks first holds the run, and the answer carries it on in its 
   assert.equal(held.progress?.state, 'needs_you')
   assert.equal(held.progress?.waitingOn, `an approval: ${ask.title}`)
   assert.deepEqual(held.messages.at(-1)?.parts.find((part) => part.type === 'data-asks')?.data, [ask.id], 'its card is in the run\'s thread')
-  assert.match(woken.at(-1)!, /: waiting\.\n[\s\S]*It isn't finished: it waits for an approval/)
+  assert.match(woken.at(-1)!, /: waiting\..*It isn't finished: it waits for an approval/s)
   assert.deepEqual(digitalocean!.invoked, [])
 
   await asks.approve({ actor: owner, id: ask.id, answer: { always: false } })
@@ -129,5 +127,5 @@ test('a call that asks first holds the run, and the answer carries it on in its 
   }
   assert.deepEqual(digitalocean!.invoked, ['databases/db-cluster-delete'])
   assert.equal((await threadService.get({ id })).progress?.state, 'done')
-  assert.match(woken[1]!, /: done\.\nIt said: Deleted it\./)
+  assert.match(woken[1]!, /: done\..*It said: Deleted it\./s)
 })

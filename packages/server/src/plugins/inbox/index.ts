@@ -8,22 +8,25 @@ import { HttpError } from '../../server/platform/http-error.ts'
 import { routineService } from './routines.ts'
 import { inboxService, urlOf } from './inbox-service.ts'
 import { inboxReceiver, routineController, webhookController } from './inbox-controller.ts'
+import { briefing } from './briefing.ts'
 import { createTables } from './tables.ts'
 import { WEBHOOK_SETUP_PROMPT } from '@openhut/common/webhooks/webhook.ts'
 import { setupCard, SetupInput, showWebhookSetup } from './setup.ts'
 
 const FUNCTION = z.string().max(2000)
-const ROUTINE_PROMPT = `Schedule a routine whenever something needs a follow-up later: a promise you made, a reply you\'re waiting on, a date someone mentioned. Don\'t wait to be asked. Then tell the person in one line what you set up. Check routine with no arguments first, and don\'t set up the same follow-up twice. Each run starts in the chat where you call this, with that chat\'s history (from Slack, Discord, Telegram or WhatsApp, in its own thread in the OpenHut app). If people should see the result somewhere, write in the plan where to post it, like "Post the summary in #ops", and post it with post_message. To change a routine you have (its plan, name or timing), pass its id with name and plan instead of cancelling it and making a new one: it keeps its id and the owner\'s end date. A webhook\'s calls each reach you in an OpenHut thread with the raw payload; with threads group (the default) related calls share one, with each every call gets its own; to tell people about it, post with post_message where your instructions say. Once one is approved, call webhook with its id and setup to show the person how to set it up. A call\'s own X-Group-Key and X-Fingerprint headers (or top-level "x-group-key" and "x-fingerprint" fields in its JSON body) win over thread and fingerprint.`
+const ROUTINE_PROMPT = `Schedule a routine whenever something needs a follow-up later: a promise you made, a reply you\'re waiting on, a date someone mentioned. Don\'t wait to be asked. Then tell the person in one line what you set up. Check routine with no arguments first, and don\'t set up the same follow-up twice. Each run goes to Main chat. Include enough context in the plan to run it there. If people should see the result somewhere, write in the plan where to post it, like "Post the summary in #ops", and post it with post_message. To change a routine you have (its plan, name or timing), pass its id with name and plan instead of cancelling it and making a new one: it keeps its id and the owner\'s end date. A webhook\'s calls reach Main for review. The raw payload stays available in a thread per group or per call. Use group (the default) for related events and each for independent calls. To tell people about it, post with post_message where your instructions say. Once one is approved, call webhook with its id and setup to show the person how to set it up. A call\'s own X-Group-Key and X-Fingerprint headers (or top-level "x-group-key" and "x-fingerprint" fields in its JSON body) win over thread and fingerprint.`
 const THREADS = z.enum(WebhookThreads.options).describe('group (the default) keeps related calls in one thread: alerts, CI runs, pull requests, reports. each starts a new thread per call: forms, orders, signups.')
 
 export const inbox = definePlugin({
   name: 'inbox',
-  skill: { description: 'Follow up later (a promise you made, a reply you are waiting on) with a routine, and set up webhooks other services call.', guide: `${ROUTINE_PROMPT}\n\n${WEBHOOK_SETUP_PROMPT}` },
+  skill: { description: 'Share a quiet finding from Main, schedule a follow-up, or set up a webhook.', guide: `${ROUTINE_PROMPT}\n\n${WEBHOOK_SETUP_PROMPT}` },
   migrate: createTables,
-  routes: () => ({ '/api/routines': routineController, '/api/webhooks': webhookController, '/inbox': inboxReceiver }),
+  bot: () => ({ instructions: briefing.instructions }),
+  routes: () => ({ '/api/briefings': briefing.controller, '/api/routines': routineController, '/api/webhooks': webhookController, '/inbox': inboxReceiver }),
   start: () => inboxService.start(),
   afterTurn: async (input) => setupCard(input),
   tools: {
+    get brief() { return briefing.tool },
     routine: defineTool({
       description: 'List your routines (no arguments), schedule one (name, plan, and at or cron), or pass an id to run it now, cancel it or move_to another bot.',
       input: {
@@ -45,7 +48,7 @@ export const inbox = definePlugin({
         }
         if (!id) return routineService.listForBot({ botId: bot.id })
         if (run) {
-          await inboxService.runRoutine({ botId: bot.id, id })
+          await routineService.runNow({ botId: bot.id, id })
           return 'Started. Finish this reply; the run comes next.'
         }
         if (cancel) return routineService.cancel({ botId: bot.id, id, reason: cancel })

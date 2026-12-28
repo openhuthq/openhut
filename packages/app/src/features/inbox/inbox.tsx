@@ -16,7 +16,7 @@ import { PhoneHeader } from '@/components/push-list'
 import { usePhoneBack } from '@/lib/layout'
 import { useScrollMemory } from '@/lib/scroll-memory'
 import { useBots } from '@/db/bots'
-import { asks, HoldAnswer, inboxAsks, sendAnswer, useInboxAsks, type Answer } from '@/db/asks'
+import { asks, briefings, snooze, HoldAnswer, inboxAsks, sendAnswer, useInboxAsks, type Answer } from '@/db/asks'
 import { navigate } from '@/lib/router'
 import { notice } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -26,6 +26,7 @@ const FOLD = 'grid transition-[grid-template-rows,margin] duration-200 ease-[cub
 
 export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
   const inbox = useInboxAsks()
+  const briefing = briefings.use('all', { refetchInterval: 60_000 })
   const roster = useBots()
   const bots = roster.data ?? []
   const phone = useMedia(PHONE)
@@ -40,7 +41,7 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
   const rows = keepOrder({ seen, asks: inbox.data ?? [] })
   if (rows !== seen) setSeen(rows)
   const live = new Set((inbox.data ?? []).filter((ask) => !away.includes(ask.id)).map((ask) => ask.id))
-  const open = openAfter({ order: rows.map((ask) => ask.id), live, open: picked })
+  const open = inbox.later.some(ask => ask.id === picked) ? null : openAfter({ order: rows.map((ask) => ask.id), live, open: picked })
   if (open !== picked) setPicked(open)
 
   useEffect(() => {
@@ -88,9 +89,9 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
       {held && <UndoBar key={held.ask.id} held={held} bot={bots.find((bot) => bot.id === held.ask.agentId)} onUndo={undo} />}
     </div>
     <div ref={setScroller} className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" onClickCapture={(event) => { if (!hold.settling()) return; event.preventDefault(); event.stopPropagation() }}>
-      <LoadError of={[inbox, roster]} />
+      <LoadError of={[inbox, roster, briefing]} />
       {!phone && <h1 className="mx-auto mt-[76px] mb-[22px] w-full max-w-[592px] px-8 text-[24px]/[32px] font-semibold tracking-[-.03em]">Inbox {live.size > 0 && <span className="font-normal text-mute tabular-nums">{live.size}</span>}</h1>}
-      <div className={cn('mx-auto w-full max-w-[592px] px-4', live.size > 0 && 'pb-[120px]')}>
+      <div className={cn('mx-auto w-full max-w-[592px] px-4', (live.size > 0 || inbox.later.length > 0 || briefing.data?.length) && 'pb-[120px]')}>
         {(inbox.isPending || (live.size > 0 && roster.isPending)) && <div role="status" aria-label="Loading inbox">
           {[0, 1, 2].map((row) => <div key={row} className="flex min-h-14 items-center gap-3.5 px-4 phone:px-3.5">
             <span className="size-6 rounded-full bg-soft" /><span className="h-3 w-2/3 rounded-md bg-soft" />
@@ -102,8 +103,26 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
           return <Line key={ask.id} bot={bot} ask={ask} kinds={kinds} Body={Body} gone={!live.has(ask.id)} over={!live.has(ask.id) && !away.includes(ask.id)} open={open === ask.id} error={errors[ask.id]} onToggle={() => setPicked(open === ask.id ? null : ask.id)}
             onAnswer={(answer) => { hold.hold({ held: { ask, answer, said: saidOf(answer) }, send }) }} />
         })}
+        {inbox.later.length > 0 && <h2 className="mx-4 mt-5 mb-1.5 text-caption font-medium text-mute">Later</h2>}
+        {inbox.later.map(ask => {
+          const bot = bots.find(each => each.id === ask.agentId)
+          return <div key={ask.id} className="flex min-h-11 items-center gap-2.5 py-1 pr-4 pl-3 text-base text-body">
+            {bot && <Face bot={bot} size={32} label={bot.name} />}
+            <div className="min-w-0 flex-1 wrap-anywhere">{ask.kind === 'call_tool' ? ask.description || ask.title : ask.title}
+              <div className="text-xs text-mute">Back at {new Date(ask.snoozedUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>
+            </div>
+            <Button size="xs" variant="quiet" onClick={() => snooze(ask.id, null).catch((error: Error) => notice({ title: 'Couldn’t restore request', note: error.message, failure: true }))}>Bring back</Button>
+          </div>
+        })}
+        {!!briefing.data?.length && <h2 className="mx-4 mt-5 mb-1.5 text-caption font-medium text-mute">Briefing</h2>}
+        {briefing.data?.map(item => {
+          const bot = bots.find(each => each.id === item.agentId)
+          return bot && <a key={item.id} href={threadRoute({ botId: bot.id, threadId: item.threadId })} className="flex min-h-11 items-center gap-2.5 rounded-xl py-1 pr-4 pl-3 text-base text-body no-underline hover:bg-soft">
+            <Face bot={bot} size={32} label={bot.name} /><span className="min-w-0 wrap-anywhere">{item.title}</span>
+          </a>
+        })}
       </div>
-      {inbox.data && !live.size && <CaughtUp bots={bots} />}
+      {inbox.data && !live.size && !inbox.later.length && !briefing.data?.length && !briefing.isPending && <CaughtUp bots={bots} />}
     </div>
   </section>
 }

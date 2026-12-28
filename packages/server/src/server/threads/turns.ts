@@ -119,9 +119,12 @@ export const turns = {
     const running = new Set([...active.values()].flat().map((turn) => turn.id))
     for (const row of rows.filter((each) => !running.has(each.id))) {
       const chunks = await db.selectFrom('turn_chunk').select('chunk').where('turn_id', '=', row.id).orderBy('seq').execute()
-      await save({ thread: row.thread_id, id: row.id, botId: row.agent_id, message: await fold({ id: row.id, chunks: chunks.map((each) => each.chunk as UIMessageChunk) }) })
-        .catch((err: unknown) => log.warn({ event: 'turn.recover_failed', thread: row.thread_id, error: messageOf(err) }))
-      await db.deleteFrom('turn').where('id', '=', row.id).execute()
+      try {
+        await save({ thread: row.thread_id, id: row.id, botId: row.agent_id, message: await fold({ id: row.id, chunks: chunks.map(each => each.chunk as UIMessageChunk) }) })
+        await db.deleteFrom('turn').where('id', '=', row.id).execute()
+      } catch (err) {
+        log.warn({ event: 'turn.recover_failed', thread: row.thread_id, error: messageOf(err) })
+      }
     }
   },
 }
@@ -208,10 +211,17 @@ async function end({ turn, save, failed }: { turn: Turn; save: (end: TurnEnd) =>
   await turn.saving
   try {
     if (turn.chunks.length) await save({ message: await fold({ id: turn.id, chunks: turn.chunks }), failed })
+    await db.deleteFrom('turn').where('id', '=', turn.id).execute().catch((err: unknown) => log.warn({ event: 'turn.clear_failed', thread: turn.thread, error: messageOf(err) }))
   } catch (err) {
+    await persist(turn)
     log.warn({ event: 'turn.save_failed', thread: turn.thread, error: messageOf(err) })
+    throw err
+  } finally {
+    close(turn)
   }
-  await db.deleteFrom('turn').where('id', '=', turn.id).execute().catch((err: unknown) => log.warn({ event: 'turn.clear_failed', thread: turn.thread, error: messageOf(err) }))
+}
+
+function close(turn: Turn) {
   turn.ended = true
   finished.set(turn.id, turn)
   setTimeout(() => finished.delete(turn.id), KEPT_MS).unref()
@@ -226,9 +236,13 @@ async function persist(turn: Turn): Promise<void> {
   const from = turn.saved
   const chunks = turn.chunks.slice(from)
   if (!chunks.length) return
-  turn.saved = turn.chunks.length
-  await db.insertInto('turn_chunk').values(chunks.map((chunk, index) => ({ turn_id: turn.id, seq: from + index, chunk: JSON.stringify(chunk) }))).execute()
-    .catch((err: unknown) => log.warn({ event: 'turn.persist_failed', thread: turn.thread, error: messageOf(err) }))
+  try {
+    await db.insertInto('turn_chunk').values(chunks.map((chunk, index) => ({ turn_id: turn.id, seq: from + index, chunk: JSON.stringify(chunk) })))
+      .onConflict(c => c.doNothing()).execute()
+    turn.saved = from + chunks.length
+  } catch (err) {
+    log.warn({ event: 'turn.persist_failed', thread: turn.thread, error: messageOf(err) })
+  }
 }
 
 async function fold({ id, chunks }: { id: string; chunks: UIMessageChunk[] }): Promise<UIMessage> {

@@ -149,18 +149,18 @@ test('webhook with a name waits for approval; approving creates the webhook and 
   assert.ok(self.webhooks.some((each: { url: string }) => each.url.endsWith(hookId)))
 })
 
-test('a routine set up in Slack runs in its own thread in the app, and can run with no end date', async () => {
+test('a routine set up in Slack runs in Main and can run with no end date', async () => {
   const slack = { platform: 'slack', chat_id: 'C0ALERTS', chat_type: 'group', chat_name: 'db-alerts' }
   const reply = await routineService.schedule({ botId: 'ag_hookpuls', input: { name: 'Check slow queries', plan: 'Look at pg_stat_statements.', cron: '0 9 * * *', origin: slack } })
-  assert.match(reply, /in its own thread in the OpenHut app/)
+  assert.match(reply, /Main chat/)
   const id = /rt_[a-z0-9]+/.exec(reply)?.[0] ?? ''
   const row = await db.selectFrom('routine').select('origin').where('id', '=', id).executeTakeFirstOrThrow()
   const origin = JSON.parse(row.origin) as { platform: string; chat_id: string }
   assert.equal(origin.platform, 'api_server')
-  assert.equal((await threadService.get({ id: origin.chat_id })).title, 'Check slow queries')
-  const before = (await inboxService.routines({ actor: owner, botId: 'ag_hookpuls' })).find((each) => each.id === id)
+  assert.equal(origin.chat_id, 'ag_hookpuls')
+  const before = (await routineService.list({ actor: owner, botId: 'ag_hookpuls' })).find((each) => each.id === id)
   assert.ok(before?.until)
-  assert.equal((await inboxService.updateRoutine({ actor: owner, id, until: null })).until, null)
+  assert.equal((await routineService.update({ actor: owner, id, until: null })).until, null)
 })
 
 test('the owner sees the last payload a webhook got', async () => {
@@ -186,8 +186,8 @@ test('a member who can chat with a whole-team bot can\'t touch its webhooks or r
     inboxService.updateWebhook({ actor: member, id: hook.id, name: 'Renamed' }),
     inboxService.rotateSecret({ actor: member, id: hook.id }),
     inboxService.remove({ actor: member, id: hook.id }),
-    inboxService.updateRoutine({ actor: member, id: routine, until: null }),
-    inboxService.stopRoutine({ actor: member, id: routine }),
+    routineService.update({ actor: member, id: routine, until: null }),
+    routineService.stop({ actor: member, id: routine }),
     asks.approve({ actor: member, id: 'chg_hookmmbr' }),
   ]) await assert.rejects(attempt, { status: 403 })
   assert.equal((await db.selectFrom('webhook').select('id').where('name', 'in', ['Mine', 'Sneaky', 'Renamed']).execute()).length, 0)

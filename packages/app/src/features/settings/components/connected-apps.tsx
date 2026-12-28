@@ -2,9 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { Message01Icon } from '@hugeicons/core-free-icons'
 import { McpScope, type McpApp } from '@openhut/common/team/mcp.ts'
 import { ConfirmButton } from '@/components/confirm-button'
-import { CopyButton, useCopy } from '@/components/copy-button'
+import { CopyButton } from '@/components/copy-button'
 import { ErrorNote, LoadError } from '@/components/error-note'
-import { ICONS } from '@/components/icons'
 import { Glyph } from '@/components/glyph'
 import { MCP_SCOPES, McpAppIcon, McpScopes } from '@/components/mcp-app'
 import { Hint, Row, Rows, Section, SettingsSkeleton } from '@/components/rows'
@@ -81,26 +80,20 @@ function Setup({ address }: { address: string }) {
   const claude = `claude mcp add --transport http openhut ${address} && claude mcp login openhut`
   const codex = `codex mcp add openhut --url ${address}`
   return <Section title="Connect an app">
-    <div className="flex flex-col gap-3 px-2.5 phone:px-0">
-      <div className="flex items-center gap-2 rounded-lg bg-soft p-2 pl-3">
-        <code className="min-w-0 flex-1 font-mono text-caption wrap-anywhere select-text">{address}</code>
+    <Rows>
+      <Row wide icon={<Glyph name="t3code" size={26} />} title="T3 Code" note="Paste the address in Settings › Labs › MCP Gateway.">
         <CopyButton text={address} label="Copy address" />
-      </div>
-      <Hint>In T3 Code, paste this address in Settings › Labs › MCP Gateway.{address.startsWith('http:') && ' For other computers, set an HTTPS address in Settings › Admin.'}</Hint>
-      <div className="flex flex-wrap items-center gap-2">
-        <Command app="Claude Code" icon="claude" text={claude} />
-        <Command app="Codex" icon="codex" text={codex} />
-      </div>
+      </Row>
+      <Row wide icon={<Glyph name="claude" size={22} />} title="Claude Code" note="Run the command in your terminal.">
+        <CopyButton text={claude} label="Copy Claude Code command" />
+      </Row>
+      <Row wide icon={<Glyph name="codex" size={22} />} title="Codex" note="Run the command in your terminal.">
+        <CopyButton text={codex} label="Copy Codex command" />
+      </Row>
+    </Rows>
+    <div className="flex flex-col gap-2 px-2.5 phone:px-0">
+      <code className="rounded-lg bg-soft p-3 font-mono text-caption wrap-anywhere select-text">{address}</code>
+      {address.startsWith('http:') && <Hint>For other computers, set an HTTPS address in Settings › Admin.</Hint>}
     </div>
   </Section>
-}
-
-function Command({ app, icon, text }: { app: string; icon: 'claude' | 'codex'; text: string }) {
-  const { copy, feedback, copied } = useCopy()
-  return <>
-    <Button variant="secondary" size="sm" title={text} onClick={() => void copy(text)}>
-      <Glyph name={icon} size={16} />{copied ? 'Copied' : `Copy ${app} command`}{copied ? ICONS.check : ICONS.copy}
-    </Button>
-    {!copied && feedback}
-  </>
 }

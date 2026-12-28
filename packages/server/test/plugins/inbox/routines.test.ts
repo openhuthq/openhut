@@ -1,12 +1,15 @@
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { asks } from '../../../src/core/asks.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { routineService } from '../../../src/plugins/inbox/routines.ts'
 import { inboxService } from '../../../src/plugins/inbox/inbox-service.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/bots/signed-in.ts'
-import { appWakes } from '../chat/app-wakes.ts'
+import { runs } from '../../../src/plugins/coders/run.ts'
+import { fakeLoop } from '../../helpers/fake-loop.ts'
+import { chat } from '../../../src/plugins/chat/flush.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { addPeople } from '../../server/people.ts'
 
@@ -33,12 +36,21 @@ const slack = { platform: 'slack', chat_id: 'C0FINANCE1', chat_type: 'group', ch
 const minutes = (n: number) => new Date(Date.now() + n * 60_000)
 const idOf = (reply: string) => /Scheduled (rt_[a-z0-9]+)/.exec(reply)?.[1] ?? ''
 const rowOf = (id: string) => db.selectFrom('routine').selectAll().where('id', '=', id).executeTakeFirst()
-const { told: runs, settled } = appWakes({ reply: async () => 'Acme paid #4471.' })
-const lastRun = () => runs[runs.length - 1]
-const answer = async (text: string) => {
-  const threadId = lastRun().threadId ?? ''
-  const open = await threadService.unanswered({ threadId, botId: 'ag_rtnfirst' })
-  await threadService.closing({ threadId, botId: 'ag_rtnfirst', answered: open[open.length - 1].id, text })
+const botId = 'ag_rtnfirst'
+const pending = async (id = botId) => (await threadService.unanswered({ threadId: id, botId: id })).map(each => String(each.message.parts[0].text))
+const latest = async (id: string) => (await routineService.list({ actor: owner, botId })).find(row => row.id === id)?.last
+const due = async (id: string) => {
+  await db.updateTable('routine').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
+  await inboxService.tick()
+}
+mock.method(chat, 'flush', async () => {})
+const answer = async (reply: string | (() => Promise<string>), id = botId) => {
+  const loop = fakeLoop(() => typeof reply === 'string' ? reply : reply())
+  try {
+    assert.ok((await threadService.answer({ threadId: id, botId: id })).saved)
+  } finally {
+    loop.mock.restore()
+  }
 }
 
 test('a routine needs a chat of the bot\'s own, and one of at or cron', async () => {
@@ -52,128 +64,150 @@ test('a routine needs a chat of the bot\'s own, and one of at or cron', async ()
   await assert.rejects(routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'x', plan: 'y', at: minutes(-10).toISOString(), origin: app } }), /has passed/)
 })
 
-test('a routine set up in Discord, Slack or Telegram runs in its own thread in the app, never in that chat', async () => {
-  const discord = { platform: 'discord', chat_id: '1234567890123456790', chat_type: 'group', chat_name: 'Acme / #on-call' }
-  const reply = await routineService.schedule({ botId: 'ag_rtnother', input: { name: 'Watch postgres-eu', plan: 'Check slow queries. Post in #on-call.', cron: '0 * * * *', origin: discord } })
-  assert.match(reply, /Each run reaches you in its own thread in the OpenHut app\. If people should see the result somewhere, the plan says where, and you post it with post_message\. It stops .+ unless the owner turns on No end date at http:\/\/\S+\/bots\/ag_rtnother\/routines\/rt_\w+\.$/)
-  const origin = JSON.parse((await rowOf(idOf(reply)))?.origin ?? '{}') as { platform: string; chat_id: string }
-  assert.equal(origin.platform, 'api_server')
-  const thread = await threadService.get({ id: origin.chat_id })
-  assert.deepEqual([thread.title, thread.origin.platform, thread.place, thread.readOnly], ['Watch postgres-eu', 'routine', null, false])
-  await db.deleteFrom('routine').where('agent_id', '=', 'ag_rtnother').execute()
-})
-
-test('a dashboard routine runs in its thread, says what it found, and a once routine then goes away', async () => {
-  const reply = await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Check Acme paid', plan: 'Look at Stripe.', at: minutes(1).toISOString(), origin: app } })
-  assert.match(reply, /^Scheduled rt_[a-z0-9]+, next .+\. Each run reaches you in this chat in the OpenHut app\./)
+test('a routine set up in a channel saves Main as the destination without creating a thread', async () => {
+  const botId = 'ag_rtnother'
+  const origin = { platform: 'discord', chat_id: '1234567890123456790', chat_type: 'group', chat_name: 'Acme / #on-call' }
+  const reply = await routineService.schedule({ botId, input: { name: 'Watch postgres-eu', plan: 'Check slow queries. Post in #on-call.', cron: '0 * * * *', origin } })
   const id = idOf(reply)
-  const [listed] = await routineService.list({ actor: owner, botId: 'ag_rtnfirst' })
-  assert.deepEqual({ name: listed.name, stopped: listed.stopped, last: listed.last }, { name: 'Check Acme paid', stopped: null, last: null })
+  assert.match(reply, /Main chat.*post_message.*No end date/)
+  assert.deepEqual(JSON.parse((await rowOf(id))!.origin), { platform: 'api_server', chat_id: botId })
+  assert.deepEqual(await db.selectFrom('thread').select('id').where('agent_id', '=', botId).execute(), [])
+  await routineService.cancel({ botId, id, reason: 'done' })
+})
+
+test('a one-time check is consumed with its Main input and cannot create another routine', async () => {
+  const id = idOf(await routineService.schedule({ botId, input: { name: 'Check Acme paid', plan: 'Look at Stripe.', at: minutes(1).toISOString(), origin: app } }))
+  assert.equal(await latest(id), null)
   await inboxService.tick({ now: minutes(2) })
-  await settled()
-  assert.equal(runs.length, 1)
-  assert.match(runs[0].text, /^Routine rt_[a-z0-9]+: time for "Check Acme paid"\. Your plan: Look at Stripe\./)
-  assert.match(runs[0].text, /If the plan says to post somewhere, post there with post_message\./)
-  assert.match(runs[0].text, /This runs once and ends by itself\.$/)
-  assert.doesNotMatch(runs[0].text, /cancel_routine/)
   assert.equal(await rowOf(id), undefined)
+  const [prompt] = await pending()
+  assert.match(prompt, /Check Acme paid.*Look at Stripe/)
+  assert.match(prompt, /post_message/)
+  const origin = { platform: 'api_server', chat_id: botId }
+  await answer(async () => {
+    assert.equal(await routineService.inRun(botId, origin), true)
+    assert.equal(await routineService.inRun(botId, { ...origin, chat_id: 'th_other' }), false)
+    await assert.rejects(routineService.schedule({ botId, input: { name: 'Copy me', plan: 'again', at: minutes(30).toISOString(), origin } }), /can't set up another routine/)
+    return 'Acme paid.'
+  })
+  assert.equal(await routineService.inRun(botId, origin), false)
+  assert.deepEqual((await threadService.get({ id: botId })).messages.map(each => each.parts[0].text), ['Acme paid.'])
 })
 
-test('a routine from a chat runs in its own app thread, nothing is served to Hermes, and the bot\'s reply closes the run', async () => {
-  const id = idOf(await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Chase Acme on #4471', plan: 'Nudge Acme.', cron: '0 10 * * 1-5', origin: telegram } }))
-  const routine = (await routineService.list({ actor: owner, botId: 'ag_rtnfirst' })).find((each) => each.id === id)
-  assert.equal(routine?.until && Math.round((new Date(routine.until).getTime() - Date.now()) / 86_400_000), 90)
-  await db.updateTable('routine').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
-  const before = runs.length
-  await inboxService.tick()
-  assert.equal(runs.length, before + 1)
-  assert.match(lastRun().text, new RegExp(`^Routine ${id}: `))
-  assert.equal((await threadService.get({ id: lastRun().threadId ?? '' })).title, 'Chase Acme on #4471')
-  assert.equal((await routineService.list({ actor: owner, botId: 'ag_rtnfirst' })).find((each) => each.id === id)?.last?.status, 'open')
-  await assert.rejects(routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Copy me', plan: 'again', at: minutes(30).toISOString(), origin: slack } }), /can't set up another routine/)
+test('a Telegram routine gets its result from Main and leaves unrelated chat turns alone', async () => {
+  const id = idOf(await routineService.schedule({ botId, input: { name: 'Chase Acme on #4471', plan: 'Nudge Acme.', cron: '0 10 * * 1-5', origin: telegram } }))
+  const routine = (await routineService.list({ actor: owner, botId })).find(each => each.id === id)
+  assert.equal(routine?.until && Math.round((Date.parse(routine.until) - Date.now()) / 86_400_000), 90)
+  await due(id)
+  assert.equal((await latest(id))?.status, 'open')
+  assert.equal(await routineService.inRun(botId, slack), false)
+  await threadService.add({ threadId: botId, messages: [{ id: threadService.newMessageId(), role: 'user', parts: [{ type: 'text', text: 'Lunch?' }] }] })
+  await answer('At noon.')
+  assert.equal((await latest(id))?.status, 'open')
   await answer('Acme asked for a PO number.')
-  const after = (await routineService.list({ actor: owner, botId: 'ag_rtnfirst' })).find((each) => each.id === id)
-  assert.deepEqual({ status: after?.last?.status, text: after?.last?.text }, { status: 'told', text: 'Acme asked for a PO number.' })
-  assert.ok(after?.nextRunAt && new Date(after.nextRunAt) > new Date())
+  const after = await latest(id)
+  assert.deepEqual([after?.status, after?.text], ['told', 'Acme asked for a PO number.'])
+  assert.ok(new Date((await rowOf(id))!.next_run_at!) > new Date())
   await assert.rejects(routineService.cancel({ botId: 'ag_rtnother', id, reason: 'x' }), { status: 404 })
-  assert.equal(await routineService.cancel({ botId: 'ag_rtnfirst', id, reason: 'Paid' }), 'Stopped.')
+  assert.equal(await routineService.cancel({ botId, id, reason: 'Paid' }), 'Stopped.')
 })
 
-test('a new routine result brings its existing thread to the end of Main even after the original link disappeared', async () => {
-  const botId = 'ag_rtnfirst'
-  const id = idOf(await routineService.schedule({ botId, input: { name: 'Check CRM', plan: 'Check.', cron: '0 9 * * *', origin: app } }))
+test('settled history and quiet runs preserve the last visible report without creating a task', async () => {
+  const id = idOf(await routineService.schedule({ botId, input: { name: 'Watch #finance', plan: 'Check.', cron: '0 9 * * *', origin: slack } }))
   const main = () => threadService.get({ actor: owner, id: botId, includeTasks: true })
-  const before = await threadService.unanswered({ threadId: botId, botId })
-  const run = async (text: string) => {
-    await db.updateTable('routine').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
-    await inboxService.tick()
-    await answer(text)
-  }
-  await run('One follow-up.')
-  const threadId = lastRun().threadId!
-  const root = (await threadService.get({ id: threadId })).root!
-  // A legacy Clear chat kept the root but hid it from the main snapshot.
-  await threadService.updateMetadata({ threadId: botId, messageId: root, change: value => ({ ...value, silent: true }) })
-  assert.ok(!(await main()).tasks?.some(task => task.id === threadId))
-  await run('[SILENT]')
-  assert.ok(!(await main()).tasks?.some(task => task.id === threadId))
-  await run('Two follow-ups.')
-  const restored = await main()
-  const task = restored.tasks?.find(task => task.id === threadId)
-  assert.equal(task?.preview, 'Two follow-ups.')
-  assert.equal(restored.messages.at(-1)?.id, task?.root)
-  assert.equal((await routineService.list({ actor: owner, botId })).find(row => row.id === id)?.threadId, threadId)
-  await threadService.card({ botId, threadId: botId, part: { type: 'data-test', id: 'later', data: {} } })
-  await run('[SILENT]')
-  assert.equal((await main()).messages.at(-1)?.role, 'assistant')
-  await run('Three follow-ups.')
-  const latest = await main()
-  assert.equal(latest.messages.at(-1)?.id, latest.tasks?.find(task => task.id === threadId)?.root)
-  assert.equal(latest.messages.filter(message => message.parts[0]?.text === 'Check CRM').length, 1)
-  assert.equal(latest.tasks?.find(task => task.id === threadId)?.replies, 3)
-  assert.deepEqual((await threadService.get({ id: threadId })).messages.map(message => message.role), ['assistant', 'assistant', 'assistant'])
-  assert.deepEqual(await threadService.unanswered({ threadId: botId, botId }), before)
-  const saved = await threadService.settleMain({ actor: owner, id: botId, lastMessageId: latest.messages.at(-1)!.id })
-  assert.equal(saved.savedChat, true)
-  assert.deepEqual((await main()).messages, [])
-  const previous = () => threadService.get({ actor: owner, id: saved.id, includeTasks: true })
-  assert.ok((await previous()).tasks?.some(task => task.id === threadId))
-  await run('Four follow-ups.')
-  const fresh = await main()
-  assert.equal(fresh.messages.length, 1)
-  assert.equal(fresh.tasks?.[0]?.id, threadId)
-  assert.equal(fresh.tasks?.[0]?.preview, 'Four follow-ups.')
-  assert.deepEqual((await previous()).messages, latest.messages)
-  await routineService.cancel({ botId, id, reason: 'Done' })
-})
-
-test('a quiet run says nothing, and the next run is shown the last post', async () => {
-  const id = idOf(await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Watch #finance', plan: 'Check.', cron: '0 9 * * *', origin: slack } }))
-  await db.updateTable('routine').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
-  await inboxService.tick()
-  assert.doesNotMatch(lastRun().text, /Your last post/)
+  await due(id)
+  assert.doesNotMatch((await pending())[0], /Your last post/)
   await answer('Invoice 12 is late.')
-  await db.updateTable('routine').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
-  await inboxService.tick()
-  assert.match(lastRun().text, /Your last post: """Invoice 12 is late\."""/)
-  assert.match(lastRun().text, /Post only if something changed since your last post/)
+  const before = await main()
+  assert.equal(before.messages.at(-1)?.parts[0].text, 'Invoice 12 is late.')
+  assert.equal(before.tasks?.length ?? 0, 0)
+  const saved = await threadService.settleMain({ actor: owner, id: botId, lastMessageId: before.messages.at(-1)!.id })
+  assert.equal((await latest(id))?.text, 'Invoice 12 is late.')
+  await due(id)
+  assert.match((await pending())[0], /Invoice 12 is late/)
   await answer('[SILENT]')
-  const row = (await routineService.list({ actor: owner, botId: 'ag_rtnfirst' })).find((each) => each.id === id)
-  assert.deepEqual([row?.last?.status, row?.last?.text], ['quiet', null])
-  await routineService.cancel({ botId: 'ag_rtnfirst', id, reason: 'done' })
+  assert.deepEqual((await main()).messages, [])
+  const last = await latest(id)
+  assert.deepEqual([last?.status, last?.text], ['quiet', null])
+  await due(id)
+  assert.match((await pending())[0], /Invoice 12 is late/)
+  await answer('Invoice 12 is paid.')
+  assert.deepEqual((await main()).messages.map(each => each.parts[0].text), ['Invoice 12 is paid.'])
+  assert.deepEqual((await threadService.get({ actor: owner, id: saved.id })).messages, before.messages)
+  await routineService.cancel({ botId, id, reason: 'done' })
 })
 
-test('a routine handed to another bot runs in a thread of that bot, never in the first bot\'s', async () => {
-  const id = idOf(await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Weekly numbers', plan: 'Count.', cron: '0 9 * * *', origin: app } }))
-  const leadNow = async () => {
-    const { origin } = await db.selectFrom('routine').select('origin').where('id', '=', id).executeTakeFirstOrThrow()
-    return (await db.selectFrom('thread').select('agent_id').where('id', '=', (JSON.parse(origin) as { chat_id: string }).chat_id).executeTakeFirstOrThrow()).agent_id
-  }
-  assert.equal(await leadNow(), 'ag_rtnfirst')
-  await routineService.move({ id, to: 'ag_rtnother' })
-  await routineService.move({ id, to: 'ag_rtnother' })
-  assert.equal(await leadNow(), 'ag_rtnother')
-  await routineService.cancel({ botId: 'ag_rtnother', id, reason: 'done' })
+test('moving a routine routes its next run to the new bot without copying old results', async () => {
+  const id = idOf(await routineService.schedule({ botId, input: { name: 'Weekly numbers', plan: 'Count.', cron: '0 9 * * *', origin: app } }))
+  await due(id)
+  await answer('Original bot only.')
+  const to = 'ag_rtnother'
+  await routineService.move({ id, to })
+  await due(id)
+  assert.deepEqual(await pending(), [])
+  const [prompt] = await pending(to)
+  assert.match(prompt, /Weekly numbers/)
+  assert.doesNotMatch(prompt, /Original bot only/)
+  await answer('Counted.', to)
+  await routineService.cancel({ botId: to, id, reason: 'done' })
+})
+
+test('a legacy receipt stays readable and its next run belongs to Main', async () => {
+  const id = 'rt_oldcheck'
+  const threadId = await threadService.open({ botId, key: 'routine:' + id, title: 'Watch receipts', origin: { platform: 'routine', label: 'Watch receipts' } })
+  await db.insertInto('routine').values({
+    id, agent_id: botId, name: 'Watch receipts', plan: 'Watch.', cron: '0 9 * * *', next_run_at: minutes(-1),
+    origin: JSON.stringify({ ...app, chat_id: threadId }),
+  }).execute()
+  const at = minutes(-60)
+  const ref = 'ru_' + id + '_' + at.getTime().toString(36)
+  await threadService.add({ threadId, messages: [{
+    id: threadService.inboundId({ threadId, at, ref }), role: 'user', parts: [{ type: 'text', text: 'Watch.' }],
+    metadata: { routine: id, occurrence: ref, wake: true, outcome: { status: 'told', text: 'Older report.' } },
+  }] })
+  assert.equal((await latest(id))?.text, 'Older report.')
+  const before = await threadService.messages(threadId)
+  await inboxService.tick()
+  assert.match((await pending())[0], /Older report/)
+  await answer('Fresh report.')
+  assert.equal((await latest(id))?.text, 'Fresh report.')
+  assert.deepEqual(await threadService.messages(threadId), before)
+  await routineService.cancel({ botId, id, reason: 'done' })
+})
+
+test('only the coder delegated by a scheduled turn inherits unattended approvals', async () => {
+  const origin = { ...app, chat_id: botId }
+  const id = idOf(await routineService.schedule({ botId, input: { name: 'Run tests', plan: 'Check CI.', at: minutes(1).toISOString(), origin } }))
+  await routineService.runNow({ actor: owner, id })
+  let worker = ''
+  await answer(async () => {
+    const title = 'Check CI'
+    const parentId = await threadService.threadFor({ botId, origin, title })
+    worker = await runs.start({ botId, parentId, coder: 'codex', title, cwd: '~', flags: [] })
+    return 'Running tests.'
+  })
+  const from = { ...origin, chat_id: worker }
+  assert.equal(await routineService.inRun(botId, from), true)
+  assert.equal(await routineService.inRun('ag_rtnother', from), false)
+  assert.equal(await routineService.inRun(botId, origin), false)
+})
+
+test('a decision returns to the original scheduled work and updates the report in Main', async () => {
+  const origin = { ...app, chat_id: botId }
+  const id = idOf(await routineService.schedule({ botId, input: { name: 'Review name', plan: 'Check name.', cron: '0 9 * * *', origin } }))
+  await due(id)
+  await answer(async () => {
+    await asks.create({ botId, kind: 'update_self', input: { name: 'Developer' }, description: 'Clarify the name.', origin })
+    return 'Rename pending.'
+  })
+  const ask = await db.selectFrom('ask').select('id').where('agent_id', '=', botId).where('status', '=', 'open').executeTakeFirstOrThrow()
+  assert.equal((await latest(id))?.status, 'open')
+  assert.deepEqual(await asks.inChat({ botId, threadId: 'th_different', since: minutes(-1) }), [])
+  await asks.decline({ actor: owner, id: ask.id, note: 'Keep the name' })
+  assert.match((await pending())[0], /Keep the name/)
+  await answer('The original name stays.')
+  assert.equal((await latest(id))?.text, 'The original name stays.')
+  await routineService.cancel({ botId, id, reason: 'Done' })
 })
 
 test('until passing ends a routine', async () => {
@@ -185,47 +219,61 @@ test('until passing ends a routine', async () => {
 test('changing the time zone moves the next run of repeating routines', async () => {
   const id = idOf(await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Morning note', plan: 'Say hi.', cron: '0 9 * * *', origin: app } }))
   const before = new Date((await rowOf(id))?.next_run_at ?? 0)
-  assert.match(await routineService.listForBot({ botId: 'ag_rtnfirst' }), /^Times are in Europe\/Berlin\.\n.*GMT\+1/)
+  assert.match(await routineService.listForBot({ botId }), /^Times are in Europe\/Berlin\./)
   await routineService.setTimeZone('America/New_York')
   const after = new Date((await rowOf(id))?.next_run_at ?? 0)
-  assert.equal(before.getUTCHours(), 8)
-  assert.equal(after.getUTCHours(), 14)
+  const hour = (date: Date, timeZone: string) => date.toLocaleString('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' })
+  assert.equal(hour(before, 'Europe/Berlin'), '09')
+  assert.equal(hour(after, 'America/New_York'), '09')
+  assert.notEqual(before.getTime(), after.getTime())
   await routineService.setTimeZone('Europe/Berlin')
   await routineService.cancel({ botId: 'ag_rtnfirst', id, reason: 'done' })
 })
 
-test('two ticks at once fire a due routine once', async () => {
-  const id = idOf(await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Nudge #finance', plan: 'Nudge.', cron: '0 7 * * *', origin: slack } }))
-  await db.updateTable('routine').set({ next_run_at: minutes(-1) }).where('id', '=', id).execute()
-  const before = runs.length
-  await Promise.all([inboxService.tick(), inboxService.tick()])
-  assert.equal(runs.length, before + 1)
+test('concurrent schedulers consume each due occurrence once and a failed insert leaves it due', async () => {
+  const id = idOf(await routineService.schedule({ botId, input: { name: 'Nudge #finance', plan: 'Nudge.', cron: '0 7 * * *', origin: slack } }))
+  const before = minutes(-1)
+  await db.updateTable('routine').set({ next_run_at: before }).where('id', '=', id).execute()
+  const unavailable = mock.method(threadService, 'inboundId', () => { throw Error('cannot build the input') })
+  try {
+    await routineService.tick(new Date())
+    assert.deepEqual((await rowOf(id))?.next_run_at, before)
+    assert.deepEqual(await pending(), [])
+  } finally {
+    unavailable.mock.restore()
+  }
+  const now = new Date()
+  await Promise.all([routineService.tick(now), routineService.tick(now)])
+  assert.equal((await pending()).length, 1)
+  assert.ok((await rowOf(id))!.next_run_at! > now)
   await answer('Nudged.')
-  await routineService.cancel({ botId: 'ag_rtnfirst', id, reason: 'done' })
+  assert.deepEqual(await pending(), [])
+  await routineService.cancel({ botId, id, reason: 'done' })
 })
 
 test('run now fires a routine without moving its schedule, once at a time, and only for whoever may edit it', async () => {
   const id = idOf(await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Weekly site check', plan: 'Check the mock.', cron: '0 9 * * 1', origin: telegram } }))
   const next = (await rowOf(id))?.next_run_at
-  await assert.rejects(inboxService.runRoutine({ actor: { id: 'usr_rtnmembr', email: 'm@example.com', role: 'member' }, id }), { status: 403 })
-  await assert.rejects(inboxService.runRoutine({ botId: 'ag_rtnother', id }), { status: 404 })
-  const started = await inboxService.runRoutine({ actor: owner, id })
+  await assert.rejects(routineService.runNow({ actor: { id: 'usr_rtnmembr', email: 'm@example.com', role: 'member' }, id }), { status: 403 })
+  await assert.rejects(routineService.runNow({ botId: 'ag_rtnother', id }), { status: 404 })
+  const started = await routineService.runNow({ actor: owner, id })
   assert.equal(started.last?.status, 'open')
   assert.equal(started.nextRunAt, next && new Date(next).toISOString())
-  assert.match(lastRun().text, new RegExp(`Routine ${id}: time for "Weekly site check"`))
-  await assert.rejects(inboxService.runRoutine({ actor: owner, id }), { status: 409, message: 'Weekly site check is running now. Wait for this run to finish.' })
+  assert.match((await pending())[0], new RegExp(`Routine ${id}: time for "Weekly site check"`))
+  await assert.rejects(routineService.runNow({ actor: owner, id }), { status: 409, message: 'Weekly site check is running now. Wait for this run to finish.' })
   await answer('The mock matches.')
-  assert.equal((await inboxService.runRoutine({ botId: 'ag_rtnfirst', id })).last?.status, 'open')
+  assert.equal((await routineService.runNow({ botId: 'ag_rtnfirst', id })).last?.status, 'open')
   await answer('Still matches.')
   await routineService.cancel({ botId: 'ag_rtnfirst', id, reason: 'test' })
 })
 
-test('replacing a routine changes it in place and keeps its thread and the owner\'s no end date', async () => {
+test('replacing a routine changes it in place and keeps the owner\'s no end date', async () => {
   const id = idOf(await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Check the site mock', plan: 'Compare.', cron: '0 9 * * 1', origin: telegram } }))
-  await inboxService.updateRoutine({ actor: owner, id, until: null })
+  await routineService.update({ actor: owner, id, until: null })
   await assert.rejects(routineService.schedule({ botId: 'ag_rtnother', input: { name: 'x', plan: 'y', cron: '0 9 * * 1', origin: app, replaces: id } }), { status: 404 })
   const reply = await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'Check the site mock and docs', plan: 'Compare, then screenshots.', cron: '0 8 * * 1', until: minutes(60).toISOString(), origin: slack, replaces: id } })
-  assert.match(reply, new RegExp(`^Changed ${id}, next .+\\. Each run reaches you in this chat in the OpenHut app\\. .+ No end date, as the owner set it\\.$`))
+  assert.ok(reply.startsWith('Changed ' + id))
+  assert.match(reply, /No end date/)
   const [row] = (await routineService.list({ actor: owner, botId: 'ag_rtnfirst' })).filter((each) => each.name.startsWith('Check the site mock'))
   assert.deepEqual({ id: row.id, name: row.name, plan: row.plan, cron: row.cron, until: row.until }, { id, name: 'Check the site mock and docs', plan: 'Compare, then screenshots.', cron: '0 8 * * 1', until: null })
   const fresh = idOf(await routineService.schedule({ botId: 'ag_rtnfirst', input: { name: 'New one', plan: 'p', cron: '0 9 * * 2', origin: app } }))

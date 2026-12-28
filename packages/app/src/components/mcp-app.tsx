@@ -7,7 +7,7 @@ import type { BrandName } from '@/config/brand-icons'
 
 type App = { name: string; host: string | null }
 
-const LOCAL: [RegExp, BrandName][] = [[/^t3\b/i, 't3code'], [/^claude\b/i, 'claude'], [/^codex\b/i, 'codex'], [/^cursor\b/i, 'cursor'], [/^gemini\b/i, 'gemini'], [/^windsurf\b/i, 'windsurf'], [/^zed\b/i, 'zed'], [/copilot|^visual studio code/i, 'copilot']]
+const LOCAL: [RegExp, BrandName][] = [[/^t3(?:[ -]?code)?\b/i, 't3code'], [/^claude\b/i, 'claude'], [/^codex\b/i, 'codex'], [/^cursor\b/i, 'cursor'], [/^gemini\b/i, 'gemini'], [/^windsurf\b/i, 'windsurf'], [/^zed\b/i, 'zed'], [/copilot|^visual studio code/i, 'copilot']]
 const HOSTS: Record<string, BrandName> = { 'claude.ai': 'claude', 'claude.com': 'claude', 'chatgpt.com': 'openai' }
 
 export const MCP_SCOPES: Record<McpScope, { long: string; short: string }> = {

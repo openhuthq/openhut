@@ -229,7 +229,7 @@ export const connectionService = {
       }
       const inner = action && { name: action.spec.name, label: action.label }
       const destructive = action ? permissions.undoable(action.spec, innerArgs({ spec, args })) : permissions.undoable(spec, args)
-      const asked = await asks.create({ botId: bot.id, kind: 'call_tool', input: { connectionId: connection.id, tool: spec.name, name, arguments: args, action: inner, destructive }, description: reason, origin, unattended: await routineService.inRun(bot.id) })
+      const asked = await asks.create({ botId: bot.id, kind: 'call_tool', input: { connectionId: connection.id, tool: spec.name, name, arguments: args, action: inner, destructive }, description: reason, origin, unattended: await routineService.inRun(bot.id, origin) })
       await record({ botId: bot.id, connectionId: connection.id, tool: name, reason, outcome: 'asked', app: connection.name, spec, action, args })
       return { text: asked, isError: false }
     }

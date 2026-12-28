@@ -1,4 +1,4 @@
-import { mock, test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -9,7 +9,11 @@ import type { Work } from '@openhut/common/threads/thread.ts'
 import { adapters } from '../../../src/plugins/coders/adapters.ts'
 import { applied, folder, runOf, runs } from '../../../src/plugins/coders/run.ts'
 import { delegations } from '../../../src/plugins/delegations/service.ts'
+import { fakeLoop } from '../../helpers/fake-loop.ts'
+import { chat } from '../../../src/plugins/chat/flush.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
+import { routineService } from '../../../src/plugins/inbox/routines.ts'
+import { delegate } from '../../../src/plugins/delegate/index.ts'
 import { agentd } from '../../../src/computers/runtime.ts'
 import { sleep } from '../../../src/server/bots/sleep.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
@@ -37,6 +41,7 @@ if (mode === 'crash' && !session) process.exit(1)
 if (mode === 'killed' && !session) { say({ type: 'assistant', message: { content: [{ type: 'text', text: 'y'.repeat(2000) }] } }); process.exit(1) }
 if (mode === 'hang') { (await import('node:fs')).writeFileSync(process.env.HOME + '/coder.pid', String(process.pid)); setInterval(() => {}, 1000) }
 if (mode === 'writer') { console.log('Error: thread/resume: thread/resume failed: thread 01a2 already has an active writer (code -32600)'); process.exit(1) }
+if (mode === 'refused') { say({ type: 'result', subtype: 'error', is_error: true, result: 'No access to the repository.' }); process.exit(1) }
 if (mode === 'broken') { console.log('Error: claude native binary not installed.'); process.exit(1) }
 if (mode === 'later') { say({ type: 'result', subtype: 'success', is_error: false, result: 'Waiting on the background job.' }); await new Promise((r) => setTimeout(r, 400)); tool('Write', { file_path: '/app/step-2.md', content: 'two' }) }
 tool('Edit', { file_path: '/app/button.tsx', old_string: 'a', new_string: 'b\\nc' })
@@ -51,20 +56,23 @@ sleep.awake = async () => {}
 adapters.claude.line = ({ session, resume }) => `node ${fake} "${resume ? session : ''}"`
 const PARENT = 'ag_coderrun'
 const woken: string[] = []
-const receive = inbox.receive.bind(inbox)
-mock.method(inbox, 'receive', async (given: Parameters<typeof inbox.receive>[0]) => {
-  if (given.where !== PARENT) return receive(given)
-  woken.push(given.said[0]!.text)
-  return PARENT
+fakeLoop(async ({ session, text }) => {
+  if (session === PARENT && (text.endsWith('Check my repo permissions') || text.includes('Nightly permissions'))) {
+    const outcome = await delegate.tools.delegate.run({ to: 'claude', brief: 'Check access', title: 'Repo access', cwd: home },
+      { bot: { id: PARENT, owner_id: 'usr_coderown', net: 97 }, origin: { platform: 'api_server', chat_id: session } })
+    return String(outcome).includes("didn't start") ? 'The worker could not start.' : 'Checking your repository access.'
+  }
+  if (session === PARENT) woken.push(text)
+  return 'Reviewed the worker report.'
 })
 
 await migrate()
 await addPeople({ id: 'usr_coderown', email: 'coderown@example.com', role: 'owner', removed_at: null })
 await db.insertInto('agent').values({ id: PARENT, name: 'Builder', owner_id: 'usr_coderown', instructions: '#', model: 'sonnet', net: 97, channel_key: seal('k'.repeat(48)), coders: ['claude'] }).execute()
 
-const start = async (mode: string, brief = 'Fix the button') => {
+const start = async (mode: string, brief = 'Fix the button', parentId = PARENT) => {
   writeFileSync(join(home, 'mode'), mode)
-  const said = await delegations.run({ botId: PARENT, parentId: PARENT, coder: 'claude', brief, title: brief, cwd: home, flags: [] })
+  const said = await delegations.run({ botId: PARENT, parentId, coder: 'claude', brief, title: brief, cwd: home, flags: [] })
   return { said, id: said.match(/(th_\w+)/)![1]! }
 }
 const row = async (id: string) => (await runOf({ threadId: id }))!
@@ -85,8 +93,8 @@ test('a run is a thread: the tool returns at once, the reply follows the run to 
   woken.length = 0
   const before = new Date(Date.now() - 1000)
   const { said, id } = await start('ok')
-  await assert.rejects(runs.start({ botId: PARENT, parentId: id, coder: 'claude', brief: 'Nested', title: 'Nested', cwd: home, flags: [] }), /cannot start another worker/)
-  const sibling = await runs.start({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Sibling', title: 'Sibling', cwd: home, flags: [] })
+  await assert.rejects(runs.start({ botId: PARENT, parentId: id, coder: 'claude', title: 'Nested', cwd: home, flags: [] }), /cannot start another worker/)
+  const sibling = await runs.start({ botId: PARENT, parentId: PARENT, coder: 'claude', title: 'Sibling', cwd: home, flags: [] })
   await db.updateTable('delegation').set({ status: 'working' }).where('thread_id', '=', sibling).execute()
   assert.match(await delegations.carryOn({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Which one?' }) ?? '', /Several workers/)
   await db.deleteFrom('delegation').where('thread_id', '=', sibling).execute()
@@ -107,11 +115,103 @@ test('a run is a thread: the tool returns at once, the reply follows the run to 
   assert.deepEqual(workOf(reply!)?.calls.map((call) => [call.label, call.status]), [['Update the plan', 'done'], ['Edit a file', 'done']])
   assert.equal((reply!.metadata as { coder?: string }).coder, 'claude')
   assert.equal(woken.length, 1)
-  assert.match(woken[0]!, /Claude Code in thread th_\w+ \("Fix the button"\): done\.\nIt said: Fixed the button\.[\s\S]*Read the diff/)
+  assert.match(woken[0]!, /Claude Code in thread th_\w+.*Fix the button.*done\..*Fixed the button\..*Read the diff/s)
   await runs.round()
   assert.equal(woken.length, 1, 'a finished run is never followed or announced again')
   assert.deepEqual((await delegations.list({ actor: { id: 'usr_coderown', email: 'coderown@example.com', role: 'owner' } as never, parentId: PARENT })).find((each) => each.id === id)?.to, 'claude')
   assert.ok(!(await threadService.list({ actor: { id: 'usr_coderown', email: 'coderown@example.com', role: 'owner' } as never })).some((each) => each.id === id), 'a run shows in the thread that asked, not in the thread list')
+})
+
+test('scheduled delegation stays open until Main reviews the worker and records the outcome', async () => {
+  writeFileSync(join(home, 'mode'), 'ok')
+  const actor = { id: 'usr_coderown', email: 'coderown@example.com', role: 'owner' as const }
+  const id = 'rt_codework'
+  await db.insertInto('routine').values({ id, name: 'Nightly permissions', agent_id: PARENT, plan: 'Check access.',
+    cron: '0 * * * *', next_run_at: new Date(Date.now() - 1000), origin: JSON.stringify({ platform: 'api_server', chat_id: PARENT }) }).execute()
+  const last = async () => (await routineService.list({ actor, botId: PARENT })).find(item => item.id === id)?.last
+  await routineService.tick(new Date())
+  const initial = (await replies(PARENT)).at(-1)!
+  const parent = (initial.metadata as { taskId: string }).taskId
+  const worker = await db.selectFrom('delegation').select('thread_id').where('parent_id', '=', parent).executeTakeFirstOrThrow()
+  assert.equal((await last())?.status, 'open')
+  await settle(worker.thread_id)
+  const reviewed = (await replies(PARENT)).at(-1)!
+  assert.equal(textOf(reviewed), 'Reviewed the worker report.')
+  assert.equal((reviewed.metadata as { taskId: string }).taskId, parent)
+  assert.equal((await last())?.text, textOf(reviewed))
+  assert.equal((await threadService.history(parent)).answer, textOf(reviewed))
+  assert.deepEqual((await thread(parent)).messages, [])
+  await routineService.cancel({ botId: PARENT, id, reason: 'Finished' })
+})
+
+test('a task reports a failed tool to Main even if the worker never wrote a final answer', async () => {
+  woken.length = 0
+  writeFileSync(join(home, 'mode'), 'refused')
+  await inbox.receive({ botId: PARENT, where: PARENT, said: [{ author: 'coderown@example.com', ref: 'permissions', at: new Date(), text: 'Check my repo permissions' }] })
+  const initial = (await replies(PARENT)).at(-1)!
+  const parentId = (initial.metadata as { taskId: string }).taskId
+  const card = initial.parts.find(part => part.type === 'data-runs')?.data as { id: string }[]
+  assert.equal(card?.length, 1)
+  const id = card[0]!.id
+  assert.equal((await row(id)).parent_id, parentId)
+  await settle(id)
+  assert.equal((await row(id)).status, 'failed')
+  assert.equal(woken.length, 1)
+  assert.match(woken[0]!, /No access to the repository/)
+  assert.equal((await replies(parentId)).length, 0, 'no synthetic reply or separate review in the task')
+  const [reply] = (await replies(PARENT)).slice(-1)
+  assert.equal(textOf(reply!), 'Reviewed the worker report.')
+  assert.equal((reply!.metadata as { mainWork: string }).mainWork, parentId)
+})
+
+test('a private follow-up keeps its review in Main and cannot become the public task answer', async () => {
+  const taskId = await threadService.open({ botId: PARENT, title: 'Draft', origin: { platform: 'app', label: 'OpenHut' } })
+  writeFileSync(join(home, 'mode'), 'ok')
+  await inbox.receive({ botId: PARENT, where: PARENT, said: [{ author: 'coderown@example.com', ref: 'private', at: new Date(),
+    text: 'Check my repo permissions', meta: { taskId } }] })
+  const run = await db.selectFrom('delegation').select('thread_id').where('parent_id', '=', taskId).executeTakeFirstOrThrow()
+  await settle(run.thread_id)
+  const review = (await replies(PARENT)).at(-1)!
+  assert.equal((review.metadata as { privateDraft: boolean }).privateDraft, true)
+  assert.equal((await threadService.history(taskId)).answer, undefined)
+})
+
+test('a late ping cannot read the previous log during a new launch', async t => {
+  const { id } = await start('ok')
+  await settle(id)
+  const awake = sleep.awake
+  let checked = false
+  t.mock.method(sleep, 'awake', async (botId: string, threadId?: string) => {
+    if (threadId !== id) return awake(botId, threadId)
+    await runs.ping({ botId: PARENT, threadId: id })
+    checked = true
+    assert.equal((await row(id)).status, 'working')
+  })
+  await delegations.steer({ botId: PARENT, id, message: 'Check once more.' })
+  await settle(id)
+  assert.ok(checked)
+  assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.')
+})
+
+test('a follow-up addressed to an app task continues in Main', async () => {
+  const id = await threadService.open({ botId: PARENT, title: 'Review', origin: { platform: 'app', label: 'OpenHut' } })
+  await delegations.steer({ botId: PARENT, id, message: 'Verify the result.' })
+  const reply = (await replies(PARENT)).at(-1)!
+  assert.equal((reply.metadata as { taskId: string }).taskId, id)
+  assert.equal((await threadService.history(id)).answer, textOf(reply))
+  assert.deepEqual((await thread(id)).messages, [])
+})
+
+test('a channel worker reports only to that channel', async t => {
+  const parentId = await threadService.placeThread({ botId: PARENT, place: { platform: 'slack', chat_id: 'C1', chat_name: 'Design' } })
+  const flush = chat.flush.bind(chat)
+  t.mock.method(chat, 'flush', async (id: string) => { if (id !== parentId) await flush(id) })
+  woken.length = 0
+  const { id } = await start('ok', 'Private channel brief', parentId)
+  await settle(id)
+  const reports = (await threadService.messages(parentId)).filter(each => textOf(each.message)?.includes('Fixed the button.'))
+  assert.equal(reports.length, 1)
+  assert.equal(woken.length, 0)
 })
 
 test('a run cut off before it finished is picked up again in the same session', async () => {
@@ -129,15 +229,20 @@ test('a long log is read in pieces from where the last read stopped', async () =
   assert.equal(workOf((await replies(id)).at(-1)!)?.calls.length, 3002, 'every call is kept although the log is far over one exec answer')
 })
 
-test('a run that never starts says so in its thread and to the bot, without a wake', async () => {
+test('a failed launch during a Main turn is reviewed once after that turn finishes', { timeout: 5000 }, async t => {
   woken.length = 0
   const exec = agentd.exec
-  agentd.exec = async () => ({ output: '', code: -1, timedOut: true })
-  const { said, id } = await start('ok').finally(() => { agentd.exec = exec })
-  assert.match(said, /didn't start/)
-  assert.equal((await row(id)).status, 'failed')
-  assert.match((await thread(id)).progress?.waitingOn ?? '', /Didn't start: its computer gave no answer/)
-  assert.equal(woken.length, 0)
+  t.mock.method(agentd, 'exec', async (input: Parameters<typeof exec>[0]) => input.command.includes('nohup')
+    ? { output: '', code: -1, timedOut: true } : exec(input))
+  await inbox.receive({ botId: PARENT, where: PARENT, said: [{ author: 'coderown@example.com', ref: 'failed-launch', at: new Date(), text: 'Check my repo permissions' }] })
+  const [initial, review] = (await replies(PARENT)).slice(-2)
+  assert.equal(textOf(initial!), 'The worker could not start.')
+  assert.equal(textOf(review!), 'Reviewed the worker report.')
+  const [worker] = initial!.parts.find(part => part.type === 'data-runs')!.data as { id: string }[]
+  assert.equal((await row(worker!.id)).status, 'failed')
+  assert.match((await thread(worker!.id)).progress?.waitingOn ?? '', /Didn't start: its computer gave no answer/)
+  assert.equal(woken.length, 1)
+  assert.match(woken[0]!, /Didn't start: its computer gave no answer/)
 })
 
 test('a run cut off twice pauses and tells the bot how to carry on', async () => {
@@ -169,10 +274,13 @@ test('a run whose CLI quits with an error fails with that error instead of resum
 test('stop pauses a run, and a message carries on in the same thread and session', async () => {
   woken.length = 0
   const { id } = await start('ok')
+  const first = await row(id)
   assert.match(await delegations.stop({ botId: PARENT, id }), /Stopped Claude Code/)
   assert.equal((await row(id)).status, 'paused')
   assert.equal(woken.length, 0, 'stopping is the bot\'s own doing, so no wake')
   assert.match(await delegations.steer({ botId: PARENT, id, message: 'Go on' }), /Sent to/)
+  await runs.stop(first)
+  assert.equal((await row(id)).status, 'working', 'a delayed stop for the old attempt cannot kill its replacement')
   await settle(id)
   assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.', 'resumed in its session')
   assert.deepEqual((await thread(id)).messages.filter((message) => message.role === 'user').map((message) => textOf(message)), ['Fix the button', 'Go on'])
@@ -299,7 +407,7 @@ test('nothing polls: the run\'s own ping when it exits brings the result to the 
   process.env.OPENHUT_GATEWAY = `http://127.0.0.1:${(gateway.address() as { port: number }).port}`
   try {
     const { id } = await start('ok')
-    for (let i = 0; i < 200 && (await row(id)).status === 'working'; i++) await new Promise((resolve) => setTimeout(resolve, 25))
+    for (let i = 0; i < 200 && !woken.length; i++) await new Promise((resolve) => setTimeout(resolve, 25))
     assert.equal((await row(id)).status, 'done')
     assert.ok(pings.includes('ended'))
     assert.equal(woken.length, 1)

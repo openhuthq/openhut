@@ -1,10 +1,9 @@
-import type { Selectable } from 'kysely'
+import { expressionBuilder, type Selectable } from 'kysely'
 import { publicAddress } from '../../server/platform/address.ts'
 import { Cron } from 'croner'
 import * as z from 'zod/mini'
 import type { Deleted } from '@openhut/common/api.ts'
-import { replyText } from '@openhut/common/threads/reply.ts'
-import { RunStatus, ROUTINE_NAME_MAX, ROUTINE_PLAN_MAX, type Routine } from '@openhut/common/routines/routine.ts'
+import { ROUTINE_NAME_MAX, ROUTINE_PLAN_MAX, type Routine } from '@openhut/common/routines/routine.ts'
 import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
 import { emit, log } from '../../server/platform/events.ts'
@@ -14,7 +13,8 @@ import { newId } from '../../server/platform/secrets.ts'
 import { settings } from '../../server/platform/settings.ts'
 import { botService, mayEdit, type BotFacts } from '../../server/bots/bot-service.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
-import { inbox } from './inbox.ts'
+import { mainTurns } from '../../server/threads/main-work.ts'
+import { main } from './main.ts'
 import { APP_PLATFORM } from '../../core/plugin.ts'
 import type { Caller } from '../../server/team/identity.ts'
 
@@ -25,7 +25,6 @@ const DAY_MS = 86_400_000
 const MAX_ACTIVE = 20
 const MAX_ONCE = 100
 const MAX_RUNS_A_DAY = 100
-const MAX_FAILURES = 3
 const CRON_SAMPLE = 100
 const OFFSET = /(Z|[+-]\d\d:?\d\d)$/i
 const CHAT_SESSION = /^(ag_|th_|openhut-)\S+$/
@@ -40,18 +39,23 @@ export const Origin = z.looseObject({
   user_name: z.optional(z.nullable(z.string())),
 })
 export type Origin = z.infer<typeof Origin>
-type Stored = Origin & { place: string }
 type RoutineRow = Selectable<Database['routine']>
 type ScheduleInput = { name: string; plan: string; at?: string; cron?: string; until?: string; origin?: unknown; replaces?: string }
 
 const ranToday = new Map<string, { day: string; count: number; capLogged: boolean }>()
 
 export const routineService = {
-  inRun: (botId: string): Promise<boolean> => openRun(botId),
-
-  ran: (row: RoutineRow): Promise<Routine> => routineOf(row),
-
-  lastRun: (row: RoutineRow): Promise<Routine['last']> => lastRun(row),
+  async inRun(botId: string, origin: unknown): Promise<boolean> {
+    const turn = await threadService.turnOf({ botId, origin })
+    if (turn) return !!mainTurns.routineOf(turn.workId)
+    // A coder calls the app bridge from its own session after Main's turn ends.
+    const from = z.safeParse(Origin, origin)
+    if (!from.success || from.data.platform !== APP_PLATFORM || !from.data.chat_id.startsWith('th_')) return false
+    const task = await db.selectFrom('delegation as d').innerJoin('thread as t', 't.id', 'd.parent_id')
+      .select('t.key').where('d.thread_id', '=', from.data.chat_id).where('d.lead_id', '=', botId)
+      .where('t.agent_id', '=', botId).where('d.coder', 'is not', null).executeTakeFirst()
+    return !!mainTurns.routineOf(mainTurns.workOf(task?.key))
+  },
 
   async schedule({ botId, input }: { botId: string; input: ScheduleInput }): Promise<string> {
     const name = input.name.trim().slice(0, ROUTINE_NAME_MAX)
@@ -60,13 +64,12 @@ export const routineService = {
     if (!!input.at === !!input.cron) throw new HttpError(400, 'Send either at (one time) or cron (repeating), not both.')
     const old = input.replaces ? await db.selectFrom('routine').selectAll().where('id', '=', input.replaces).where('agent_id', '=', botId).executeTakeFirst() : undefined
     if (input.replaces && !old) throw new HttpError(404, `No routine ${input.replaces}. Call routine with no arguments to see yours.`)
-    const given = old ? { success: true as const, data: withoutPlace(originOf(old)) } : z.safeParse(Origin, input.origin)
-    if (!given.success) throw new HttpError(400, 'You can only set up routines from a chat you\'re in.')
-    if (!old && await openRun(botId)) throw new HttpError(409, 'A routine can\'t set up another routine. Tell the person instead.')
-    const id = old?.id ?? newId('rt')
-    const here = !(await elsewhere(given.data)) && (!!input.at || given.data.chat_id.startsWith('th_'))
-    const origin = here ? given.data : await ownThread({ botId, id, name })
-    const place = await placeOf(origin)
+    const given = z.safeParse(Origin, input.origin)
+    if (!old && (!given.success || (given.data.platform === APP_PLATFORM && !CHAT_SESSION.test(given.data.chat_id)))) {
+      throw new HttpError(400, "You can only set up routines from a chat you're in.")
+    }
+    const turn = await threadService.turnOf({ botId, origin: input.origin })
+    if (!old && mainTurns.routineOf(turn?.workId)) throw new HttpError(409, "A routine can't set up another routine. Tell the person instead.")
     const once = !!input.at
     const cap = once ? MAX_ONCE : MAX_ACTIVE
     const active = await db.selectFrom('routine').select((eb) => eb.fn.countAll<number>().as('n')).where('agent_id', '=', botId).where('cron', once ? 'is' : 'is not', null).executeTakeFirstOrThrow()
@@ -77,12 +80,12 @@ export const routineService = {
     const endless = !!old?.cron && !old.until && !!input.cron
     const until = input.cron && !endless ? untilOf({ value: input.until, now }) : null
     const nextRunAt = at ?? nextOf({ cron: checkedCron(input.cron ?? ''), after: now })
-    const fields = { name, plan, at, cron: input.cron ?? null, until, origin: JSON.stringify({ ...origin, place }), next_run_at: nextRunAt }
+    const fields = { name, plan, at, cron: input.cron ?? null, until, next_run_at: nextRunAt }
     const row = old
-      ? await db.updateTable('routine').set({ ...fields, failures: 0 }).where('id', '=', old.id).returningAll().executeTakeFirstOrThrow()
-      : await db.insertInto('routine').values({ id, agent_id: botId, ...fields, created_by: await threadService.talkingTo({ botId, origin: given.data }) ?? null }).returningAll().executeTakeFirstOrThrow()
+      ? await db.updateTable('routine').set({ ...fields, failures: 0 }).where('id', '=', old.id).where('agent_id', '=', botId).returningAll().executeTakeFirstOrThrow()
+      : await db.insertInto('routine').values({ id: newId('rt'), agent_id: botId, ...fields, origin: mainOrigin(botId), created_by: turn?.personId ?? null }).returningAll().executeTakeFirstOrThrow()
     changed({ name: old ? 'routine.updated' : 'routine.scheduled', botId, routineId: row.id, properties: { cron: row.cron, at: at?.toISOString() } })
-    return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Each run reaches you ${here ? 'in this chat' : 'in its own thread'} in the OpenHut app. If people should see the result somewhere, the plan says where, and you post it with post_message.${endless ? ' No end date, as the owner set it.' : ''}${row.cron && !endless ? ` It stops ${shortTime(new Date(row.until ?? now))} unless the owner turns on No end date at ${publicAddress()}/bots/${encodeURIComponent(botId)}/routines/${row.id}.` : ''}`
+    return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Each run goes to Main chat. Use post_message only for destinations in the plan.${endless ? ' No end date, as the owner set it.' : ''}${row.cron && !endless ? ` It stops ${shortTime(new Date(row.until ?? now))} unless the owner turns on No end date at ${publicAddress()}/bots/${encodeURIComponent(botId)}/routines/${row.id}.` : ''}`
   },
 
   async listForBot({ botId }: { botId: string }): Promise<string> {
@@ -126,38 +129,18 @@ export const routineService = {
     await routineService.retime()
   },
 
-  tick: (now: Date): Promise<void> => tickOnce(now),
+  tick,
 
-  // Hands a routine to another bot; it runs in a thread of its new bot.
   async move({ id, to }: { id: string; to: string }): Promise<void> {
-    const row = await db.selectFrom('routine').select('name').where('id', '=', id).executeTakeFirstOrThrow()
-    await db.updateTable('thread').set({ key: null }).where('key', '=', `routine:${id}`).where('agent_id', '!=', to).execute()
-    const origin = await ownThread({ botId: to, id, name: row.name })
-    await db.updateTable('routine').set({ agent_id: to, origin: JSON.stringify({ ...origin, place: await placeOf(origin) }) }).where('id', '=', id).execute()
+    await db.updateTable('routine').set({ agent_id: to, origin: mainOrigin(to) }).where('id', '=', id).returning('id').executeTakeFirstOrThrow()
   },
 
-  async moveToApp({ row, line }: { row: RoutineRow; line: string }): Promise<void> {
-    const origin = await ownThread({ botId: row.agent_id, id: row.id, name: row.name })
-    const plan = row.plan.includes(line) ? row.plan : `${row.plan.trimEnd()}\n${line}`
-    await db.updateTable('routine').set({ plan, origin: JSON.stringify({ ...origin, place: await placeOf(origin) }) }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
-  },
-
-  async runNow({ actor, botId, id }: { actor?: Caller; botId?: string; id: string }): Promise<void> {
+  async runNow({ actor, botId, id }: { actor?: Caller; botId?: string; id: string }): Promise<Routine> {
     const row = await db.selectFrom('routine').selectAll().where('id', '=', id).$if(!!botId, (qb) => qb.where('agent_id', '=', botId ?? '')).executeTakeFirst()
     if (!row) throw new HttpError(404, botId ? `No routine ${id}. Call routine with no arguments to see yours.` : `There's no routine ${id}.`)
     if (actor) await editable({ actor, id: row.agent_id })
-    const bot = await db.selectFrom('agent').select(['name']).where('id', '=', row.agent_id).executeTakeFirstOrThrow()
-    if (running(await lastRun(row))) throw new HttpError(409, `${row.name} is running now. Wait for this run to finish.`)
-    if (await fire({ row, now: new Date(), early: true })) return
-    const after = await db.selectFrom('routine').select(['run_status', 'run_text']).where('id', '=', id).executeTakeFirst()
-    if (after?.run_status === 'failed' && after.run_text) throw new HttpError(409, `${row.name} couldn't run: ${after.run_text}`)
-    throw new HttpError(409, `${bot.name} already ran ${MAX_RUNS_A_DAY} routines today. Try again tomorrow.`)
-  },
-
-  async get({ id }: { id: string }): Promise<Routine> {
-    const row = await db.selectFrom('routine').selectAll().where('id', '=', id).executeTakeFirst()
-    if (!row) throw new HttpError(404, `There's no routine ${id}. A one-time routine ends once it runs.`)
-    return routineOf(row)
+    if (!await fire({ row, now: new Date(), early: true })) throw new HttpError(409, 'This routine changed. Check its schedule and try again.')
+    return routineOf({ ...row, run_status: null })
   },
 
   async update({ actor, id, until }: { actor: Caller; id: string; until?: string | null }): Promise<Routine> {
@@ -171,10 +154,9 @@ export const routineService = {
     changed({ name: 'routine.updated', botId: row.agent_id, routineId: id })
     return routineOf(next)
   },
-
 }
 
-async function tickOnce(now: Date): Promise<void> {
+async function tick(now: Date): Promise<void> {
   const expired = await db.deleteFrom('routine').where('until', '<=', now).returningAll().execute()
   for (const row of expired) changed({ name: 'routine.ended', botId: row.agent_id, routineId: row.id, properties: { reason: 'until passed' } })
   const due = await db.selectFrom('routine').selectAll().where('next_run_at', '<=', now).orderBy('next_run_at').execute()
@@ -182,60 +164,43 @@ async function tickOnce(now: Date): Promise<void> {
 }
 
 async function fire({ row, now, early = false }: { row: RoutineRow; now: Date; early?: boolean }): Promise<boolean> {
-  if (!await db.selectFrom('agent').select('id').where('id', '=', row.agent_id).executeTakeFirst()) return false
-  if (!underCap({ botId: row.agent_id, now })) return false
-  const origin = withoutPlace(originOf(row))
-  const refused = await placeOf(origin).then(() => null, (err: unknown) => messageOf(err))
-  if (refused) {
-    const failed = await db.updateTable('routine').set((eb) => ({ run_status: 'failed', run_text: refused, run_at: now, failures: eb('failures', '+', 1), next_run_at: nextRunOf({ row, now, early }) }))
-      .where('id', '=', row.id).returningAll().executeTakeFirst()
-    changed({ name: 'routine.run', botId: row.agent_id, routineId: row.id, properties: { status: 'failed', reason: refused } })
-    if (failed && (!failed.cron || failed.failures >= MAX_FAILURES)) await db.updateTable('routine').set({ next_run_at: null }).where('id', '=', row.id).execute()
+  const botId = row.agent_id
+  const history = await mainTurns.routineRuns(row)
+  const last = history.at(-1)
+  if (early && (history.some(run => run.active) || (last?.status === 'open' && now.getTime() - Date.parse(last.at) < RUN_MS))) {
+    throw new HttpError(409, `${row.name} is running now. Wait for this run to finish.`)
+  }
+  if (!underCap({ botId, now })) {
+    if (early) throw new HttpError(409, `This bot already ran ${MAX_RUNS_A_DAY} routines today. Try again tomorrow.`)
     return false
   }
-  const at = early || !row.next_run_at ? now : new Date(row.next_run_at)
-  const ref = `ru_${row.id}_${at.getTime().toString(36)}`
-  const text = runText({ row, last: await lastRun(row) })
-  await inbox.receive({ botId: row.agent_id, where: await inbox.whereOf({ botId: row.agent_id, origin }), title: row.name, said: [{ ref, at, author: row.name, text, meta: { wake: true, routine: row.id, occurrence: ref, origin } }] })
-  changed({ name: 'routine.run', botId: row.agent_id, routineId: row.id, properties: { run: ref, status: 'open' } })
-  if (!row.cron) {
-    await db.deleteFrom('routine').where('id', '=', row.id).execute()
-    changed({ name: 'routine.ended', botId: row.agent_id, routineId: row.id, properties: { reason: 'ran once' } })
-    return true
-  }
-  await db.updateTable('routine').set({ run_status: null, run_text: null, run_at: now, failures: 0, next_run_at: nextRunOf({ row, now, early }) }).where('id', '=', row.id).execute()
+  const scheduledAt = early || !row.next_run_at ? now : new Date(row.next_run_at)
+  const inserted = await main.receive({
+    kind: 'routine', botId, routineId: row.id, scheduledAt,
+    plan: runText(row, history.findLast(run => run.status === 'told')?.text),
+    claim: async (tx) => {
+      const eb = expressionBuilder<Database, 'routine'>()
+      const unchanged = eb.and([
+        eb('id', '=', row.id), eb('agent_id', '=', botId), eb('name', '=', row.name), eb('plan', '=', row.plan),
+        eb('next_run_at', 'is not distinct from', row.next_run_at),
+        eb('run_at', 'is not distinct from', row.run_at),
+        eb('cron', 'is not distinct from', row.cron),
+        eb('until', 'is not distinct from', row.until),
+      ])
+      const advance = row.cron
+        ? tx.updateTable('routine').where(unchanged).set({
+          run_status: null, run_text: null, run_at: now, failures: 0,
+          next_run_at: early ? row.next_run_at : nextOf({ cron: row.cron, after: now }),
+        }).returning('id')
+        : tx.deleteFrom('routine').where(unchanged).returning('id')
+      return !!await advance.executeTakeFirst()
+    },
+  })
+  if (!inserted) return false
+  changed({ name: 'routine.run', botId, routineId: row.id, properties: { run: mainTurns.occurrence(row.id, scheduledAt), status: 'open' } })
+  if (!row.cron) changed({ name: 'routine.ended', botId, routineId: row.id, properties: { reason: 'ran once' } })
   return true
 }
-
-function nextRunOf({ row, now, early }: { row: RoutineRow; now: Date; early: boolean }): Date | null {
-  if (early) return row.next_run_at
-  return row.cron ? nextOf({ cron: row.cron, after: now }) : null
-}
-
-async function lastRun(row: RoutineRow): Promise<Routine['last']> {
-  if (row.run_status === 'failed' && row.run_at) return { status: 'failed', at: new Date(row.run_at).toISOString(), text: row.run_text }
-  const where = await inbox.whereOf({ botId: row.agent_id, origin: withoutPlace(originOf(row)) }).catch(() => undefined)
-  const threadId = typeof where === 'string' ? where : where && await threadService.placed(where)
-  if (!threadId) return null
-  const said = await threadService.messages(threadId).catch(() => [])
-  const asked = said.findLastIndex((each) => each.message.role === 'user' && (each.message.metadata as { routine?: unknown } | undefined)?.routine === row.id)
-  if (asked < 0) return null
-  const at = new Date(timeOfId(said[asked].id)).toISOString()
-  const receipt = z.object({ occurrence: z.string(), outcome: z.optional(z.object({ status: RunStatus, text: z.nullable(z.string()) })) }).safeParse(said[asked].message.metadata)
-  if (receipt.success) return { at, ...(receipt.data.outcome ?? { status: 'open' as const, text: null }) }
-  // Older requests predate explicit occurrence receipts.
-  const reply = said.find((each) => {
-    const metadata = (each.message.metadata ?? {}) as { agentId?: unknown; answered?: unknown }
-    return each.message.role === 'assistant' && (metadata.agentId ?? row.agent_id) === row.agent_id && String(metadata.answered ?? each.id) >= said[asked].id
-  })
-  if (!reply) return { status: 'open', at, text: null }
-  const silent = !!(reply.message.metadata as { silent?: unknown } | undefined)?.silent
-  return { status: silent ? 'quiet' : 'told', at, text: silent ? null : replyText(reply.message.parts).slice(0, 2000) }
-}
-
-const running = (last: Routine['last']): boolean => last?.status === 'open' && Date.now() - new Date(last.at).getTime() < RUN_MS
-
-export const timeOfId = (id: string): number => parseInt(id.slice(4, 13), 36) || 0
 
 function underCap({ botId, now }: { botId: string; now: Date }): boolean {
   const day = now.toISOString().slice(0, 10)
@@ -250,37 +215,17 @@ function underCap({ botId, now }: { botId: string; now: Date }): boolean {
   return true
 }
 
-async function openRun(botId: string): Promise<boolean> {
-  const rows = await db.selectFrom('routine').selectAll().where('agent_id', '=', botId).execute()
-  return (await Promise.all(rows.map(lastRun))).some(running)
-}
-
-async function placeOf(origin: Origin): Promise<string> {
-  if (origin.platform !== APP_PLATFORM || !CHAT_SESSION.test(origin.chat_id)) throw new HttpError(400, 'You can only set up routines from a chat you\'re in.')
-  return 'the OpenHut app'
-}
-
-export async function elsewhere(origin: Origin): Promise<string | undefined> {
-  if (origin.platform !== APP_PLATFORM) return (origin.place as string | undefined) || origin.chat_name || 'the chat it was set up in'
-  const row = await db.selectFrom('thread').select(['channel', 'place']).where('id', '=', origin.chat_id.split('.')[0] ?? '').executeTakeFirst()
-  if (!row || row.channel === 'web') return undefined
-  return (row.place ? (JSON.parse(row.place) as { chat_name?: string }).chat_name : undefined) || 'the chat it was set up in'
-}
-
-async function ownThread({ botId, id, name }: { botId: string; id: string; name: string }): Promise<Origin> {
-  const threadId = await threadService.open({ botId, key: `routine:${id}`, title: name, origin: { platform: 'routine', label: name } })
-  return { platform: APP_PLATFORM, chat_id: threadId }
-}
+const mainOrigin = (botId: string) => JSON.stringify({ platform: APP_PLATFORM, chat_id: botId })
 
 async function routineOf(row: RoutineRow): Promise<Routine> {
-  const last = await lastRun(row).catch(() => null)
-  const origin = originOf(row)
-  const threadId = origin.platform === APP_PLATFORM && origin.chat_id.startsWith('th_') ? origin.chat_id.split('.')[0] : undefined
+  const last = row.run_status === 'failed' && row.run_at
+    ? { status: 'failed' as const, at: new Date(row.run_at).toISOString(), text: row.run_text }
+    : (await mainTurns.routineRuns(row)).at(-1)
   return {
-    id: row.id, object: 'routine', agentId: row.agent_id, threadId, name: row.name, plan: row.plan,
+    id: row.id, object: 'routine', agentId: row.agent_id, name: row.name, plan: row.plan,
     at: iso(row.at), cron: row.cron, until: iso(row.until),
     nextRunAt: iso(row.next_run_at), stopped: stoppedOf(row),
-    last,
+    last: last ? { at: last.at, status: last.status, text: last.text } : null,
     createdAt: new Date(row.created_at).toISOString(),
   }
 }
@@ -290,23 +235,13 @@ function stoppedOf(row: RoutineRow): string | null {
   return row.cron ? 'Stopped after 3 failed tries' : 'Couldn\'t run'
 }
 
-function runText({ row, last: before }: { row: RoutineRow; last: Routine['last'] }): string {
+function runText(row: RoutineRow, previous?: string | null): string {
   const end = row.cron ? ' When this is done for good, say so in one line, then cancel it with routine, its id and cancel.' : ' This runs once and ends by itself.'
-  const last = before?.status === 'told' && before.text ? `\nYour last post: """${before.text}"""` : ''
+  const last = previous ? `\nYour last post: """${previous}"""` : ''
   return `Routine ${row.id}: time for "${row.name}". Your plan: ${row.plan}${last}\n`
-    + 'Your reply stays here in the OpenHut app. If the plan says to post somewhere, post there with post_message. '
-    + 'Post only if something changed since your last post and a person needs to know or act. '
-    + `Nothing found, no change, a blocker you already reported, or a problem with an outside cause: reply exactly [SILENT].${end}`
-}
-
-function originOf(row: RoutineRow): Stored {
-  const parsed = JSON.parse(row.origin) as Stored
-  return { ...parsed, place: parsed.place ?? '' }
-}
-
-function withoutPlace(origin: Stored): Origin {
-  const { place: _place, ...rest } = origin
-  return rest
+    + 'Report decisions, new blockers and results here in Main chat. If you delegate, review the result and tell the person what happened. '
+    + 'Use post_message only for destinations in the plan. '
+    + `If nothing has changed and no one needs to act, reply exactly [SILENT].${end}`
 }
 
 function checkedCron(cron: string): string {

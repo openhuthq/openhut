@@ -64,6 +64,7 @@ export const config = {
   caddyfile: env.get('OPENHUT_CADDYFILE').default(join(DATA, 'Caddyfile')).asString(), // read by the openhut-proxy container, which outlives updates
   cloud: undefined as string | undefined,
   databaseUrl: env.get('DATABASE_URL').asString(), // Cloud: postgres://user:password@host/database, used instead of the PGlite folder in dataDir
+  get cloudflareClientId() { return env.get('OPENHUT_CLOUDFLARE_CLIENT_ID').asString() },
   googleSignInClient: googleClient('GOOGLE'), // Cloud login at /auth/google/callback
   googleAgentClient: googleClient('GOOGLE_AGENT'), // Workspace MCP connections at /oauth/callback
   smtp: smtpOf(env.get('OPENHUT_SMTP').asString()), // Cloud: smtps://user:password@host:465?from=no-reply@openhut.dev, for sign-in links and invites

@@ -13,6 +13,7 @@ import { messageOf } from '../../server/platform/http-error.ts'
 import { chatFiles } from '../../server/threads/chat-files.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import { inbox } from '../inbox/inbox.ts'
+import { main } from '../inbox/main.ts'
 import { NOTE_CHARS, quoted, type Note, type Status } from './adapter.ts'
 import { adapters, nameOf } from './adapters.ts'
 
@@ -55,7 +56,7 @@ function launch({ row, prompt, resume, append = false, env = '' }: { row: Run; p
   const install = `command -v ${row.coder} >/dev/null 2>&1 || { npm i -g --prefix ~/.local ${adapter.npm} && s=~/.local/lib/node_modules/${adapter.npm}/install.cjs && { [ ! -f $s ] || node $s; }; }`
   const line = `export PATH="$HOME/.local/bin:$PATH"; ${install}; ${env}${adapter.line({ args: [...JSON.parse(row.flags) as string[], prompt], session: row.session, resume, threadId: row.thread_id })}`
   const file = `${DIR}/${row.thread_id}.jsonl`
-  const start = `${append ? '' : `: > ${file}; `}rm -f ${file}.exit; command -v setsid >/dev/null && S=setsid || set -m; nohup $S node -e ${quoted(WATCH)} ${row.thread_id} ${file} ${quoted(line)} > /dev/null 2>&1 < /dev/null & echo $! > ${DIR}/${row.thread_id}.pid`
+  const start = `${append ? '' : `: > ${file}; `}rm -f ${file}.exit; command -v setsid >/dev/null && S=setsid || set -m; nohup $S node -e ${quoted(WATCH)} ${row.thread_id} ${file} ${quoted(line)} > /dev/null 2>&1 < /dev/null & echo $! > ${DIR}/${row.thread_id}.pid && echo ${quoted(row.reply_id ?? '')} > ${file}.attempt`
   return agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `${NEEDS_NODE}mkdir -p ${DIR} && cd ${folder(row.cwd ?? '~')} && (${start})` })
 }
 
@@ -73,9 +74,13 @@ const waitingOn = (ended: Ended): string | null => {
   return ended.text || 'a message to try again'
 }
 
-async function progress({ threadId, status, waiting = null, plan }: { threadId: string; status: keyof typeof PROGRESS | 'approval'; waiting?: string | null; plan?: Step[] }): Promise<void> {
-  const row = await db.updateTable('thread').set({ progress_state: status === 'approval' ? 'needs_you' : PROGRESS[status], waiting_on: waiting, progress_at: new Date(), ...plan && { steps: JSON.stringify(plan) } }).where('id', '=', threadId).returning('agent_id').executeTakeFirst()
-  if (row) emit({ name: 'thread.updated', target: { type: 'thread', id: threadId, agentId: row.agent_id } })
+async function progress({ row, status, waiting = null, plan }: { row: Run; status: keyof typeof PROGRESS | 'approval'; waiting?: string | null; plan?: Step[] }): Promise<void> {
+  const threadId = row.thread_id
+  const changed = await db.updateTable('thread').set({ progress_state: status === 'approval' ? 'needs_you' : PROGRESS[status], waiting_on: waiting, progress_at: new Date(), ...plan && { steps: JSON.stringify(plan) } })
+    .where('id', '=', threadId)
+    .where(eb => eb.exists(eb.selectFrom('delegation').select('thread_id').where('thread_id', '=', threadId).where('reply_id', '=', row.reply_id).where('status', '=', row.status)))
+    .returning('agent_id').executeTakeFirst()
+  if (changed) emit({ name: 'thread.updated', target: { type: 'thread', id: threadId, agentId: changed.agent_id } })
 }
 
 const textsOf = (message: ChatMessage | undefined): string[] => (message?.parts ?? []).flatMap((part) => part.type === 'text' && typeof part.text === 'string' ? [part.text] : [])
@@ -110,15 +115,21 @@ const openAsks = async (row: Run): Promise<{ id: string; title: string }[]> =>
   (await db.selectFrom('ask').select(['id', 'title', 'origin']).where('agent_id', '=', row.lead_id).where('status', '=', 'open').execute())
     .filter((ask) => (JSON.parse(ask.origin) as { chat_id?: string }).chat_id === row.thread_id)
 
-async function reply({ row, notes, working, asks = [] }: { row: Run; notes: Note[]; working: boolean; asks?: string[] }): Promise<ChatMessage | undefined> {
-  if (!row.reply_id) return undefined
-  const message = await threadService.message({ threadId: row.thread_id, messageId: row.reply_id })
+function updated({ coder, message, notes, working, asks = [] }: { coder: Coder; message: ChatMessage; notes: Note[]; working: boolean; asks?: string[] }): ChatMessage {
   const { texts, work } = applied({ message, notes })
   if (!working) work.calls = work.calls.map((call): ToolCall => call.status === 'running' ? { ...call, status: 'done' } : call)
-  const next = replyOf({ id: row.reply_id, coder: row.coder, texts, work, working })
+  const next = replyOf({ id: message.id, coder, texts, work, working })
   if (asks.length) next.parts.push({ type: 'data-asks', data: asks })
-  await threadService.save({ threadId: row.thread_id, message: next })
   return next
+}
+
+async function closeReply(row: Run, text: string, asks: string[] = []) {
+  if (!row.reply_id) return
+  const previous = await threadService.message({ threadId: row.thread_id, messageId: row.reply_id })
+  if (!previous) return
+  const message = updated({ coder: row.coder, message: previous, asks, notes: text ? [{ type: 'error', text }] : [], working: false })
+  await threadService.save({ threadId: row.thread_id, message })
+  return message
 }
 
 function keepFiles({ row, text, at }: { row: Run; text: string; at: string }): void {
@@ -128,28 +139,34 @@ function keepFiles({ row, text, at }: { row: Run; text: string; at: string }): v
 
 async function carryOn({ row, prompt }: { row: Run; prompt: string }): Promise<void> {
   const replyId = threadService.newMessageId()
-  const claimed = await db.updateTable('delegation').set({ status: 'working', outcome: null, reply_id: replyId, read_to: 0, restarts: 0, finished_at: null, answered_at: new Date() })
-    .where('thread_id', '=', row.thread_id).where('status', '!=', 'working').executeTakeFirst()
-  if (!Number(claimed.numUpdatedRows)) return
-  await kill(row)
-  await threadService.save({ threadId: row.thread_id, message: replyOf({ id: replyId, coder: row.coder, texts: [], work: { calls: [], ms: 0 }, working: true }) })
-  await progress({ threadId: row.thread_id, status: 'working' })
   const session = row.session || adapters[row.coder].newSession?.() || ''
-  if (session !== row.session) await db.updateTable('delegation').set({ session }).where('thread_id', '=', row.thread_id).execute()
-  const next = { ...row, status: 'working' as const, reply_id: replyId, read_to: 0, session }
+  const started = await db.transaction().execute(async tx => {
+    const claim = await tx.updateTable('delegation').set({ status: 'working', outcome: null, reply_id: replyId, session, read_to: -1, restarts: 0, finished_at: null, answered_at: new Date() })
+      .where('thread_id', '=', row.thread_id).where('status', '=', row.status).where('reply_id', 'is not distinct from', row.reply_id).executeTakeFirst()
+    if (!Number(claim.numUpdatedRows)) return false
+    const message = replyOf({ id: replyId, coder: row.coder, texts: [], work: { calls: [], ms: 0 }, working: true })
+    await tx.insertInto('message').values({ id: replyId, thread_id: row.thread_id, body: JSON.stringify(message) }).execute()
+    return true
+  })
+  if (!started) return
+  threadService.reread(row.thread_id)
+  await kill(row)
+  const next = { ...row, status: 'working' as const, reply_id: replyId, read_to: -1, session }
+  await progress({ row: next, status: 'working' })
   try {
     await sleep.awake(row.lead_id, row.thread_id)
   } catch (err) {
-    return end({ row: next, ended: { status: 'failed', reason: 'The workspace didn’t start.', text: `Didn't start: ${messageOf(err).slice(-500)}` }, wake: false })
+    return end({ row: next, ended: { status: 'failed', reason: 'The workspace didn’t start.', text: `Didn't start: ${messageOf(err).slice(-500)}` } })
   }
+  if (!await db.selectFrom('delegation').select('thread_id').where('thread_id', '=', row.thread_id)
+    .where('reply_id', '=', replyId).where('status', '=', 'working').executeTakeFirst()) return
   const ran = await launch({ row: next, prompt, resume: !!row.reply_id && !!row.session }).catch((err: unknown) => ({ code: -1, output: messageOf(err) }))
-  if (ran.code !== 0) return end({ row: next, ended: { status: 'failed', text: `Didn't start: ${ran.output.trim().slice(-500) || 'its computer gave no answer'}` }, wake: false })
+  if (ran.code !== 0) return end({ row: next, ended: { status: 'failed', text: `Didn't start: ${ran.output.trim().slice(-500) || 'its computer gave no answer'}` } })
   await checked.send(row.thread_id, { threadId: row.thread_id }, { afterMs: CHECK_MS })
   keepFiles({ row: next, text: prompt, at: `brief-${Date.now()}` })
 }
 
 async function answer(row: Run): Promise<boolean> {
-  if (row.status === 'working') return true
   const waiting = await threadService.unanswered({ threadId: row.thread_id, botId: row.lead_id })
   const prompt = waiting.map((each) => textsOf(each.message).join('\n')).filter((text) => text.trim()).join('\n\n')
   if (!prompt) return false
@@ -159,7 +176,10 @@ async function answer(row: Run): Promise<boolean> {
 
 async function follow(row: Run): Promise<void> {
   await sleep.awake(row.lead_id)
-  const ran = await agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `node -e ${quoted(READER)} ${DIR}/${row.thread_id}.jsonl ${DIR}/${row.thread_id}.pid ${row.read_to}` }).catch((err: unknown) => ({ code: -1, output: messageOf(err) }))
+  // Until the first read, a delayed ping can still see the previous attempt's files.
+  const file = `${DIR}/${row.thread_id}.jsonl`
+  const ready = row.read_to < 0 ? `[ "$(cat ${file}.attempt 2>/dev/null)" = ${quoted(row.reply_id ?? '')} ] && ` : ''
+  const ran = await agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `${ready}node -e ${quoted(READER)} ${file} ${DIR}/${row.thread_id}.pid ${Math.max(0, row.read_to)}` }).catch((err: unknown) => ({ code: -1, output: messageOf(err) }))
   const [head = '', ...lines] = ran.output.split('\n')
   const read = ran.code === 0 && head.startsWith('{') ? JSON.parse(head) as { alive: boolean; size: number; next: number; died?: string } : undefined
   if (!read) {
@@ -173,48 +193,77 @@ async function follow(row: Run): Promise<void> {
   let restarts = row.restarts
   let ended: Ended | undefined
   if (status === 'working' && !read.alive && read.next >= read.size) {
-    const again = !read.died && restarts < RESTARTS && session ? await launch({ row: { ...row, session }, prompt: GO_ON, resume: true, append: true, env: adapters[row.coder].resumeEnv }).catch(() => undefined) : undefined
-    if (again?.code === 0) restarts++
-    else ended = read.died ? { status: 'failed', text: read.died.includes('already has an active writer') ? `${nameOf(row.coder)} is still finishing its last turn in this thread. Try again in a moment.` : `It stopped with an error: ${read.died}` } : { status: 'paused', text: 'Its computer restarted while it worked. Send a message to carry on in the same session.' }
+    const retry = !read.died && restarts < RESTARTS && session
+    if (retry) {
+      const reserved = await db.updateTable('delegation').set({ restarts: ++restarts })
+        .where('thread_id', '=', row.thread_id).where('reply_id', '=', row.reply_id).where('status', '=', 'working')
+        .where('read_to', '=', row.read_to).where('restarts', '=', row.restarts).returning('thread_id').executeTakeFirst()
+      if (!reserved) return
+    }
+    const again = retry ? await launch({ row: { ...row, session }, prompt: GO_ON, resume: true, append: true, env: adapters[row.coder].resumeEnv }).catch(() => undefined) : undefined
+    if (again?.code !== 0) ended = read.died ? { status: 'failed', text: read.died.includes('already has an active writer') ? `${nameOf(row.coder)} is still finishing its last turn in this thread. Try again in a moment.` : `It stopped with an error: ${read.died}` } : { status: 'paused', text: 'Its computer restarted while it worked. Send a message to carry on in the same session.' }
   }
   const quiet = read.next > row.read_to || !row.finished_at ? new Date() : new Date(row.finished_at)
-  const settling = status !== 'working' && read.alive && Date.now() - quiet.getTime() < SETTLE_MS
+  const more = read.next > row.read_to && read.next < read.size
+  const settling = status !== 'working' && (more || read.alive && Date.now() - quiet.getTime() < SETTLE_MS)
   const outcome = status === 'working' ? null : status
-  const saved = await db.updateTable('delegation').set({ read_to: read.next, session, outcome, restarts, answered_at: new Date(), finished_at: settling ? quiet : null })
-    .where('thread_id', '=', row.thread_id).where('status', '=', 'working').executeTakeFirst()
-  if (!Number(saved.numUpdatedRows)) return
-  const next: Run = { ...row, read_to: read.next, session, outcome, restarts }
   const done = ended ?? (status !== 'working' && !settling ? { status, text: '' } : undefined)
-  await reply({ row: next, notes: parsed.notes, working: !done })
-  if (parsed.plan) await progress({ threadId: row.thread_id, status: 'working', plan: parsed.plan })
-  if (done) return end({ row: next, ended: done })
-  if (read.next > row.read_to && read.next < read.size) await followed.send(row.thread_id, { threadId: row.thread_id })
+  // Retrying a poll must see both the previous text and the matching log position.
+  const saved = await db.transaction().execute(async tx => {
+    const claimed = await tx.updateTable('delegation').set({ read_to: read.next, session, outcome, restarts, answered_at: new Date(), finished_at: settling ? quiet : null })
+      .where('thread_id', '=', row.thread_id).where('status', '=', 'working').where('reply_id', '=', row.reply_id).where('read_to', '=', row.read_to).executeTakeFirst()
+    if (!Number(claimed.numUpdatedRows) || !row.reply_id) return false
+    const previous = await tx.selectFrom('message').select('body').where('thread_id', '=', row.thread_id).where('id', '=', row.reply_id).executeTakeFirstOrThrow()
+    const next = updated({ coder: row.coder, message: JSON.parse(previous.body) as ChatMessage, notes: parsed.notes, working: !done })
+    await tx.updateTable('message').set({ body: JSON.stringify(next) }).where('id', '=', row.reply_id).execute()
+    return true
+  })
+  if (!saved) return
+  threadService.reread(row.thread_id)
+  if (parsed.plan) await progress({ row, status: 'working', plan: parsed.plan })
+  else emit({ name: 'thread.updated', target: { type: 'thread', id: row.thread_id, agentId: row.lead_id } })
+  if (done) return end({ row: { ...row, read_to: read.next, session, outcome, restarts }, ended: done })
+  if (more) await followed.send(row.thread_id, { threadId: row.thread_id })
 }
 
 function nextFor({ row, status, held }: { row: Run; status: Ended['status']; held: string }): string {
   if (held) return `It isn't finished: it waits for an approval (${held}). It carries on by itself once that is answered, and you get another message then. Tell the person in one line what it waits for.`
   if (status === 'paused') return `It was cut off. To carry on, call delegate with id ${row.thread_id} and a message like "${GO_ON}".`
-  return `Read the diff before you call it done (its checks already ran: don't run them again), then tell the person the result here. If it made a page, publish it with run: "${row.thread_id}" so it shows in its thread.`
+  if (status === 'failed') return 'Explain the failure and the next step. Do not claim the task succeeded.'
+  return `Read the diff and verify the checks before you call it done, then tell the person the result here. If it made a page, publish it with run: "${row.thread_id}" so it shows in its thread.`
 }
 
-async function end({ row, ended, wake = true }: { row: Run; ended: Ended; wake?: boolean }): Promise<void> {
+async function end({ row, ended }: { row: Run; ended: Ended }): Promise<void> {
+  if (!row.reply_id) return
   const asks = await openAsks(row)
-  const message = await reply({ row, asks: asks.map((ask) => ask.id), notes: ended.text ? [{ type: 'error', text: ended.text }] : [], working: false })
-  const said = textsOf(message).at(-1) ?? ''
-  const waiting = await threadService.unanswered({ threadId: row.thread_id, botId: row.lead_id })
-  if (ended.status === 'done' && waiting.length) {
-    await db.updateTable('delegation').set({ status: 'paused' }).where('thread_id', '=', row.thread_id).execute()
-    if (await answer({ ...row, status: 'paused' })) return
-  }
-  const held = ended.status === 'done' ? asks.map((ask) => ask.title).join('; ') : ''
+  const message = await closeReply(row, ended.text, asks.map(ask => ask.id))
+  if (ended.status === 'done' && await answer(row)) return
+  const held = ended.status === 'done' ? asks.map(ask => ask.title).join('; ') : ''
+  const status = held ? 'paused' : ended.status
+  const said = textsOf(message).at(-1)
+  const error = ended.text || workOf(message).error
   const title = (await threadService.whereOf(row.thread_id)).title
-  const summary = [`${nameOf(row.coder)} in thread ${row.thread_id} ("${title}"): ${held ? 'waiting' : ended.status}.`, said && `It said: ${said}`, ended.text && ended.status !== 'done' && ended.text].filter(Boolean).join('\n')
-  if (wake) {
-    await inbox.receive({ botId: row.lead_id, where: row.parent_id, said: [{ ref: `coder:${row.thread_id}:${row.read_to}:${ended.status}`, at: new Date(), author: nameOf(row.coder), text: `${summary}\n${nextFor({ row, status: ended.status, held })}`, meta: { wake: true, silent: true } }] })
+  const summary = [
+    `${nameOf(row.coder)} in thread ${row.thread_id} ("${title}"): ${held ? 'waiting' : status}.`,
+    said && `It said: ${said}`,
+    status !== 'done' && error,
+    nextFor({ row, status, held }),
+  ].filter(Boolean).join('\n')
+  await progress({ row, status: held ? 'approval' : status, waiting: held ? `an approval: ${held}` : waitingOn({ ...ended, text: error ?? '' }) })
+  const botId = row.lead_id
+  if (await main.owns(botId, row.parent_id)) {
+    if (!await main.receive({ kind: 'worker', botId, worker: row.thread_id, attempt: row.reply_id, status, summary })) return
+  } else {
+    await inbox.receive({ botId, where: row.parent_id, said: [{ ref: `coder:${row.reply_id}`, at: new Date(), author: nameOf(row.coder), text: summary, meta: { wake: true, silent: true } }] })
+    if (!await finish(row, status)) return
   }
-  await db.updateTable('delegation').set({ status: ended.status, outcome: null, finished_at: new Date() }).where('thread_id', '=', row.thread_id).execute()
-  await progress({ threadId: row.thread_id, status: held ? 'approval' : ended.status, waiting: held ? `an approval: ${held}` : waitingOn(ended) })
-  keepFiles({ row, text: said, at: `end-${Date.now()}` })
+  if (said) keepFiles({ row, text: said, at: `end-${Date.now()}` })
+}
+
+async function finish(row: Run, status: Ended['status']): Promise<boolean> {
+  const result = await db.updateTable('delegation').set({ status, outcome: null, finished_at: new Date() })
+    .where('thread_id', '=', row.thread_id).where('reply_id', '=', row.reply_id).where('status', '=', 'working').executeTakeFirst()
+  return !!Number(result.numUpdatedRows)
 }
 
 const followed = durable<{ threadId: string }>('coder-follow', 'latest', async ({ threadId }) => { await followRun(threadId) })
@@ -230,25 +279,25 @@ async function followRun(threadId: string): Promise<boolean> {
 }
 
 export const runs = {
-  async start({ botId, parentId, coder, brief, title, cwd, flags }: { botId: string; parentId: string; coder: Coder; brief: string; title: string; cwd: string; flags: string[] }): Promise<string> {
+  async start({ botId, parentId, coder, title, cwd, flags, privateDraft }: { privateDraft?: boolean; botId: string; parentId: string; coder: Coder; title: string; cwd: string; flags: string[] }): Promise<string> {
     if (await runOf({ threadId: parentId })) throw new Error('A worker cannot start another worker.')
     const threadId = await threadService.openRun({ botId, parentId, title })
-    await db.insertInto('delegation').values({ thread_id: threadId, parent_id: parentId, lead_id: botId, coder, cwd, flags: JSON.stringify(flags), status: 'paused' }).execute()
+    await db.insertInto('delegation').values({ thread_id: threadId, parent_id: parentId, lead_id: botId, coder, cwd, flags: JSON.stringify(flags), private_draft: !!privateDraft, status: 'paused' }).execute()
     return threadId
   },
 
   async answer(threadId: string): Promise<boolean> {
     const row = await runOf({ threadId })
     if (!row) return false
-    await answer(row)
+    if (row.status !== 'working') await answer(row)
     return true
   },
 
   async stop(row: Run): Promise<string> {
-    if (row.status !== 'working') return `${nameOf(row.coder)} isn't running in ${row.thread_id}.`
-    await db.updateTable('delegation').set({ status: 'paused' }).where('thread_id', '=', row.thread_id).execute()
+    if (row.status !== 'working' || !row.reply_id || !await finish(row, 'paused')) return `${nameOf(row.coder)} isn't running in ${row.thread_id}.`
     await kill(row)
-    await end({ row: { ...row, status: 'paused' }, ended: { status: 'paused', text: 'Stopped.' }, wake: false })
+    await closeReply(row, 'Stopped.')
+    await progress({ row: { ...row, status: 'paused' }, status: 'paused', waiting: 'Stopped.' })
     return `Stopped ${nameOf(row.coder)} in ${row.thread_id}. Its session is kept: send it a message with id to carry on.`
   },
 

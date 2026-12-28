@@ -1,0 +1,135 @@
+import { sql } from 'kysely'
+import type { Routine } from '@openhut/common/routines/routine.ts'
+import type { ChatMessage } from '@openhut/common/threads/thread.ts'
+import { replyText } from '@openhut/common/threads/reply.ts'
+import { db } from '../platform/db.ts'
+
+const PREFIX = 'main-work:'
+type Entry = { id: string; message: { role: string; metadata?: unknown } }
+const meta = (entry: Entry) => (entry.message.metadata ?? {}) as Record<string, unknown>
+
+function receipts(history: Entry[], botId: string) {
+  const ids = new Set<string>()
+  for (const entry of history) {
+    const { mainAnswers, agentId } = meta(entry)
+    if (entry.message.role !== 'assistant' || (agentId ?? botId) !== botId || !Array.isArray(mainAnswers)) continue
+    for (const id of mainAnswers) if (typeof id === 'string') ids.add(id)
+  }
+  return ids
+}
+
+// The chat engine processes one occurrence at a time. Background work never
+// advances the cursor that covers a person's messages.
+export const mainTurns = {
+  occurrence: (routineId: string, at: Date) => 'ru_' + routineId + '_' + at.getTime().toString(36),
+  routineOf: (work = '') => /^ru_(rt_[a-z0-9]+)_/.exec(work)?.[1],
+  key: (work: string) => PREFIX + work,
+  workOf: (key?: string | null) => key?.startsWith(PREFIX) ? key.slice(PREFIX.length) : undefined,
+  routineRuns,
+
+  // A later review can arrive in a new Main after the original chat was settled.
+  async taskAnswer(botId: string, taskId: string, root: string) {
+    const rows = await db.selectFrom('message as m').select('m.body')
+      .where(eb => eb.or([eb('m.thread_id', '=', botId), eb('m.thread_id', 'in',
+        eb.selectFrom('thread').select('id').where('agent_id', '=', botId).where('key', 'like', 'main:%'))]))
+      .where(sql<string>`m.body::json #>> '{metadata,taskId}'`, '=', taskId).orderBy('m.id', 'desc').execute()
+    for (const row of rows) {
+      const message = JSON.parse(row.body) as ChatMessage
+      const data = meta({ id: message.id, message })
+      if (message.role !== 'assistant' || data.privateDraft || data.silent || data.notice || data.failed || data.stopped) continue
+      if (data.answered === root || data.mainWork) return replyText(message.parts).trim()
+    }
+  },
+
+  background(entry: Entry) {
+    return typeof meta(entry).mainWork === 'string'
+  },
+
+  fallback(waiting: Entry[], { failed, approval }: { failed: boolean; approval: boolean }) {
+    if (approval) return 'I need your answer before I can continue.'
+    if (failed) return 'I could not finish reviewing this work. Check the error before retrying.'
+    const states = waiting.map(e => meta(e).state)
+    if (states.every((s) => s === 'routine' || s === 'webhook')) return
+    if (states.includes('progress')) return 'A tracked pull request changed. I could not verify the outcome.'
+    if (states.includes('followup')) return 'I could not verify the result of the follow-up.'
+    if (states.includes('decision')) return 'Your decision was recorded. I could not verify what happened next.'
+    const status = states.includes('failed') ? 'A worker failed.' : states.includes('paused') ? 'A worker paused.' : 'Background work finished.'
+    return status + ' I could not verify the outcome. Ask me to review it before continuing.'
+  },
+
+  open<T extends Entry>(history: T[], botId: string): T[] {
+    const done = receipts(history, botId)
+    return history.filter(e => e.message.role === 'user' && mainTurns.background(e) && !meta(e).overheard && !done.has(e.id))
+  },
+
+  pending<T extends Entry>(history: T[], botId: string): T[] {
+    const pending = mainTurns.open(history, botId).filter(e => meta(e).state !== 'running')
+    return pending.length ? pending.filter((e) => meta(e).mainWork === meta(pending[0]).mainWork) : []
+  },
+
+  receipt(waiting: Entry[]) {
+    const mainWork = waiting.length ? meta(waiting[0]).mainWork : undefined
+    if (typeof mainWork === 'string') return { mainWork, routine: mainTurns.routineOf(mainWork), mainAnswers: waiting.map((e) => e.id) }
+  },
+
+  alreadySaved(history: Entry[], botId: string, ids: string[]) {
+    const done = receipts(history, botId)
+    return ids.some((id) => done.has(id))
+  },
+}
+
+type Run = NonNullable<Routine['last']> & { answeredAt?: string; active?: boolean }
+type Message = { id: string; message: ChatMessage }
+const time = (id: string) => new Date(parseInt(id.slice(4, 13), 36) || 0).toISOString()
+
+function outcome(at: string, reply?: Message): Run {
+  if (!reply) return { at, status: 'open', text: null }
+  const { failed, stopped, silent } = meta(reply)
+  const status = failed || stopped ? 'failed' : silent ? 'quiet' : 'told'
+  return { at, status, answeredAt: time(reply.id), text: silent ? null : replyText(reply.message.parts).slice(0, 2000) }
+}
+
+// Main can be settled between runs. Read by occurrence across active and saved
+// chats, and keep receipts from pre-Main schedules in their original threads.
+async function routineRuns({ id, agent_id: botId }: { id: string; agent_id: string }): Promise<Run[]> {
+  const running = await db.selectFrom('delegation as d').innerJoin('thread as t', 't.id', 'd.parent_id')
+    .select('t.key').where('d.lead_id', '=', botId).where('t.agent_id', '=', botId).where('d.status', '=', 'working').execute()
+  const busy = new Set(running.map(row => mainTurns.workOf(row.key)))
+  const requests = await db.selectFrom('ask').select('wake_id').where('agent_id', '=', botId).where('wake_id', 'is not', null)
+    .where(eb => eb.or([eb('status', '=', 'open'), eb.and([eb('told', '=', false), eb('status', 'in', ['done', 'declined', 'expired'])])])).execute()
+  const approvals = new Set(requests.map(row => row.wake_id))
+  const rows = await db.selectFrom('message as m').select(['m.thread_id', 'm.id', 'm.body'])
+    .where(eb => eb.or([eb('m.thread_id', '=', botId), eb('m.thread_id', 'in',
+      eb.selectFrom('thread').select('id').where('agent_id', '=', botId).where('channel', '=', 'web'))]))
+    .where(sql<string>`m.body::json #>> '{metadata,routine}'`, '=', id).orderBy('m.id').execute()
+  const groups = new Map<string, Message[]>()
+  const results: Run[] = []
+  for (const row of rows) {
+    const entry = { id: row.id, message: JSON.parse(row.body) as ChatMessage }
+    const data = meta(entry)
+    const { mainWork: work } = data
+    if (typeof work === 'string') {
+      const group = groups.get(work) ?? []
+      group.push(entry)
+      groups.set(work, group)
+    } else if (entry.message.role === 'user') {
+      const at = time(row.id)
+      if (data.outcome) results.push({ at, ...data.outcome as Pick<Run, 'status' | 'text'> })
+      else {
+        const reply = await db.selectFrom('message').select(['id', 'body']).where('thread_id', '=', row.thread_id)
+          .where(sql<string>`body::json #>> '{metadata,answered}'`, '=', row.id)
+          .where(sql<string>`coalesce(body::json #>> '{metadata,agentId}', ${botId})`, '=', botId)
+          .orderBy('id').executeTakeFirst()
+        results.push(outcome(at, reply && { id: reply.id, message: JSON.parse(reply.body) as ChatMessage }))
+      }
+    }
+  }
+  for (const [work, group] of groups) {
+    const start = group.find(entry => meta(entry).state === 'routine')
+    if (!start) continue
+    const open = busy.has(work) || group.some(entry => approvals.has(entry.id)) || mainTurns.open(group, botId).length
+    const reply = group.findLast(entry => entry.message.role === 'assistant')
+    results.push({ ...outcome(time(start.id), open ? undefined : reply), active: !!open })
+  }
+  return results.sort((a, b) => a.at.localeCompare(b.at))
+}

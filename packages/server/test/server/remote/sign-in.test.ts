@@ -27,7 +27,7 @@ test('an AI app signs in, gets only what was ticked, and shows up with its devic
   const { url } = await claude.answer({ page, cookie, scopes: ['chat'] })
   assert.equal(url!.origin, 'http://localhost:33418')
   await claude.finish({ address, url: url! })
-  assert.deepEqual(await claude.tools(address), ['list_bots', 'read_bot', 'list_apps', 'list_computers', 'start_thread', 'reply_thread', 'read_thread'])
+  assert.deepEqual(await claude.tools(address), ['list_bots', 'read_bot', 'list_apps', 'list_computers', 'build_team_app', 'start_thread', 'reply_thread', 'read_thread'])
   const { address: shown, data: [row] } = await listed()
   assert.equal(shown, address)
   assert.deepEqual({ name: row!.name, host: row!.host, device: row!.device, scopes: row!.scopes }, { name: 'Claude Code', host: null, device: 'Mac', scopes: ['read', 'chat'] })

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks } from '../../../src/core/asks.ts'
+import { briefing } from '../../../src/plugins/inbox/briefing.ts'
 import { botService } from '../../../src/server/bots/bot-service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { listen } from '../../../src/server/platform/events.ts'
@@ -98,4 +99,46 @@ test('until an admin sets GitHub up, a request to connect it is only in the Inbo
   await settings.setGithubApp({ id: 7, slug: 'acme', name: 'acme', owner: 'acme', ownerType: 'Organization', ownerAvatar: '', pem: '', botId: 99 })
   assert.deepEqual((await inboxOf(mo)).sort(), [members, linear].sort())
   await settings.setGithubApp(null)
+})
+
+test('only the recipient can snooze an open card and a snooze never answers it', async () => {
+  const id = await send()
+  const before = told.length
+  const snoozedUntil = new Date(Date.now() + 3600_000).toISOString()
+  await assert.rejects(asks.snooze({ actor: bob, id, snoozedUntil }))
+  const saved = await asks.snooze({ actor: mo, id, snoozedUntil })
+  assert.equal(saved.status, 'open')
+  assert.deepEqual(await inboxOf(mo), [])
+  assert.equal((await asks.waiting({ actor: mo, includeSnoozed: true }))[0]?.snoozedUntil, snoozedUntil)
+  assert.equal((await asks.waitingBots({ actor: mo })).has(ops.id), false)
+  await asks.snooze({ actor: mo, id, snoozedUntil: null })
+  assert.equal((await asks.waitingBots({ actor: mo })).has(ops.id), true)
+  await settled()
+  assert.equal(told.length, before)
+  await asks.approve({ actor: mo, id, answer: { reply: 'Wait until Monday.' } })
+  await assert.rejects(asks.snooze({ actor: mo, id, snoozedUntil }))
+})
+
+test('an approval comes back when its snooze ends and cannot be hidden past expiry', async () => {
+  const id = await send({ kind: 'add_webhook', input: { name: 'Alerts' } })
+  await db.updateTable('ask').set({ expires_at: new Date(Date.now() + 60_000) }).where('id', '=', id).execute()
+  await assert.rejects(asks.snooze({ actor: mo, id, snoozedUntil: new Date(Date.now() + 3600_000).toISOString() }), /expires/)
+  await asks.snooze({ actor: mo, id, snoozedUntil: new Date(Date.now() + 30_000).toISOString() })
+  await db.updateTable('ask').set({ snoozed_until: new Date(Date.now() - 1000) }).where('id', '=', id).execute()
+  assert.equal((await asks.waitingBots({ actor: mo })).has(ops.id), true)
+  assert.equal((await asks.view({ actor: mo, id })).status, 'open')
+})
+
+test('shared bots show briefings only to their intended reader and exclude drafts', async () => {
+  const messages = [
+    { briefing: 'Owner only' },
+    { briefing: 'For Bob', personId: bob.id },
+    { briefing: 'Draft', privateDraft: true },
+    { briefing: 'Silent', silent: true },
+  ]
+  await db.insertInto('message').values(messages.map((metadata, i) => ({
+    id: 'msg_brief' + i, thread_id: ops.id, body: JSON.stringify({ role: 'assistant', metadata, parts: [] }),
+  }))).execute()
+  assert.deepEqual((await briefing.findings(bob)).map(m => m.title), ['For Bob'])
+  assert.deepEqual((await briefing.findings(mo)).map(m => m.title), ['Owner only'])
 })

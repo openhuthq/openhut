@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import Fastify from 'fastify'
 import { isUploadName } from '@openhut/runtime/files/uploads.ts'
 import { agentd } from '../../../src/computers/runtime.ts'
+import { mainReports } from '../../../src/db/migrations/003-main-reports.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors, HttpError } from '../../../src/server/platform/http-error.ts'
 import { chatFiles } from '../../../src/server/threads/chat-files.ts'
@@ -1234,7 +1235,7 @@ test('the card skips copied roots, notices, wakes, silent turns, work and supers
   assert.deepEqual((await view()).firstReply, { preview: 'A teammate', previewBy: 'mate@example.com' })
 })
 
-test('a coder report appears in Main after the progress reply, without answering a newer request', async () => {
+test('migration preserves previously projected reports once without answering a newer request', async () => {
   const botId = 'ag_reporter'
   await db.insertInto('agent').values({ id: botId, name: 'Reporter', owner_id: OWNER.id, instructions: '# Reporter', model: 'sonnet', net: 196, channel_key: seal('k'.repeat(48)), awake: true }).execute()
   const at = Date.now()
@@ -1253,19 +1254,18 @@ test('a coder report appears in Main after the progress reply, without answering
     { id: result, role: 'assistant', parts: [{ type: 'text', text: 'Double keyboard inset' }], metadata: { wake: true, answered } },
     { id: placedId(at + 5), role: 'assistant', parts: [{ type: 'text', text: 'Other activity' }], metadata: { wake: true, answered: 'unrelated' } },
   ] })
+  await mainReports.run()
+  await mainReports.run()
+  threadService.reread(botId)
   const main = async () => (await messagesOf(botId)).map(m => replyText(m.parts))
   assert.deepEqual(await main(), ['Audit the keyboard', 'Checking', 'Another request', 'Double keyboard inset'])
   const shown = await messagesOf(botId)
   assert.equal((shown.at(-1)?.metadata as { fileThreadId?: string }).fileThreadId, task)
   assert.equal((shown[1]?.metadata as { fileThreadId?: string }).fileThreadId, undefined)
-  const retry = () => threadService.retryTarget({ actor: OWNER, id: botId, messageId: result })
-  assert.equal(await retry(), task)
-  assert.equal(await threadService.retryTarget({ actor: OWNER, id: 'ag_chatcard', messageId: result }), 'ag_chatcard')
   assert.equal((await threadService.unanswered({ threadId: botId, botId })).length, 1)
   assert.equal((await messagesOf(task)).filter(m => m.id === result).length, 1)
   await threadService.delete({ actor: OWNER, id: botId, uploads: [] })
   assert.deepEqual(await main(), [])
-  assert.equal(await retry(), botId)
 })
 
 test('settling the main chat preserves the conversation, files and work, and starts a separate model session', async () => {
@@ -1328,6 +1328,9 @@ test('only editors can settle a shared main chat, and open requests stay in plac
   const actor = { id: 'usr_chatmate', email: 'mate@example.com', role: 'member' as const }
   await assert.rejects(threadService.settleMain({ actor, id, lastMessageId }), { status: 403 })
   await asks.create({ botId: id, kind: 'update_self', input: { name: 'Changed' }, description: 'Check', origin: { platform: 'api_server', chat_id: id } })
+  const request = (await asks.waiting({ actor: OWNER })).find(ask => ask.agentId === id)!
+  await asks.snooze({ id: request.id, actor: OWNER, snoozedUntil: new Date(Date.now() + 3600_000).toISOString() })
+  assert.equal((await threadService.view({ actor: OWNER, id })).waiting, false)
   const result = await app.inject({ method: 'POST', url: '/api/threads/' + id + '/settle', headers: as(), payload: { lastMessageId } })
   assert.equal(result.statusCode, 409)
   assert.deepEqual(await messagesOf(id), before)
@@ -1355,4 +1358,9 @@ test('a progress-only task shows its answer from Main without duplicating the tu
   const lastMessageId = (await messagesOf(botId)).at(-1)!.id
   await threadService.settleMain({ actor: OWNER, id: botId, lastMessageId })
   assert.equal((await history()).answer, 'The redirects work.')
+  await threadService.add({ threadId: botId, messages: [{
+    id: threadService.newMessageId(), role: 'assistant', parts: [{ type: 'text', text: 'A late result.' }],
+    metadata: { taskId: task.id, mainWork: task.id, mainAnswers: ['msg_late'] },
+  }] })
+  assert.equal((await history()).answer, 'A late result.')
 })

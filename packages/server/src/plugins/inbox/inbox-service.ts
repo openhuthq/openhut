@@ -2,7 +2,6 @@ import { createHmac } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import { sql, type Selectable } from 'kysely'
 import type { Deleted } from '@openhut/common/api.ts'
-import type { Routine } from '@openhut/common/routines/routine.ts'
 import type { WebhookCall } from '@openhut/common/webhooks/summary.ts'
 import type { Webhook, WebhookCallMeta, WebhookCard, WebhookThreads } from '@openhut/common/webhooks/webhook.ts'
 import { botService } from '../../server/bots/bot-service.ts'
@@ -15,6 +14,7 @@ import { deleted } from '../../server/platform/responses.ts'
 import { newId, newToken, sameSecret, seal, sha, unseal } from '../../server/platform/secrets.ts'
 import type { Caller } from '../../server/team/identity.ts'
 import { inbox } from './inbox.ts'
+import { main } from './main.ts'
 import { routineService } from './routines.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import { attempt, evaluate } from './expressions.ts'
@@ -36,7 +36,7 @@ let inTick = false
 
 export const inboxService = {
   async deliver({ source, body, receivedAt = new Date(), fingerprint, groupKey }: { source: SourceRow; body: string; receivedAt?: Date; fingerprint?: string; groupKey?: string }): Promise<{ id: string | null; repeat: boolean }> {
-    await db.deleteFrom('delivery').where('webhook_id', '=', source.id).where('created_at', '<', new Date(receivedAt.getTime() - FINGERPRINT_MS)).execute()
+    await db.deleteFrom('delivery').where('webhook_id', '=', source.id).where('message_id', 'is not', null).where('created_at', '<', new Date(receivedAt.getTime() - FINGERPRINT_MS)).execute()
     const key = sha(fingerprint ?? body)
     const item = await db.insertInto('delivery').values({ id: newId('hd'), webhook_id: source.id, agent_id: source.agent_id, fingerprint: key, group_key: groupKey ?? null, text: body, last_at: receivedAt, created_at: receivedAt })
       .returningAll().executeTakeFirst().catch((err: unknown) => {
@@ -75,8 +75,6 @@ export const inboxService = {
     return listed(rows)
   },
 
-  routines: (input: { actor: Caller; botId: string }): Promise<Routine[]> => routineService.list(input),
-
   async createSource({ actor, agentId: botId, name, threads }: { actor: Caller; agentId: string; name: string; threads?: WebhookThreads }): Promise<Webhook> {
     await botService.requireOwner({ actor, id: botId })
     const row = await db.insertInto('webhook').values({ id: newId('wh'), agent_id: botId, name: name.trim(), secret: seal(newToken('whsec')), created_by: actor.id, ...threads && { threads } })
@@ -90,8 +88,6 @@ export const inboxService = {
     const next = await db.updateTable('webhook').set({ ...name && { name: name.trim() }, ...threads && { threads } }).where('id', '=', id).returningAll().executeTakeFirstOrThrow()
     return (await listed([next]))[0]
   },
-
-  updateRoutine: (input: { actor: Caller; id: string; until?: string | null }): Promise<Routine> => routineService.update(input),
 
   async rotateSecret({ actor, id }: { actor: Caller; id: string }): Promise<Webhook> {
     const row = await webhookRow({ actor, id })
@@ -107,20 +103,16 @@ export const inboxService = {
     return deleted({ id, object: 'webhook' })
   },
 
-  stopRoutine: (input: { actor: Caller; id: string }): Promise<Deleted<'routine'>> => routineService.stop(input),
-
-  async runRoutine({ actor, botId, id }: { actor?: Caller; botId?: string; id: string }): Promise<Routine> {
-    const row = await db.selectFrom('routine').selectAll().where('id', '=', id).executeTakeFirst()
-    await routineService.runNow({ actor, botId, id })
-    const after = await db.selectFrom('routine').select('id').where('id', '=', id).executeTakeFirst()
-    return after || !row ? routineService.get({ id }) : routineService.ran(row)
-  },
-
   async tick({ now = new Date() }: { now?: Date } = {}): Promise<void> {
     if (inTick) return
     inTick = true
     try {
       await routineService.tick(now)
+      const pending = await db.selectFrom('delivery').selectAll().where('message_id', 'is', null).orderBy('created_at').limit(100).execute()
+      for (const item of pending) {
+        const source = await db.selectFrom('webhook').selectAll().where('id', '=', item.webhook_id).executeTakeFirst()
+        if (source) await tell({ source, item }).catch(error => log.warn({ event: 'webhook.retry_failed', id: item.id, error: messageOf(error) }))
+      }
     } finally {
       inTick = false
     }
@@ -201,11 +193,13 @@ function callText({ source, item }: { source: SourceRow; item: ItemRow }): strin
 async function tell({ source, item }: { source: SourceRow; item: ItemRow }): Promise<void> {
   const payload = payloadOf(latestOf(item))
   const card = await cardOf({ source: source.card, payload })
-  const threadId = item.thread_id ?? await threadOf({ source, groupKey: item.group_key, title: card?.title ?? source.name })
+  const threadId = item.thread_id ?? await threadOf({ source, item, title: card?.title ?? source.name })
   const at = new Date(item.created_at)
-  await db.updateTable('delivery').set({ thread_id: threadId, message_id: threadService.inboundId({ threadId, at, ref: item.id }) }).where('id', '=', item.id).execute()
+  const text = callText({ source, item })
   const call: WebhookCallMeta = { webhookId: source.id, ...card && { card }, ...item.seen > 1 && { seen: item.seen } }
-  await inbox.receive({ botId: source.agent_id, where: threadId, said: [{ ref: item.id, at, author: source.name, text: callText({ source, item }), meta: { call, source: { kind: 'webhook', id: source.id, name: source.name }, payload } satisfies Omit<WebhookCall, 'author'> }] })
+  const meta = { call, source: { kind: 'webhook', id: source.id, name: source.name }, payload } satisfies Omit<WebhookCall, 'author'>
+  await inbox.receive({ botId: source.agent_id, where: threadId, said: [{ ref: item.id, at, author: source.name, text, meta: { ...meta, overheard: true } }] })
+  await main.receive({ kind: 'webhook', botId: source.agent_id, taskId: threadId, ref: item.id, at, text })
 }
 
 async function repeated({ source, fingerprint, body, receivedAt }: { source: SourceRow; fingerprint: string; body: string; receivedAt: Date }): Promise<void> {
@@ -227,9 +221,9 @@ export function withSeen({ metadata, at, seen }: { metadata: Record<string, unkn
   return { ...metadata, call: { ...call, ...calls && { calls }, ...newest && { seen } } }
 }
 
-async function threadOf({ source, groupKey, title }: { source: SourceRow; groupKey: string | null; title: string }): Promise<string> {
-  const open = () => threadService.open({ botId: source.agent_id, title, origin: { platform: 'webhook', label: source.name } })
-  if (groupKey === null) return open()
+async function threadOf({ source, item, title }: { source: SourceRow; item: ItemRow; title: string }): Promise<string> {
+  const groupKey = item.group_key
+  if (groupKey === null) return threadService.open({ botId: source.agent_id, key: 'delivery:' + item.id, title, origin: { platform: 'webhook', label: source.name } })
   const held = await db.selectFrom('webhook_thread').innerJoin('thread', 'thread.id', 'webhook_thread.thread_id').select('thread.id')
     .where('webhook_thread.webhook_id', '=', source.id).where('webhook_thread.group_key', '=', groupKey).executeTakeFirst()
   if (held) return held.id

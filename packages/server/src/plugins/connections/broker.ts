@@ -7,8 +7,7 @@ import { settings, type GithubApp, type GoogleClient } from '../../server/platfo
 export const broker = {
   redirectUrl: (): string => config.cloud ? `${config.cloud}/oauth/callback` : `${publicAddress()}/api/connection-authorizations/callback`,
 
-  newState: (): string => {
-    const state = randomBytes(24).toString('base64url')
+  newState: (state = randomBytes(24).toString('base64url')): string => {
     return config.cloud ? `${orgScope.current()}.${state}` : state
   },
 

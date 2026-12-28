@@ -6,6 +6,11 @@ export type AskStatus = z.infer<typeof AskStatus>
 
 export type AskKindName = 'use_claude_code' | 'use_codex' | 'use_gemini' | 'send_card' | 'call_tool' | 'connect_app' | 'add_secret' | 'update_self' | 'move_routine' | 'add_webhook' | 'add_channel' | 'update_channel' | 'remove_channel'
 
+export const SnoozeAsk = z.object({ snoozedUntil: z.nullable(Timestamp) })
+export type SnoozeAsk = z.infer<typeof SnoozeAsk>
+export const Finding = z.object({ id: z.string(), agentId: z.string(), threadId: z.string(), title: z.string() })
+export type Finding = z.infer<typeof Finding>
+
 export const Ask = z.object({
   id: z.string(),
   object: z.literal('ask'),
@@ -18,6 +23,7 @@ export const Ask = z.object({
   note: z.nullable(z.string()),
   anyone: z._default(z.boolean(), false),
   yours: z.optional(z.boolean()),
+  snoozedUntil: z.optional(SnoozeAsk.shape.snoozedUntil),
   threadId: z._default(z.nullable(z.string()), null),
   form: z.optional(z.record(z.string(), z.unknown())),
   createdAt: Timestamp,
@@ -25,7 +31,7 @@ export const Ask = z.object({
 })
 export type Ask = z.infer<typeof Ask>
 
-export const ListAsks = z.object({ agentId: z.optional(z.string().check(z.maxLength(40))) })
+export const ListAsks = z.object({ includeSnoozed: z.optional(z.literal('true')), agentId: z.optional(z.string().check(z.maxLength(40))) })
 export type ListAsks = z.infer<typeof ListAsks>
 
 

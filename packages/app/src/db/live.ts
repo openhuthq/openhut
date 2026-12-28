@@ -21,7 +21,7 @@ const STORES: Record<string, Followed> = { agent: bots, thread: threads, ask: as
 const QUERIES: Record<string, string[][]> = {
   credits: [CREDITS_KEY, USAGE_KEY],
   run: [USAGE_KEY],
-  thread: [DELEGATIONS_KEY, WORK_KEY],
+  thread: [DELEGATIONS_KEY, WORK_KEY, ['briefings']],
   skill: [['skills'], SKILL_KEY],
   channel: [['channels']],
   invite: [['invites']],

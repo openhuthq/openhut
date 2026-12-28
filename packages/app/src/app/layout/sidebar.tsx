@@ -1,6 +1,6 @@
 import { EASE_OUT, instantMotion, reducedMotion } from '@/lib/motion'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { Cancel01Icon, Delete02Icon, InboxIcon, KanbanIcon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, Delete02Icon, GridViewIcon, InboxIcon, KanbanIcon, Logout01Icon, Message01Icon, PinIcon, PinOffIcon, PlusSignIcon, Settings02Icon, Share08Icon, ArrowDown02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Dialog, DialogHead } from '@/components/ui/dialog'
@@ -20,12 +20,12 @@ import { Face } from '@/components/bot-face'
 import { troubleOf } from '@/components/bot-status'
 import { useScrollMemory } from '@/lib/scroll-memory'
 import { PHONE, useMedia } from '@/lib/media'
-import { useMe, useOwner, usePeople } from '@/db/people'
+import { useIsAdmin, useMe, useOwner, usePeople } from '@/db/people'
 import { useProviders } from '@/db/models'
 import { useCloud } from '@/lib/cloud'
 import { personName } from '@/lib/format'
 import { moreBelow } from '@/lib/more-below'
-import { navigate, open, usePath } from '@/lib/router'
+import { navigate, open, useOpen, usePath } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
 import { poseOf } from '@/lib/face'
@@ -168,9 +168,9 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
       </Press>}
     </div>
     </RowFeedback>
-    <footer className="flex shrink-0 items-center justify-between p-4 phone:pt-3">
+    <footer className="flex shrink-0 items-center gap-1.5 p-4 phone:pt-3">
       <You />
-      <div className="flex gap-2"><FooterLinks /></div>
+      <FooterLinks wideInbox />
     </footer>
     </div>
   </aside>
@@ -221,19 +221,23 @@ function useEdges() {
   return { box, ref, ...edges }
 }
 
-export function FooterLinks() {
+export function FooterLinks({ wideInbox = false }: { wideInbox?: boolean }) {
+  const admin = useIsAdmin()
   const count = useInboxCount()
+  const path = usePath()
+  const apps = useOpen() === 'team-apps'
   return <>
-    <FooterLink href={INBOX_PATH} label={count ? `Inbox · ${count}` : 'Inbox'} icon={InboxIcon} dot={count > 0} />
-    <FooterLink href="/work" label="Work" icon={KanbanIcon} />
-    <FooterLink href="/settings/general" label="Organization settings" icon={Settings02Icon} />
+    <FooterLink href={INBOX_PATH} label={count ? `Inbox · ${count}` : 'Inbox'} icon={InboxIcon} active={path.startsWith(INBOX_PATH)} dot={count > 0} text={wideInbox ? 'Inbox' : undefined} />
+    <FooterLink href="/work" label="Work" icon={KanbanIcon} active={path.startsWith('/work') && !apps} />
+    {admin && <FooterLink href="/work?open=team-apps" label="Team apps" icon={GridViewIcon} active={apps} />}
+    <FooterLink href="/settings/general" label="Organization settings" icon={Settings02Icon} active={path.startsWith('/settings/general')} />
   </>
 }
 
-function FooterLink({ href, label, icon, dot }: { href: string; label: string; icon: IconSvgElement; dot?: boolean }) {
-  const active = usePath().startsWith(href)
-  return <Tooltip label={label}><Button variant="float" size="icon" href={href} aria-label={label} aria-current={active ? 'page' : undefined} className={active ? 'bg-picked' : undefined}>
+function FooterLink({ href, label, icon, active, dot, text }: { href: string; label: string; icon: IconSvgElement; active: boolean; dot?: boolean; text?: string }) {
+  return <Tooltip label={label}><Button variant="float" size={text ? 'default' : 'icon'} href={href} aria-label={label} aria-current={active ? 'page' : undefined} className={cn(active && 'bg-picked', text && 'min-w-0 flex-1 px-1 phone:px-1')}>
     <I icon={icon} size={17} />
+    {text}
     {dot && <i aria-hidden className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-fail shadow-[0_0_0_1.5px_var(--sidebar)]" />}
   </Button></Tooltip>
 }

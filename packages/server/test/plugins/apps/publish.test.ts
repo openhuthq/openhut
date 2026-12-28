@@ -1,0 +1,190 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import Fastify from 'fastify'
+import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
+import { db, migrate } from '../../../src/server/platform/db.ts'
+import { answerErrors } from '../../../src/server/platform/http-error.ts'
+import { seal, sha } from '../../../src/server/platform/secrets.ts'
+import { addPeople } from '../../server/people.ts'
+import { botTools } from '../../helpers/bot-tools.ts'
+import { refreshViewers } from '../../../src/plugins/apps/apps.ts'
+import { orgScope } from '../../../src/server/platform/org-scope.ts'
+import { appsController } from '../../../src/plugins/apps/index.ts'
+
+test('bot draft → admin OAuth → domain → publish → update → revoke (simulated Cloudflare)', async (t) => {
+  await migrate()
+  await addPeople([
+    { id: 'usr_maya', email: 'maya@example.com', role: 'admin' },
+    { id: 'usr_sam', email: 'sam@example.com', role: 'member' },
+  ])
+  await db
+    .insertInto('agent')
+    .values({
+      id: 'ag_ops',
+      name: 'Ops',
+      owner_id: 'usr_maya',
+      shared: false,
+      instructions: '#',
+      model: 'sonnet',
+      net: 120,
+      channel_key: seal('k'.repeat(48)),
+    })
+    .execute()
+  for (const who of ['maya', 'sam'])
+    await db
+      .insertInto('session')
+      .values({ id: 'ses_' + who, token_hash: sha('tok-' + who), account_id: 'acc_usr_' + who, expires_at: new Date(Date.now() + 60000) })
+      .execute()
+  const server = Fastify()
+  answerErrors(server)
+  server.setValidatorCompiler(validatorCompiler)
+  server.setSerializerCompiler(serializerCompiler)
+  await server.register(appsController, { prefix: '/api/team-apps' })
+  const original = globalThis.fetch
+  const old = process.env.OPENHUT_CLOUDFLARE_CLIENT_ID
+  process.env.OPENHUT_CLOUDFLARE_CLIENT_ID = 'test'
+  t.after(async () => {
+    globalThis.fetch = original
+    if (old) process.env.OPENHUT_CLOUDFLARE_CLIENT_ID = old
+    else delete process.env.OPENHUT_CLOUDFLARE_CLIENT_ID
+    await server.close()
+  })
+  const tools = await botTools('ag_ops')
+  const make = async (args: Record<string, unknown>) => {
+    const r = await tools.callTool({ name: 'publish_artifact', arguments: { title: 'Expenses', ...args } })
+    assert.ok(!r.isError, r.content[0].text)
+    return r.content[0].text.match(/art_[a-z0-9]+/)![0]
+  }
+  const artifact = await make({ files: [{ path: 'index.html', text: '<h1>Expenses</h1>' }] })
+  const submit = async (ver: number) => {
+    const result = await tools.callTool({ name: 'request_publish', arguments: { artifact, ver } })
+    assert.ok(!result.isError, result.content[0].text)
+    assert.ok(result.content[0].text.includes('/bots/ag_ops/a/' + artifact))
+    return result.content[0].text.match(/id=(app_[a-z0-9]+)/)![1]
+  }
+  const id = await submit(1)
+  const call = (path: string, payload?: object, who = 'maya') =>
+    server.inject({
+      url: '/api/team-apps' + path,
+      method: payload ? 'POST' : 'GET',
+      headers: { cookie: 'openhut_session=tok-' + who },
+      payload,
+    })
+  assert.equal((await call('/' + id, undefined, 'sam')).statusCode, 403)
+  assert.equal((await call('/')).json().apps[0].bot, 'ag_ops')
+  assert.equal((await call('/' + id)).json().artifact, artifact)
+  const start = await call('/authorize', { id })
+  assert.equal(start.statusCode, 200, start.body)
+  const auth = new URL(start.json().url)
+  assert.equal(auth.searchParams.get('code_challenge_method'), 'S256')
+  const callback = '/callback?state=' + auth.searchParams.get('state') + '&code=abc'
+  let worker = '',
+    host = '',
+    databases = 0,
+    protectedHost = false
+  const zone = { id: 'b'.repeat(32), status: 'active', name: 'example.com', account: { id: 'a'.repeat(32), name: 'Acme' } }
+  const issuer = 'https://acme.cloudflareaccess.com'
+  const uploads: string[] = []
+  const renewed: string[][] = []
+  const api = (result: unknown) => Response.json({ success: true, result })
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input))
+    if (url.hostname === 'dash.cloudflare.com') {
+      assert.equal(
+        sha((init?.body as URLSearchParams).get('code_verifier')!),
+        Buffer.from(auth.searchParams.get('code_challenge')!, 'base64url').toString('hex'),
+      )
+      return Response.json({ access_token: 'confidential-test-value' })
+    }
+    if (url.origin === issuer) return Response.json({ keys: [{}] })
+    if (host && url.hostname === host)
+      return protectedHost ? Response.redirect(issuer + '/cdn-cgi/access/login/' + host) : new Response('unprotected')
+    assert.equal(url.hostname, 'api.cloudflare.com')
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer confidential-test-value')
+    const path = url.pathname.replace(/^\/client\/v4(\/accounts\/[a-z0-9]+)?/, '')
+    if (path === '/zones') return api([zone])
+    if (path.endsWith('/dns_records')) return api([])
+    if (path.startsWith('/zones/')) return api(zone)
+    if (path === '/access/organizations') return api({ auth_domain: 'acme.cloudflareaccess.com' })
+    if (path === '/access/identity_providers') return api([])
+    if (path.startsWith('/access/apps')) {
+      if (init?.method === 'GET') return api(path === '/access/apps' ? [] : { name: worker, domain: host })
+      const body = JSON.parse(String(init?.body))
+      assert.deepEqual(body.policies[0].include, [{ email: { email: 'maya@example.com' } }])
+      return api({ id: 'access', aud: 'aud' })
+    }
+    if (path === '/d1/database') return api(init?.method === 'POST' ? { uuid: 'db-' + ++databases } : [])
+    if (path === '/d1/database/db-1/query') {
+      const query = JSON.parse(String(init?.body))
+      if (query.sql.includes('INSERT OR REPLACE INTO grants')) renewed.push(JSON.parse(query.params[1]))
+      return api([{ success: true }])
+    }
+    if (path.endsWith('/subdomain')) return api({ enabled: false, previews_enabled: false })
+    if (path.startsWith('/workers/scripts/')) {
+      const form = init?.body as FormData
+      uploads.push(await (form.get('index.js') as Blob).text())
+      return api({})
+    }
+    if (path === '/workers/domains') {
+      if (init?.method === 'GET') return api([])
+      const body = JSON.parse(String(init?.body))
+      host = body.hostname
+      worker = body.service
+      return api({ id: 'domain' })
+    }
+    if (path === '/workers/domains/domain') return api({ hostname: host, service: worker })
+    throw Error('Unexpected path ' + path)
+  }
+  const returned = await call(callback)
+  assert.equal(returned.statusCode, 302, returned.body)
+  const ticket = new URL(returned.headers.location!, 'https://app.example').searchParams.get('ticket')
+  assert.equal((await call(callback)).statusCode, 409)
+  assert.equal((await call('/zones', { ticket })).json()[0].name, zone.name)
+  const connected = await call('/connect', { ticket, zone: zone.id })
+  assert.equal(connected.statusCode, 200, connected.body)
+  assert.equal(connected.json().base, 'internal.example.com')
+  assert.equal((await call('/connect', { ticket, zone: zone.id })).statusCode, 409)
+  assert.ok(!(await db.selectFrom('app_hosting').select('config').executeTakeFirstOrThrow()).config.includes('confidential-test-value'))
+  const read = async () => {
+    const r = await call('/' + id)
+    assert.equal(r.statusCode, 200, r.body)
+    assert.ok(!r.body.includes('confidential-test-value'))
+    const { host, release } = r.json()
+    return { host, release, viewers: ['maya@example.com'] }
+  }
+  const v1 = await read()
+  const path = '/' + id + '/publish'
+  assert.equal((await call(path, v1, 'sam')).statusCode, 403)
+  assert.equal((await call(path, { ...v1, viewers: ['outsider@example.com'] })).statusCode, 403)
+  assert.equal((await call(path, v1)).statusCode, 409)
+  assert.equal(uploads.length, 1)
+  assert.ok(!uploads[0].includes('Expenses'))
+  protectedHost = true
+  const live = await call(path, v1)
+  assert.equal(live.statusCode, 200, live.body)
+  assert.equal(live.json().url, 'https://' + host)
+  assert.match(host, /^expenses-[a-z0-9]+\.internal\.example\.com$/)
+  assert.match(uploads.at(-1)!, /Expenses/)
+  assert.ok(!uploads.at(-1)!.includes('confidential-test-value'))
+  assert.equal((await call(path, v1)).statusCode, 409)
+  const stale = await read()
+  await make({ artifact, ver: 1, files: [{ path: 'index.html', text: '<h1>New version</h1>' }] })
+  assert.equal((await call(path, stale)).statusCode, 409)
+  assert.equal(await submit(2), id)
+  assert.equal((await call(path, await read())).statusCode, 200)
+  assert.equal(databases, 1)
+  assert.match(uploads.at(-1)!, /New version/)
+  assert.deepEqual(renewed.at(-1), ['maya@example.com'])
+  await orgScope.run('org_another', async () => {
+    assert.equal(await db.selectFrom('app_hosting').selectAll().executeTakeFirst(), undefined)
+    assert.equal(await db.selectFrom('team_app').selectAll().executeTakeFirst(), undefined)
+  })
+  await db.updateTable('member').set({ removed_at: new Date() }).where('id', '=', 'usr_maya').execute()
+  await refreshViewers()
+  assert.deepEqual(renewed.at(-1), [])
+  await db.updateTable('member').set({ removed_at: null }).where('id', '=', 'usr_maya').execute()
+  const { release } = await read()
+  assert.equal((await call('/' + id + '/unpublish', { release, host })).statusCode, 200)
+  assert.match(uploads.at(-1)!, /Offline/)
+  t.diagnostic('Access missing → 409 before upload of app content. Member → 403. Stale approval → 409. Two versions, one D1, then offline.')
+})

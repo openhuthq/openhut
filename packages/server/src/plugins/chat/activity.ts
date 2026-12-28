@@ -1,19 +1,17 @@
 import { STATE_NAMES } from '../progress/service.ts'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
-import { inbox } from '../inbox/inbox.ts'
-import { timeOfId, type Origin } from '../inbox/routines.ts'
+import { mainTurns } from '../../server/threads/main-work.ts'
+import { sql } from 'kysely'
 import { db } from '../../server/platform/db.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { settings } from '../../server/platform/settings.ts'
-import { threadService } from '../../server/threads/thread-service.ts'
 
 const DAY_MS = 86_400_000
 const MAX_LINES = 100
 const LINE_MAX = 200
 
 type Line = { at: number; text: string }
-type Said = { id: string; message: ChatMessage }
 
 export async function activity({ botId, since, name }: { botId: string; since?: string; name?: string }): Promise<string> {
   const from = since ? new Date(since) : new Date(Date.now() - DAY_MS)
@@ -37,35 +35,40 @@ async function posts({ ids, from, names }: { ids: string[]; from: Date; names: M
 }
 
 async function routines({ ids, from, names }: { ids: string[]; from: Date; names: Map<string, string> }): Promise<Line[]> {
-  const rows = await db.selectFrom('routine').select(['id', 'agent_id', 'name', 'origin']).where('agent_id', 'in', ids).execute()
+  const rows = await db.selectFrom('routine').select(['id', 'agent_id', 'name']).where('agent_id', 'in', ids).execute()
   const lines: Line[] = []
   for (const row of rows) {
-    const where = await inbox.whereOf({ botId: row.agent_id, origin: JSON.parse(row.origin) as Origin }).catch(() => undefined)
-    if (typeof where !== 'string') continue
-    const said = await threadService.messages(where).catch((): Said[] => [])
-    for (const asked of said.filter((each) => each.message.role === 'user' && metaOf(each).routine === row.id && timeOfId(each.id) >= from.getTime())) {
-      const reply = replyTo({ said, asked, botId: row.agent_id })
-      if (reply) lines.push({ at: timeOfId(reply.id), text: `${names.get(row.agent_id)} ran routine "${row.name}": ${reply.text}` })
+    for (const run of await mainTurns.routineRuns(row)) {
+      const at = Date.parse(run.answeredAt ?? run.at)
+      if (at >= from.getTime() && run.text) lines.push({ at, text: `${names.get(row.agent_id)} ran routine "${row.name}": ${run.text}` })
     }
   }
   return lines
 }
 
 async function webhooks({ ids, from, names }: { ids: string[]; from: Date; names: Map<string, string> }): Promise<Line[]> {
-  const rows = await db.selectFrom('delivery').innerJoin('webhook', 'webhook.id', 'delivery.webhook_id')
-    .select(['delivery.agent_id', 'delivery.thread_id', 'delivery.message_id', 'webhook.name'])
-    .where('delivery.agent_id', 'in', ids).where('delivery.created_at', '>=', from).where('delivery.message_id', 'is not', null).execute()
-  const threads = new Map<string, Said[]>()
-  const lines: Line[] = []
-  for (const row of rows) {
-    if (!row.thread_id || !row.message_id) continue
-    if (!threads.has(row.thread_id)) threads.set(row.thread_id, await threadService.messages(row.thread_id).catch((): Said[] => []))
-    const said = threads.get(row.thread_id) ?? []
-    const asked = said.find((each) => each.id === row.message_id)
-    const reply = asked && replyTo({ said, asked, botId: row.agent_id })
-    if (reply) lines.push({ at: timeOfId(reply.id), text: `${names.get(row.agent_id)} answered webhook "${row.name}": ${reply.text}` })
-  }
-  return lines
+  // Fingerprints expire after a day. The grouped task and the review outlive them.
+  const rows = await db.selectFrom('message as m')
+    .innerJoin('thread as task', join => join.on('task.id', '=', sql<string>`coalesce(m.body::json #>> '{metadata,mainWork}', m.thread_id)`))
+    .leftJoin('thread as saved', 'saved.id', 'm.thread_id')
+    .select(['m.body', 'm.created_at', 'task.agent_id', sql<string>`task.origin::json ->> 'label'`.as('name')])
+    .where('task.agent_id', 'in', ids).where('task.channel', '=', 'web').where('m.created_at', '>=', from)
+    .where(sql<string>`task.origin::json ->> 'platform'`, '=', 'webhook')
+    .where(sql<string>`m.body::json ->> 'role'`, '=', 'assistant')
+    .where(eb => eb.or([
+      eb('m.thread_id', '=', eb.ref('task.agent_id')),
+      eb.and([eb('saved.agent_id', '=', eb.ref('task.agent_id')), eb('saved.key', 'like', 'main:%')]),
+      eb.and([eb('m.thread_id', '=', eb.ref('task.id')), eb.exists(eb.selectFrom('message as call').select('call.id')
+        .whereRef('call.thread_id', '=', 'task.id').where('call.id', '=', sql<string>`m.body::json #>> '{metadata,answered}'`)
+        .where(sql<string>`call.body::json #>> '{metadata,call,webhookId}'`, 'is not', null))]),
+    ])).execute()
+  return rows.flatMap(row => {
+    const message = JSON.parse(row.body) as ChatMessage
+    const meta = message.metadata as { agentId?: string; silent?: boolean; privateDraft?: boolean } | undefined
+    if (meta?.silent || meta?.privateDraft || (meta?.agentId && meta.agentId !== row.agent_id)) return []
+    const text = replyText(message.parts).trim()
+    return text ? [{ at: row.created_at.getTime(), text: `${names.get(row.agent_id)} answered webhook "${row.name}": ${text}` }] : []
+  })
 }
 
 async function moved({ ids, from, names }: { ids: string[]; from: Date; names: Map<string, string> }): Promise<Line[]> {
@@ -73,14 +76,6 @@ async function moved({ ids, from, names }: { ids: string[]; from: Date; names: M
     .where('agent_id', 'in', ids).where('progress_at', '>=', from).where('progress_state', 'is not', null).execute()
   return rows.map((row) => ({ at: new Date(row.progress_at ?? from).getTime(), text: `${names.get(row.agent_id)}'s thread "${row.title}": ${STATE_NAMES[row.progress_state ?? 'working']}${row.waiting_on ? ` (${row.waiting_on})` : ''}` }))
 }
-
-function replyTo({ said, asked, botId }: { said: Said[]; asked: Said; botId: string }): { id: string; text: string } | undefined {
-  const reply = said.find((each) => each.message.role === 'assistant' && (metaOf(each).agentId ?? botId) === botId && String(metaOf(each).answered ?? each.id) >= asked.id)
-  const text = reply && !metaOf(reply).silent ? replyText(reply.message.parts).trim() : ''
-  return reply && text ? { id: reply.id, text } : undefined
-}
-
-const metaOf = (each: Said): Record<string, unknown> => (each.message.metadata ?? {}) as Record<string, unknown>
 
 const clip = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim()

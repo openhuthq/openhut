@@ -24,7 +24,7 @@ const threadId = await threadService.open({ botId: 'ag_actcifix', title: 'Nightl
 await db.insertInto('routine').values({ id: 'rt_actnight', agent_id: 'ag_actcifix', name: 'Nightly check', plan: 'Check main.', cron: '0 3 * * *', origin: JSON.stringify({ platform: 'api_server', chat_id: threadId }) }).execute()
 const wake = threadService.inboundId({ threadId, at: hours(3), ref: 'ru_1' })
 await threadService.add({ threadId, messages: [{ id: wake, role: 'user', parts: [{ type: 'text', text: 'Routine rt_actnight: time.' }], metadata: { routine: 'rt_actnight', to: ['ag_actcifix'] } }] })
-await threadService.closing({ threadId, botId: 'ag_actcifix', answered: wake, text: 'Main was green all night.' })
+await threadService.add({ threadId, messages: [{ id: threadService.newMessageId(), role: 'assistant', parts: [{ type: 'text', text: 'Main was green all night.' }], metadata: { answered: wake } }] })
 
 test('team_activity lists what the team\'s shared bots did in the last 24 hours, newest first, never a private bot\'s', async () => {
   const text = await activity({ botId: 'ag_actchief' })

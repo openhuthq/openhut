@@ -16,7 +16,7 @@ Answer in the current conversation. For longer work call update_thread here and 
 const GUIDE = `Use delegate to start one worker on the task you own.
 - to "claude", "codex" or "gemini": Claude Code, Codex or Gemini works on your computer in cwd, the folder it works in. args adds its own command-line flags, like ["--model", "opus"]. It shows as a card in your thread as it goes. When the person names one, use it, even for a small edit. Read the diff before you call it done.
 - Claude Code and Codex can use your connected apps themselves, with your permissions: name the app in the brief instead of pasting what's in it. They can't use your other OpenHut tools, and Gemini has neither.
-- It returns at once. Don't wait, sleep or poll: end your turn. A coder's result reaches you in the thread that started it.
+- It returns at once. Don't wait, sleep or poll: end your turn. For app work you review the result in Main. Tell the person what changed, what you checked, and what still needs action. Channel work stays in its original conversation.
 - id checks one. id with message sends more instructions to it (a run carries on in its session). Keep planning, implementation, review and merge for one task in its original thread. For follow-ups like "implement it" or "merge it", use that task's id and message; list_work shows your threads. If you are already in that task's thread, continue here. If the target is unclear, ask which task. id with stop: true stops it.
 - A new brief to "claude", "codex" or "gemini" from a thread that already has a run carries on that run, in the same session and folder. Pass fresh: true for unrelated work.
 - Never start claude, codex or gemini in the terminal: only delegate shows its work.
@@ -61,21 +61,18 @@ export const delegate = definePlugin({
           if (target.place) return 'Keep the external conversation read-only. Answer privately here.'
           if (id && !await db.selectFrom('delegation').select('thread_id').where('parent_id', '=', turn.taskId).where('thread_id', '=', id).executeTakeFirst()) return 'That worker is outside the selected task.'
         }
-        if (id) return stop ? delegations.stop({ botId: bot.id, id }) : delegations.steer({ botId: bot.id, id, message })
+        if (id) return stop ? delegations.stop({ botId: bot.id, id }) : delegations.steer({ botId: bot.id, id, message, privateDraft: turn?.privateTask })
         if (!to || !brief || !title) return 'To start one, send to ("claude", "codex" or "gemini"), a short title and brief. To check one, send its id.'
         const where = to.trim().toLowerCase()
         const inDm = here === bot.id
         if (isCoder(where)) {
           if (!cwd) return 'Give cwd, the folder it works in.'
           const parentId = inDm ? await threadService.threadFor({ botId: bot.id, origin, title }) : here
-          const carried = fresh ? undefined : await delegations.carryOn({ botId: bot.id, parentId, coder: where, brief })
+          const carried = fresh ? undefined : await delegations.carryOn({ botId: bot.id, parentId, privateDraft: turn?.privateTask, coder: where, brief })
           if (carried) return carried
           const off = await offFor({ bot, coder: where, origin })
           if (off) return off
-          const since = new Date()
-          const started = await delegations.run({ botId: bot.id, parentId, coder: where, brief, title, cwd, flags: flagsOf({ coder: where, args }) })
-          const card = inDm && await delegations.startedSince({ parentId, since })
-          if (card) await threadService.add({ threadId: parentId, messages: [{ id: threadService.inboundId({ threadId: parentId, at: since, ref: 'run' }), role: 'assistant', parts: [{ type: 'text', text: `${nameOf(where)} is on it.` }, card] }] })
+          const started = await delegations.run({ botId: bot.id, parentId, privateDraft: turn?.privateTask, coder: where, brief, title, cwd, flags: flagsOf({ coder: where, args }) })
           return inDm ? `${started} Give a short update here, including the first concrete step.` : started
         }
         if (where !== 'thread') return `delegate can't hand work to ${to}. Tag @${to} in your reply to hand it over.`

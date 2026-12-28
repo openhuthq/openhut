@@ -2,6 +2,7 @@ import { sql, type Kysely } from 'kysely'
 import type { Coder } from '@openhut/common/bots/bot.ts'
 import type { Delegation, StartedRun } from '@openhut/common/threads/delegation.ts'
 import type { Thread } from '@openhut/common/threads/thread.ts'
+import { main } from '../inbox/main.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { runOf, runs } from '../coders/run.ts'
 import { botService } from '../../server/bots/bot-service.ts'
@@ -14,7 +15,7 @@ import { threadService } from '../../server/threads/thread-service.ts'
 export async function migrate(db: Kysely<Database>): Promise<void> {
   await sql`create table if not exists delegation (thread_id text primary key, parent_id text not null, lead_id text not null references agent(id) on delete cascade,
     settled_at timestamptz, created_at timestamptz not null default now(), coder text, cwd text, flags text not null default '[]', session text not null default '',
-    status text, outcome text, reply_id text, read_to integer not null default 0, restarts integer not null default 0, answered_at timestamptz not null default now(), finished_at timestamptz)`.execute(db)
+    private_draft boolean not null default false, status text, outcome text, reply_id text, read_to integer not null default 0, restarts integer not null default 0, answered_at timestamptz not null default now(), finished_at timestamptz)`.execute(db)
   await sql`create index if not exists delegation_parent on delegation (parent_id)`.execute(db)
   await sql`create index if not exists delegation_working on delegation (status) where status = 'working'`.execute(db)
   for (const old of ['coder_note', 'coder_run', 'subagent']) await sql`drop table if exists ${sql.table(old)}`.execute(db)
@@ -31,39 +32,44 @@ const stepsOf = (thread: Thread): Delegation['steps'] => {
 }
 
 async function tell({ botId, parentId, id, text }: { botId: string; parentId: string; id: string; text: string }): Promise<void> {
-  const [asker, row] = await Promise.all([
-    db.selectFrom('agent').select('name').where('id', '=', botId).executeTakeFirst(),
-    db.selectFrom('delegation').select('lead_id').where('thread_id', '=', id).executeTakeFirstOrThrow(),
-  ])
-  await inbox.receive({ botId: row.lead_id, where: id, said: [{ ref: `${parentId}:${Date.now()}`, at: new Date(), author: asker?.name ?? 'Another bot', text, meta: { asked: { agentId: botId, threadId: parentId } } }] })
+  const { name } = await db.selectFrom('agent').select('name').where('id', '=', botId).executeTakeFirstOrThrow()
+  await inbox.receive({ botId, where: id, said: [{ ref: threadService.newMessageId(), at: new Date(), author: name, text, meta: { asked: { agentId: botId, threadId: parentId } } }] })
 }
 
+const RESULT = 'Main reviews app work. Channel results stay in their conversation.'
+
 export const delegations = {
-  async run({ botId, parentId, coder, brief, title, cwd, flags }: { botId: string; parentId: string; coder: Coder; brief: string; title: string; cwd: string; flags: string[] }): Promise<string> {
-    const id = await runs.start({ botId, parentId, coder, brief, title, cwd, flags })
+  async run({ botId, parentId, coder, brief, title, cwd, flags, privateDraft }: { privateDraft?: boolean; botId: string; parentId: string; coder: Coder; brief: string; title: string; cwd: string; flags: string[] }): Promise<string> {
+    const id = await runs.start({ botId, parentId, coder, title, cwd, flags, privateDraft })
     await tell({ botId, parentId, id, text: brief })
     const row = await runOf({ threadId: id })
-    if (row?.status === 'failed') return `It didn't start: ${(await threadService.whereOf(id)).title} (${id}) failed. Its thread says why.`
-    return `It's working in thread ${id}, which shows as a card under your reply and updates by itself. You'll get a message here when it finishes. Don't wait, sleep or poll: tell the person it's started and end your turn.`
+    if (row?.status === 'failed') return `It didn't start: ${(await threadService.whereOf(id)).title} (${id}) failed. Review the failure report before retrying.`
+    return `It's working in thread ${id}. ${RESULT} Tell the person what's started and end your turn without polling.`
   },
 
-  async carryOn({ botId, parentId, coder, brief }: { botId: string; parentId: string; coder: Coder; brief: string }): Promise<string | undefined> {
+  async carryOn({ botId, parentId, coder, brief, privateDraft }: { privateDraft?: boolean; botId: string; parentId: string; coder: Coder; brief: string }): Promise<string | undefined> {
     const [last, other] = await db.selectFrom('delegation').innerJoin('thread', 'thread.id', 'delegation.thread_id').select(['delegation.thread_id', 'delegation.status'])
-      .where('delegation.parent_id', '=', parentId).where('delegation.coder', '=', coder).where('thread.archived_at', 'is', null)
+      .where('delegation.parent_id', '=', parentId).where('delegation.private_draft', '=', !!privateDraft).where('delegation.lead_id', '=', botId).where('delegation.coder', '=', coder).where('thread.archived_at', 'is', null)
       .orderBy(eb => eb('delegation.status', '=', 'working'), 'desc')
       .orderBy('delegation.created_at', 'desc').limit(2).execute()
     if (other?.status === 'working') return 'Several workers match this task. Check their titles and use the specific worker id, or ask which one to continue.'
     return last && delegations.steer({ botId, id: last.thread_id, message: brief })
   },
 
-  async steer({ botId, id, message, from }: { botId: string; id: string; message?: string; from?: { personId?: string; by?: string } }): Promise<string> {
+  async steer({ botId, id, message, privateDraft }: { privateDraft?: boolean; botId: string; id: string; message?: string }): Promise<string> {
     const row = await db.selectFrom('thread').leftJoin('delegation', 'delegation.thread_id', 'thread.id').select(['thread.title', 'thread.progress_state', 'thread.waiting_on', 'thread.steps', 'delegation.parent_id'])
       .where('thread.id', '=', id).where('thread.agent_id', '=', botId).executeTakeFirst()
     if (!row) return `You have no thread ${id}.`
     if (message) {
+      // A resumed coder retains the previous turns in its session.
+      if (privateDraft && row.parent_id) await db.updateTable('delegation').set({ private_draft: true }).where('lead_id', '=', botId).where('thread_id', '=', id).execute()
       if (row.parent_id) await tell({ botId, parentId: row.parent_id, id, text: message })
-      else await inbox.receive({ botId, where: id, said: [{ ref: `${id}:${Date.now()}`, at: new Date(), author: from?.by ?? 'OpenHut', text: message, meta: from?.by ? { silent: true, personId: from.personId } : { wake: true, silent: true } }] })
-      return `Sent to "${row.title}". It answers in that thread. Don't wait or poll: end your turn.`
+      else if (await main.owns(botId, id)) {
+        await main.receive({ kind: 'followup', botId, taskId: id, ref: threadService.newMessageId(), at: new Date(), text: `Continue "${row.title}" in Main. ${message}` })
+      } else {
+        await inbox.receive({ botId, where: id, said: [{ ref: threadService.newMessageId(), at: new Date(), author: 'OpenHut', text: message, meta: { wake: true, silent: true } }] })
+      }
+      return `Sent to "${row.title}". ${RESULT} End your turn without polling.`
     }
     const steps = (row.steps as { text: string; done: boolean }[] | null) ?? []
     return [`"${row.title}": ${row.progress_state ?? 'no progress yet'}${row.waiting_on ? `, waiting on ${row.waiting_on}` : ''}`, ...steps.map((step) => `${step.done ? '[x]' : '[ ]'} ${step.text}`)].join('\n')

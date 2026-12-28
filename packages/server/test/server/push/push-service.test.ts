@@ -191,3 +191,23 @@ test('the payload carries the bot for the phone to draw its face', () => {
   assert.equal(payload.url, alert.url)
   assert.deepEqual(payloadOf({ ...alert, face: null }).agent, { id: 'ag_1', name: 'Ops' })
 })
+
+test('quiet findings and private drafts never push, and a routine ignores unrelated Main senders', async () => {
+  for (const [id, metadata] of [['th_brief', { briefing: 'Recovered' }], ['th_draft', { privateDraft: true }]] as const) {
+    await thread({ id, origin: 'app', messages: [said('assistant', metadata)] })
+    assert.deepEqual((await pushes({ threadId: id, email: OWNER.email })).first, [])
+  }
+  const id = await thread({ id: 'th_mainrun', origin: 'app', messages: [said('user', { personId: ASKER.id }), said('assistant', { mainWork: 'ru_test', routine: 'rt_test' })] })
+  assert.deepEqual((await pushes({ threadId: id, email: OWNER.email })).first, [OWN_DEVICE])
+})
+
+test('snoozing during the push delay suppresses the alert until the request is due', async () => {
+  const id = await thread({ id: 'th_askdelay', origin: 'app', messages: [{ role: 'assistant', parts: [{ type: 'data-asks', data: ['ask_delay'] }] }] })
+  await db.insertInto('ask').values({ id: 'ask_delay', agent_id: 'ag_pushone1', input: '{}', kind: 'send_card', title: 'Review?', why: '', origin: '{}', snoozed_until: new Date(Date.now() + 3600_000) }).execute()
+  sent.length = 0
+  await pushService.unseen(id)
+  assert.deepEqual(sent, [])
+  await db.updateTable('ask').set({ snoozed_until: null }).where('id', '=', 'ask_delay').execute()
+  await pushService.unseen(id)
+  assert.deepEqual(sent, [OWN_DEVICE])
+})
