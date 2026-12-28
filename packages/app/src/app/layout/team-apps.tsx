@@ -1,5 +1,4 @@
-import './publish-motion.css'
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { mutationOptions, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient, type MutationState, type QueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { Tick02Icon } from '@hugeicons/core-free-icons'
@@ -17,6 +16,7 @@ import { MENU_TICK } from '@/components/ui/dropdown-menu'
 import { I } from '@/components/ui/icon'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Spinner } from '@/components/ui/spinner'
 import { PersonFace } from '@/components/person-face'
 import { PhoneHeader } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
@@ -148,18 +148,18 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
   )
 }
 
-function Head({ app, title, onClose }: { app?: TeamApp; title?: string; onClose: () => void }) {
+function Head({ app, title, subtitle, onClose }: { app?: TeamApp; title?: string; subtitle?: ReactNode; onClose: () => void }) {
   const by = useAppBy(app)
   const verb = app?.live === app?.version ? 'Access to ' : 'Publish '
   return <div className="flex shrink-0 items-center gap-3 px-5 pt-5 pb-4">
     {app && <AppIcon app={app} className="size-12 rounded-xl text-xl" />}
     <div className="min-w-0 flex-1">
       <DialogTitle className="line-clamp-3 wrap-anywhere">{title ?? (app ? verb + app.title : 'Team app')}</DialogTitle>
-      {app && <p className="m-0 mt-1 flex items-center gap-1.5 text-caption text-mute">
+      {subtitle ?? (app && <p className="m-0 mt-1 flex items-center gap-1.5 text-caption text-mute">
         {by?.face}
         {by && <span className="-mr-0.5 truncate">{by.name}</span>}
         <span className="shrink-0">{by && '· '}Version {app.version}</span>
-      </p>}
+      </p>)}
     </div>
     <Button aria-label="Close" size="icon" variant="ghost" onClick={onClose}>{ICONS.x}</Button>
   </div>
@@ -204,28 +204,29 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
   }, [watching, online, client])
   const current = app.live === app.version
   if (busy || online) {
-    const dots = online ? 16 : 4
-    const doing = current ? 'Saving access to ' : 'Publishing '
-    const landed = current ? 'Access saved' : app.title + ' is live'
+    const doing = current ? 'Saving access…' : 'Publishing…'
+    const finished = current ? 'Access saved.' : 'Published.'
     return <>
-      <Button aria-label="Close" size="icon" variant="ghost" className="absolute top-7 right-5 z-10 phone:top-8.5" onClick={onClose}>{ICONS.x}</Button>
-      <div className="flex min-h-0 flex-col items-center gap-3 overflow-y-auto px-6 pt-12 pb-5 text-center">
-        <div key={String(online)} className={'relative mb-4 grid size-[104px] shrink-0 place-items-center rounded-full ' + (online ? 'app-live bg-emerald-500/10' : 'bg-sky-500/10')}>
-          <div aria-hidden className="app-orbit">{Array.from({ length: dots }, (_, i) =>
-            <i key={i} style={{ '--i': i * 360 / dots + 'deg', background: ['#25b68b', '#9781ef', '#f9ad51', '#58afe6'][i % 4] } as CSSProperties} />)}</div>
-          <AppIcon app={app} className="app-flight size-14 rounded-xl text-2xl" />
-          {online && <span className="absolute right-0 bottom-0 grid size-7 place-items-center rounded-full bg-emerald-600 text-white"><I icon={Tick02Icon} /></span>}
-        </div>
-        <DialogTitle aria-live="polite" className="wrap-anywhere">{online ? landed : doing + app.title + '…'}</DialogTitle>
-        {app.host && <p className="m-0 text-sm text-mute wrap-anywhere [&>svg]:mr-1.5 [&>svg]:inline">{ICONS.lock}<Host host={app.host} /></p>}
-        <p aria-live="polite" className="m-0 min-h-lh text-sm text-body wrap-anywhere">{online && `Only ${who(viewers)} can open it.`}</p>
+      <Head app={app} title={app.title} onClose={onClose} subtitle={app.host && <p className="m-0 mt-1 flex items-start gap-1 text-caption text-mute">
+        <span className="grid h-lh shrink-0 place-items-center">{ICONS.lock}</span>
+        <span className="min-w-0 wrap-anywhere"><Host host={app.host} /></span>
+      </p>} />
+      <div className={cn('min-h-0 overflow-y-auto px-5', online ? 'pb-1' : 'pb-5')}>
+        <p role="status" className="m-0 flex items-start gap-2 border-t border-hair pt-4 text-sm text-body wrap-anywhere">
+          <span aria-hidden className="grid h-lh shrink-0 place-items-center">{online ? <I icon={Tick02Icon} size={16} /> : <Spinner />}</span>
+          <span>
+            <span className="font-medium text-ink">{online ? finished : doing}</span>
+            {online && ` Only ${who(viewers)} can open it.`}
+            {waiting && ' You can close this window.'}
+          </span>
+        </p>
       </div>
-      <Foot>
-        {!online && <p className="m-0 grid h-10 flex-1 place-items-center text-sm text-mute select-none phone:h-11">{waiting && 'You can close this window.'}</p>}
-        {online && <Button size="block" className="w-auto flex-1" variant="secondary" onClick={onClose}>Done</Button>}
-        {online && app.host && <CopyButton label="Copy link" size="block" className="w-auto flex-1" text={'https://' + app.host} />}
-        {online && app.host && <Button size="block" className="w-auto flex-1" href={'https://' + app.host} target="_blank" rel="noopener noreferrer">Open app</Button>}
-      </Foot>
+      {online && <Foot>
+        {app.host ? <>
+          <CopyButton label="Copy link" size="block" className="w-auto flex-1" text={'https://' + app.host} />
+          <Button size="block" className="w-auto flex-1" href={'https://' + app.host} target="_blank" rel="noopener noreferrer">Open app</Button>
+        </> : <Button size="block" onClick={onClose}>Done</Button>}
+      </Foot>}
     </>
   }
   if (done) return <>

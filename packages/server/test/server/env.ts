@@ -1,9 +1,10 @@
 import '../tmp.ts'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pg from 'pg'
+import { blankDatabase } from '../blank-db.ts'
 
 process.env.OPENHUT_DATA = mkdtempSync(join(tmpdir(), 'openhut-test-'))
 process.env.AGENTD_SOCK = join(process.env.OPENHUT_DATA, 'no-agentd.sock')
@@ -23,4 +24,7 @@ if (server) {
   await client.query(`create database ${name}`)
   await client.end()
   process.env.DATABASE_URL = Object.assign(new URL(server), { pathname: `/${name}` }).href
+} else {
+  process.env.OPENHUT_INSTALL_DIR = mkdtempSync(join(tmpdir(), 'openhut-install-'))
+  symlinkSync(await blankDatabase(), join(process.env.OPENHUT_INSTALL_DIR, 'pglite-template.tar.gz'))
 }
