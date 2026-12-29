@@ -63,7 +63,7 @@ test('one card per question at its newest message, a line per day, an empty repl
     assert.match(words, /\|Half\|Maya stopped this reply\.\|Reply\|Copy\|One more\|.*\|Not answered\|Retry\|/)
     assert.equal(words.match(/stopped this reply/g)?.length, 1)
 
-    const { keepPicked } = await vite.ssrLoadModule('/src/features/threads/drafts.ts')
+    const { keepPicked } = await vite.ssrLoadModule('/src/lib/drafts.ts')
     const chips = [idAt(1, 1), 'gone'].map((id) => {
       keepPicked({ threadId: 'ops', picked: { kind: 'message', id, name: 'Ops', text: 'May I?' } })
       return render().includes('Replying to Ops')

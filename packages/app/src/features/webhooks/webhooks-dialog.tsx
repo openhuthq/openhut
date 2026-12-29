@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Delete02Icon, RefreshIcon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { Button } from '@/components/ui/button'
+import { AskBot } from '@/components/ask-bot'
 import { EmptyState } from '@/components/empty-state'
 import { SettingsSkeleton } from '@/components/rows'
 import { AlertDialog } from '@/components/ui/alert-dialog'
@@ -144,6 +145,7 @@ function WebhookItem({ bot, webhook, onRemoved }: { bot: Bot; webhook: Webhook; 
     <WebhookSecret botId={bot.id} webhook={webhook} />
     <Field label="Events"><EventsPicker value={webhook.threads} onPick={(threads) => update.mutate({ id: webhook.id, threads })} /></Field>
     <Feedback error={update.error} message="Couldn’t save the Events choice. Check it and try again." />
+    {!webhook.lastAt && <p className="text-caption text-body text-pretty">Paste the address and secret into the service that calls it, then <AskBot variant="link" bot={bot} label={`tell ${bot.name}`} text={`When “${webhook.name}” calls, `} /> what to do with each call.</p>}
     {webhook.filter && <div className="flex min-w-0 items-start gap-2 text-caption"><span className="w-16 shrink-0 pt-1.5 text-mute">Wakes on</span>
       <span className="grid min-w-0 flex-1 gap-1.5"><code className="rounded-md bg-soft px-2 py-1.5 font-mono text-xs whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{webhook.filter}</code>
         {Boolean(webhook.skipped) && <span className="text-caption text-mute">{webhook.skipped} skipped since the last wake</span>}</span>

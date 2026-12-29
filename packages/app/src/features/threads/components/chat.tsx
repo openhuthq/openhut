@@ -47,7 +47,7 @@ import { cn } from '@/lib/utils'
 import { isLater, useAsks } from '@/db/asks'
 import { mayAnswer } from '@/lib/asks'
 import { ConfirmDialog } from '@/components/confirm-button'
-import { draftOf, keepDraft, keepPicked, pickedOf, type Picked } from '@/features/threads/drafts'
+import { draftOf, keepDraft, keepPicked, pickedOf, startDraft, type Picked } from '@/lib/drafts'
 import { outgoing, type From } from '@/features/threads/outgoing'
 import { BotFavicon } from '@/features/threads/components/bot-favicon'
 import { PauseFollow } from '@/features/threads/components/work'
@@ -200,17 +200,11 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   useEffect(() => unsent.forget(thread.messages.map(messageRef)), [thread.messages])
   const [sent, setSent] = useState(0)
   const [filled, setFilled] = useState(0)
-  const starter = useRef('')
-  const fill = (text: string) => {
-    const typed = draftOf(thread.id)
-    const own = starter.current && typed.endsWith(starter.current) ? typed.slice(0, -starter.current.length) : typed && `${typed}\n`
-    starter.current = text
-    keepDraft({ threadId: thread.id, text: own + text })
-    setFilled((count) => count + 1)
-  }
+  const fill = (text: string) => startDraft({ threadId: thread.id, text })
   const edit = (message: BotMessage) => {
     unsent.forget([message.id])
     keepDraft({ threadId: thread.id, text: [textOf(message), draftOf(thread.id)].filter(Boolean).join('\n') })
+    attachments.restore(message.parts.flatMap((part) => part.type === 'file' ? [{ object: 'file' as const, name: part.filename ?? 'File', path: part.url, size: 0, mediaType: part.mediaType }] : []))
     setFilled((count) => count + 1)
   }
   const asksHere = useAsks(bot.id).data ?? []
@@ -381,7 +375,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
             {!waiting.problem && <Feedback message="Sends when you’re back online" />}
             <span className="flex gap-2">
               {waiting.problem && <Button size="sm" variant="secondary" onClick={() => unsent.again(message.id)}>Try again</Button>}
-              {!message.parts.some((part) => part.type === 'file') && <Button size="sm" variant="ghost" onClick={() => edit(message)}>Edit</Button>}
+              <Button size="sm" variant="ghost" onClick={() => edit(message)}>Edit</Button>
               <Button size="sm" variant="ghost" onClick={() => unsent.forget([message.id])}>Delete</Button>
             </span>
           </div>

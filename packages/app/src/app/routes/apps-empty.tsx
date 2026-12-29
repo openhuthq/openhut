@@ -7,7 +7,7 @@ import { connectCloudflare } from '@/components/team-app-card'
 import { Button } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
 import { botPath } from '@/config/paths'
-import { startDraft } from '@/features/threads'
+import { startDraft } from '@/lib/drafts'
 import { cn } from '@/lib/utils'
 
 const VALUES = [[SquareLock02Icon, 'Only people you pick can open it'], [Database01Icon, 'Data stays in your account'], [CloudServerIcon, 'No servers to run']] as const

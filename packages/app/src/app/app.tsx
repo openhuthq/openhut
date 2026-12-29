@@ -6,6 +6,7 @@ import { Gate } from '@/app/gate'
 import { Shell, type ShellRoute } from '@/app/layout/shell'
 import { useMe } from '@/db/people'
 import { useSetup } from '@/db/setup'
+import { BASE } from '@/lib/base'
 import { navigate, Redirect, usePath } from '@/lib/router'
 import { pendingApp } from '@/lib/pending-app'
 import { RequestError } from '@/lib/api-client'
@@ -67,7 +68,7 @@ function SignedIn({ path }: { path: string }) {
 // Signing in opens the page that was asked for, not Home.
 function SignedOut({ path }: { path: string }) {
   useLayoutEffect(() => {
-    if (path !== '/') pendingApp.save()
+    if (path !== '/' || BASE) pendingApp.save()
     navigate('/login', true)
   }, [path])
   return null

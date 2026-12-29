@@ -11,6 +11,7 @@ import { SettingsSkeleton } from '@/components/rows'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { ConfirmButton } from '@/components/confirm-button'
 import { RoutineRows } from '@/components/bot-rows'
+import { AskBot } from '@/components/ask-bot'
 import { EmptyState } from '@/components/empty-state'
 import { LoadError } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
@@ -160,7 +161,7 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
     </div>
     <Feedback error={run.error} message="Couldn’t confirm the run. Check the last run before trying again." />
     <div className="flex items-center gap-2 border-t border-hair px-5 py-3 phone:shrink-0 phone:flex-wrap phone:px-4">
-      <span className="text-caption text-body">{routine.stopped ? 'Want it running again?' : 'Want it different?'} <Button variant="link" onClick={() => navigate(botPath({ botId: bot.id }))}>Tell {bot.name}</Button>.</span>
+      <span className="text-caption text-body">{routine.stopped ? 'Want it running again?' : 'Want it different?'} <AskBot variant="link" bot={bot} label={`Tell ${bot.name}`} text={routine.stopped ? `Start the “${routine.name}” routine again` : `Change the “${routine.name}” routine: `} />.</span>
       {bot.canEdit && <span className="ml-auto flex gap-2">
         {!routine.stopped && <Button variant="secondary" disabled={running} aria-live="polite" onClick={() => run.mutate(routine.id)}>{running ? 'Running…' : 'Run now'}</Button>}
         <ConfirmButton variant="destructive" question={`${action} ${routine.name}?`} detail={routine.stopped ? 'Takes it off the list.' : `${bot.name} won’t run it again.`} action={action} onConfirm={() => { stop.mutate(routine.id); removed() }}>{action}</ConfirmButton>
@@ -194,7 +195,7 @@ function saidOf(last: NonNullable<Routine['last']>): string {
 }
 
 function Empty({ bot }: { bot: Bot }) {
-  return <EmptyState art="routines" title="No routines yet" line={`Ask ${bot.name} to do something on a schedule, like every Monday morning.`} />
+  return <EmptyState art="routines" title="No routines yet" line={`Ask ${bot.name} to do something on a schedule, like every Monday morning.`} action={<AskBot bot={bot} text="Every Monday at 9am, " />} />
 }
 
 function EndDate({ bot, routine, ends }: { bot: Bot; routine: Routine; ends: string }) {

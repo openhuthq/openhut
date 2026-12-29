@@ -16,7 +16,19 @@ function write({ key, text }: { key: string; text: string }) {
 
 export const draftOf = (threadId: string): string => read(threadId)
 
-export const startDraft = ({ threadId, text }: { threadId: string; text: string }) => { if (!read(threadId)) write({ key: threadId, text }) }
+// The chat may already be open under a window, so its composer reads the draft again.
+export const STARTED = 'openhut:draft'
+
+const starters = new Map<string, string>()
+
+export function startDraft({ threadId, text }: { threadId: string; text: string }) {
+  const typed = read(threadId)
+  const last = starters.get(threadId)
+  const own = last && typed.endsWith(last) ? typed.slice(0, -last.length) : typed && `${typed}\n`
+  starters.set(threadId, text)
+  write({ key: threadId, text: own + text })
+  dispatchEvent(new Event(STARTED))
+}
 
 export const keepDraft = ({ threadId, text }: { threadId: string; text: string }) => write({ key: threadId, text })
 

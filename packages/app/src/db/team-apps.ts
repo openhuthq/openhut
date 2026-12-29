@@ -49,6 +49,12 @@ export const deletingApp = mutationOptions({
   onSettled: () => void client.invalidateQueries({ queryKey: KEY }),
 })
 
+export const unpublishingApp = mutationOptions({
+  networkMode: 'always',
+  mutationFn: ({ id, release, host }: Pick<TeamApp, 'id' | 'release'> & { host: string }) => request({ schema: z.object({ url: z.nullable(z.string()) }), path: '/api/team-apps/' + id + '/unpublish', method: 'POST', body: { release, host } }),
+  onSettled: (_done, _error, { id }) => Promise.all([client.invalidateQueries({ queryKey: KEY }), client.invalidateQueries({ queryKey: ['team-app', id] })]),
+})
+
 export const assigning = ({ id, title }: TeamApp) => {
   const show = (bot: string) => client.setQueryData<Directory>(KEY, (data) => data && { ...data, apps: data.apps.map((each) => each.id === id ? { ...each, bot } : each) })
   return mutationOptions({

@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { ConfirmIcon } from '@/components/confirm-button'
 import { CopyButton } from '@/components/copy-button'
+import { AskBot } from '@/components/ask-bot'
 import { EmptyState } from '@/components/empty-state'
 import { LoadError } from '@/components/error-note'
 import { Glyph } from '@/components/glyph'
@@ -64,14 +65,17 @@ export function SkillsBrowser({ bot, head, selection }: { selection?: SkillSelec
       : skills.error ? <LoadError of={skills} />
       : skills.data ? <p>This skill is no longer available.</p> : <SkillBones />}
   </>
-  const groups = [{ label: 'Learned', skills: all.filter((skill) => !skill.builtIn) }, { label: 'Built in', skills: all.filter((skill) => skill.builtIn) }].filter((group) => group.skills.length)
+  const teach = `Show ${bot.name} how to do something once, and it remembers how.`
+  const ask = <AskBot bot={bot} text="Learn how to " />
+  const groups = [{ label: 'Learned', skills: all.filter((skill) => !skill.builtIn) }, { label: 'Built in', skills: all.filter((skill) => skill.builtIn) }].filter((group) => group.skills.length || (all.length && group.label === 'Learned'))
   return <>
     {head(undefined, all.length ? `${all.length} ${all.length === 1 ? 'skill' : 'skills'}` : undefined)}
     <PaneBody>
       <LoadError of={skills} />
       {!skills.data && !skills.error && <Section title="Learned"><SettingsSkeleton plain count={4} /></Section>}
-      {skills.data && !all.length && <EmptyState art="skills" title="No skills yet" line={`Show ${bot.name} how to do something once, and it remembers how.`} />}
+      {skills.data && !all.length && <EmptyState art="skills" title="No skills yet" line={teach} action={ask} />}
       {groups.map((group) => <Section key={group.label} title={group.label}>
+        {!group.skills.length && <EmptyState inline line={teach} action={ask} />}
         <Rows>{group.skills.map((skill) => <div key={skill.id} data-skill={skill.id}>
           <Row icon={<SkillMark skill={skill} />} title={skill.name} note={<Line>{skill.description || skill.path}</Line>} onClick={() => select(skill.id)}>
             {skill.id in drafts && <span className="text-caption text-mute">Not saved</span>}

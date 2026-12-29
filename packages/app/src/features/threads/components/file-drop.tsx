@@ -6,7 +6,7 @@ import { Press } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { I } from '@/components/ui/icon'
 import { deleteUpload, uploadFile } from '@/features/threads/api/threads'
-import { filesOf, keepFiles } from '@/features/threads/drafts'
+import { filesOf, keepFiles } from '@/lib/drafts'
 import { attachmentBatch, filesIn, RASTER } from '@/features/threads/files'
 import { cn } from '@/lib/utils'
 
@@ -22,8 +22,10 @@ const watch = (tell: () => void) => {
   return () => { watchers.delete(tell) }
 }
 
+const attached = (file: ChatFile): Attachment => ({ key: file.path, name: file.name, image: file.mediaType.startsWith('image/'), file })
+
 function listOf(threadId: string): Attachment[] {
-  const known = lists.get(threadId) ?? filesOf(threadId).map((file) => ({ key: file.path, name: file.name, image: file.mediaType.startsWith('image/'), file }))
+  const known = lists.get(threadId) ?? filesOf(threadId).map(attached)
   lists.set(threadId, known)
   return known
 }
@@ -75,13 +77,14 @@ export function useAttachments({ botId, threadId }: { botId: string; threadId: s
     put(listed().filter((each) => each.key !== key))
     if (item?.file && !listed().some((each) => each.file?.path === item.file?.path)) forget(item.file.path)
   }
+  const restore = (files: ChatFile[]) => put([...listed(), ...files.map(attached)])
   const clear = () => {
     for (const item of listed()) if (item.thumb) URL.revokeObjectURL(item.thumb)
     setProblem('')
     put([])
   }
   const failed = items.filter((item) => item.failure)
-  return { items, add, problem, failed, retry, uploading: items.some((each) => !each.file), remove, clear }
+  return { items, add, problem, failed, retry, uploading: items.some((each) => !each.file), remove, restore, clear }
 }
 
 export type Attachments = ReturnType<typeof useAttachments>

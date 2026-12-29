@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { ArrowUpRight01Icon, CloudUploadIcon, Delete02Icon, MoreHorizontalIcon, PencilEdit02Icon, Robot02Icon, SquareLock02Icon, UnavailableIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpRight01Icon, CloudOffIcon, CloudUploadIcon, Delete02Icon, MoreHorizontalIcon, PencilEdit02Icon, Robot02Icon, SquareLock02Icon, UnavailableIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { appState } from '@openhut/common/team-app.ts'
 import { hasParentEntry } from '@/app/routes'
@@ -22,7 +22,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { artifactPath, askPath, botPath } from '@/config/paths'
 import { useBots } from '@/db/bots'
 import { useIsAdmin, useMe, useOwner } from '@/db/people'
-import { assigning, deletingApp, useTeamApps, type TeamApp } from '@/db/team-apps'
+import { assigning, deletingApp, unpublishingApp, useTeamApps, type TeamApp } from '@/db/team-apps'
 import { RunningApp } from '@/features/artifacts'
 import { usePhoneBack } from '@/lib/layout'
 import { PHONE, useMedia } from '@/lib/media'
@@ -49,6 +49,8 @@ export function AppsPage({ appId }: { appId?: string }) {
   const back = usePhoneBack()
   const [deleting, setDeleting] = useState<TeamApp>()
   const remove = useMutation(deletingApp)
+  const [offline, setOffline] = useState<TeamApp & { host: string }>()
+  const unpublish = useMutation(unpublishingApp)
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   useScrollMemory({ key: 'apps', element: scroller })
   const shown = useRef(appId)
@@ -87,7 +89,7 @@ export function AppsPage({ appId }: { appId?: string }) {
       {empty ? known && bots && <AppsEmpty bots={bots} admin={admin} connected={!!base} />
         : <div aria-busy={apps.isPending} className="mx-auto grid w-full max-w-[784px] shrink-0 grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3 px-8 pb-16 phone:px-4">
           {apps.isPending && [0, 1, 2, 3].map((each) => <span key={each} className="flex animate-late items-center gap-3 rounded-xl border border-hair p-4"><Skeleton className="size-11 rounded-lg" /><span className="grid gap-2"><Skeleton className="h-3.5 w-24" /><Skeleton className="h-3 w-14" /></span></span>)}
-          {list.map((each) => <AppTile key={each.id} app={each} admin={admin} base={base} onDelete={setDeleting} />)}
+          {list.map((each) => <AppTile key={each.id} app={each} admin={admin} base={base} onDelete={setDeleting} onUnpublish={setOffline} />)}
         </div>}
     </div>
     {deleting && <ConfirmDialog open onOpenChange={(open) => { if (!open) setDeleting(undefined) }}
@@ -96,6 +98,9 @@ export function AppsPage({ appId }: { appId?: string }) {
         ? 'This permanently deletes the app and its drafts from OpenHut. Its link stops working for everyone. Code and data in Cloudflare stay there.'
         : 'This removes the app from OpenHut for everyone. You can’t undo this.'}
       action="Delete" onConfirm={() => remove.mutateAsync(deleting)} />}
+    {offline && <ConfirmDialog open onOpenChange={(open) => { if (!open) setOffline(undefined) }}
+      question={`Unpublish ${offline.title}?`} detail="It stops working right away for everyone. Its saved data stays. Any keys you added are deleted."
+      action="Unpublish" onConfirm={() => unpublish.mutateAsync(offline)} />}
   </section>
 }
 
@@ -140,7 +145,7 @@ function ConnectCard() {
   </div>
 }
 
-function AppTile({ app, admin, base, onDelete }: { app: TeamApp; admin: boolean; base?: string | null; onDelete: (app: TeamApp) => void }) {
+function AppTile({ app, admin, base, onDelete, onUnpublish }: { app: TeamApp; admin: boolean; base?: string | null; onDelete: (app: TeamApp) => void; onUnpublish: (app: TeamApp & { host: string }) => void }) {
   const { url, update, status, step } = appState(app, base)
   const by = useAppBy(app, 20)
   const assign = useAssignLabel(app)
@@ -183,6 +188,7 @@ function AppTile({ app, admin, base, onDelete }: { app: TeamApp; admin: boolean;
         {access && <DropdownMenuItem onClick={manage}><I icon={running ? SquareLock02Icon : CloudUploadIcon} />{running ? 'Share' : 'Publish…'}</DropdownMenuItem>}
         {url && update && <DropdownMenuItem onClick={() => window.open(url, '_blank', 'noopener')}><I icon={ArrowUpRight01Icon} />Open live app</DropdownMenuItem>}
         {canDelete && (edit || assign || access) && <DropdownMenuSeparator />}
+        {canDelete && url && <DropdownMenuItem onClick={() => onUnpublish({ ...app, host: new URL(url).host })}><I icon={CloudOffIcon} />Unpublish…</DropdownMenuItem>}
         {canDelete && <DropdownMenuItem variant="destructive" onClick={() => onDelete(app)}><I icon={Delete02Icon} />Delete…</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>}

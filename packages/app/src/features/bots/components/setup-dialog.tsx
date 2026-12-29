@@ -29,6 +29,7 @@ import { botPath } from '@/config/paths'
 import { AccessPicker } from '@/features/bots/components/access'
 import { Face } from '@/components/bot-face'
 import { afterPageChange, PhoneHeader, PushBack, PushList, PushPage, SheetClose } from '@/components/push-list'
+import { AskBot } from '@/components/ask-bot'
 import { EmptyState } from '@/components/empty-state'
 import { KeysList } from '@/features/bots/components/secrets'
 import { BotUsagePanel } from './usage'
@@ -363,7 +364,7 @@ function RoutinesPane({ bot }: { bot: Bot }) {
     <PaneBody>
       <LoadError of={routines} />
       {!routines.data && !routines.error && <SettingsSkeleton plain count={4} />}
-      {routines.data?.length === 0 && <EmptyState art="routines" title="No routines yet" line={`Ask ${bot.name} to do something on a schedule, like every Monday morning.`} />}
+      {routines.data?.length === 0 && <EmptyState art="routines" title="No routines yet" line={`Ask ${bot.name} to do something on a schedule, like every Monday morning.`} action={<AskBot bot={bot} text="Every Monday at 9am, " />} />}
       <RoutineRows routines={routines.data ?? []} onOpen={(id) => open(`routines:${id}`)} />
     </PaneBody>
   </>

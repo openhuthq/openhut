@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { I } from '@/components/ui/icon'
 import { botState } from '@/components/status-badge'
+import { afterPageChange } from '@/components/push-list'
 import { TOUCH, useMedia } from '@/lib/media'
 import { sizeOf } from '@/lib/format'
 import { easeHeight, useEasedHeight } from '@/lib/motion'
@@ -22,7 +23,7 @@ import { useMentions } from '@/features/threads/components/mention-picker'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
 import { filesIn } from '@/features/threads/files'
 import { plainText } from '@/features/threads/members'
-import { draftOf, keepDraft } from '@/features/threads/drafts'
+import { draftOf, keepDraft, STARTED } from '@/lib/drafts'
 import type { From } from '@/features/threads/outgoing'
 import { clearSent, pressHolds, type Role } from '@/lib/taps'
 import { useDictation } from '@/lib/dictation'
@@ -37,6 +38,8 @@ const A_LINE_PX = 40
 
 const logOf = (el: HTMLElement | null) => el?.closest('[data-thread-view]')?.querySelector<HTMLElement>('[aria-live]')
 
+const detailOf = ({ size }: { size: number }) => size ? sizeOf(size) : undefined
+
 export function ComposerSkeleton() {
   return <div className={DOCK}><div className={cn(BOX, 'h-[114.5px]')} /></div>
 }
@@ -48,19 +51,35 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
   const box = useRef<HTMLTextAreaElement>(null)
   const pressed = useRef<Role | undefined>(undefined)
   const changed = useRef(0)
+  const started = useRef(false)
   useEffect(() => { changed.current = Date.now() }, [busy, empty]) // Stop and Send share one spot, so a press right after it turns is ignored.
   useEffect(() => {
-    const kept = draftOf(threadId)
-    if (box.current && box.current.value !== kept) {
+    const show = () => {
+      const kept = draftOf(threadId)
+      if (!box.current || box.current.value === kept) return
       box.current.value = kept
       setEmpty(!kept.trim())
       grow(box.current)
       box.current.dispatchEvent(new Event('input'))
     }
+    show()
     const save = () => { if (box.current) keepDraft({ threadId, text: box.current.value }) }
+    const start = () => {
+      started.current = true
+      show()
+      if (!touch) box.current?.focus()
+    }
+    addEventListener(STARTED, start)
     addEventListener('pagehide', save)
-    return () => { removeEventListener('pagehide', save); save() }
-  }, [threadId])
+    return () => { removeEventListener(STARTED, start); removeEventListener('pagehide', save); save() }
+  }, [threadId, touch])
+  useEffect(() => {
+    if (covered || touch) return
+    return afterPageChange(() => {
+      if (started.current || document.activeElement === document.body) box.current?.focus({ preventScroll: true })
+      started.current = false
+    })
+  }, [covered, touch])
   const picked = replyTo?.kind === 'message' ? replyTo.id : undefined
   const focused = useRef(picked)
   useEffect(() => {
@@ -160,8 +179,8 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
       <TypingNow threadId={threadId} />
       {replyTo && <ReplyChip to={replyTo} onRemove={() => { onDropReply(); box.current?.focus() }} />}
       {attachments.items.length > attachments.failed.length && <div className="-mx-1 flex items-end gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">{attachments.items.filter((item) => !item.failure).map((each) => each.thumb
-        ? <FileTile key={each.key} name={each.name} thumb={each.thumb} detail={each.file && sizeOf(each.file.size)} busy={!each.file} onRemove={() => attachments.remove(each.key)} />
-        : <FileChip key={each.key} name={each.name} image={each.image} detail={each.file ? sizeOf(each.file.size) : 'Uploading…'} busy={!each.file} className="w-[220px] shrink-0" onRemove={() => attachments.remove(each.key)} />)}</div>}
+        ? <FileTile key={each.key} name={each.name} thumb={each.thumb} detail={each.file && detailOf(each.file)} busy={!each.file} onRemove={() => attachments.remove(each.key)} />
+        : <FileChip key={each.key} name={each.name} image={each.image} detail={each.file ? detailOf(each.file) : 'Uploading…'} busy={!each.file} className="w-[220px] shrink-0" onRemove={() => attachments.remove(each.key)} />)}</div>}
       <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add({ files: Array.from(event.currentTarget.files ?? []) }); event.currentTarget.value = '' }} />
       <div className={cn('relative flex', waveform && 'invisible')}>
       {opening ? <span role="status" aria-label="Starting microphone" className="visible absolute inset-x-1.5 top-0.5 truncate text-sm/6 text-mute">Starting mic…</span>

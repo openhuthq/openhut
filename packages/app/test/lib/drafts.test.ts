@@ -1,12 +1,22 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { draftOf, filesOf, keepDraft, keepFiles, keepPicked, pickedOf } from '../../../src/features/threads/drafts.ts'
+import { draftOf, filesOf, keepDraft, keepFiles, keepPicked, pickedOf, startDraft } from '../../src/lib/drafts.ts'
 
 test('what you typed stays with its chat, and goes when you clear it', () => {
   keepDraft({ threadId: 'ops', text: 'Make it blue' })
   assert.deepEqual(['ops', 'sales'].map(draftOf), ['Make it blue', ''])
   keepDraft({ threadId: 'ops', text: '' })
   assert.equal(draftOf('ops'), '')
+})
+
+test('a suggestion goes under what you typed, and takes the place of the last one you left alone', () => {
+  Object.assign(globalThis, { dispatchEvent: () => true })
+  startDraft({ threadId: 'growth', text: 'Learn how to ' })
+  startDraft({ threadId: 'growth', text: 'Every Monday at 9am, ' })
+  assert.equal(draftOf('growth'), 'Every Monday at 9am, ')
+  keepDraft({ threadId: 'growth', text: 'Every Monday at 9am, send signups' })
+  startDraft({ threadId: 'growth', text: 'Learn how to ' })
+  assert.equal(draftOf('growth'), 'Every Monday at 9am, send signups\nLearn how to ')
 })
 
 test('the message you picked to reply to is kept with its chat until it is sent or removed', () => {

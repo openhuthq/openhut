@@ -75,7 +75,7 @@ export function Shell({ route }: { route: ShellRoute }) {
     return { agent: bot, main, href: botPath({ botId: bot.id }), threads: list, preview: previewOf({ bot, threads: main ? [main] : [] }).text }
   }))
   const contacts = sidebarOrder(created)
-  const newBot = () => navigate(activeId ? botPath({ botId: activeId, dialog: 'new' }) : '/new')
+  const newBot = (over = false) => navigate(activeId ? botPath({ botId: activeId, dialog: 'new' }) : '/new', over)
   order.current = contacts.map(({ href }) => href)
   if (bots.error && !bots.data && route.page === 'home') return <div className="grid h-dvh place-items-center overflow-y-auto"><LoadError of={bots} /></div>
   const retryRoster = bots.error ? () => void bots.refetch() : threads.error ? () => void threads.refetch() : undefined
@@ -88,7 +88,7 @@ export function Shell({ route }: { route: ShellRoute }) {
   }
   const dialogs = <>
     {opened === 'team-apps' && <TeamApps onClose={() => open()} />}
-    {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={newBot} />}
+    {opened?.startsWith('templates') && <TemplatesDialog opened={opened} onClose={() => open()} onScratch={() => newBot(true)} />}
   </>
   if (route.page === 'home' && bots.data?.length === 0) return <PhoneBack value={back}>
     <NetworkBanner />
@@ -105,7 +105,7 @@ export function Shell({ route }: { route: ShellRoute }) {
         <I icon={SidebarLeftIcon} size={18} />
       </Button>
     </Tooltip>
-    {(!phone || route.page === 'home') && <ErrorBoundary><Sidebar shortcuts={order} contacts={bots.data && (threads.data || threads.error) ? contacts : undefined} retry={retryRoster} retrying={bots.isFetching || threads.isFetching} activeId={activeId} collapsed={hidden} onNew={newBot} /></ErrorBoundary>}
+    {(!phone || route.page === 'home') && <ErrorBoundary><Sidebar shortcuts={order} contacts={bots.data && (threads.data || threads.error) ? contacts : undefined} retry={retryRoster} retrying={bots.isFetching || threads.isFetching} activeId={activeId} collapsed={hidden} onNew={() => newBot()} /></ErrorBoundary>}
     <PhoneBack value={back}>
     <div data-page className="shell-content relative flex min-w-0 flex-1 overflow-hidden min-[641px]:my-3 min-[641px]:mr-3 min-[641px]:rounded-xl min-[641px]:border min-[641px]:border-hair desktop:m-0 desktop:-mt-(--titlebar) desktop:rounded-none desktop:border-0 desktop:border-l">
     <ErrorBoundary page key={activeId ?? route.page}>
