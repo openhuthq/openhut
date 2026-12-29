@@ -68,11 +68,20 @@ export function usePopup(size: DialogSize, className?: string, fitVisible = fals
         field.scrollIntoView({ block: 'nearest' })
       }
     }
+    // WebKit slides the whole page up to a field it expects the keyboard to cover, and the
+    // dialog jumps with it. Out of sight at focus, the field looks clear, and resize() reveals it.
+    const still = ({ target }: FocusEvent) => {
+      if (!(target instanceof HTMLElement) || !target.matches('input, textarea')) return
+      target.style.transform = 'translateY(-2000px)'
+      requestAnimationFrame(() => target.style.removeProperty('transform'))
+    }
+    if (CSS.supports('-webkit-touch-callout', 'none')) element.addEventListener('focus', still, true)
     resize()
     viewport.addEventListener('resize', resize)
     const pan = () => { if (viewport.scale === 1 && element.hasAttribute('data-keyboard')) element.style.top = `${viewport.offsetTop}px` }
     viewport.addEventListener('scroll', pan)
     return () => {
+      element.removeEventListener('focus', still, true)
       viewport.removeEventListener('resize', resize)
       viewport.removeEventListener('scroll', pan)
       element.style.removeProperty('--kb')
