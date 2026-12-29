@@ -5,6 +5,7 @@ import { toast as sonner } from 'sonner'
 import { isStale, noteBuild, STALE_MESSAGE } from '@/lib/build'
 import { BASE, withBase } from '@/lib/base'
 import { cloudInit } from '@/lib/cloud-init'
+import { asked } from '@/lib/early'
 import { onOwnConnection } from '@/lib/own-connection'
 import { throughWake } from '@/lib/waking'
 
@@ -41,7 +42,7 @@ export async function requestBlob({ path, signal, headers }: Where & { path: str
 
 export const openhut = {
   fetch: async ({ path, init }: { path: string; init?: RequestInit }): Promise<Response> => {
-    const send = (to: string, how?: RequestInit) => throughWake({ send: () => fetch(withBase(to), how).catch(unreachable), signal: how?.signal })
+    const send = (to: string, how?: RequestInit) => throughWake({ send: async () => await asked({ path: to, method: how?.method }) ?? fetch(withBase(to), how).catch(unreachable), signal: how?.signal })
     const response = await send(path, BASE && init ? await onOwnConnection({ path, init, send }) : init)
     if (noteBuild(response.headers.get('x-openhut-build'))) sonner('OpenHut updated', { description: 'Save your drafts, then reload for the new version.', id: 'openhut-updated', duration: Infinity, dismissible: false, action: { label: 'Reload', onClick: () => location.reload() } })
     return response

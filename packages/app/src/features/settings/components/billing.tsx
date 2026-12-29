@@ -30,7 +30,7 @@ export function BillingSettings({ phone = false }: { phone?: boolean }) {
   return credits ? <Balance credits={credits} phone={phone} bots={roster.data ?? []} /> : <NoCredits />
 }
 
-function Balance({ credits: { granted, used, left, over, weekUsd, other }, bots, phone }: { credits: CreditSummary; bots: Bot[]; phone: boolean }) {
+function Balance({ credits: { granted, left, over, weekUsd }, bots, phone }: { credits: CreditSummary; bots: Bot[]; phone: boolean }) {
   const admin = useIsAdmin()
   const out = left === 0
   const low = !out && left < granted * LOW
@@ -49,11 +49,10 @@ function Balance({ credits: { granted, used, left, over, weekUsd, other }, bots,
         </div>
         {!phone && <CreditActions move={out} />}
       </div>
-      <div role="img" aria-label={`${dollars(used)} of ${dollars(granted)} used`}><UsageBar percent={out ? 100 : used / granted * 100} tone={out || low ? 'warn' : 'cloud'} /></div>
+      <div role="img" aria-label={`${dollars(left)} of ${dollars(granted)} left`}><UsageBar percent={out ? 0 : left / granted * 100} tone={out || low ? 'warn' : 'cloud'} /></div>
       {out && cloud.length > 0 && <p className={NOTE}>
         <strong className="font-medium text-ink">{cloud.length > 3 ? `${cloud.length} bots are` : `${names.format(cloud)} ${cloud.length === 1 ? 'is' : 'are'}`} paused.</strong> Move them to your own computer to resume.{own > 0 && ' Bots there keep working.'}
       </p>}
-      {other >= 0.01 && <p className={NOTE}>{dollars(other)} went to earlier charges or bots you can’t see.</p>}
       {out && over >= 0.01 && <p className={NOTE}>The last run went {dollars(over)} over.</p>}
       {!out && (low || lasts) && <p className={NOTE}>
         {low && <strong className="font-medium text-ink">Almost out. </strong>}{low && cloud.length > 0 && `${pauses} `}{lasts}

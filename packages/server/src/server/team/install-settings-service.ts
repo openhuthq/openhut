@@ -12,6 +12,7 @@ import { smtp } from '../integrations/smtp/smtp.ts'
 import { emails } from '../integrations/smtp/templates.ts'
 import { connectionService } from '../../plugins/connections/connection-service.ts'
 import { sharedGoogleClient } from '../../plugins/connections/google.ts'
+import { routineService } from '../../plugins/inbox/routines.ts'
 import { requireAdmin, type Caller } from './identity.ts'
 import { emailDomain, googleRedirectUri } from './auth.ts'
 import { track } from '../platform/track.ts'
@@ -86,6 +87,7 @@ export const installSettingsService = {
     if (patch.githubFooter !== undefined) await settings.setGithubFooter(patch.githubFooter)
     if (patch.website !== undefined) await settings.setWebsite(patch.website ? websiteOf(patch.website) : null)
     if (patch.name !== undefined) await settings.setTeamName(patch.name)
+    if (patch.timeZone !== undefined) await routineService.setTimeZone(patch.timeZone)
     if (!wasSharing || previousName !== settings.teamName() || previousHost !== settings.sharedHostname()) {
       await track.identify()
     }

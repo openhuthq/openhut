@@ -117,7 +117,7 @@ function ClaudeLimits() {
 
 function notesOf({ provider, testModel }: { provider: Provider; testModel: boolean }) {
   if (provider.id === 'claude' && testModel) return 'Test model (development)'
-  if (provider.kind === 'subscription') return 'Signed in'
+  if (provider.kind === 'subscription') return 'No bots use it yet'
   return [plural({ count: provider.models.length, one: 'model', many: 'models' }), `${count(provider.models.filter((model) => model.on).length)} on`].join(' · ')
 }
 

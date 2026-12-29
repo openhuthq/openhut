@@ -9,7 +9,7 @@ test('task activity renders before any visible chat rows and keeps the plan when
   const root = new URL('../../../../', import.meta.url).pathname
   const vite = await createServer({
     root, configFile: false, resolve: { alias: { '@': root + 'src' } },
-    server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent',
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent',
   })
   const client = new QueryClient()
   try {

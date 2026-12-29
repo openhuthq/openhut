@@ -19,7 +19,6 @@ import { DialogCard } from '@/components/window'
 import { botPath } from '@/config/paths'
 import { Face } from '@/components/bot-face'
 import { useRunRoutine, useStopRoutine, useUpdateRoutine, useRoutines } from '@/db/routines'
-import { useMe } from '@/db/people'
 import { Switch } from '@/components/ui/switch'
 import { comingUp, dateOf, dayOf, onceOf } from '@/lib/when'
 import { navigate, open as showOverlay, usePath } from '@/lib/router'
@@ -128,7 +127,6 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
   const stop = useStopRoutine(bot.id)
   const run = useRunRoutine(bot.id)
   const running = run.isPending || routine.last?.status === 'open'
-  const zone = useMe().data?.timeZone
   const removed = onRemoved ?? (() => navigate(botPath({ botId: bot.id, dialog: 'routines' }), true))
   const action = routine.stopped ? 'Clear' : 'Stop'
   const editable = bot.canEdit && !routine.stopped && !!routine.cron
@@ -143,7 +141,7 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
           </span>}
         </div>
         <div className="flex flex-col">
-          <p className="m-0 text-caption text-body">{[routine.stopped ?? whenOf({ routine, zone }), !routine.stopped && !running && routine.nextRunAt && routine.cron && comingUp({ routine, now }).split(' · ')[1], !editable && ends].filter(Boolean).join(' · ')}</p>
+          <p className="m-0 text-caption text-body">{[routine.stopped ?? whenOf(routine), !routine.stopped && !running && routine.nextRunAt && routine.cron && comingUp({ routine, now }).split(' · ')[1], !editable && ends].filter(Boolean).join(' · ')}</p>
           {editable && <EndDate bot={bot} routine={routine} ends={ends} />}
         </div>
       </div>
@@ -183,8 +181,8 @@ function lineOf({ routine, now }: { routine: Routine; now: Date }): string {
   return comingUp({ routine, now })
 }
 
-function whenOf({ routine, zone }: { routine: Routine; zone?: string }): string {
-  if (routine.cron) return `${scheduleOf(routine.cron)}${zone && zone !== Intl.DateTimeFormat().resolvedOptions().timeZone ? `, ${zone.split('/').at(-1)?.replaceAll('_', ' ')} time` : ''}`
+function whenOf(routine: Routine): string {
+  if (routine.cron) return scheduleOf({ cron: routine.cron, zone: routine.zone })
   return routine.at ? onceOf(new Date(routine.at)) : ''
 }
 

@@ -66,7 +66,7 @@ export interface Database {
   agent_key: { org_id: Generated<string>; id: string; agent_id: string; name: string; hosts: string; placement: Generated<'header' | 'body'>; header: string; value: string; created_at: Generated<Date>; used_at: Timestamp | null }
   received: { org_id: Generated<string>; key: string; at: Timestamp }
   routine: { org_id: Generated<string>;
-    id: string; agent_id: string; name: string; origin: string; plan: Generated<string>; at: Timestamp | null; cron: string | null; until: Timestamp | null; next_run_at: Timestamp | null
+    id: string; agent_id: string; name: string; origin: string; plan: Generated<string>; at: Timestamp | null; cron: string | null; zone: Generated<string | null>; until: Timestamp | null; next_run_at: Timestamp | null
     run_status: 'failed' | null; run_at: Timestamp | null; run_text: string | null; failures: Generated<number>; created_by: Generated<string | null>; created_at: Generated<Date>
   }
   webhook: { org_id: Generated<string>;

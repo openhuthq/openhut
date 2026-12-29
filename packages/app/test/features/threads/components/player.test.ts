@@ -8,7 +8,7 @@ test('inline video keeps native controls, file access and a bounded retry', asyn
   const root = new URL('../../../../', import.meta.url).pathname
   const vite = await createServer({
     root, configFile: false, resolve: { alias: { '@': root + 'src' } },
-    server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent',
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent',
     plugins: [{ name: 'screen', load(id) {
       if (id.endsWith('/lib/media.ts')) return 'export const PHONE = "phone"; export let phone = false; export function setPhone() { phone = true }; export function useMedia() { return phone }'
     } }],

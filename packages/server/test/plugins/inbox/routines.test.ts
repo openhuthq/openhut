@@ -253,6 +253,24 @@ test('changing the time zone moves the next run of repeating routines', async ()
   await routineService.cancel({ botId: 'ag_rtnfirst', id, reason: 'done' })
 })
 
+test('routines from before the team had a time zone keep their times; new ones and rewritten ones use it', async () => {
+  const zoneless = mock.method(settings, 'timeZoneSet', () => false)
+  const cron = '0 9 * * *'
+  const plan = { botId: 'ag_rtnfirst', input: { name: 'Morning note', plan: 'Say hi.', cron, origin: app } }
+  const id = idOf(await routineService.schedule(plan))
+  const next = async () => new Date((await rowOf(id))?.next_run_at ?? 0).getTime()
+  const before = await next()
+  await routineService.setTimeZone('America/New_York')
+  zoneless.mock.restore()
+  assert.equal(await next(), before)
+  assert.match(await routineService.listForBot({ botId: 'ag_rtnfirst' }), /^Times are in America\/New_York\.[^]*0 9 \* \* \* \(cron in Europe\/Berlin\)/)
+  assert.match(await routineService.schedule({ ...plan, input: { ...plan.input, plan: 'Say hello.', replaces: id } }), /its cron runs in Europe\/Berlin/)
+  assert.equal(await next(), before)
+  assert.match(await routineService.schedule({ ...plan, input: { ...plan.input, cron: '30 9 * * *', replaces: id } }), /its cron runs in America\/New_York/)
+  await routineService.setTimeZone('Europe/Berlin')
+  await routineService.cancel({ botId: 'ag_rtnfirst', id, reason: 'done' })
+})
+
 test('concurrent schedulers consume each due occurrence once and a failed insert leaves it due', async () => {
   const id = idOf(await routineService.schedule({ botId, input: { name: 'Nudge #finance', plan: 'Nudge.', cron: '0 7 * * *', origin: slack } }))
   const before = minutes(-1)

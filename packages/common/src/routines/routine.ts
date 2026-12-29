@@ -15,6 +15,7 @@ export const Routine = z.object({
   plan: z.string(),
   at: z.nullable(Timestamp),
   cron: z.nullable(z.string()),
+  zone: z.optional(z.string()),
   until: z.nullable(Timestamp),
   nextRunAt: z.nullable(Timestamp),
   stopped: z.nullable(z.string()),

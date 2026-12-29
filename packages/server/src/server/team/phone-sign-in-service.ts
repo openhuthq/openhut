@@ -49,7 +49,7 @@ export const phoneSignInService = {
 
 export function deviceOf(userAgent: string | undefined): string {
   if (/iPad/.test(userAgent ?? '')) return 'iPad'
-  if (/iPhone/.test(userAgent ?? '')) return 'iPhone'
-  if (/Android/.test(userAgent ?? '')) return 'Android phone'
+  if (/iPhone|CFNetwork/.test(userAgent ?? '')) return 'iPhone'
+  if (/Android|okhttp/.test(userAgent ?? '')) return 'Android phone'
   return 'Phone'
 }

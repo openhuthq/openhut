@@ -4,7 +4,7 @@ import type { Database } from '../../server/platform/db-schema.ts'
 export async function createTables(db: Kysely<Database>): Promise<void> {
   await sql`create table if not exists routine (
     id text primary key, agent_id text not null references agent(id) on delete cascade, name text not null, origin text not null, plan text not null default '',
-    at timestamptz, cron text, until timestamptz, next_run_at timestamptz, run_status text check (run_status in ('failed')), run_at timestamptz, run_text text,
+    at timestamptz, cron text, zone text, until timestamptz, next_run_at timestamptz, run_status text check (run_status in ('failed')), run_at timestamptz, run_text text,
     failures integer not null default 0, created_by text, created_at timestamptz not null default now())`.execute(db)
   await sql`create index if not exists routine_due on routine (next_run_at) where next_run_at is not null`.execute(db)
   await sql`create table if not exists webhook (

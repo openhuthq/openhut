@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { ConfirmButton, ConfirmDialog } from '@/components/confirm-button'
-import { Delete02Icon, Link01Icon, Building03Icon, ComputerIcon, Download04Icon, Globe02Icon, Mic01Icon, Moon02Icon, Sun03Icon, MicOff01Icon } from '@hugeicons/core-free-icons'
+import { Clock01Icon, Delete02Icon, Link01Icon, Building03Icon, ComputerIcon, Download04Icon, Globe02Icon, Mic01Icon, Moon02Icon, Sun03Icon, MicOff01Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,6 +12,7 @@ import { useCloudUrl } from '@/db/setup'
 import { cloudCall } from '@/lib/cloud'
 import { BASE } from '@/lib/base'
 import * as z from 'zod/mini'
+import { cityOf } from '@openhut/common/routines/schedule.ts'
 import { PersonFace } from '@/components/person-face'
 import { personName } from '@/lib/format'
 import { useInstallSettings, useUpdateInstallSettings } from '@/db/install-settings'
@@ -38,7 +39,7 @@ export function GeneralSettings() {
   return <>
     {admin && settings.error && !settings.data
       ? <LoadError of={settings} />
-      : <Rows><TeamNameRow />{owner && cloudUrl && <UrlRow host={new URL(cloudUrl).host} />}<WebsiteRow /></Rows>}
+      : <Rows><TeamNameRow />{owner && cloudUrl && <UrlRow host={new URL(cloudUrl).host} />}<WebsiteRow />{admin && <TimeZoneRow />}</Rows>}
     {admin && <Rows><ExportRow /></Rows>}
     {owner && cloudUrl && <DeleteOrgRow />}
   </>
@@ -196,6 +197,16 @@ function DictationRow() {
         const name = choice?.name ?? providerInfo(id).name
         return { id, name, icon: <Glyph name={id} size={16} />, disabled: !choice, selected: voice.provider === id, pick: () => setVoice.mutate(id) }
       }), { id: 'off', name: 'Off', icon: <I icon={MicOff01Icon} className="text-mute" />, selected: voice.provider === null, pick: () => setVoice.mutate(null) }]} /> : <span className="text-caption text-ink">{current?.name ?? 'Off'}</span>)}
+  </Row>
+}
+
+function TimeZoneRow() {
+  const team = useMe().data?.timeZone
+  const update = useUpdateInstallSettings()
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (!team) return null
+  return <Row icon={<I icon={Clock01Icon} size={20} className="text-hue-green" />} title="Time zone" note={<>{cityOf(team)}<Feedback error={update.error} message="Couldn’t change the time zone. Try again." /></>}>
+    {team !== here && <ConfirmButton variant="ghost" size="sm" safe question={`Use ${cityOf(here)} time?`} detail={`Routines set for 9:00 run at 9:00 in ${cityOf(here)}.`} action={`Use ${cityOf(here)} time`} onConfirm={() => update.mutate({ timeZone: here })}>Use {cityOf(here)}</ConfirmButton>}
   </Row>
 }
 

@@ -16,10 +16,10 @@ export function nextOf({ at, now }: { at: Date; now: Date }): string {
   return `${dayOf({ at, now })} at ${clockOf(at)}`
 }
 
-export function comingUp({ routine: { cron, nextRunAt }, now }: { routine: Pick<Routine, 'cron' | 'nextRunAt'>; now: Date }): string {
+export function comingUp({ routine: { cron, zone, nextRunAt }, now }: { routine: Pick<Routine, 'cron' | 'zone' | 'nextRunAt'>; now: Date }): string {
   if (!nextRunAt) return 'Done'
   const next = nextOf({ at: new Date(nextRunAt), now })
-  return cron ? `${scheduleOf(cron).replace(/ at .*/, '')} · next ${next.replace(/^T(?=o)/, 't')}` : next
+  return cron ? `${scheduleOf({ cron, zone }).replace(/ at .*/, '')} · next ${next.replace(/^T(?=o)/, 't')}` : next
 }
 
 export function dateOf(at: Date, now = new Date()): string {

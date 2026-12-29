@@ -6,8 +6,11 @@ import { HttpError } from '../../server/platform/http-error.ts'
 import { botService } from '../../server/bots/bot-service.ts'
 import type { Caller } from '../../server/team/identity.ts'
 import { roster } from '../../server/team/people.ts'
+import { providers } from '../models/providers/index.ts'
 
 const DEFAULT_LIMIT = 10
+// The gateway also logs every request to the model, which is the bot thinking, not something it did.
+const MODEL_CALLS = Object.values(providers).map(({ upstream }) => `${upstream.name} %`)
 
 export const connectionEventService = {
   async list({ actor, query }: { actor: Caller; query: ListConnectionEvents }): Promise<{ data: ConnectionEvent[]; hasMore: boolean }> {
@@ -22,6 +25,7 @@ export const connectionEventService = {
     if (visible) select = select.where('e.agent_id', 'in', visible)
     if (query.connectionId) select = select.where('e.connection_id', '=', query.connectionId)
     if (query.agentId) select = select.where('e.agent_id', '=', query.agentId)
+    for (const calls of MODEL_CALLS) select = select.where('e.tool', 'not like', calls)
     if (query.startingAfter) select = select.where('e.id', '<', query.startingAfter)
     const rows = await select.execute()
     return { data: rows.slice(0, limit).map(eventOf), hasMore: rows.length > limit }

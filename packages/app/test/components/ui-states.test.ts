@@ -7,7 +7,7 @@ import { createServer } from 'vite'
 
 test('pending answers keep their labels, long attachments keep removal and missing photos keep their slot', async () => {
   const root = new URL('../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent' })
   const client = new QueryClient()
   try {
     const { Option } = await vite.ssrLoadModule('/src/components/request-card.tsx')
@@ -47,7 +47,7 @@ test('pending answers keep their labels, long attachments keep removal and missi
 
 test('unified split panel takes its width at once, slides only itself, keeps resize live and releases split in full mode', async () => {
   const root = new URL('../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent' })
   try {
     const { SplitPane } = await vite.ssrLoadModule('/src/components/split-panel.tsx')
     const render = (closing: boolean, total = 1166, dragging = false, full = false, fraction = 0.5) => renderToStaticMarkup(createElement(SplitPane, {
@@ -85,7 +85,7 @@ test('unified split panel takes its width at once, slides only itself, keeps res
 
 test('exit copies have no active identifiers or field values', async () => {
   const root = new URL('../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent' })
   try {
     const { prepareExit } = await vite.ssrLoadModule('/src/components/ui/dialog.tsx')
     const node = (names: string[], field = false) => {

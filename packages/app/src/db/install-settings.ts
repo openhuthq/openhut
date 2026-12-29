@@ -26,7 +26,7 @@ export function useUpdateInstallSettings() {
     onSuccess: (saved, body) => {
       client.setQueryData(INSTALL_SETTINGS_KEY, saved)
       if (body.passwordSignIn !== undefined || body.googleSignIn !== undefined || body.smtpHost !== undefined) void client.invalidateQueries({ queryKey: SETUP_KEY })
-      if (body.website !== undefined || body.name !== undefined) void client.invalidateQueries({ queryKey: ME_KEY })
+      if (body.website !== undefined || body.name !== undefined || body.timeZone !== undefined) void client.invalidateQueries({ queryKey: ME_KEY })
     },
   })
 }

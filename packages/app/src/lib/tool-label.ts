@@ -8,6 +8,13 @@ const ARTICLE = new Set(['add', 'create', 'delete', 'save', 'remove'])
 
 export function toolLabel(name: string, tense: 'past' | 'now' = 'past'): string {
   if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(name)) return tense === 'past' ? `Opened ${name}` : `open ${name}`
+  const [, host] = /^(\S+\.\S+) [A-Z]+ \//.exec(name) ?? []
+  if (host) return tense === 'past' ? `Called ${host}` : `call ${host}`
+  const [, git, repo] = /^github (push to|fetch from|refs) (\S+)$/.exec(name) ?? []
+  if (repo) {
+    const [past, now] = git === 'push to' ? ['Pushed to', 'push to'] : ['Read code in', 'read code in']
+    return `${tense === 'past' ? past : now} ${repo}`
+  }
   const words = (name.split('__').at(-1) ?? name).split(/[\s._-]+/).filter(Boolean).map((word) => word.toLowerCase())
   const at = words.findIndex((word) => Object.hasOwn(VERBS, word))
   const nouns = words.filter((_, index) => index !== at).map((word) => WORDS[word] ?? word).filter(Boolean)

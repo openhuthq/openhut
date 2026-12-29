@@ -48,14 +48,14 @@ export function WorkLine({ bot, compact, work, notes = [], live, activity }: { b
           {!summary && <Stack live={live} calls={work.calls} max={5} className="hidden @min-[420px]/work:flex" />}
           {!summary && !activity && (now ? <Square call={now} className="@min-[420px]/work:hidden" />
             : <Stack live={live} calls={work.calls} max={1} className="@min-[420px]/work:hidden" />)}
-          <span className="flex min-w-0 items-center gap-x-2 gap-y-0.5 group-data-panel-open/work:flex-wrap">
+          <span className="flex min-w-0 items-center gap-x-2 group-data-panel-open/work:block group-data-panel-open/work:*:mr-1.5 group-data-panel-open/work:*:inline">
             <span key={now?.id} role={now && !activity ? 'status' : undefined} className={cn('min-w-0 truncate group-data-panel-open/work:whitespace-normal group-data-panel-open/work:wrap-anywhere', now && 'animate-fade')}>
               <span className={now && 'shimmer'}>{summary ? `${work.calls.length} steps` : title}</span>
             </span>
             {!summary && count && <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums', elapsed && !open && compactCount)}>· {count}</span>}
             {elapsed ? <ActivityTime from={activity.from} />
               : duration && <span className={cn('shrink-0 whitespace-nowrap text-mute', count && NARROW_META, trouble && '@max-[420px]/work:group-not-data-panel-open/work:hidden')}>· {duration}</span>}
-            {trouble && <span className="shrink-0 whitespace-nowrap text-fail">· {trouble}</span>}
+            {trouble && !live && <span className="shrink-0 whitespace-nowrap text-fail">· {trouble}</span>}
           </span>
           <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute-2 [transition:transform_.15s] group-data-panel-open/work:rotate-90" />
         </CollapsibleTrigger>
@@ -112,8 +112,9 @@ function Row({ call, ms, onExpand }: { call: ToolCall; ms?: number; onExpand?: (
   const status = call.status === 'failed' || call.status === 'blocked' ? STATUS[call.status] : undefined
   const given = call.input?.trim() === '{}' ? undefined : call.input
   const single = ms !== undefined
-  const hint = given && !single && hintOf(given)
-  const input = given && (single ? given : inputShown(given))
+  const folded = single || call.tool === 'codemode'
+  const hint = given && !folded && hintOf(given)
+  const input = given && (folded ? given : inputShown(given))
   const label = labelOf(plainStep(call))
   const compact = single && !!(input || call.output)
   const head = <span className={cn('flex min-w-0 gap-2', compact ? 'items-center' : 'items-start')}>

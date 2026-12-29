@@ -37,7 +37,6 @@ export function BotUsagePanel({ bot }: { bot: Bot }) {
         <Fact label="Runs on" value={bot.computer?.name ?? home} />
         {row?.runtimeSeconds !== null && <Fact label="Compute time" value={amount(row && runtime(row.runtimeSeconds))} />}
         {row && usage.data?.credits && <Fact label="Cloud credits used" value={dollars(row.used)} />}
-        {row && usage.data?.credits && Math.abs(row.lifetime - row.used) >= 0.000001 && <Fact label="All-time Cloud cost" value={dollars(row.lifetime)} />}
       </Rows>
     </Section>
   </>

@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Feedback } from '@/components/feedback'
 
 type Point = { icon: IconSvgElement; text: string }
-type Confirmation = { failure?: string; question: string; detail: string; action: string; list?: string[]; points?: Point[]; typed?: string; onConfirm: () => unknown }
+type Confirmation = { failure?: string; question: string; detail: string; action: string; list?: string[]; points?: Point[]; typed?: string; safe?: boolean; onConfirm: () => unknown }
 
 export function ConfirmButton({ variant = 'destructive-ghost', size, label, disabled, className, children, ...confirmation }: Confirmation & ButtonVariants & {
   label?: string
@@ -27,7 +27,7 @@ export function ConfirmButton({ variant = 'destructive-ghost', size, label, disa
   </>
 }
 
-export function ConfirmDialog({ open, onOpenChange, question, detail, action, list, points, typed, safe, failure, onConfirm }: Confirmation & { open: boolean; safe?: boolean; onOpenChange: (open: boolean) => void }) {
+export function ConfirmDialog({ open, onOpenChange, question, detail, action, list, points, typed, safe, failure, onConfirm }: Confirmation & { open: boolean; onOpenChange: (open: boolean) => void }) {
   const phone = useMedia(PHONE)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)

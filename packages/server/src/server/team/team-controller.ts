@@ -2,6 +2,7 @@ import * as z from 'zod/mini'
 import { CreatePass } from '@openhut/common/team/pass.ts'
 import { PASSWORD_MIN, CreateInvite, CreatePasswordReset, CreatePerson, FinishPasswordReset, UpdateMe, UpdatePerson, UpdateInstallSettings } from '@openhut/common/team/team.ts'
 import { clearLimits } from '../platform/rate-limit.ts'
+import { settings } from '../platform/settings.ts'
 import { checkAddress, clearAddress, publicAddress, saveAddress } from '../platform/address.ts'
 import { deleted, IdParams, listOf } from '../platform/responses.ts'
 import { defineController, RateLimits, securityAccess } from '../platform/security-access.ts'
@@ -13,7 +14,7 @@ import { teamService } from './team-service.ts'
 export const meController = defineController(async (app) => {
   app.get('/', { config: { security: securityAccess.member() } }, async (req) => {
     const zone = req.headers['openhut-time-zone']
-    if (isAdmin(req.actor) && typeof zone === 'string' && zone) await routineService.setTimeZone(zone)
+    if (isAdmin(req.actor) && typeof zone === 'string' && zone && !settings.timeZoneSet()) await routineService.setTimeZone(zone)
     return teamService.me({ caller: req.actor })
   })
 

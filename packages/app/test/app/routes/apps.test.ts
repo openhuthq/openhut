@@ -8,7 +8,7 @@ import { BOTS_KEY, ME_KEY } from '../../../src/lib/query-keys.ts'
 
 test('apps open at their live or draft address and offer only the actions each person can use', async () => {
   const root = new URL('../../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent' })
   try {
     const { AppsPage } = await vite.ssrLoadModule('/src/app/routes/apps.tsx')
     const { AppsEmpty } = await vite.ssrLoadModule('/src/app/routes/apps-empty.tsx')

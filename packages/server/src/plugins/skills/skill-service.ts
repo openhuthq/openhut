@@ -11,7 +11,6 @@ const SEPARATOR = '~'
 const SKILL_ID = /^(ag_[a-z0-9]{8})~([A-Za-z0-9][\w.-]{0,63}(?:~[A-Za-z0-9][\w.-]{0,63}){0,2})$/
 const SKILL_PATH = /^[A-Za-z0-9][\w.-]{0,63}(?:\/[A-Za-z0-9][\w.-]{0,63}){0,2}$/
 const HEAD_BYTES = 4096
-const SYNC_MS = 5_000
 const MISSING = 'That skill doesn\'t exist. The bot may have removed it.'
 export const LEARNED_LIMIT = 10
 
@@ -20,7 +19,8 @@ type Row = { agent_id: string; path: string; body: string; built_in: boolean; ed
 export const skillService = {
   async list({ actor, botId }: { actor: Caller; botId: string }): Promise<Skill[]> {
     await botService.requireVisible({ actor, id: botId })
-    await Promise.race([skillService.sync(botId), new Promise((resolve) => setTimeout(resolve, SYNC_MS).unref())])
+    // A sleeping computer takes seconds to answer. What's saved shows at once, and a change found there refreshes the list.
+    skillService.sync(botId).catch((err: unknown) => log.warn({ event: 'skills.sync_failed', agent: botId, error: messageOf(err) }))
     return (await rowsOf(botId)).map((row) => skillOf({ row, body: null }))
       .sort((a, b) => Number(a.builtIn) - Number(b.builtIn) || a.name.localeCompare(b.name))
   },
@@ -93,6 +93,7 @@ export const skillService = {
     if (!found) return
     const bundled = new Set(found.bundled.split('\n').map((line) => line.split(':')[0]).filter(Boolean))
     const known = new Map((await rowsOf(botId)).map((row) => [row.path, row]))
+    let changed = false
     for (const { name: path, head } of found.items) {
       const row = known.get(path)
       known.delete(path)
@@ -100,13 +101,16 @@ export const skillService = {
       const builtIn = bundled.has(fieldOf({ head, field: 'name' }) || (path.split('/').at(-1) ?? path)) || bundled.has(path.split('/').at(-1) ?? path)
       if (row && row.built_in === builtIn && unchanged({ body: row.body, head })) continue
       const body = (await bot.content.read(botId, { kind: 'skill', name: path }).catch(() => null))?.toString('utf8')
-      if (body !== undefined) await put({ botId, path, body, builtIn, edited: false })
+      if (body === undefined) continue
+      await put({ botId, path, body, builtIn, edited: false })
+      changed ||= row?.body !== body || row.built_in !== builtIn
     }
     const gone = [...known.values()].filter((row) => !row.edited)
     // Built-in rows mirror the computer's image, so one it no longer ships goes; a learned skill lives here and is written back.
     const dropped = gone.filter((row) => row.built_in).map((row) => row.path)
     const restored = gone.filter((row) => !row.built_in).map((row) => row.path)
     if (dropped.length) await db.deleteFrom('agent_skill').where('agent_id', '=', botId).where('path', 'in', dropped).execute()
+    if (changed || dropped.length) emit({ name: 'skill.updated', target: { type: 'skill', id: idOf({ botId, path: '' }), agentId: botId } })
     if (restored.length) await db.updateTable('agent_skill').set({ edited: true }).where('agent_id', '=', botId).where('path', 'in', restored).execute()
     await skillService.push(botId)
   },

@@ -3,7 +3,6 @@ import { cn } from '@/lib/utils'
 
 const TONES = { ai: 'bg-hue-violet', cloud: 'bg-hue-teal', warn: 'bg-wait' }
 
-// Always fills as you use it up, so every bar on the page reads the same way.
 export function UsageBar({ percent, tone, className }: { percent: number; tone: keyof typeof TONES; className?: string }) {
   return <span aria-hidden className={cn('block h-1.5 overflow-hidden rounded-full bg-mid', className)}>
     <span className={cn('block h-full rounded-full', percent > 0 && 'min-w-[3px]', TONES[tone])} style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />

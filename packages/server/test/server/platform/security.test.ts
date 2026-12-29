@@ -192,11 +192,12 @@ test('bot face updates require ownership, non-admin /api/me cannot change team t
 
   assert.equal((await app.inject({ method: 'PUT', url: '/api/bots/ag_secpriv1/face', headers: USE, payload: { png: 'AA==' } })).statusCode, 403)
 
-  await settings.setTimeZone('UTC')
   await app.inject({ method: 'GET', url: '/api/me', headers: { ...MEM, 'openhut-time-zone': 'America/New_York' } })
-  assert.equal(settings.timeZone(), 'UTC')
+  assert.equal(settings.timeZoneSet(), false)
   await app.inject({ method: 'GET', url: '/api/me', headers: { ...OWN, 'openhut-time-zone': 'America/New_York' } })
   assert.equal(settings.timeZone(), 'America/New_York')
+  await app.inject({ method: 'GET', url: '/api/me', headers: { ...OWN, 'openhut-time-zone': 'Asia/Amman' } })
+  assert.equal(settings.timeZone(), 'America/New_York', 'an admin somewhere else doesn’t move everyone’s routines')
 
   const asMember = (await app.inject({ method: 'GET', url: '/api/members', headers: MEM })).json().data as { id: string; twoFactor?: boolean }[]
   assert.equal(asMember.find((person) => person.id === 'usr_secown1')?.twoFactor, undefined)

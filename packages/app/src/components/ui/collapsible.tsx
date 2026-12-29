@@ -1,8 +1,22 @@
 import { Collapsible as CollapsiblePrimitive } from '@base-ui/react/collapsible'
 import { cn } from '@/lib/utils'
 
-export function Collapsible(props: CollapsiblePrimitive.Root.Props) {
-  return <CollapsiblePrimitive.Root data-slot="collapsible" {...props} />
+const OPENING_MS = 250
+
+export function Collapsible({ className, onOpenChange, ...props }: CollapsiblePrimitive.Root.Props) {
+  return <CollapsiblePrimitive.Root data-slot="collapsible" className={cn('scroll-mt-14 scroll-mb-12', className as string)} {...props}
+    onOpenChange={(open, details) => { onOpenChange?.(open, details); if (open) reveal(details.event.target) }} />
+}
+
+// Scrolls along as the panel grows, so what opens at the bottom of a page is never out of sight.
+function reveal(trigger: EventTarget | null) {
+  const opened = trigger instanceof Element && trigger.closest('[data-slot=collapsible]')
+  const until = performance.now() + OPENING_MS
+  const follow = () => {
+    if (opened) opened.scrollIntoView({ block: 'nearest' })
+    if (performance.now() < until) requestAnimationFrame(follow)
+  }
+  requestAnimationFrame(follow)
 }
 
 export function CollapsibleTrigger(props: CollapsiblePrimitive.Trigger.Props) {

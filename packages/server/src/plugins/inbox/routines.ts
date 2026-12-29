@@ -79,19 +79,20 @@ export const routineService = {
     if (at && at.getTime() < now.getTime() - 60_000) throw new HttpError(400, 'That time has passed. Pick a time in the future.')
     const endless = !!old?.cron && !old.until && !!input.cron
     const until = input.cron && !endless ? untilOf({ value: input.until, now }) : null
-    const nextRunAt = at ?? nextOf({ cron: checkedCron(input.cron ?? ''), after: now })
-    const fields = { name, plan, at, cron: input.cron ?? null, until, next_run_at: nextRunAt }
+    const zone = old && input.cron === old.cron ? old.zone : null
+    const nextRunAt = at ?? nextOf({ cron: checkedCron(input.cron ?? ''), zone, after: now })
+    const fields = { name, plan, at, cron: input.cron ?? null, zone, until, next_run_at: nextRunAt }
     const row = old
       ? await db.updateTable('routine').set({ ...fields, failures: 0 }).where('id', '=', old.id).where('agent_id', '=', botId).returningAll().executeTakeFirstOrThrow()
       : await db.insertInto('routine').values({ id: newId('rt'), agent_id: botId, ...fields, origin: mainOrigin(botId), created_by: turn?.personId ?? null }).returningAll().executeTakeFirstOrThrow()
     changed({ name: old ? 'routine.updated' : 'routine.scheduled', botId, routineId: row.id, properties: { cron: row.cron, at: at?.toISOString() } })
-    return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${settings.timeZone()})` : ''}. Each run reports in your chat. Use post_message only for destinations in the plan.${endless ? ' No end date, as the owner set it.' : ''}${row.cron && !endless ? ` It stops ${shortTime(new Date(row.until ?? now))} unless the owner turns on No end date at ${publicAddress()}/bots/${encodeURIComponent(botId)}/routines/${row.id}.` : ''}`
+    return `${old ? 'Changed' : 'Scheduled'} ${row.id}, next ${nextRunAt ? shortTime(nextRunAt) : 'never'}${row.cron ? ` (its cron runs in ${zone ?? settings.timeZone()})` : ''}. Each run reports in your chat. Use post_message only for destinations in the plan.${endless ? ' No end date, as the owner set it.' : ''}${row.cron && !endless ? ` It stops ${shortTime(new Date(row.until ?? now))} unless the owner turns on No end date at ${publicAddress()}/bots/${encodeURIComponent(botId)}/routines/${row.id}.` : ''}`
   },
 
   async listForBot({ botId }: { botId: string }): Promise<string> {
     const rows = await db.selectFrom('routine').selectAll().where('agent_id', '=', botId).orderBy('created_at').execute()
     if (!rows.length) return 'No routines.'
-    return [`Times are in ${settings.timeZone()}.`, ...rows.map((row) => `${row.id} ${row.name} · ${row.cron ?? 'once'} · ${row.next_run_at ? `next ${shortTime(new Date(row.next_run_at))}` : stoppedOf(row) ?? 'running now'}`)].join('\n')
+    return [`Times are in ${settings.timeZone()}.`, ...rows.map((row) => `${row.id} ${row.name} · ${row.cron ?? 'once'}${row.zone ? ` (cron in ${row.zone})` : ''} · ${row.next_run_at ? `next ${shortTime(new Date(row.next_run_at))}` : stoppedOf(row) ?? 'running now'}`)].join('\n')
   },
 
   async cancel({ botId, id, reason }: { botId: string; id: string; reason: string }): Promise<string> {
@@ -119,12 +120,14 @@ export const routineService = {
 
   async retime(): Promise<void> {
     const now = new Date()
-    const rows = await db.selectFrom('routine').select(['id', 'cron']).where('cron', 'is not', null).where('next_run_at', 'is not', null).execute()
-    for (const row of rows) await db.updateTable('routine').set({ next_run_at: nextOf({ cron: row.cron ?? '', after: now }) }).where('id', '=', row.id).execute()
+    const rows = await db.selectFrom('routine').select(['id', 'cron', 'zone']).where('cron', 'is not', null).where('next_run_at', 'is not', null).execute()
+    for (const row of rows) await db.updateTable('routine').set({ next_run_at: nextOf({ cron: row.cron ?? '', zone: row.zone, after: now }) }).where('id', '=', row.id).execute()
   },
 
   setTimeZone: async (zone: string): Promise<void> => {
-    if (zone === settings.timeZone() || !validZone(zone)) return
+    if (settings.timeZoneSet() && zone === settings.timeZone() || !validZone(zone)) return
+    // Until the team has a time zone, bots write schedules in the server's. Those keep running at the times people know.
+    if (!settings.timeZoneSet() && zone !== settings.timeZone()) await db.updateTable('routine').set({ zone: settings.timeZone() }).where('cron', 'is not', null).execute()
     await settings.setTimeZone(zone)
     await routineService.retime()
   },
@@ -190,7 +193,7 @@ async function fire({ row, now, early = false }: { row: RoutineRow; now: Date; e
       const advance = row.cron
         ? tx.updateTable('routine').where(unchanged).set({
           run_status: null, run_text: null, run_at: now, failures: 0,
-          next_run_at: early ? row.next_run_at : nextOf({ cron: row.cron, after: now }),
+          next_run_at: early ? row.next_run_at : nextOf({ cron: row.cron, zone: row.zone, after: now }),
         }).returning('id')
         : tx.deleteFrom('routine').where(unchanged).returning('id')
       return !!await advance.executeTakeFirst()
@@ -223,7 +226,7 @@ async function routineOf(row: RoutineRow): Promise<Routine> {
     : (await mainTurns.routineRuns(row)).at(-1)
   return {
     id: row.id, object: 'routine', agentId: row.agent_id, name: row.name, plan: row.plan,
-    at: iso(row.at), cron: row.cron, until: iso(row.until),
+    at: iso(row.at), cron: row.cron, zone: row.zone ?? settings.timeZone(), until: iso(row.until),
     nextRunAt: iso(row.next_run_at), stopped: stoppedOf(row),
     last: last ? { at: last.at, status: last.status, text: last.text } : null,
     createdAt: new Date(row.created_at).toISOString(),
@@ -257,8 +260,8 @@ function checkedCron(cron: string): string {
   return cron
 }
 
-function nextOf({ cron, after }: { cron: string; after: Date }): Date | null {
-  return new Cron(cron, { timezone: settings.timeZone(), paused: true }).nextRun(after)
+function nextOf({ cron, zone, after }: { cron: string; zone: string | null; after: Date }): Date | null {
+  return new Cron(cron, { timezone: zone ?? settings.timeZone(), paused: true }).nextRun(after)
 }
 
 function untilOf({ value, now, most = new Date(now.getTime() + MAX_DAYS * DAY_MS) }: { value: string | undefined; now: Date; most?: Date | null }): Date {

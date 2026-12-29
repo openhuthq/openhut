@@ -7,7 +7,7 @@ import { createServer } from 'vite'
 
 test('mounting Archive chat under a still pointer waits for movement, while keyboard focus and archiving work immediately', async () => {
   const root = new URL('../../../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent' })
   try {
     const { ArchiveChat } = await vite.ssrLoadModule('/src/features/threads/components/composer.tsx')
     const seen: boolean[] = []

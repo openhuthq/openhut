@@ -99,6 +99,7 @@ export const settings = {
   update: (): string | undefined => rows.get('update') || undefined,
   setUpdate: (record: string) => write('update', record),
   timeZone: (): string => rows.get('time_zone') || Intl.DateTimeFormat().resolvedOptions().timeZone,
+  timeZoneSet: (): boolean => !!rows.get('time_zone'),
   setTimeZone: (zone: string) => write('time_zone', zone),
   access: (): string | undefined => rows.get('access'),
   signIns: (): Record<string, number> => z.safeParse(z.record(z.string(), z.number()), JSON.parse(rows.get('sign_ins') ?? '{}')).data ?? {},

@@ -8,7 +8,7 @@ test('short phone entry screens scroll the title and fields together, keeping Ba
   const root = new URL('../../../', import.meta.url).pathname
   const vite = await createServer({
     root, configFile: false, resolve: { alias: { '@': root + 'src' } },
-    server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent',
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent',
     plugins: [{ name: 'phone', load(id) {
       if (id.endsWith('/lib/native.ts')) return 'export const isPhone = () => false; export function shown() {}'
       if (id.endsWith('/lib/media.ts')) return 'export const PHONE = "phone"; export function useMedia(query) { return query === PHONE }'

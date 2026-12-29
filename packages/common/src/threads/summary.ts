@@ -26,9 +26,10 @@ export function summaryOf(work: Work, room = Infinity): string {
   return clauses.length > 1 && line.length > room ? `${clauses[0]} and ${after(1)} more` : line
 }
 
+// A step that failed and was followed by one that worked is how bots find their way, not trouble for the reader.
 export function troubleOf(work: Work) {
-  const count = (status: ToolCall['status']) => work.calls.filter((call) => call.status === status).length
-  return { failed: count('failed'), blocked: count('blocked') }
+  const last = work.calls.slice(work.calls.map((call) => call.status).lastIndexOf('done') + 1)
+  return { failed: last.filter((call) => call.status === 'failed').length, blocked: work.calls.filter((call) => call.status === 'blocked').length }
 }
 
 export function durationOf(ms: number): string {

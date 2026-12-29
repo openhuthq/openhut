@@ -9,7 +9,7 @@ test('one line under a message: Working only while something runs, Details where
   const root = new URL('../../../../', import.meta.url).pathname
   const vite = await createServer({
     root, configFile: false, resolve: { alias: { '@': root + 'src' } },
-    server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent',
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent',
   })
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
   try {

@@ -114,5 +114,6 @@ export const UpdateInstallSettings = z.object({
   githubFooter: z.optional(z.boolean()),
   website: z.optional(z.string().check(z.trim(), z.maxLength(300))),
   name: z.optional(z.string().check(z.trim(), z.maxLength(80))),
+  timeZone: z.optional(z.string().check(z.maxLength(60))),
 })
 export type UpdateInstallSettings = z.infer<typeof UpdateInstallSettings>

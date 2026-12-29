@@ -211,7 +211,7 @@ export function progressLine({ work, done }: { work: Work; done: boolean }): str
   if (!summary) return ''
   const { failed } = troubleOf(work)
   const mark = !done ? '⏳' : work.error === undefined ? '✓' : '✕'
-  return `-# ${mark} ${summary} · ${durationOf(work.ms)}${failed ? ` · ${failed} failed` : ''}`
+  return `-# ${mark} ${summary} · ${durationOf(work.ms)}${done && failed ? ` · ${failed} failed` : ''}`
 }
 
 export const chatState = (botId: string) => createPostgresState({ client: store.kind === 'postgres' ? store.pool : { query, end: async () => undefined } as unknown as pg.Pool, keyPrefix: botId, logger: quiet })

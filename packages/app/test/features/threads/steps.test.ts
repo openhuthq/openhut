@@ -60,6 +60,7 @@ test('failed and blocked calls are counted apart and left out of the sentence; a
   const work = { calls: [call('Listed projects in DigitalOcean'), call('Listed droplets in DigitalOcean', { status: 'blocked', label: 'List droplets in DigitalOcean', error: 'Set to Never in DigitalOcean.' }), call('Queried Postgres', { status: 'failed', error: 'connect ETIMEDOUT' })], ms: 0 }
   assert.equal(summaryOf(work), 'Listed projects in DigitalOcean')
   assert.deepEqual(troubleOf(work), { failed: 1, blocked: 1 })
+  assert.equal(troubleOf({ ...work, calls: [...work.calls, call('Listed regions in DigitalOcean')] }).failed, 0)
   const tried = { calls: [call('Queried Postgres', { status: 'failed', error: 'connect ETIMEDOUT' })], ms: 0 }
   assert.equal(summaryOf(tried), 'Tried to query Postgres')
 })

@@ -8,7 +8,7 @@ import { createServer } from 'vite'
 test('a card with the bot\'s own choices has no Decline beside them, except in the Inbox where nothing else puts it away', async () => {
   const root = new URL('../../', import.meta.url).pathname
   Object.assign(globalThis, { matchMedia: () => ({ matches: false }) })
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent' })
   const client = new QueryClient()
   try {
     const { AskActions } = await vite.ssrLoadModule('/src/components/ask-actions.tsx')

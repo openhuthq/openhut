@@ -8,7 +8,7 @@ import { createServer } from 'vite'
 
 test('publishing again after a failure follows its progress only once the server has taken it', async (t) => {
   const root = new URL('../../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent' })
   const client = new QueryClient()
   try {
     const { publishing } = await vite.ssrLoadModule('/src/app/layout/team-apps.tsx')
@@ -44,7 +44,7 @@ test('publishing again after a failure follows its progress only once the server
 
 test('a picked bot shows at once, and goes back with the server’s reason when it says no', async (t) => {
   const root = new URL('../../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent' })
   try {
     const { assigning } = await vite.ssrLoadModule('/src/db/team-apps.ts')
     const { client } = await vite.ssrLoadModule('/src/db/client.ts')
@@ -75,7 +75,7 @@ test('a picked bot shows at once, and goes back with the server’s reason when 
 
 test('deleting uses the confirmed revision and only removes the app after success', async (t) => {
   const root = new URL('../../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent' })
   try {
     const { deletingApp } = await vite.ssrLoadModule('/src/db/team-apps.ts')
     const { client } = await vite.ssrLoadModule('/src/db/client.ts')
@@ -106,7 +106,7 @@ test('deleting uses the confirmed revision and only removes the app after succes
 
 test('code a person pushed says how many files and who pushed them', async () => {
   const root = new URL('../../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent' })
   try {
     const { Code } = await vite.ssrLoadModule('/src/app/layout/team-apps.tsx')
     const code = { remote: null, note: null, files: 12, pushed: null }
@@ -119,7 +119,7 @@ test('code a person pushed says how many files and who pushed them', async () =>
 
 test('changing the address keeps the reviewed host and viewers, and unpublishing ignores the edit', async (t) => {
   const root = new URL('../../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
+  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': `${root}src` } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent' })
   const client = new QueryClient()
   try {
     const { publishing } = await vite.ssrLoadModule('/src/app/layout/team-apps.tsx')

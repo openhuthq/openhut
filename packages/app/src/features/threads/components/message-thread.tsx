@@ -64,7 +64,7 @@ function Label({ bot, message, late, turned, askers, indent }: Labels & { indent
     late && shownTitle(late.title),
     asked && `asked by ${nameOf(asked)}`,
     id && (routine ? routine.name : 'Routine'),
-    routine?.cron && scheduleOf(routine.cron),
+    routine?.cron && scheduleOf({ cron: routine.cron, zone: routine.zone }),
     !late && askers.length > 0 && `Answer to ${namesLine(askers.map(nameOf))}`,
   ].filter(Boolean).join(' · ')
   return words && <span title={words} className={cn('truncate text-xs text-mute', indent && 'pl-[38px]')}>{words}</span>

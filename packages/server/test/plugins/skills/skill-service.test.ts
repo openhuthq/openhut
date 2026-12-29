@@ -36,7 +36,12 @@ const write = mock.method(agentd, 'write', async ({ path, body }: { path: string
 signIn({ email: 'skillowner@example.com' })
 await refresh()
 
-test('skills a bot learned come first; names and descriptions come from the front matter or the folder', async () => {
+test('skills found on the computer reach the list and tell open screens once; learned ones come first, named by the front matter or the folder', async () => {
+  const heard: string[] = []
+  listen(({ name }) => { heard.push(name) })
+  await skillService.sync('ag_skilltst')
+  await skillService.sync('ag_skilltst')
+  assert.deepEqual(heard.filter((name) => name.startsWith('skill.')), ['skill.updated'])
   const skills = await skillService.list({ actor: member, botId: 'ag_skilltst' })
   assert.deepEqual(skills.map(({ id, name, description, builtIn, body }) => ({ id, name, description, builtIn, body })), [
     { id: 'ag_skilltst~late-invoices', name: 'late-invoices', description: 'Chase late invoices.', builtIn: false, body: null },

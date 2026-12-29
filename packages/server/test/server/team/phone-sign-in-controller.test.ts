@@ -7,6 +7,7 @@ import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { publicAddress } from '../../../src/server/platform/address.ts'
 import { sha } from '../../../src/server/platform/secrets.ts'
 import { phoneController, phoneSignInController } from '../../../src/server/team/phone-sign-in-controller.ts'
+import { deviceOf } from '../../../src/server/team/phone-sign-in-service.ts'
 import { meController } from '../../../src/server/team/team-controller.ts'
 
 await migrate()
@@ -59,6 +60,7 @@ test('signed-in phones are listed with their device, and signing one out ends it
   const phones = (await app.inject({ url: '/api/sessions', headers: OWNER })).json<{ data: { id: string; device: string }[] }>().data
   assert.ok(phones.length >= 2)
   assert.equal(phones[0]?.device, 'iPhone')
+  assert.deepEqual(['OpenHut/12 CFNetwork/3860.100.1 Darwin/25.0.0', 'okhttp/4.12.0', undefined].map(deviceOf), ['iPhone', 'Android phone', 'Phone'])
   const removed = await app.inject({ method: 'DELETE', url: `/api/sessions/${phones[0]?.id}`, headers: OWNER })
   assert.equal(removed.statusCode, 200)
   assert.equal((await app.inject({ url: '/api/me', headers: { cookie } })).statusCode, 401)

@@ -13,7 +13,7 @@ test('only the bot\'s own chat has a message box', async () => {
   const root = new URL('../../../../', import.meta.url).pathname
   const vite = await createServer({
     root, configFile: false, resolve: { alias: { '@': root + 'src' } },
-    server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent',
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent',
   })
   const { client } = await vite.ssrLoadModule('/src/db/client.ts')
   try {
