@@ -326,7 +326,7 @@ function Publish({ app, picked, setPicked, onClose, onRead, reconnect }: { app: 
       </div>}
       <Foot>
         {current && app.host && <Button size="block" className="w-auto flex-1" variant="secondary" href={'https://' + app.host} target="_blank" rel="noopener noreferrer">Open app</Button>}
-        {!current && !draftOpen && <Button size="block" className="w-auto flex-1" variant="secondary" onClick={() => { onClose(); navigate(draftPath) }}>Open draft</Button>}
+        {!current && !draftOpen && <Button size="block" className="w-auto flex-1" variant="secondary" onClick={() => navigate(draftPath, true)}>Open draft</Button>}
         {!app.host && <Button size="block" className="w-auto flex-[2]" onClick={reconnect}>Connect Cloudflare</Button>}
         {app.host && error === CHANGED && <Button size="block" className="w-auto flex-[2]" onClick={() => void client.resetQueries({ queryKey: ['team-app', app.id] })}>Load latest</Button>}
         {app.host && error !== CHANGED && <Button size="block" className="w-auto flex-[2]" variant="default" disabled={!viewers.length || viewers.length > 50 || sending || !addressed} onClick={publish}>{moving ? 'Change address' : submit}</Button>}

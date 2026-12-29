@@ -25,6 +25,7 @@ import { HERE } from '../team/home.ts'
 import { newId } from '../platform/secrets.ts'
 import type { Caller } from '../team/identity.ts'
 import { plugins } from '../../core/plugins.ts'
+import { asks as allAsks } from '../../core/asks.ts'
 import { sleep } from '../bots/sleep.ts'
 import { turnWork, workFeed } from './work.ts'
 import { liveThreads, type LiveTurnHandle } from './live.ts'
@@ -101,7 +102,7 @@ removal.on(async (botId) => {
 })
 
 listen(({ name, target }) => {
-  if (target?.type === 'ask') void waitingChanged(target.id)
+  if (target?.type === 'ask') void threadService.waitingChanged(target.id)
   if (name === 'inbox.delivered' && typeof target?.agentId === 'string') emit({ name: 'thread.updated', target: { type: 'thread', id: target.agentId, agentId: target.agentId } })
 })
 
@@ -265,6 +266,12 @@ export const threadService = {
       .where((eb) => eb.not(eb.exists(eb.selectFrom('ask').select('ask.id').where('ask.status', '=', 'open').where('ask.about', 'in', [job.id, root])))).returning('id').executeTakeFirst()
     if (settled) emit({ name: 'thread.updated', target: { type: 'thread', id: job.id, agentId: botId } })
     return root
+  },
+
+  async waitingChanged(askId: string): Promise<void> {
+    const ask = await db.selectFrom('ask').select(['agent_id', 'origin']).where('id', '=', askId).executeTakeFirst().catch(() => undefined)
+    const id = ask && await threadService.threadOfOrigin({ botId: ask.agent_id, origin: JSON.parse(ask.origin) as { platform: string; chat_id: string } }).catch(() => undefined)
+    if (ask && id) emit({ name: 'thread.updated', target: { type: 'thread', id, agentId: ask.agent_id } })
   },
 
   isAsked: async (jobId: string): Promise<boolean> => (await waitingOn()).asks.has(jobId),
@@ -1387,18 +1394,13 @@ async function chatOf(id: string): Promise<Chat> {
   return { id, agent: bot, row }
 }
 
-async function waitingChanged(askId: string): Promise<void> {
-  const ask = await db.selectFrom('ask').select(['agent_id', 'origin']).where('id', '=', askId).executeTakeFirst().catch(() => undefined)
-  const id = ask && await threadService.threadOfOrigin({ botId: ask.agent_id, origin: JSON.parse(ask.origin) as { platform: string; chat_id: string } }).catch(() => undefined)
-  if (ask && id) emit({ name: 'thread.updated', target: { type: 'thread', id, agentId: ask.agent_id } })
-}
-
 async function waitingOn({ includeSnoozed = true } = {}): Promise<Waiting> {
-  const [asked, hooks] = await Promise.all([
-    db.selectFrom('ask').select(['agent_id', 'origin', 'kind', 'input', 'member_id', 'about']).where('status', '=', 'open')
+  const [open, hooks] = await Promise.all([
+    db.selectFrom('ask').select(['id', 'agent_id', 'origin', 'kind', 'input', 'member_id', 'about']).where('status', '=', 'open')
       .$if(!includeSnoozed, query => query.where(eb => eb.or([eb('snoozed_until', 'is', null), eb('snoozed_until', '<=', new Date())]))).execute(),
     db.selectFrom('webhook').select(['id', 'last_at']).execute(),
   ])
+  const asked = includeSnoozed ? open : open.filter((ask) => !allAsks.answering(ask.id))
   const kinds = Object.fromEntries(plugins().flatMap((plugin) => Object.entries(plugin.asks ?? {})))
   const asks: Waiting['asks'] = new Map()
   const abouts = asked.flatMap((ask) => ask.about ?? [])

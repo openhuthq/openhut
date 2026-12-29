@@ -116,8 +116,15 @@ export const asks = {
   },
 
   approve({ actor, id, answer }: { actor: Caller; id: string; answer?: unknown }): Promise<Ask> {
-    return oneAtATime({ id, work: () => approving({ actor, id, answer }) })
+    const changed = () => void threadService.waitingChanged(id)
+    return oneAtATime({ id, work: () => approving({ actor, id, answer, onStart: changed }) }).catch((error: unknown) => {
+      changed()
+      throw error
+    })
   },
+
+  // Publishing an app takes a while after the person pressed the button. Nobody is waited for then.
+  answering: (id: string): boolean => answering.has(id),
 
   async typedYes({ actor, threadId, body }: { actor: Caller; threadId: string; body: SendChat }): Promise<boolean> {
     const { message, typedAfter, replyTo, trigger } = body
@@ -209,7 +216,7 @@ export const asks = {
   },
 
   async waitingBots({ actor }: { actor: Caller }): Promise<Set<string>> {
-    return new Set((await answerable({ actor })).map((row) => row.agent_id))
+    return new Set((await answerable({ actor })).filter((row) => !answering.has(row.id)).map((row) => row.agent_id))
   },
 
   async inChat({ botId, threadId = botId, wakeId = null, since }: { botId: string; threadId?: string; wakeId?: string | null; since: Date }): Promise<string[]> {
@@ -388,7 +395,7 @@ function checked({ kind, input, description, origin }: { kind: string; input: un
   return { said: said.data, from: from.data, parsed: parsed.data }
 }
 
-async function approving({ actor, id, answer }: { actor: Caller; id: string; answer?: unknown }): Promise<Ask> {
+async function approving({ actor, id, answer, onStart }: { actor: Caller; id: string; answer?: unknown; onStart: () => void }): Promise<Ask> {
   const row = await owned({ actor, id })
   if (row.status !== 'open') return askOf(row)
   const kind = kinds()[row.kind]
@@ -399,6 +406,7 @@ async function approving({ actor, id, answer }: { actor: Caller; id: string; ans
   const edits = given?.data ? pick({ from: given.data, keys: Object.keys(kind.input.shape) }) : {}
   const final = { ...input, ...edits }
   const title = await Promise.resolve().then(() => kind.title({ botId: row.agent_id, input: final, applied: true })).catch(() => row.title)
+  onStart()
   const note = await kind.run({ actor, ask: { ...askFor(row), input: final }, answer: given?.data })
   const set = kind.replies ? { member_id: actor.id, note: note || null, reply: `${actor.email} answered "${title}":\n\n${note || ''}` } : { reply: `Approved and done: ${title}.${note ? ` ${note}` : ''}` }
   return answered({ actor, row, status: 'done', set: { input: JSON.stringify(final), title, ...set } })

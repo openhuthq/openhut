@@ -5,6 +5,7 @@ import { agentd } from '../../../src/computers/runtime.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { refresh, signIn } from '../../server/bots/signed-in.ts'
 import { LEARNED_LIMIT, skillService } from '../../../src/plugins/skills/skill-service.ts'
+import { listen } from '../../../src/server/platform/events.ts'
 import { addPeople } from '../../server/people.ts'
 
 await migrate()
@@ -94,7 +95,10 @@ test('someone who can\'t see a bot can\'t list or open its skills', async () => 
 })
 
 test('a bot saves its own skill and reads it back by name or path; another bot can\'t read it', async () => {
+  const told: string[] = []
+  listen(({ name, target }) => { told.push(`${name} ${target?.id}`) })
   assert.equal(await skillService.learn({ botId: 'ag_skilltst', path: 'ops/deploys', body: '---\nname: deploys\n---\nShip it\n' }), 'ops/deploys')
+  assert.deepEqual(told.filter((each) => each.startsWith('skill.')), ['skill.updated ag_skilltst~ops~deploys'], 'an open Skills page shows it at once')
   assert.equal(files['ops/deploys'], '---\nname: deploys\n---\nShip it\n')
   assert.equal(await skillService.read({ botId: 'ag_skilltst', name: 'deploys' }), '---\nname: deploys\n---\nShip it\n')
   assert.equal(await skillService.read({ botId: 'ag_skilltst', name: 'ops/deploys' }), '---\nname: deploys\n---\nShip it\n')

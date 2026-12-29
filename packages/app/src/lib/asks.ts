@@ -14,8 +14,9 @@ export function mayAnswer({ bot, ask }: { bot: Pick<Bot, 'canEdit'>; ask: Pick<A
   return ask.yours ?? (bot.canEdit || ask.anyone)
 }
 
-export function waitingFor({ bot, ask, nameOf }: { bot: Pick<Bot, 'name' | 'owner'>; ask: Pick<Ask, 'anyone'>; nameOf: (email: string) => string }): string {
+export function waitingFor({ bot, ask, nameOf }: { bot: Pick<Bot, 'name' | 'owner' | 'canEdit'>; ask: Pick<Ask, 'anyone'>; nameOf: (email: string) => string }): string {
   if (ask.anyone) return 'Waiting for the person who was asked'
+  if (bot.canEdit) return 'Waiting for an admin'
   return `Waiting for ${bot.owner ? nameOf(bot.owner) : `${bot.name}’s owner`}`
 }
 

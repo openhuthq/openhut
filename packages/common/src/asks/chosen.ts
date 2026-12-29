@@ -6,7 +6,7 @@ const DRAFT = '{draft}'
 export function chosenIn({ actions = [], note }: { actions?: Choice[]; note?: string | null }): string | undefined {
   return actions.find(({ reply }) => {
     const [start = ''] = reply.split(DRAFT)
-    return reply === note || (start !== reply && !!start.trim() && note?.startsWith(start))
+    return reply === note || note?.startsWith(`${reply}\n\n`) || (start !== reply && !!start.trim() && note?.startsWith(start))
   })?.label
 }
 

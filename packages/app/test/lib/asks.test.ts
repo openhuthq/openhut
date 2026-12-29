@@ -53,6 +53,6 @@ test('the server says who may answer a question, and the bot decides only when i
   assert.equal(may(true, false), true)
   assert.equal(may(false, true), false)
   assert.deepEqual([may(undefined, true), may(undefined, false), may(undefined, false, true)], [true, false, true])
-  const waiting = (owner: string | null, anyone = false) => waitingFor({ bot: { name: 'Ops', owner }, ask: { anyone }, nameOf: () => 'Maya' })
-  assert.deepEqual([waiting('maya@acme.example'), waiting(null), waiting(null, true)], ['Waiting for Maya', 'Waiting for Ops’s owner', 'Waiting for the person who was asked'])
+  const waiting = (owner: string | null, anyone = false, canEdit = false) => waitingFor({ bot: { name: 'Ops', owner, canEdit }, ask: { anyone }, nameOf: () => 'Maya' })
+  assert.deepEqual([waiting('maya@acme.example'), waiting(null), waiting(null, true), waiting('maya@acme.example', false, true)], ['Waiting for Maya', 'Waiting for Ops’s owner', 'Waiting for the person who was asked', 'Waiting for an admin'])
 })

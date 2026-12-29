@@ -6,6 +6,7 @@ test('an answered card names the button that was pressed, and a typed answer nam
   const actions = [{ label: 'Send both', reply: 'Send both now.' }, { label: 'Send', reply: 'Send this: {draft}' }, { label: 'Use this', reply: '{draft}' }]
   assert.equal(chosenIn({ actions, note: 'Send both now.' }), 'Send both')
   assert.equal(chosenIn({ actions, note: 'Send this: Hi Nora' }), 'Send')
+  assert.equal(chosenIn({ actions, note: 'Send both now.\n\nHi Nora, edited' }), 'Send both', 'sent with the draft they edited')
   assert.equal(chosenIn({ actions, note: 'Only the first one' }), undefined)
   assert.equal(chosenIn({ actions, note: null }), undefined)
   assert.equal(chosenIn({ note: 'Send both now.' }), undefined, 'not a card')

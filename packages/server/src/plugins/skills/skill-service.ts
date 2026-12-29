@@ -45,8 +45,7 @@ export const skillService = {
   async delete({ actor, id }: { actor: Caller; id: string }): Promise<{ id: string; object: 'skill'; deleted: true }> {
     const skill = await skillService.get({ actor, id })
     await editable({ actor, botId: skill.agentId })
-    await skillService.forget({ botId: skill.agentId, path: skill.path })
-    emit({ name: 'skill.deleted', actor, target: { type: 'skill', id, agentId: skill.agentId } })
+    await skillService.forget({ botId: skill.agentId, path: skill.path, actor })
     return { id, object: 'skill', deleted: true }
   },
 
@@ -59,15 +58,17 @@ export const skillService = {
     if (twin) throw new HttpError(400, `You already have a skill like this, ${twin.path}. Update that one instead of saving a new one.`, { param: 'path' })
     if (!row && learned.length >= LEARNED_LIMIT) throw new HttpError(400, `You already keep ${LEARNED_LIMIT} skills, the most allowed. Update one of them, or delete one with delete_skill first:\n${learned.join('\n')}`, { param: 'path' })
     await save({ botId, path, body })
+    emit({ name: 'skill.updated', target: { type: 'skill', id: idOf({ botId, path }), agentId: botId } })
     return path
   },
 
-  async forget({ botId, path }: { botId: string; path: string }): Promise<void> {
+  async forget({ botId, path, actor }: { botId: string; path: string; actor?: Caller }): Promise<void> {
     const row = await rowOf({ botId, path })
     if (!row) throw new HttpError(404, MISSING)
     if (row.built_in) throw new HttpError(400, 'Built-in skills come with OpenHut and can\'t be deleted. Only skills the bot learned can.')
     await bot.content.remove(botId, [{ kind: 'skill', name: path }])
     await db.deleteFrom('agent_skill').where('agent_id', '=', botId).where('path', '=', path).execute()
+    emit({ name: 'skill.deleted', actor, target: { type: 'skill', id: idOf({ botId, path }), agentId: botId } })
   },
 
   async learned(botId: string): Promise<string[]> {
@@ -138,6 +139,8 @@ const rowsOf = (botId: string): Promise<Row[]> => db.selectFrom('agent_skill').s
 const rowOf = ({ botId, path }: { botId: string; path: string }): Promise<Row | undefined> =>
   db.selectFrom('agent_skill').select(['agent_id', 'path', 'body', 'built_in', 'edited']).where('agent_id', '=', botId).where('path', '=', path).executeTakeFirst()
 
+const idOf = ({ botId, path }: { botId: string; path: string }): string => `${botId}${SEPARATOR}${path.replaceAll('/', SEPARATOR)}`
+
 function unchanged({ body, head }: { body: string; head: string }): boolean {
   return Buffer.byteLength(body) < HEAD_BYTES ? body === head : body.startsWith(head.slice(0, -4))
 }
@@ -157,7 +160,7 @@ function partsOf(id: string): { agentId: string; path: string } {
 function skillOf({ row, body }: { row: Row; body: string | null }): Skill {
   const folder = row.path.split('/').at(-1) ?? row.path
   return {
-    id: `${row.agent_id}${SEPARATOR}${row.path.replaceAll('/', SEPARATOR)}`, object: 'skill', agentId: row.agent_id, path: row.path,
+    id: idOf({ botId: row.agent_id, path: row.path }), object: 'skill', agentId: row.agent_id, path: row.path,
     name: fieldOf({ head: row.body, field: 'name' }) || folder, description: fieldOf({ head: row.body, field: 'description' }), builtIn: row.built_in, body,
   }
 }

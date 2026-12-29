@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Deleted, List } from '@openhut/common/api.ts'
 import { Skill } from '@openhut/common/bots/skill.ts'
-import { bots } from '@/db/bots'
 import { defineStore } from '@/db/store'
 import { request } from '@/lib/api-client'
 import { skillKey } from '@/lib/query-keys'
@@ -19,7 +18,7 @@ const skills = defineStore<Skill>({
 })
 
 export function useSkills(botId: string) {
-  return skills.use(botId, { refetchInterval: (query) => !query.state.data?.length && bots.read()?.find((bot) => bot.id === botId)?.status === 'running' ? 3_000 : false })
+  return skills.use(botId)
 }
 
 export function useSkill({ skillId, botId }: { skillId: string; botId: string }) {

@@ -16,7 +16,7 @@ Object.assign(globalThis, {
   dispatchEvent: () => true,
 })
 
-const { leave, navigate, open } = await import('../../src/lib/router.ts')
+const { leave, navigate, open, openOver } = await import('../../src/lib/router.ts')
 
 test('closing a connection reached from Settings › Connections goes back to that page, search and all, not to the Connections root', () => {
   navigate('/settings')
@@ -56,4 +56,18 @@ test('opening and closing a window over a chat keeps the app the chat is about',
   assert.equal(location.search, '?app=art_1&open=skills%3Ask_1')
   open()
   assert.equal(location.search, '?app=art_1')
+})
+
+test('the browser’s Back closes a window opened over a page, and closing it leaves nothing behind', () => {
+  entries.splice(0, entries.length, { path: '/inbox', state: null }, { path: '/bots/ag_1', state: { from: '/inbox' } })
+  at = 1
+  openOver('templates')
+  open('templates:ops')
+  history.back()
+  assert.equal(location.pathname + location.search, '/bots/ag_1')
+  openOver('templates')
+  open()
+  assert.equal(at, 1)
+  leave('/')
+  assert.equal(location.pathname, '/inbox')
 })

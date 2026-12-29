@@ -81,6 +81,23 @@ test('a rename waits for approval, the owner edits it, and the decision goes bac
   assert.equal((await asks.approve({ actor: owner, id, answer: { name: 'Other' } })).title, 'Renamed to Ops Bot', 'approving an answered ask returns it as it is')
 })
 
+test('nobody is waited for while an approved ask runs, and it waits again if that fails', async (t) => {
+  const waits = async () => {
+    const thread = (await threadService.list({ actor: owner, agentId: 'ag_chgagent' })).find((each) => each.id === 'ag_chgagent')
+    return [thread?.waiting ?? false, (await asks.waitingBots({ actor: owner })).has('ag_chgagent')]
+  }
+  const id = idIn(await asks.create({ botId: 'ag_chgagent', kind: 'update_self', input: { name: 'Slow' }, description: 'Clearer name.', origin: { platform: 'api_server', chat_id: 'ag_chgagent' } }))
+  assert.deepEqual(await waits(), [true, true])
+  let fail = (_error: Error): void => undefined
+  t.mock.method(botService, 'update', () => new Promise((_resolve, reject) => { fail = reject }))
+  const done = asks.approve({ actor: owner, id }).catch((error: Error) => error.message)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  assert.deepEqual(await waits(), [false, false])
+  fail(new Error('It broke'))
+  assert.equal(await done, 'It broke')
+  assert.deepEqual(await waits(), [true, true])
+})
+
 test('one ask reads alone, with whether the caller may answer it', async () => {
   const id = idIn(await asks.create({ botId: 'ag_chgagent', kind: 'update_self', input: { name: 'Ops' }, description: 'Clearer name.', origin: app }))
   const one = await asks.view({ actor: owner, id })

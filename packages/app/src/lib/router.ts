@@ -44,10 +44,19 @@ export function useOpen() {
 }
 
 export function open(name?: string) {
+  const to = withOpen(name)
+  if (!name && location.search.includes('open=') && (history.state as { from?: unknown } | null)?.from === to) history.back()
+  else navigate(to, true)
+}
+
+// The browser's Back closes a window opened this way instead of leaving the page under it.
+export const openOver = (name: string) => navigate(withOpen(name))
+
+function withOpen(name?: string): string {
   const path = withoutBase(location.pathname)
   const app = new URLSearchParams(location.search).get('app')
   const query = new URLSearchParams({ ...app && { app }, ...name && { open: name } }).toString()
-  navigate(query ? `${path}?${query}` : path, true)
+  return query ? `${path}?${query}` : path
 }
 
 export function Redirect({ to }: { to: string }) {
