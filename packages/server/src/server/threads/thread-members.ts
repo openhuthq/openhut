@@ -21,7 +21,6 @@ export const threadMembers = {
   async mark({ threadId, email, seen }: { threadId: string; email: string; seen: Date }): Promise<void> {
     await db.insertInto('thread_member').values({ thread_id: threadId, email, seen_at: seen })
       .onConflict((conflict) => conflict.columns(['thread_id', 'email']).doUpdateSet({ seen_at: seen })).execute()
-    emit({ name: 'thread.updated', target: { type: 'thread', id: threadId } })
   },
 
   async of(email: string): Promise<Map<string, MemberRow>> {

@@ -157,7 +157,7 @@ export function sameOrigin(req: FastifyRequest): boolean {
 
 liveThreads.watch(boardSoon)
 
-listen(({ name, target }: AppEvent) => {
+listen(({ name, actor, target }: AppEvent) => {
   if (target?.type === 'agent' || target?.type === 'ask' || target?.type === 'grant' || target?.type === 'thread') boardSoon()
   if (!target || !PUSHED.has(target.type) || !followers.size) return
   const event: LiveEvent = { object: 'event', type: name, data: { object: target.type, id: target.id } }
@@ -165,6 +165,7 @@ listen(({ name, target }: AppEvent) => {
   const botId = target.type === 'agent' ? target.id : typeof target.agentId === 'string' ? target.agentId : undefined
   for (const [socket, follower] of followers) {
     if (follower.org !== org) continue
+    if (name === 'thread.seen' && follower.caller.id !== actor?.id) continue
     if (!mayHear({ follower, type: target.type, botId })) continue
     send({ socket, event })
   }

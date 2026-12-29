@@ -8,7 +8,8 @@ function read(key: string): string {
   try { return drafts.get(key) ?? localStorage.getItem(DRAFT + key) ?? '' } catch { return drafts.get(key) ?? '' }
 }
 
-function write({ key, text }: { key: string; text: string }) {
+function write({ key, text: typed }: { key: string; text: string }) {
+  const text = typed.trim() && typed
   if (text) drafts.set(key, text)
   else drafts.delete(key)
   try { if (text) localStorage.setItem(DRAFT + key, text); else localStorage.removeItem(DRAFT + key) } catch { return }

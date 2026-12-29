@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils'
 import { poseOf } from '@/lib/face'
 import { useBotsLive, type LiveBotBoard } from '@/db/presence'
 import { accessOf, isPinned, activityOrder } from '@/app/layout/sidebar-order'
+import { loadWhenQuiet } from '@/app/preload'
 import { SidebarAccess, AccessDetails, accessIcons } from '@/app/layout/sidebar-access'
 import { OrganizationsMenu } from '@/app/layout/organizations'
 import { useSignOut } from '@/features/auth'
@@ -104,6 +105,8 @@ function useCalmOrder(target: Contact[], box: HTMLElement | null) {
   return [...target].sort((a, b) => (at.get(a.agent.id) ?? Infinity) - (at.get(b.agent.id) ?? Infinity))
 }
 
+const LIKELY = 6
+
 export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry, retrying }: {
   retry?: () => void
   retrying?: boolean
@@ -120,6 +123,8 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
   const pins = ordered.filter(isPinned)
   const loose = ordered.filter((contact) => !isPinned(contact))
   useLayoutEffect(() => { shortcuts.current = ordered.map(({ href }) => href) })
+  const listed = ordered.length > 0
+  useEffect(() => listed ? loadWhenQuiet(shortcuts.current.slice(0, LIKELY)) : undefined, [listed, shortcuts])
   const warning = retry && <div role="alert" className="shrink-0 px-7 py-2 text-caption text-mute phone:px-4">{stale} <Button variant="link" disabled={retrying} onClick={retry}>{retrying ? 'Trying…' : 'Try again'}</Button></div>
   const phone = useMedia(PHONE)
   useScrollMemory({ key: 'sidebar', element: edges.box })

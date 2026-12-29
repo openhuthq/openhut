@@ -121,6 +121,8 @@ export function followEvents(): void {
         const event = z.safeParse(LiveEvent, message).data
         if (!event) return
         if (event.type === 'beat') return channel.send('beat')
+        // Opening a chat changes only the person's own unread mark, so its messages aren't loaded again.
+        if (event.type === 'thread.seen') return void threads.refresh(event.data.id)
         if (event.type !== 'hello') return change(event.data)
         void client.invalidateQueries({ predicate: ({ queryKey, state }) => queryKey[0] !== 'connect-command' && (follow.heard || state.status === 'error') })
         follow.heard = true

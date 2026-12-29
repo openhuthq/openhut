@@ -5,8 +5,8 @@ import { draftOf, filesOf, keepDraft, keepFiles, keepPicked, pickedOf, startDraf
 test('what you typed stays with its chat, and goes when you clear it', () => {
   keepDraft({ threadId: 'ops', text: 'Make it blue' })
   assert.deepEqual(['ops', 'sales'].map(draftOf), ['Make it blue', ''])
-  keepDraft({ threadId: 'ops', text: '' })
-  assert.equal(draftOf('ops'), '')
+  keepDraft({ threadId: 'ops', text: '\n\n' })
+  assert.equal(draftOf('ops'), '', 'empty lines are not a draft')
 })
 
 test('a suggestion goes under what you typed, and takes the place of the last one you left alone', () => {

@@ -13,7 +13,7 @@ import { LoadError } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueryClient } from '@tanstack/react-query'
 import { BOT_DIALOGS, botPath, artifactPath, goneBotPath, THREAD_PREFIX, threadRoute, type BotDialog } from '@/config/paths'
-import { fromOtherPage, hasParentEntry } from '@/app/routes'
+import { fromOtherPage, hasParentEntry, routeOf } from '@/app/routes'
 import { useLast, usePresence } from '@/lib/motion'
 import { useBot, useBots } from '@/db/bots'
 import { useAppForPage } from '@/db/team-apps'
@@ -22,7 +22,7 @@ import { RequestError } from '@/lib/api-client'
 import { BOTS_KEY } from '@/lib/query-keys'
 import { PHONE, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
-import { navigate, open, Redirect, useOpen, useSearch } from '@/lib/router'
+import { navigate, open, Redirect, useOpen, usePath, useSearch } from '@/lib/router'
 import { ArtifactCardLink, ArtifactName, ArtifactPane, NotesMarkdown } from '@/features/artifacts'
 import { ChannelDialog, CustomizeDialog, DoesDialog, NewBotDialog, SetupDialog, SyncFace } from '@/features/bots'
 import { BrowserFloat, COMPUTER_PANE, ComputerDot, ComputerEmpty, ComputerPane, ComputerView } from '@/features/computer'
@@ -66,7 +66,9 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const phone = useMedia(PHONE)
   const narrow = useMedia('(max-width: 900px)')
   const back = usePhoneBack()
-  const overlay = useOpen()
+  const opening = useOpen()
+  // Settings opens over this page and has windows of its own.
+  const overlay = routeOf(usePath()).page === 'bot' ? opening : null
   const [opened = '', linkedDetail] = (overlay ?? '').split(':')
   const linked = BOT_DIALOGS.find((each) => each === opened)
   const [row, setRow] = useState<HTMLDivElement | null>(null)

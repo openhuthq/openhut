@@ -69,6 +69,19 @@ test('a follower hears hello, then only what changed: the object and its id, nev
   ws.terminate()
 })
 
+test('opening a chat tells only the person who opened it', async () => {
+  const heard: Record<string, { type: string }[]> = { mia: [], owner: [] }
+  const follow = (who: string, headers: Record<string, string>) => app.injectWS('/api/events', { headers }, { onInit: (socket) => socket.on('message', (data) => events(heard[who], data)) })
+  const [mia, owner] = [await follow('mia', MIA), await follow('owner', KEY)]
+  await until(() => heard.mia.length === 1 && heard.owner.length === 1)
+  await app.inject({ method: 'PATCH', url: '/api/threads/ag_liveteam', headers: MIA, payload: { seen: true } })
+  emit({ name: 'thread.updated', target: { type: 'thread', id: 'th_after' } })
+  await until(() => heard.mia.length === 3 && heard.owner.length === 2)
+  assert.deepEqual([heard.mia[1].type, heard.owner[1].type], ['thread.seen', 'thread.updated'])
+  mia.terminate()
+  owner.terminate()
+})
+
 test('a listener that throws doesn\'t stop the others or fail the write that emitted', async () => {
   listen(() => { throw new Error('broken listener') })
   const lines: { type: string }[] = []

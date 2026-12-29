@@ -353,6 +353,7 @@ export const threadService = {
   async seen({ actor, id }: { actor: Caller; id: string }): Promise<Thread> {
     await botService.requireVisible({ actor, id: await threadService.botIdOf(id) })
     await threadMembers.mark({ threadId: id, email: actor.email, seen: new Date() })
+    emit({ name: 'thread.seen', actor, target: { type: 'thread', id } })
     const row = await db.updateTable('thread').set({ progress_state: 'done', waiting_on: null, progress_at: new Date() }).where('id', '=', id).where('progress_state', '=', 'needs_you')
       .where('id', 'in', db.selectFrom('delegation').select('thread_id').where('coder', 'is not', null)).returning('agent_id').executeTakeFirst()
     if (row) emit({ name: 'thread.updated', target: { type: 'thread', id, agentId: row.agent_id } })
