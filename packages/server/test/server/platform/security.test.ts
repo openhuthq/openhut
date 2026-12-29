@@ -130,7 +130,7 @@ test('every core and plugin controller registers routes with valid config.securi
     }
     assert.deepEqual(await get('/api/bots/ag_secpriv1/face'), { object: 'agent_face', agentId: 'ag_secpriv1', sha256: null })
     assert.equal((await get('/api/github-app')).object, 'github_app')
-    assert.deepEqual(await get('/api/team-apps'), { base: null, apps: [] })
+    assert.deepEqual((await get('/api/team-apps')).apps, [])
     assert.deepEqual(await get('/api/artifacts?agent=ag_secpriv1'), [])
     const expired = await app.inject({ url: '/api/chat-identities/unknown' })
     assert.equal(expired.statusCode, 302)

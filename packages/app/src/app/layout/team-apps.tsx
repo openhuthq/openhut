@@ -129,6 +129,7 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
       <CloudflareSetup
         id={id}
         base={list.data?.base}
+        tokenPage={list.data?.tokenPage}
         ticket={query.get('ticket')}
         canceled={query.get('canceled')}
         look={look}

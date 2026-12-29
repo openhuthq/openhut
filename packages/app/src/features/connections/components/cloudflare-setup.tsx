@@ -7,6 +7,7 @@ import { MENU_TICK } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Step } from '@/components/window'
+import { CloudflareToken } from './cloudflare-token'
 import { ConnectionSetup } from './connection-page'
 
 const offer = z.object({ design: z.boolean(), codes: z.boolean(), others: z.boolean() })
@@ -27,7 +28,8 @@ const unfinished = new Map([
 export function CloudflareSetup({
   id,
   base,
-  ticket,
+  tokenPage,
+  ticket: returned,
   canceled,
   look,
   onClose,
@@ -35,12 +37,15 @@ export function CloudflareSetup({
 }: {
   id: string
   base?: string | null
+  tokenPage?: string
   ticket: string | null
   canceled: string | null
   look: boolean
   onClose: () => void
   onReady: () => void
 }) {
+  const [ticket, hold] = useState(returned)
+  const [asking, ask] = useState(!base)
   const [picked, pick] = useState('')
   const [signIn, setSignIn] = useState(true)
   const [undone, setUndone] = useState(canceled)
@@ -65,7 +70,9 @@ export function CloudflareSetup({
   const label = adds?.design ? 'Team name and logo' + (adds.codes ? ', and sign-in by email code' : ' on the sign-in page') : 'Sign-in by email code'
   const page = useQuery({ ...signInPage, enabled: look && !left }).data?.offer
   const checking = !domains && !list.error
-  const none = domain ? `This account doesn’t have ${domain}. Sign in with the one that does.` : 'This account has no active domain. Sign in with another one, or add a domain in Cloudflare.'
+  const opening = tokenPage ? 'Changing…' : 'Opening Cloudflare…'
+  const again = tokenPage ? 'Use another token' : 'Sign in again'
+  const none = domain ? `This account doesn’t have ${domain}. ${again} from the one that does.` : `This account has no active domain. ${again}, or add a domain in Cloudflare.`
   const count = domains?.length === 1 ? '1 domain found' : domains?.length + ' domains found'
   const found = zone ? count : none
   const status = domains ? found : 'Your domains didn’t load.'
@@ -85,8 +92,8 @@ export function CloudflareSetup({
     else onReady()
   } })
   const goTo = (text: string, variant?: 'ghost' | 'secondary') => (
-    <Button variant={variant} disabled={connect.isPending || git.isFetching} focusableWhenDisabled onClick={() => start()}>
-      {connect.isPending && !connect.variables ? 'Opening Cloudflare…' : text}
+    <Button variant={variant} disabled={connect.isPending || git.isFetching} focusableWhenDisabled onClick={() => tokenPage && !look && !left ? ask(true) : start()}>
+      {connect.isPending && !connect.variables ? opening : text}
     </Button>
   )
   const cancel = <Button data-cancel variant="secondary" onClick={onClose}>Cancel</Button>
@@ -98,15 +105,16 @@ export function CloudflareSetup({
     safe: 'Bots never see your Cloudflare sign-in.',
     error: error && !(error instanceof RequestError) ? 'OpenHut didn’t answer. Check your connection and try again.' : error?.message,
   }
+  if (tokenPage && asking && !look && !left) return <CloudflareToken page={tokenPage} domain={domain} onClose={onClose} onTicket={(next) => { hold(next); ask(false) }} />
   if (ticket && !left) return (
     <ConnectionSetup
       {...sheet}
       title={domain ? 'Reconnect Cloudflare' : 'Choose where apps will live'}
       blurb="Every app gets its own address on your domain."
       foot={zone || checking ? <Fragment key="connect">
-        {goTo('Sign in again', 'ghost')}
+        {goTo(again, 'ghost')}
         <Button disabled={connect.isPending || !zone} focusableWhenDisabled={connect.isPending} onClick={() => start(zone?.id)}>{connect.variables && connect.isPending ? 'Connecting…' : 'Connect domain'}</Button>
-      </Fragment> : <Fragment key="again">{cancel}{goTo('Sign in again')}</Fragment>}
+      </Fragment> : <Fragment key="again">{cancel}{goTo(again)}</Fragment>}
     >
       <div className="grid gap-2 text-sm">
         <p role="status" data-autofocus tabIndex={-1} className="m-0 text-body outline-none">{checking ? 'Checking your domains…' : status}</p>
@@ -157,11 +165,11 @@ export function CloudflareSetup({
     </ConnectionSetup>
   )
   if (look && !canceled && page !== null) return (
-    <ConnectionSetup {...sheet} title="Your sign-in page" blurb="What people see before an app opens." foot={<>{cancel}{goTo('Continue to Cloudflare')}</>}>
+    <ConnectionSetup {...sheet} title="Your sign-in page" blurb="What people see before an app opens." foot={<>{cancel}{goTo(tokenPage ? 'Change the page' : 'Continue to Cloudflare')}</>}>
       <div data-autofocus tabIndex={-1} className="grid gap-3 text-sm text-body outline-none">
         {page?.design !== false && <p className="m-0"><span className="font-medium text-ink">Your team’s name and logo</span> replace the code name Cloudflare shows there now.</p>}
         {page?.codes && <p className="m-0"><span className="font-medium text-ink">A code sent by email</span> gets people in, with no Cloudflare account.</p>}
-        <p className="m-0 text-caption text-mute">This changes your whole Cloudflare account{page?.others ? ', including your other apps behind Cloudflare Access' : ''}. Cloudflare asks you to allow it.</p>
+        <p className="m-0 text-caption text-mute">This changes your whole Cloudflare account{page?.others ? ', including your other apps behind Cloudflare Access' : ''}.{!tokenPage && ' Cloudflare asks you to allow it.'}</p>
       </div>
     </ConnectionSetup>
   )
@@ -183,7 +191,7 @@ export function CloudflareSetup({
         {gitProblem ? <>
           <p role="status" className="m-0">{gitProblem}</p>
           <p className="m-0">You can still reconnect for hosting only. Your apps keep their addresses.</p>
-        </> : <p className="m-0">To reconnect, sign in to the Cloudflare account that has it. Your apps keep their addresses.</p>}
+        </> : <p className="m-0">To reconnect, {tokenPage ? 'create a new token in' : 'sign in to'} the Cloudflare account that has it. Your apps keep their addresses.</p>}
       </div>
     </ConnectionSetup>
   )

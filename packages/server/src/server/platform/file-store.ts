@@ -19,7 +19,10 @@ function checked(key: string): string {
 
 export function dbStore(db: Kysely<Database>): FileStore {
   let ready: Promise<unknown> | undefined
-  const table = () => (ready ??= sql`create table if not exists file_blob (key text primary key, body bytea not null)`.execute(db))
+  const table = () => (ready ??= sql`create table if not exists file_blob (key text primary key, body bytea not null)`.execute(db).catch((error) => {
+    ready = undefined
+    throw error
+  }))
   return {
     async put(key, body) {
       await table()

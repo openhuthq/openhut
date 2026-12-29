@@ -17,6 +17,9 @@ test('a suggestion goes under what you typed, and takes the place of the last on
   keepDraft({ threadId: 'growth', text: 'Every Monday at 9am, send signups' })
   startDraft({ threadId: 'growth', text: 'Learn how to ' })
   assert.equal(draftOf('growth'), 'Every Monday at 9am, send signups\nLearn how to ')
+  keepDraft({ threadId: 'support', text: 'Hi\nLearn how to ' })
+  startDraft({ threadId: 'support', text: 'Learn how to ' })
+  assert.equal(draftOf('support'), 'Hi\nLearn how to ', 'a suggestion kept from before a reload is not added again')
 })
 
 test('the message you picked to reply to is kept with its chat until it is sent or removed', () => {

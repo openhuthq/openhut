@@ -4,13 +4,14 @@ import { fitViewport } from '../../src/components/ui/fit-viewport.ts'
 
 test('a phone viewer uses the latest visible height once, including pan, rotation, zoom and dismissal', () => {
   let paint: (() => void) | undefined
-  const layout = Object.assign(new EventTarget(), { innerHeight: 796 })
+  const layout = Object.assign(new EventTarget(), { clientHeight: 796 })
   const visual = Object.assign(new EventTarget(), { height: 796, offsetTop: 0, scale: 1 })
   const style = { height: '', top: '', removeProperty(key: 'height' | 'top') { this[key] = '' } }
   let keyboard = false
   const element = { style, toggleAttribute: (_: string, on: boolean) => { keyboard = on }, removeAttribute: () => { keyboard = false } }
   Object.assign(globalThis, {
     window: layout,
+    document: { documentElement: layout },
     requestAnimationFrame(fn: () => void) { assert.equal(paint, undefined); paint = fn; return 1 },
     cancelAnimationFrame() { paint = undefined },
   })
@@ -35,11 +36,11 @@ test('a phone viewer uses the latest visible height once, including pan, rotatio
   assert.deepEqual(flush(), ['410px', '', true])
   resize(398, 12, 2)
   assert.deepEqual(flush(), ['', '', false])
-  layout.innerHeight = 330
+  layout.clientHeight = 330
   layout.dispatchEvent(new Event('resize'))
   resize(140, 400)
   assert.deepEqual(flush(), ['140px', '190px', true])
-  layout.innerHeight = 140
+  layout.clientHeight = 140
   layout.dispatchEvent(new Event('resize'))
   assert.deepEqual(flush(), ['', '', false])
   resize(80)

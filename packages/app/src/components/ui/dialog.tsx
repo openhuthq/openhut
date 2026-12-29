@@ -57,13 +57,14 @@ export function usePopup(size: DialogSize, className?: string, fitVisible = fals
         element.style.removeProperty('--kb')
         return
       }
-      const covered = Math.max(0, Math.round(innerHeight - viewport.height))
+      // On an iPhone innerHeight shrinks as the keyboard pans the page.
+      const covered = Math.max(0, Math.round(document.documentElement.clientHeight - viewport.height))
       element.toggleAttribute('data-keyboard', covered > 0)
       element.style.top = covered ? `${viewport.offsetTop}px` : ''
       if (covered) element.style.setProperty('--kb', `${covered}px`)
       else element.style.removeProperty('--kb')
       const field = document.activeElement
-      if (covered && field instanceof HTMLElement && element.contains(field) && field.matches('input, textarea')) {
+      if (field instanceof HTMLElement && element.contains(field) && field.matches('input, textarea')) {
         field.scrollIntoView({ block: 'nearest' })
       }
     }

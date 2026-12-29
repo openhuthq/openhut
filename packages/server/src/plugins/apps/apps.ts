@@ -15,7 +15,7 @@ import { orgScope } from '../../server/platform/org-scope.ts'
 import { newId, newToken, seal, unseal } from '../../server/platform/secrets.ts'
 import { settings } from '../../server/platform/settings.ts'
 import { artifactService } from '../artifacts/service.ts'
-import { exchange, gitRegistered, pendingGrant, signInRegistered, type Grant } from '../connections/cloudflare.ts'
+import { exchange, gitRegistered, holdGrant, pendingGrant, signInRegistered, tokenPage, type Grant } from '../connections/cloudflare.ts'
 import { asks } from '../../core/asks.ts'
 import { durable } from '../../core/durable.ts'
 import { APP_MB, cloudflare, cloudflareApi, refused, Rejected, signInPage, type AppFile, type Hosting, type Resources, type Team } from './cloudflare.ts'
@@ -48,6 +48,14 @@ async function teammates() {
     .where('member.removed_at', 'is', null)
     .execute()
   return new Map(rows.map(({ id, email, name }) => [id, { name: name || email, email }]))
+}
+
+export async function ownToken(actor: string, token: string) {
+  if (!/^[\w-]{30,200}$/.test(token)) throw new HttpError(400, 'Paste the whole token from Cloudflare.')
+  await cloudflareApi(token)('/zones?per_page=5').catch((error) => {
+    throw refused(error) ? new HttpError(400, 'Cloudflare didn’t accept this token. Copy it again, or create a new one.') : error
+  })
+  return { ticket: await holdGrant(actor, { token, expires: Number.MAX_SAFE_INTEGER }) }
 }
 
 export async function choices(actor: string, ticket: string) {
@@ -99,6 +107,8 @@ async function team(base?: string): Promise<Team> {
   const domain = base?.slice(base.indexOf('.') + 1)
   return { name: settings.teamName() ?? (org ? org.name : domain), website: settings.website() ?? (domain && 'https://' + domain), ours }
 }
+
+export const ownSignIn = async () => ({ left: await setSignIn(await provider()) })
 
 export async function setSignIn(grant?: Grant) {
   if (!grant) return 'none'
@@ -323,7 +333,7 @@ export async function listApps(actor: Caller) {
     })
     return { base: apps.length ? base : null, apps }
   }
-  return { base, apps: (await query.execute()).map(({ resources, lease, locked_until, ...app }) => shown({ ...app, deployment: deployment({ resources, release: app.release, lease, locked_until }) })) }
+  return { base, tokenPage: tokenPage(), apps: (await query.execute()).map(({ resources, lease, locked_until, ...app }) => shown({ ...app, deployment: deployment({ resources, release: app.release, lease, locked_until }) })) }
 }
 
 export async function review(id: string) {

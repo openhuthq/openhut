@@ -8,7 +8,7 @@ export function fitViewport(element: HTMLElement, viewport: VisualViewport) {
     // Leave zoom panning to the browser. At normal scale follow keyboard pans.
     const height = Math.round(viewport.height * viewport.scale)
     if (height <= 0) return
-    const covered = Math.max(0, window.innerHeight - height)
+    const covered = Math.max(0, document.documentElement.clientHeight - height)
     const top = viewport.scale === 1 ? Math.min(covered, Math.max(0, viewport.offsetTop)) : 0
     element.toggleAttribute('data-keyboard', covered > 0)
     element.style.height = covered ? `${height}px` : ''

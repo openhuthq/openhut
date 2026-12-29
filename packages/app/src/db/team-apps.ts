@@ -15,6 +15,7 @@ export const app = {
 }
 const directory = z.object({
   base: z.nullable(z.string()),
+  tokenPage: z.optional(z.string()),
   apps: z.array(z.object({ ...app, deployment: z.optional(z.enum(['domain', 'failed'])), release: z.optional(z.string()), artifact: z.optional(z.string()), slug: z.string(), icon: z.nullable(z.string()) })),
 })
 const assigned = z.object({ id: z.string(), bot: z.string() })

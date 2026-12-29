@@ -23,8 +23,8 @@ const starters = new Map<string, string>()
 
 export function startDraft({ threadId, text }: { threadId: string; text: string }) {
   const typed = read(threadId)
-  const last = starters.get(threadId)
-  const own = last && typed.endsWith(last) ? typed.slice(0, -last.length) : typed && `${typed}\n`
+  const last = starters.get(threadId) ?? text
+  const own = typed.endsWith(last) ? typed.slice(0, typed.length - last.length) : typed && `${typed}\n`
   starters.set(threadId, text)
   write({ key: threadId, text: own + text })
   dispatchEvent(new CustomEvent(STARTED, { detail: { threadId, text } }))

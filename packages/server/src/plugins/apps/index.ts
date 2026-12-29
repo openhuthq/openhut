@@ -5,9 +5,9 @@ import { ask } from '../../core/asks.ts'
 import { AskDescription, defineAsk, definePlugin, defineTool } from '../../core/plugin.ts'
 import { sitePath } from '../../server/platform/address.ts'
 import { defineController, securityAccess } from '../../server/platform/security-access.ts'
-import { finishHosting, startHosting } from '../connections/cloudflare.ts'
+import { finishHosting, startHosting, tokenPage } from '../connections/cloudflare.ts'
 import { isAdmin } from '../../server/team/identity.ts'
-import { APP_NAME, appTitle, assignBot, botApp, botApps, choices, connect, createApp, deleteApp, deployCommit, gitAccess, listApps, liveData, mayAskToPublish, publish, publishByHand, publishDraft, publishStatus, requestPublish, review, setAppKey, setSignIn, signInWays, startRenewal, summary, takeDown, useApp, writeKey } from './apps.ts'
+import { APP_NAME, appTitle, assignBot, botApp, botApps, choices, connect, createApp, deleteApp, deployCommit, gitAccess, listApps, liveData, mayAskToPublish, ownSignIn, ownToken, publish, publishByHand, publishDraft, publishStatus, requestPublish, review, setAppKey, setSignIn, signInWays, startRenewal, summary, takeDown, useApp, writeKey } from './apps.ts'
 
 const id = z.string().regex(/^app_[a-z0-9]{8}$/)
 const params = z.object({ id })
@@ -31,8 +31,9 @@ export const appsController = defineController(async (app) => {
   app.get('/', { config: member }, req => listApps(req.actor))
   app.post('/', { config: member, schema: { body: z.object({ name: z.string().trim().min(1).max(APP_NAME) }).strict() } }, (req) => createApp({ actor: req.actor, name: req.body.name }))
   app.post('/authorize', { config, schema: { body: z.object({ id: draft, signIn: z.boolean().default(false) }) } }, (req) =>
-    startHosting(req.actor.id, req.body.id, req.body.signIn),
+    req.body.signIn && tokenPage() ? ownSignIn() : startHosting(req.actor.id, req.body.id, req.body.signIn),
   )
+  app.post('/token', { config, schema: { body: z.object({ token: z.string().trim().max(1000) }).strict() } }, (req) => ownToken(req.actor.id, req.body.token))
   app.get(
     '/callback',
     { config, schema: { querystring: z.object({ state: z.string().max(100).regex(/^(?:org_[\w-]+\.)?host_[\w-]+$/), code: z.string().max(4096).optional() }) } },

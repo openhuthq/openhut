@@ -14,12 +14,17 @@ const gitScopes = 'artifacts.write artifacts.read'
 const botScopes = 'access-service-token.write'
 const signInScopes = 'access-org.write access-idp.write'
 const redirect = () => config.cloud ? broker.redirectUrl() : publicAddress() + '/api/team-apps/callback'
+// Public PKCE identifier registered for the hosted callback only.
+const ours = () => config.cloudflareClientId ?? (config.cloud === 'https://cloud.openhut.dev' ? '966d571d933d1da50f150a3a9fc47f1b' : undefined)
 const client = () => {
-  // Public PKCE identifier registered for the hosted callback only.
-  const id = config.cloudflareClientId ?? (config.cloud === 'https://cloud.openhut.dev' ? '966d571d933d1da50f150a3a9fc47f1b' : undefined)
-  if (!id) throw new HttpError(503, 'Cloudflare sign-in is unavailable on this OpenHut installation.')
+  const id = ours()
+  if (!id) throw new HttpError(503, 'Paste a Cloudflare token to connect.')
   return id
 }
+// Without a client, an admin makes a token. The two IDs are Access: Service Tokens Write and Artifacts Write, which have no short key.
+const edits = ['workers_scripts', 'd1', 'access', 'access_acct', 'a1c0fec57cf94af79479a6d827fa518c', 'f9e1ba803b8d4d52b4d4184825b07a28']
+const permissions = [...edits.map((key) => ({ key, type: 'edit' })), ...['zone', 'dns'].map((key) => ({ key, type: 'read' }))]
+export const tokenPage = () => ours() ? undefined : 'https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=' + encodeURIComponent(JSON.stringify(permissions)) + '&name=OpenHut'
 export type Grant = { token: string; refresh?: string; expires: number }
 
 export async function exchange(fields: Record<string, string>): Promise<Grant> {
@@ -60,6 +65,7 @@ async function hostingScopes() {
 }
 
 async function registered(scope: string) {
+  if (!ours()) return true
   const url = authorizeUrl({ state: newToken('host'), verifier: newToken('host'), scope })
   const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(5000) }).catch(() => undefined)
   if (!response || response.status >= 400) return
@@ -94,13 +100,16 @@ export async function finishHosting(actor: string, state: string, code?: string)
   if (!code) return { app, signIn }
   const exchanged = exchange({ grant_type: 'authorization_code', redirect_uri: redirect(), code, code_verifier: verifier })
   if (signIn) return { app, signIn, grant: await exchanged.catch(() => undefined) }
-  const grant = await exchanged
+  return { app, ticket: await holdGrant(actor, await exchanged) }
+}
+
+export async function holdGrant(actor: string, grant: Grant) {
   const ticket = newToken('zones')
   await db
     .insertInto('app_signin')
     .values({ id: ticket, actor, secret: seal(JSON.stringify(grant)), expires: new Date(Date.now() + 600000) })
     .execute()
-  return { app, ticket }
+  return ticket
 }
 
 export async function pendingGrant(actor: string, id: string): Promise<Grant> {
