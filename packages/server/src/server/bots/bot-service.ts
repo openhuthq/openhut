@@ -40,12 +40,12 @@ const STARTING_MS = 180_000
 const IMAGE_POLL_MS = 1_000
 let bootedAt = 0
 const PORT_TAKEN = 'Another program answers on this bot’s port, likely another OpenHut on this computer. Quit it, then stop and start this bot.'
-const DEFAULT_MODEL = 'claude:sonnet'
+const DEFAULT_MODEL = 'claude:opus'
 function connectedModel(): string | undefined {
   const picked = providerService.defaultModel()
   if (picked) return picked
   for (const { id, models } of providerService.list()) {
-    const model = models.find((item) => id === 'claude' && item.id === 'sonnet' && item.on) ?? models.find((item) => item.on)
+    const model = models.find((item) => id === 'claude' && item.id === 'opus' && item.on) ?? models.find((item) => item.on)
     if (model) return modelKey({ provider: id, model: model.id })
   }
 }
@@ -278,11 +278,6 @@ export function mayEdit({ facts, actor }: { facts: BotFacts; actor: Caller }): b
   return facts.owner === actor.email || isAdmin(actor)
 }
 
-function modelNameOf(key: string): string | null {
-  const split = splitModelKey(key)
-  return split ? providerService.catalog(split.provider).find((model) => model.id === split.model)?.name ?? null : null
-}
-
 export function placeOf(row: Pick<BotRow, 'shared'>): { personal: boolean } {
   return { personal: !row.shared }
 }
@@ -473,7 +468,7 @@ async function botOf({ facts, actor, states }: { facts: BotFacts; actor: Caller;
   const health = await healthOf({ row, state: states?.[facts.id] })
   const discordUserId = await discordUserOf(facts.id)
   return {
-    id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? defaultModel(), effort: row.effort, modelName: modelNameOf(control?.model ?? defaultModel()), wanted: 'running', asleep: !row?.awake, computer: await computerOf(row),
+    id: facts.id, object: 'agent', name: value.name, ownerId: facts.owner, ownerName: facts.owner, model: control?.model ?? defaultModel(), effort: row.effort, modelName: providerService.nameOf(control?.model ?? defaultModel()) ?? null, wanted: 'running', asleep: !row?.awake, computer: await computerOf(row),
     status: statusOf(states?.[facts.id]), health: health.health, healthDetail: health.detail, summary: value.summary ?? '', about: value.summary || jobOf({ instructions: value.instructions, name: value.name }), featured: value.featured, discordUserId, net: row.net,
     instructions: value.instructions, soul: value.soul, codeExecution: control?.codeExecution ?? true, browser: control?.browser ?? false, coders: control?.coders ?? [], face: value.face, canEdit: mayEdit({ facts, actor }),
     changedBy: null, shared: !facts.personal, people: facts.control?.people ?? [], sidebars: facts.control?.sidebars ?? [], inSidebar: inSidebar(accessOf(facts), actor.email), owner: facts.owner,

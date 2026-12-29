@@ -16,7 +16,7 @@ await addPeople(actor)
 const agents = () => db.selectFrom('agent').select(['name', 'model']).execute()
 
 test('a new install starts empty and a deleted bot stays deleted', async () => {
-  assert.equal(defaultModel(), 'claude:sonnet')
+  assert.equal(defaultModel(), 'claude:opus')
   await botService.boot()
   assert.deepEqual(await agents(), [])
   const bot = await botService.create({ actor, name: 'Ops' })
@@ -41,7 +41,7 @@ test('connecting a model completes Cloud setup without a bot and preserves later
   assert.equal(bot.model, 'codex:gpt-6.3-astra')
   await settings.setSeatToken('test')
   await botService.adoptPlan({})
-  assert.equal(defaultModel(), 'claude:sonnet')
+  assert.equal(defaultModel(), 'claude:opus')
   assert.deepEqual(await agents(), [{ name: 'Sales', model: bot.model }])
 })
 

@@ -4,7 +4,7 @@ import { Timestamp } from '../api.ts'
 export const AskStatus = z.enum(['open', 'done', 'declined', 'expired', 'undone'])
 export type AskStatus = z.infer<typeof AskStatus>
 
-export type AskKindName = 'use_claude_code' | 'use_codex' | 'use_gemini' | 'send_card' | 'call_tool' | 'add_connection' | 'add_secret' | 'add_app_key' | 'publish_app' | 'update_self' | 'move_routine' | 'add_webhook' | 'add_channel' | 'update_channel' | 'remove_channel'
+export type AskKindName = 'use_claude_code' | 'use_codex' | 'use_gemini' | 'send_card' | 'call_tool' | 'add_connection' | 'add_secret' | 'add_app_key' | 'publish_app' | 'update_self' | 'share_bot' | 'move_routine' | 'add_webhook' | 'add_channel' | 'update_channel' | 'remove_channel'
 
 export const SnoozeAsk = z.object({ snoozedUntil: z.nullable(Timestamp) })
 export type SnoozeAsk = z.infer<typeof SnoozeAsk>

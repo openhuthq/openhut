@@ -210,7 +210,7 @@ test('an open ask stays in its chat however many were answered after it', async 
 })
 
 test('a bot changes its own instructions at once, with no approval, no restart and no held wake; the owner can undo it and a member can\'t', async () => {
-  const start = await db.selectFrom('agent').select(['name', 'instructions', 'soul']).where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()
+  const start = await db.selectFrom('agent').select(['name', 'instructions', 'soul', 'model', 'effort']).where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()
   activity.started('ag_chgagent')
   const applies = agentd.applies.length
   const before = told.length
@@ -226,17 +226,17 @@ test('a bot changes its own instructions at once, with no approval, no restart a
   await settled()
   assert.equal(told.length, before, 'nothing to tell the bot: it made the change')
   const logged = await db.selectFrom('tool_call').select(['tool', 'reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
-  assert.deepEqual(logged, { tool: 'update_self', reason: 'Changed its own name, instructions or soul', approved_by: null })
+  assert.deepEqual(logged, { tool: 'update_self', reason: 'Changed its own settings', approved_by: null })
 
   await assert.rejects(asks.undo({ actor: { id: 'usr_chgmembr', email: 'member@example.com', role: 'member' }, id: change.id }), { status: 403 })
   const undone = await asks.undo({ actor: owner, id: change.id })
   assert.equal(undone.status, 'undone')
-  assert.deepEqual(await db.selectFrom('agent').select(['name', 'instructions', 'soul']).where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow(), start)
+  assert.deepEqual(await db.selectFrom('agent').select(['name', 'instructions', 'soul', 'model', 'effort']).where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow(), start)
   assert.equal((await asks.undo({ actor: owner, id: change.id })).status, 'undone', 'undoing twice is a no-op')
   await settled()
   assert.match(told.at(-1)?.text ?? '', /Your owner undid this: Changed its instructions\. It's back to how it was before\./)
   const undid = await db.selectFrom('tool_call').select(['reason', 'approved_by']).where('agent_id', '=', 'ag_chgagent').where('tool', '=', 'update_self').orderBy('id', 'desc').executeTakeFirstOrThrow()
-  assert.deepEqual(undid, { reason: 'Undid its own change of name, instructions or soul', approved_by: 'usr_chgowner' })
+  assert.deepEqual(undid, { reason: 'Undid its own change of settings', approved_by: 'usr_chgowner' })
   await assert.rejects(asks.undo({ actor: owner, id: idIn(await asks.create({ botId: 'ag_chgagent', kind: 'add_webhook', input: { name: 'No undo' }, description: 'Needed for the job', origin: app })) }), /can't be undone here/)
 })
 
@@ -248,6 +248,35 @@ test('a bot changes its own soul at once, and the owner can undo it', async () =
   const [change] = (await asks.list({ actor: owner, botId: 'ag_chgagent' })).filter((each) => each.kind === 'update_self' && each.title === 'Changed its soul')
   await asks.undo({ actor: owner, id: change.id })
   assert.equal((await db.selectFrom('agent').select('soul').where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()).soul, start)
+})
+
+test('a bot switches its own model by name, and the owner can undo it', async () => {
+  const row = () => db.selectFrom('agent').select(['model', 'effort']).where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()
+  const start = await row()
+  const said = textOf(await client.callTool({ name: 'self', arguments: { description: 'You asked for Haiku', model: 'haiku 5.5', effort: 'high', origin: app } }))
+  assert.match(said, /^Done: Switched to Haiku 5\.5 and set reasoning to High\./)
+  assert.deepEqual(await row(), { model: 'claude:haiku', effort: 'high' })
+  assert.match(textOf(await client.callTool({ name: 'self', arguments: { description: 'You asked for it', model: 'GPT Nine', origin: app } })), /No model called GPT Nine is on\. You can use: .*Haiku 5\.5/)
+  const change = (await asks.list({ actor: owner, botId: 'ag_chgagent' })).find((each) => each.title.startsWith('Switched to'))!
+  await asks.undo({ actor: owner, id: change.id })
+  assert.deepEqual(await row(), start)
+})
+
+test('who can use a bot changes only once its owner approves, and names must be on the team', async () => {
+  await addPeople({ id: 'usr_chgmayaa', email: 'maya@example.com', name: 'Maya Chen', role: 'member', removed_at: null })
+  const share = (who: unknown) => asks.create({ botId: 'ag_chgagent', kind: 'share_bot', input: { who }, description: 'You asked me to', origin: app })
+  const { name } = await db.selectFrom('agent').select('name').where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()
+  await assert.rejects(share(['Zed']), /Nobody on the team is called Zed/)
+  const people = await asks.get({ actor: owner, id: idIn(await share(['maya'])) })
+  assert.equal(people.title, `Let only Maya Chen use ${name}`)
+  assert.deepEqual((await botService.get({ actor: owner, id: 'ag_chgagent' })).people, [])
+  assert.equal((await asks.approve({ actor: owner, id: people.id })).title, `Only Maya Chen can use ${name}`)
+  assert.deepEqual((await botService.get({ actor: owner, id: 'ag_chgagent' })).people, ['maya@example.com'])
+  await asks.approve({ actor: owner, id: idIn(await share('team')) })
+  assert.equal((await botService.get({ actor: owner, id: 'ag_chgagent' })).shared, true)
+  await asks.approve({ actor: owner, id: idIn(await share('private')) })
+  const bot = await botService.get({ actor: owner, id: 'ag_chgagent' })
+  assert.deepEqual([bot.shared, bot.people], [false, []])
 })
 
 test('a grant made in the app reaches the bot at once without a restart, even while it is busy', async () => {

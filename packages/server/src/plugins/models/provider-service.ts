@@ -35,6 +35,11 @@ export const providerService = {
 
   catalog: (id: ProviderId): ProviderModel[] => catalogOf(id).models,
 
+  nameOf(key: string): string | undefined {
+    const split = splitModelKey(key)
+    return split && catalogOf(split.provider).models.find((model) => model.id === split.model)?.name
+  },
+
   requireUsable({ key, param }: { key: string; param: string }): void {
     const split = splitModelKey(key)
     if (!split) throw new HttpError(400, 'Use provider:model, like claude:sonnet.', { param })

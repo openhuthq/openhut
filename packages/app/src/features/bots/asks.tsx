@@ -7,6 +7,9 @@ import { Approve, RequestCard } from '@/components/request-card'
 import { changedLines, type AskIcon, type AskView, type DiffLine } from '@/lib/asks'
 import { useAnswer } from '@/db/asks'
 import { soulOf } from '@openhut/common/bots/soul.ts'
+import { Effort, EFFORT_NAMES, splitModelKey } from '@openhut/common/models/provider.ts'
+import { useProviders } from '@/db/models'
+import { find } from '@/lib/models'
 
 function Diff({ lines, unchanged }: { lines: DiffLine[]; unchanged: number }) {
   const preview = useRef<HTMLDivElement>(null)
@@ -40,10 +43,10 @@ function beforeOf(ask: Ask): { name?: string; instructions?: string; soul?: stri
   return before && typeof before === 'object' ? before as { name?: string; instructions?: string; soul?: string } : {}
 }
 
-function verbOf({ status, renamed, instructions, soul }: { status: Ask['status']; renamed: boolean; instructions: boolean; soul: boolean }): string {
+function verbOf({ status, renamed, instructions, soul, model, effort }: { status: Ask['status']; renamed: boolean; instructions: boolean; soul: boolean; model?: string; effort?: string }): string {
   const did = status === 'done' || status === 'undone'
-  const words = did ? ['renamed itself', 'updated its instructions', 'changed its soul'] : ['rename itself', 'update its instructions', 'change its soul']
-  const change = words.filter((_, index) => [renamed, instructions, soul][index]).join(' and ')
+  const words = did ? ['renamed itself', 'updated its instructions', 'changed its soul', `switched to ${model}`, `set its reasoning to ${effort}`] : ['rename itself', 'update its instructions', 'change its soul', `switch to ${model}`, `set its reasoning to ${effort}`]
+  const change = words.filter((_, index) => [renamed, instructions, soul, model, effort][index]).join(' and ')
   if (did) return change
   return `${status === 'open' ? 'wants' : 'wanted'} to ${change}`
 }
@@ -56,6 +59,10 @@ const SelfChange: AskView = ({ bot, ask }) => {
   const name = typeof ask.input.name === 'string' ? ask.input.name : undefined
   const instructions = typeof ask.input.instructions === 'string' ? ask.input.instructions : undefined
   const soul = typeof ask.input.soul === 'string' ? ask.input.soul : undefined
+  const effort = Effort.safeParse(ask.input.effort).data
+  const key = typeof ask.input.model === 'string' ? ask.input.model : undefined
+  const providers = useProviders({ enabled: !!key }).data
+  const model = key && (find({ providers, key }).model?.name ?? splitModelKey(key)?.model)
   const oldName = open ? bot.name : before.name
   const pick = (verb: 'approvals' | 'declines' | 'undos') => answer.mutate({ id: ask.id, verb, body: {} })
   const diffs = [
@@ -63,7 +70,7 @@ const SelfChange: AskView = ({ bot, ask }) => {
     ...soul === undefined ? [] : [changedLines({ before: soulOf(open ? bot.soul : before.soul), after: soulOf(soul) })],
   ].filter(({ removed, added }) => removed + added > 0)
   return <RequestCard bot={bot} change={ask}
-    title={<><b>{bot.name}</b> {verbOf({ status: ask.status, renamed: name !== undefined, instructions: instructions !== undefined, soul: soul !== undefined })}</>}
+    title={<><b>{bot.name}</b> {verbOf({ status: ask.status, renamed: name !== undefined, instructions: instructions !== undefined, soul: soul !== undefined, model, effort: effort && EFFORT_NAMES[effort] })}</>}
     error={answer.error?.message}
     outcome={ask.status === 'undone' ? 'Undone, back to how it was' : undefined}
     after={ask.status === 'done' && <>

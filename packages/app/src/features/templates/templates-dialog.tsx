@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils'
 import { CATEGORIES, fromTeam, inCategory, TEMPLATES, type Category, type Template } from '@/features/templates/catalog'
 import { useCreateFromTemplate, useRemoveTemplate, useTeamTemplates } from '@/features/templates/api'
 
-const BLANK = { title: 'Blank bot', note: 'Start from scratch and name it.' }
+const BLANK = { title: 'Blank bot', note: 'Name it, then tell it what to do.' }
 
 const shown = (template: Template) => ({ id: template.id, instructions: '', face: template.face })
 

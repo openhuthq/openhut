@@ -47,7 +47,7 @@ export function Welcome({ bot, children }: { bot: Bot; children?: ReactNode }) {
   return <div className="flex min-w-0 flex-col items-start gap-3"><Face bot={bot} size={40} />
     <div className="msg-t text-sm">
       <p>Hey! I’m {bot.name}.</p>
-      <p>{bot.about ? `My job: ${bot.about}` : 'Ask me anything, or tell me what my job is.'}</p>
+      <p>{bot.about ? `My job: ${bot.about}` : 'What should I do for you? Tell me here and I’ll set myself up.'}</p>
     </div>
     {children}
   </div>
