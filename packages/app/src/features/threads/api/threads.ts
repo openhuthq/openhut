@@ -75,7 +75,6 @@ export function useThumb({ botId, threadId, path, mediaType }: { botId: string; 
     queryFn: async () => URL.createObjectURL(new Blob([await requestBlob({ of: botId, path: `${threadPath(threadId)}/files?${new URLSearchParams({ path })}` })], { type: mediaType })),
     enabled: RASTER.includes(mediaType),
     staleTime: Infinity,
-    gcTime: Infinity,
     retry: false,
   })
 }

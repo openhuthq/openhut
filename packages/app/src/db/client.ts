@@ -4,6 +4,8 @@ import { BOT_KEY, BOTS_KEY, ME_KEY, SETUP_KEY, THREADS_KEY, VOICE_KEY } from '..
 export const client = new QueryClient({
   defaultOptions: {
     queries: {
+      // What was loaded stays, so a chat opens at once hours later. The default forgets it after 5 minutes.
+      gcTime: Infinity,
       refetchOnWindowFocus: false,
       retry: (failures, error) => failures < 2 && !('status' in error && typeof error.status === 'number' && error.status < 500),
     },

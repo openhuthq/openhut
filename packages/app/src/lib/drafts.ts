@@ -8,14 +8,17 @@ function read(key: string): string {
   try { return drafts.get(key) ?? localStorage.getItem(DRAFT + key) ?? '' } catch { return drafts.get(key) ?? '' }
 }
 
-function write({ key, text: typed }: { key: string; text: string }) {
-  const text = typed.trim() && typed
+function write({ key, text }: { key: string; text: string }) {
   if (text) drafts.set(key, text)
   else drafts.delete(key)
   try { if (text) localStorage.setItem(DRAFT + key, text); else localStorage.removeItem(DRAFT + key) } catch { return }
 }
 
-export const draftOf = (threadId: string): string => read(threadId)
+// Empty lines alone aren't a draft: they made a tall empty box with no placeholder.
+export function draftOf(threadId: string): string {
+  const text = read(threadId)
+  return text.trim() && text
+}
 
 // The chat may already be open under a window, so its composer reads the draft again. The phone app opens its own chat with it.
 export const STARTED = 'openhut:draft'
@@ -23,7 +26,7 @@ export const STARTED = 'openhut:draft'
 const starters = new Map<string, string>()
 
 export function startDraft({ threadId, text }: { threadId: string; text: string }) {
-  const typed = read(threadId)
+  const typed = draftOf(threadId)
   const last = starters.get(threadId) ?? text
   const own = typed.endsWith(last) ? typed.slice(0, typed.length - last.length) : typed && `${typed}\n`
   starters.set(threadId, text)

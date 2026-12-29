@@ -105,7 +105,7 @@ function useCalmOrder(target: Contact[], box: HTMLElement | null) {
   return [...target].sort((a, b) => (at.get(a.agent.id) ?? Infinity) - (at.get(b.agent.id) ?? Infinity))
 }
 
-const LIKELY = 6
+const LIKELY = 12
 
 export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry, retrying }: {
   retry?: () => void

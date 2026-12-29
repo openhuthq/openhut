@@ -38,7 +38,6 @@ export const threadQuery = ({ botId, threadId }: { botId: string; threadId: stri
     return { ...row, messages, tasks }
   },
   staleTime: Infinity,
-  gcTime: 6 * 3_600_000,
 })
 
 export function useThreads() {
