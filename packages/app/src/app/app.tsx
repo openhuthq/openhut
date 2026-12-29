@@ -15,8 +15,6 @@ import { ChatMarkdown } from '@/features/threads'
 
 const Welcome = lazyView(() => import('@/app/routes/welcome').then((module) => module.Welcome))
 const SettingsView = lazyRetry(() => import('@/app/routes/settings').then((module) => module.SettingsView))
-const PRELOAD_MS = 1500
-if (typeof window !== 'undefined') setTimeout(() => void import('@/app/routes/settings').catch(() => undefined), PRELOAD_MS)
 
 type Background = { path: string; route: ShellRoute }
 

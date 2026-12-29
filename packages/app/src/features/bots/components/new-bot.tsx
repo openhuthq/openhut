@@ -7,6 +7,8 @@ import { PhoneHeader } from '@/components/push-list'
 import { Dialog } from '@/components/ui/dialog'
 import { I } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
+import { Field } from '@/components/ui/field'
+import { Textarea } from '@/components/ui/textarea'
 import { Row, Rows } from '@/components/rows'
 import { ErrorNote } from '@/components/error-note'
 import { DialogCard } from '@/components/window'
@@ -65,10 +67,11 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
     if (event.target !== event.currentTarget) return
     const field = formValues(event)
     const name = field('name').trim()
-    if (model && name) createBot.mutate({ name, face: field('face'), model, effort, ...access })
+    const job = field('job').trim()
+    if (name) createBot.mutate({ name, face: field('face'), ...job && { instructions: `# ${name}\n\n${job}` }, ...model && { model }, effort, ...access })
   }}>
     <div className="hidden shrink-0 phone:block">
-      <PhoneHeader title="New bot" label="New bot" onClose={onClose} action={<Button type="submit" variant="action" disabled={createBot.isPending || !model}>{createBot.isPending ? 'Creating…' : 'Create'}</Button>} />
+      <PhoneHeader title="New bot" label="New bot" onClose={onClose} action={<Button type="submit" variant="action" disabled={createBot.isPending || !providers}>{createBot.isPending ? 'Creating…' : 'Create'}</Button>} />
     </div>
     <div className="contents phone:flex phone:min-h-0 phone:flex-1 phone:flex-col phone:items-center phone:gap-4 phone:overflow-y-auto phone:overscroll-contain phone:pb-4 phone:px-4 phone:[&>*]:shrink-0">
       <ModelSetup value={selection}><Steps step={setup} signing={signing} prepare={none && admin} onSigned={() => setSigning(false)} /></ModelSetup>
@@ -78,6 +81,9 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
           onChange={(event) => { setEditedName(event.currentTarget.value); checkName(event.currentTarget) }} autoFocus={!touch && !phone} autoComplete="off" spellCheck={false} enterKeyHint="go"
           className="h-auto w-full rounded-none border-0 bg-transparent p-0 text-center text-[22px]/[1.3] font-semibold shadow-none focus-visible:ring-0 text-ink outline-none placeholder:text-mute-2" />
       }}</FacePicker>
+      <Field label="What should it do?" strong className="self-stretch">
+        {(control) => <Textarea {...control} name="job" rows={3} maxLength={10_000} placeholder="Watch our competitors’ prices and tell me when one changes." />}
+      </Field>
       <div className="-mx-2.5 self-stretch phone:mx-0">
         <Rows>
           <Row icon={<I icon={AiMagicIcon} size={20} className="text-hue-violet" />} title="Model" wide>
@@ -88,7 +94,7 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
           </Row>
         </Rows>
       </div>
-      <Button type="submit" size="block" className="phone:hidden" disabled={createBot.isPending || !model}>{createBot.isPending ? 'Creating…' : 'Create bot'}</Button>
+      <Button type="submit" size="block" className="phone:hidden" disabled={createBot.isPending || !providers}>{createBot.isPending ? 'Creating…' : 'Create bot'}</Button>
       <ErrorNote message={createBot.error?.message} />
     </div>
   </form>

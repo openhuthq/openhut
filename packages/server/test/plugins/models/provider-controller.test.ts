@@ -37,7 +37,7 @@ test('a bad id, a short key and an empty body are 400s that name the field; no k
   const short = await server.inject({ method: 'PATCH', url: '/api/providers/openai', headers: auth, payload: { apiKey: 'abc' } })
   assert.equal(short.statusCode, 400)
   assert.equal(short.json().error.param, 'apiKey')
-  assert.match(short.json().error.message, /That does not look like a key\. Paste the whole thing\.$/)
+  assert.match(short.json().error.message, /That doesn’t look like a key\. Paste the whole thing\.$/)
   const huge = await server.inject({ method: 'PATCH', url: '/api/providers/openai', headers: auth, payload: { apiKey: 'k'.repeat(100_000) } })
   assert.deepEqual([huge.statusCode, huge.json().error.param], [400, 'apiKey'])
   assert.equal((await server.inject({ method: 'PATCH', url: '/api/providers/openai', headers: auth, payload: {} })).statusCode, 400)

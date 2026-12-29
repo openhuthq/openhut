@@ -258,8 +258,10 @@ export function useQuickConnect() {
     if (kind) authorize.mutate({ kind, name, tab })
   }
   const incomplete = authorize.isSuccess && !authorize.data?.connectionId
-  const error = authorize.error || create.error || incomplete ? 'Couldn’t confirm the connection. Check your connections and try again.' : undefined
-  return { direct, connect, pending: authorize.isPending || create.isPending, error }
+  const error = (authorize.error ?? create.error)?.message ?? (incomplete ? 'The sign-in didn’t finish. Try again.' : undefined)
+  const failed = create.error ? 'excalidraw' : authorize.variables?.kind
+  const noteOf = (item: Integration) => error && failed === item.name ? <span role="alert" className="text-fail">{error}</span> : item.short
+  return { direct, connect, noteOf, pending: authorize.isPending || create.isPending, error }
 }
 
 const QUICK = new Set(['posthog', 'linear', 'composio', 'github', 'excalidraw'])

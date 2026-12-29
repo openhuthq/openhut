@@ -91,16 +91,16 @@ function kindOf(name: string): string {
 type FileType = { icon: IconSvgElement; tone: string }
 
 const TYPES: Record<string, FileType> = {
-  pdf: { icon: Pdf02Icon, tone: 'text-[oklch(62%_.2_25)] bg-[color-mix(in_oklab,oklch(62%_.2_25)_18%,var(--canvas))]' },
-  doc: { icon: Doc02Icon, tone: 'text-[oklch(62%_.17_255)] bg-[color-mix(in_oklab,oklch(62%_.17_255)_18%,var(--canvas))]' },
-  sheet: { icon: Xls02Icon, tone: 'text-[oklch(62%_.16_150)] bg-[color-mix(in_oklab,oklch(62%_.16_150)_18%,var(--canvas))]' },
-  csv: { icon: Csv02Icon, tone: 'text-[oklch(62%_.16_150)] bg-[color-mix(in_oklab,oklch(62%_.16_150)_18%,var(--canvas))]' },
-  slides: { icon: Ppt01Icon, tone: 'text-[oklch(68%_.17_50)] bg-[color-mix(in_oklab,oklch(68%_.17_50)_18%,var(--canvas))]' },
-  archive: { icon: Zip02Icon, tone: 'text-[oklch(72%_.15_80)] bg-[color-mix(in_oklab,oklch(72%_.15_80)_18%,var(--canvas))]' },
-  code: { icon: SourceCodeIcon, tone: 'text-[oklch(62%_.18_295)] bg-[color-mix(in_oklab,oklch(62%_.18_295)_18%,var(--canvas))]' },
-  image: { icon: Image01Icon, tone: 'text-[oklch(65%_.19_350)] bg-[color-mix(in_oklab,oklch(65%_.19_350)_18%,var(--canvas))]' },
-  audio: { icon: MusicNote01Icon, tone: 'text-[oklch(65%_.13_200)] bg-[color-mix(in_oklab,oklch(65%_.13_200)_18%,var(--canvas))]' },
-  video: { icon: Video01Icon, tone: 'text-[oklch(60%_.19_320)] bg-[color-mix(in_oklab,oklch(60%_.19_320)_18%,var(--canvas))]' },
+  pdf: { icon: Pdf02Icon, tone: 'text-[oklch(62%_.2_25)]' },
+  doc: { icon: Doc02Icon, tone: 'text-[oklch(62%_.17_255)]' },
+  sheet: { icon: Xls02Icon, tone: 'text-[oklch(62%_.16_150)]' },
+  csv: { icon: Csv02Icon, tone: 'text-[oklch(62%_.16_150)]' },
+  slides: { icon: Ppt01Icon, tone: 'text-[oklch(68%_.17_50)]' },
+  archive: { icon: Zip02Icon, tone: 'text-[oklch(72%_.15_80)]' },
+  code: { icon: SourceCodeIcon, tone: 'text-[oklch(62%_.18_295)]' },
+  image: { icon: Image01Icon, tone: 'text-[oklch(65%_.19_350)]' },
+  audio: { icon: MusicNote01Icon, tone: 'text-[oklch(65%_.13_200)]' },
+  video: { icon: Video01Icon, tone: 'text-[oklch(60%_.19_320)]' },
   other: { icon: File01Icon, tone: 'text-mute bg-soft' },
 }
 
@@ -126,24 +126,24 @@ function typeOf(name: string): FileType {
 export function FileChip({ name, image, detail, busy, onOpen, onRemove, className }: { name: string; image: boolean; detail?: string; busy?: boolean; onOpen?: () => void; onRemove?: () => void; className?: string }) {
   const type = image && typeOf(name) === TYPES.other ? TYPES.image! : typeOf(name)
   const body = <>
-    <span className={cn('grid size-7 shrink-0 place-items-center rounded-md', type.tone)}>{busy ? <Spinner className="size-3.5" /> : <I icon={type.icon} size={16} />}</span>
+    <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg bg-soft', type.tone)}>{busy ? <Spinner className="size-3.5" /> : <I icon={type.icon} size={18} />}</span>
     <span className="flex min-w-0 flex-col gap-0.5 text-left leading-tight"><span className="truncate text-sm text-ink">{name}</span><span className="truncate text-xs text-mute">{detail ?? kindOf(name)}</span></span>
   </>
-  const card = cn('flex h-12 w-[280px] max-w-full items-center gap-2.5 rounded-lg border-[0.5px] border-hair bg-card px-3 font-sans font-normal', className)
+  const card = cn('flex h-14 w-[280px] max-w-full items-center gap-3 rounded-xl border border-hair bg-card px-3 font-sans font-normal', className)
   if (onOpen) return <Press className={cn(card, 'cursor-pointer justify-start hover:bg-hover')} title={`Open ${name}`} onClick={onOpen}>{body}</Press>
   return <span className={cn(card, 'group relative', onRemove && 'pr-8 phone:pr-12')} title={name}>{body}{onRemove && <Remove name={name} onRemove={onRemove} />}</span>
 }
 
 export function FileTile({ name, thumb, busy, onRemove }: { name: string; thumb: string; busy?: boolean; onRemove?: () => void }) {
-  return <span className="group relative size-12 shrink-0 overflow-hidden rounded-lg border-[0.5px] border-hair bg-soft" title={name}>
-    <img src={thumb} alt={name} className="size-full object-cover" />
-    {busy && <span className="absolute inset-0 grid place-items-center bg-black/25 text-white"><Spinner className="size-[18px]" /></span>}
-    {onRemove && <Remove name={name} onRemove={onRemove} />}
+  return <span className="group relative mt-2 mr-2 size-14 shrink-0" title={name}>
+    <img src={thumb} alt={name} className="size-full rounded-lg border border-hair bg-soft object-cover" />
+    {busy && <span className="absolute inset-0 grid place-items-center rounded-lg bg-black/25 text-white"><Spinner className="size-[18px]" /></span>}
+    {onRemove && <span className="absolute -top-3.5 -right-3.5 size-8 phone:-top-5 phone:-right-5 phone:size-12"><Remove name={name} onRemove={onRemove} /></span>}
   </span>
 }
 
 function Remove({ name, onRemove }: { name: string; onRemove: () => void }) {
-  return <Press className="absolute top-1.5 right-1.5 grid size-5 cursor-pointer place-items-center phone:top-0.5 phone:right-0.5 phone:size-11 focus-visible:brightness-75" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}><span className="grid size-5 place-items-center rounded-full bg-black/60 text-white"><I icon={Cancel01Icon} size={10} /></span></Press>
+  return <Press className="absolute top-1.5 right-1.5 grid size-5 cursor-pointer place-items-center phone:top-0.5 phone:right-0.5 phone:size-11 focus-visible:brightness-75" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}><span className="grid size-5 place-items-center rounded-full bg-ink text-card"><I icon={Cancel01Icon} size={10} /></span></Press>
 }
 
 export function fileDrop(onFiles?: (files: File[]) => void) {

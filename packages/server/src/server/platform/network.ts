@@ -42,12 +42,15 @@ export function guardedLookup(hostname: string, options: LookupOptions, callback
 }
 
 function refusal(ip: string): Error {
-  return new Error(`Refused address ${ip}: OpenHut never connects to this server, its bots or link-local addresses. Use the service's own address.`)
+  return new Error(`Refused address ${ip}: OpenHut never connects to this server, its bots or ${config.cloud ? 'private' : 'link-local'} addresses. Use the service's own address.`)
 }
 
 function blockList(): BlockList {
   const list = new BlockList()
   for (const [net, bits] of [['127.0.0.0', 8], ['0.0.0.0', 8], ['169.254.0.0', 16], [BOTS_RANGE, 16]] as const) list.addSubnet(net, bits, 'ipv4')
   for (const [net, bits] of [['::1', 128], ['::', 128], ['fe80::', 10]] as const) list.addSubnet(net, bits, 'ipv6')
+  if (!config.cloud) return list
+  for (const [net, bits] of [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['100.64.0.0', 10]] as const) list.addSubnet(net, bits, 'ipv4')
+  list.addSubnet('fc00::', 7, 'ipv6')
   return list
 }

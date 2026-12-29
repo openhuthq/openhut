@@ -55,9 +55,18 @@ test('a good key connects, lists only chat models, switches on the eight newest 
 test('a refused key is a 400 on apiKey and saves nothing', async () => {
   await assert.rejects(providerService.update({ actor, id: 'compatible', patch: { apiKey: 'sk-bad-key-12345' } }), /OpenAI-compatible couldn't list its models/)
   await assert.rejects(providerService.update({ actor, id: 'openrouter', patch: { apiKey: 'sk-bad-key-12345' } }), (err: unknown) => err instanceof Error && /OpenRouter refused that key/.test(err.message) && 'param' in err && err.param === 'apiKey')
+  hits.length = 0
+  await assert.rejects(providerService.update({ actor, id: 'openrouter', patch: { apiKey: 'sk-ant-api03-not-for-openrouter' } }), /That's a Claude API key\. Use one from openrouter\.ai\/keys, or choose Claude/)
+  assert.deepEqual(hits, [])
   assert.equal(providerService.get({ id: 'openrouter' }).connected, false)
   assert.equal(settings.providerKey('openrouter'), '')
   assert.equal(providerService.get({ id: 'compatible' }).connected, false)
+})
+
+test('an address nobody answers at is named as the problem', async () => {
+  const saved = settings.providerBaseUrl('compatible')
+  await assert.rejects(providerService.update({ actor, id: 'compatible', patch: { baseUrl: 'http://127.0.0.1:1/v1', apiKey: GOOD } }), (err: unknown) => err instanceof Error && /Nothing answered at that address/.test(err.message) && 'param' in err && err.param === 'baseUrl')
+  await settings.setProviderBaseUrl('compatible', saved)
 })
 
 test('OpenRouter: the key is checked first, image models are left out, names lose the lab prefix, prices are dollars per million tokens and only the hand-picked models start on', async () => {

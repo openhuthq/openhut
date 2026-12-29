@@ -5,5 +5,5 @@ export function appState(app: { version: number; live: number | null; slug?: str
   if (app.deployment === 'domain') return { url, update, status: 'Publishing', step: 'Waiting for the domain and sign-in' }
   if (app.deployment === 'failed') return { url, update, status: 'Publish failed', step: 'An admin can review and retry in Apps' }
   if (!app.version) return { url, update, status: 'Not deployed' }
-  return { url, update, status: update ? 'Live · Update ready' : url ? 'Live' : 'Draft' }
+  return { url, update, status: update ? `Version ${app.version} is ready` : url ? 'Live' : 'Draft' }
 }

@@ -33,6 +33,12 @@ export function PageHeader({ title, leading, actions, trailing, as: Heading = 'h
   </header>
 }
 
+// Every full screen's title sits on the same spot, so moving between screens never moves it.
+export function ScreenHeader({ title, count, actions }: { title: string; count?: number; actions?: ReactNode }) {
+  return <PageHeader as="h1" actions={actions} className="mx-auto mt-[46px] mb-6 w-full max-w-[784px] px-8 select-none"
+    title={<><span className="text-2xl font-semibold">{title}</span>{!!count && <span className="text-2xl font-normal text-mute tabular-nums">{count}</span>}</>} />
+}
+
 export function PageAction(props: ComponentProps<typeof Button>) {
   return <Button {...props} {...useMedia(PHONE) ? { variant: 'action' } : { size: 'sm' }} />
 }

@@ -87,10 +87,10 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
     {!step && connection && <ConnectionsSheet />}
     {!step && !connection && <>
       <div className="shrink-0 px-[50px] pt-8 pb-2 max-[840px]:px-[30px] phone:hidden">
-        <div className="flex items-end justify-between gap-4">
-          <div><h2 className="m-0 text-[24px]/[32px] font-semibold">{current?.name}</h2>
+        <div className="flex items-start justify-between gap-4">
+          <div><h2 className="m-0 text-2xl font-semibold">{current?.name}</h2>
             <p className="m-0 mt-1 text-sm text-body">{current?.subtitle}</p></div>
-          {ACTIONS[tab]}
+          <div className="flex h-8 shrink-0 items-center empty:hidden">{ACTIONS[tab]}</div>
         </div>
       </div>
       <div key={tab} className="no-scrollbar fade-b flex min-h-0 flex-1 flex-col overflow-y-auto px-10 pt-5 pb-7 max-[840px]:px-5">

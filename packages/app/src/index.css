@@ -46,7 +46,7 @@
   --animate-fade: fadein .15s var(--ease-out);
   --animate-fold: fold .15s var(--ease-out);
   --animate-pop: pop .15s var(--ease-out);
-  --animate-bubble: bubblein .22s ease-out;
+  --animate-bubble: bubblein .18s var(--ease-out);
   --animate-rise: none;
   --animate-arrive: arrive .45s var(--ease-out) backwards;
   --animate-float: float 4s 1s ease-in-out infinite;
@@ -125,8 +125,8 @@
 @layer base {
   :root {
     color-scheme: light;
-    --sidebar: #f5f5f5; --hover: #0000000a; --picked: #00000012; --canvas: #fcfcfc; --card: #ffffff; --raised: #ffffff; --soft: #0000000d; --mid: #e4e4e4;
-    --hair: #ebebeb; --ink: #111111; --body: #363636; --mute: #6f6f6f; --mute-2: #a6a6a6;
+    --sidebar: #f4f4f6; --hover: #0000000a; --picked: #00000012; --canvas: #ffffff; --card: #ffffff; --raised: #ffffff; --soft: #0000000d; --mid: #e4e4e4;
+    --hair: #ebebeb; --ink: #0b0b0c; --body: #363636; --mute: #6f6f6f; --mute-2: #a6a6a6;
     --tint: #00000005; --wait: #D9824A; --unread: #1680f3; --star: #f59312;
     --primary: var(--color-bubble); --primary-hover: #172f72; --action: var(--primary); --on-primary: #fff; --breeze: var(--ink);
     --night: #0b0b0c; --night-muted: #9a9aa2;
@@ -183,18 +183,23 @@
 @utility msg-t {
   --wash: color-mix(in oklch, var(--card), var(--ink) 2.5%); font-size: var(--text-base); line-height: 1.5; color: var(--ink); overflow-wrap: anywhere;
   &.compact { font-size: 14px; line-height: 1.55 }
-  &.said { color: inherit; font-size: inherit; line-height: inherit }
+  /* Text that wears its container's colour, like a bubble's: everything drawn from it follows. */
+  &.said {
+    --ink: currentColor; --mute: color-mix(in oklch, currentColor 72%, transparent); --hair: color-mix(in oklch, currentColor 24%, transparent);
+    --soft: color-mix(in oklch, currentColor 16%, transparent); --mid: color-mix(in oklch, currentColor 40%, transparent); --wash: color-mix(in oklch, currentColor 8%, transparent);
+    color: inherit; font-size: inherit; line-height: inherit;
+  }
   &.said :is(p, li) { white-space: pre-wrap }
   /* Collapse GFM's separator space and the newlines around loose task paragraphs. */
   &.said :is(li, p):has(> .task-box) { white-space: pre-line }
   &.said li:has(> p:first-child > .task-box) { white-space: normal }
   &.said :is(p, ul, ol) { margin-bottom: 8px }
-  &.said code { background: color-mix(in oklch, currentColor 16%, transparent) }
-  &.said pre code { background: transparent }
   &.said a { text-decoration-color: currentColor }
   &.said li::marker { color: inherit }
   &.said ol > li::before { color: inherit }
   &.inline { display: inline; font-size: inherit; line-height: inherit }
+  /* Each paragraph takes its direction from its own words. */
+  &, & :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, th, td) { unicode-bidi: plaintext }
   & > :first-child, & > div > :first-child { margin-top: 0 !important }
   & > :last-child, & > div > :last-child { margin-bottom: 0 !important }
   & :is(p, ul, ol) { margin: 0 0 16px }
@@ -245,14 +250,14 @@
   & pre code { background: transparent; color: inherit; padding: 0; border-radius: 0; font-size: inherit }
   & .code-block { background: var(--wash); border: 1px solid var(--hair); border-radius: 8px; overflow: hidden }
   & .code-head { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 4px 0 14px; font-size: 12px; line-height: 1; color: var(--mute); border-bottom: 1px solid var(--hair) }
-  & .code-block pre { margin: 0; border: 0; border-radius: 0; padding: 12px 14px 14px }
-  & .table-scroll { overflow-x: auto; border: 1px solid var(--hair); border-radius: 8px }
+  & .code-block pre { margin: 0; border: 0; border-radius: 0; padding: 12px 14px 14px; background: transparent; mask-image: linear-gradient(to left, transparent, #000 var(--more)); animation: at-end linear; animation-timeline: scroll(self inline) }
+  & .table-scroll { width: fit-content; max-width: 100%; overflow-x: auto; border: 1px solid var(--hair); border-radius: 8px }
   & .table-scroll > table { margin: 0; width: 100% }
   & .thumb { margin: 8px 0 }
   & .chat-table { margin: 16px 0 }
   & .chat-table > .table-scroll { margin: 0 }
   & table { border-collapse: collapse; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums }
-  & :is(th, td) { border-bottom: 1px solid var(--hair); padding: 8px 12px; text-align: left; vertical-align: top; overflow-wrap: break-word }
+  & :is(th, td) { border-bottom: 1px solid var(--hair); padding: 8px 12px; text-align: start; vertical-align: top; overflow-wrap: break-word }
   & tr:last-child > td { border-bottom: 0 }
   @container (width < 28rem) { & :is(th, td) { padding-inline: 8px } }
   @media (max-width: 640px), (pointer: coarse) and (max-height: 500px) { & pre { white-space: pre-wrap; overflow-wrap: anywhere } }
@@ -274,6 +279,9 @@
 @keyframes spin { to { rotate: 360deg } }
 @keyframes fadein { from { opacity: 0 } }
 @keyframes fold { from { opacity: 0; translate: 0 -4px } }
+/* How much of a box is faded where more waits past its end. Nothing when it doesn't scroll. */
+@property --more { syntax: '<length>'; inherits: false; initial-value: 0px }
+@keyframes at-end { from, 80% { --more: 32px } to { --more: 0px } }
 @keyframes shimmer { from { background-position: 100% 0 } to { background-position: 0 0 } }
 @keyframes blinkdot { 50% { opacity: .3 } }
 
@@ -299,7 +307,7 @@
 @utility fade-b { mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent) }
 
 @keyframes sheetup { from { transform: translateY(100%) } }
-@keyframes bubblein { from { opacity: 0; translate: 0 25px } }
+@keyframes bubblein { from { opacity: 0; translate: 0 10px } }
 
 [data-ending-style] { pointer-events: none !important }
 :is(input, textarea)::placeholder { font-family: var(--sans); color: var(--mute) }
@@ -380,13 +388,10 @@ html[data-desktop='mac'] :is(a, button, input, select, textarea, [role=button], 
 @keyframes undo-left { to { transform: scaleX(0) } }
 
 
-@utility card-head { &:has(+ *) { border-bottom: 1px solid var(--hair) } &:has(+ *) + * { padding-top: 12px } }
 @utility card-table {
-  margin-inline: -14px;
-  & .table-scroll { border: 0; border-radius: 0; border-top: 1px solid var(--hair); margin: 0 }
-  & + :last-child { margin-top: -12px }
-  & :is(th, td):first-child { padding-left: 14px }
-  & :is(th, td):last-child { padding-right: 14px }
+  & .table-scroll { width: auto; border: 0; border-radius: 0; margin: 0 }
+  & :is(th, td):first-child { padding-left: 0 }
+  & :is(th, td):last-child { padding-right: 0 }
 }
 
 /* Move snapshots so the chat only lays out once. Keep text at its natural size. */

@@ -71,7 +71,10 @@ test('sign-in is rate limited per address and per email, until an owner reset cl
 test('an invite link works once, and not after it expires', async () => {
   const { body: invite } = await call({ method: 'POST', url: '/api/invites', body: { role: 'member' }, cookie: owner })
   const token = invite.link.split('/invite/')[1]
-  assert.equal((await call({ url: `/api/invites/${token}` })).body.role, 'member')
+  await settings.setTeamName('Northwind')
+  const shown = (await call({ url: `/api/invites/${token}` })).body
+  await settings.setTeamName('')
+  assert.deepEqual([shown.role, shown.team, shown.invitedBy], ['member', 'Northwind', (await call({ url: '/api/me', cookie: owner })).body.user.email])
   const joined = await call({ method: 'POST', url: '/api/members', body: { inviteToken: token, name: 'Mia', email: 'mia@example.com', password: PASSWORD } })
   assert.deepEqual([joined.status, joined.body.role, joined.body.name], [200, 'member', 'Mia'])
   assert.equal((await call({ method: 'POST', url: '/api/members', body: { inviteToken: token, name: 'Eve', email: 'eve@example.com', password: PASSWORD } })).status, 410)

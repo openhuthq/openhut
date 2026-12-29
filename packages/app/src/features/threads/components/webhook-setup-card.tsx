@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react'
-import { ArrowUpRight01Icon, CheckmarkCircle02Icon, WebhookIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpRight01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
 import { useQuery } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { Button } from '@/components/ui/button'
@@ -36,31 +36,29 @@ export function WebhookSetupCard({ botId, card, done }: { botId: string; card: W
   const brand = brandOf(card.openUrl)
   const finished = done || sent
   return <ChatCard>
-    <CardHead icon={brand ? <Glyph name={brand} size={20} /> : <I icon={WebhookIcon} size={17} />} tone={finished ? 'done' : 'needs'} title={card.title} status={finished ? 'Done' : 'Needs you'} />
+    <CardHead icon={brand ? <Glyph name={brand} size={18} /> : <I icon={WebhookIcon} size={18} />} tone={finished ? 'done' : 'needs'} title={card.title} status={finished ? 'Done' : 'Needs you'} />
     <CardBody>
       <LoadError of={values} />
       {!credentials && !values.error && <Loading />}
       {credentials && <div className="flex flex-col">
-        <Value label="Address" shown={credentials.address} copy={credentials.address} action="Copy" />
-        <Value label="Secret" shown={masked(credentials.secret)} copy={credentials.secret} action="Copy secret" />
-        <Value label="Address with secret" shown={`${credentials.address}?secret=${masked(credentials.secret)}`} copy={`${credentials.address}?secret=${encodeURIComponent(credentials.secret)}`} action="Copy" />
+        <Value label="Address" shown={credentials.address} copy={credentials.address} />
+        <Value label="Secret" shown={masked(credentials.secret)} copy={credentials.secret} />
       </div>}
       {card.steps.length > 0 && <Md compact text={card.steps.map((step, index) => `${index + 1}. ${step}`).join('\n')} />}
     </CardBody>
     <CardFoot>
-      {card.openUrl && <Button variant="secondary" size="xs" href={card.openUrl} target="_blank" rel="noreferrer">Open {brandWord(card.openUrl)}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></Button>}
-      {finished
-        ? <span className="inline-flex h-8 items-center gap-1.5 text-caption font-medium text-ink"><I icon={CheckmarkCircle02Icon} size={16} className="animate-pop text-tone-green" />Done</span>
-        : <Button size="xs" disabled={!credentials || !reply} onClick={() => setSent(!!reply?.(doneText(card)))}>Done</Button>}
+      {!finished && <Button size="sm" disabled={!credentials || !reply} onClick={() => setSent(!!reply?.(doneText(card)))}>Done</Button>}
+      {card.openUrl && <Button variant="secondary" size="sm" href={card.openUrl} target="_blank" rel="noreferrer">Open {brandWord(card.openUrl)}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></Button>}
+      {credentials && <CopyButton text={`${credentials.address}?secret=${encodeURIComponent(credentials.secret)}`} label="Copy as one link" variant="quiet" />}
     </CardFoot>
   </ChatCard>
 }
 
-function Value({ label, shown, copy, action }: { label: string; shown: string; copy: string; action: string }) {
-  return <div className="flex min-h-8 min-w-0 items-center gap-2 text-caption phone:flex-wrap phone:gap-y-1 phone:py-1">
-    <span className="w-16 shrink-0 text-mute phone:w-auto">{label}</span>
-    <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink phone:basis-full phone:whitespace-normal phone:[overflow-wrap:anywhere]">{shown}</code>
-    <CopyButton text={copy} label={action} variant="ghost" className="phone:-ml-2.5" />
+function Value({ label, shown, copy }: { label: string; shown: string; copy: string }) {
+  return <div className="flex min-h-8 min-w-0 items-center gap-4 text-caption">
+    <span className="w-14 shrink-0 text-mute">{label}</span>
+    <code title={shown} className="min-w-0 flex-1 truncate font-mono text-xs text-ink">{shown}</code>
+    <CopyButton text={copy} name={`Copy ${label.toLowerCase()}`} variant="ghost" size="icon-sm" className="-mr-1.5" />
   </div>
 }
 

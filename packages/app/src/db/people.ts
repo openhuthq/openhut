@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { List } from '@openhut/common/api.ts'
-import { Me, Person } from '@openhut/common/team/team.ts'
+import { Me, Person, type UpdateMe } from '@openhut/common/team/team.ts'
 import { defineStore } from '@/db/store'
 import { request, RequestError } from '@/lib/api-client'
 import { personName } from '@/lib/format'
@@ -31,7 +31,7 @@ export function useMe({ fresh = false }: { fresh?: boolean } = {}) {
 export function useUpdateMe() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (name: string) => request({ schema: Me, path: '/api/me', method: 'PATCH', body: { name } }),
+    mutationFn: (patch: UpdateMe) => request({ schema: Me, path: '/api/me', method: 'PATCH', body: patch }),
     onSuccess: (me) => {
       client.setQueryData(ME_KEY, me)
       void people.again()

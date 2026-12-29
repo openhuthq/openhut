@@ -38,27 +38,26 @@ export function ConnectionsSettings() {
   const connections = useConnections()
   const quick = useQuickConnect()
   const returned = new URLSearchParams(useSearch()).get('error') ?? undefined
-  if (!connections.data) return connections.error ? <LoadError of={connections} /> : <div className="flex flex-col gap-4">{phone && <ConnectionSearch value="" onChange={() => undefined} />}<SettingsSkeleton rows={Array(phone ? 12 : 8).fill({ title: 'Connection name', ...!phone && { note: 'What this connection is for', action: 'button' } })} /></div>
-  const rows = connectionRows({ items: INTEGRATIONS, connections: connections.data })
+  const [query, setQuery] = useState('')
+  if (!connections.data) return connections.error ? <LoadError of={connections} /> : <div className="flex flex-col gap-4"><ConnectionSearch value="" onChange={() => undefined} /><SettingsSkeleton rows={Array(phone ? 12 : 8).fill({ title: 'Connection name', ...!phone && { note: 'What this connection is for', action: 'button' } })} /></div>
+  const rows = connectionRows({ items: INTEGRATIONS, connections: connections.data }).filter(({ title, note }) => `${title} ${note ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
   return <div className="flex flex-col gap-4">
-    <ErrorNote message={quick.error ?? returned} />
+    <ErrorNote message={returned} />
     <AccessFailures />
-    {phone ? <PhoneConnections rows={rows} /> : <Rows>{rows.map((row) => <Row key={row.key} icon={<Glyph name={row.brand} size={20} />} title={row.title} note={row.note} href={row.href ?? (row.item && `/connections/new/${row.item.name}`)}>
+    <ConnectionSearch value={query} onChange={setQuery} />
+    {phone ? <PhoneConnections rows={rows} /> : <Rows>{rows.map((row) => <Row key={row.key} icon={<Glyph name={row.brand} size={20} />} title={row.title} note={row.item && !row.connection ? quick.noteOf(row.item) : row.note} href={row.href ?? (row.item && `/connections/new/${row.item.name}`)}>
       {row.connection ? <StatusBadge status={row.connection.status} /> : row.item && <ConnectAction item={row.item} quick={quick} />}
     </Row>)}</Rows>}
+    {!rows.length && <p className="m-0 py-6 text-center text-base text-mute">No connection matches “{query.trim()}”.</p>}
   </div>
 }
 
 function PhoneConnections({ rows }: { rows: ConnectionItem[] }) {
-  const [query, setQuery] = useState('')
-  const found = rows.filter(({ title, note }) => `${title} ${note ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
-  const connected = found.filter(({ connection }) => connection)
-  const others = found.filter(({ connection }) => !connection)
+  const connected = rows.filter(({ connection }) => connection)
+  const others = rows.filter(({ connection }) => !connection)
   return <>
-    <ConnectionSearch value={query} onChange={setQuery} />
     {connected.length > 0 && <Rows>{connected.map((row) => <PhoneConnection key={row.key} row={row} />)}</Rows>}
     {others.length > 0 && <Rows>{others.map((row) => <PhoneConnection key={row.key} row={row} />)}</Rows>}
-    {!found.length && <p className="m-0 py-6 text-center text-base text-mute">No connection matches “{query.trim()}”.</p>}
   </>
 }
 

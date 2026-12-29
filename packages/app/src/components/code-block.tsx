@@ -28,6 +28,8 @@ export function fenceOf(node: ExtraProps['node']) {
   return { code: text.replace(/\n$/, ''), lang: lang.toLowerCase() }
 }
 
+const PLAIN = ['plaintext', 'text', 'txt']
+
 export function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const look = useLook()
   const [lit, setLit] = useState<Lit>()
@@ -40,7 +42,7 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const ready = lit && lit.look === look && code.startsWith(lit.code) ? lit : undefined
   return <div className="code-block">
     <div className="code-head">
-      <span>{lang}</span>
+      <span>{PLAIN.includes(lang) ? '' : lang}</span>
       <CopyButton text={code} label="Copy" variant="ghost" className="text-mute" />
     </div>
     <pre><code>{ready

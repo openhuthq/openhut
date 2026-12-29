@@ -1,4 +1,5 @@
 export { Chat, ThreadPane } from './components/chat'
+export { startDraft } from './drafts'
 export { FILE_PREFIX, FilePane } from './components/file-pane'
 export { ChatMarkdown, ChatParts, type AskSlots } from './components/messages'
 export { TABLE_PREFIX, type OpenTable } from './table'

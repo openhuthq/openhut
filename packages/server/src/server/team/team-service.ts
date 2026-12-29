@@ -1,5 +1,5 @@
 import type { Deleted } from '@openhut/common/api.ts'
-import type { CreatePerson, Invite, Me, MemberRole, Person, Session, Setup } from '@openhut/common/team/team.ts'
+import type { CreatePerson, Invite, Me, MemberRole, Person, Session, Setup, UpdateMe } from '@openhut/common/team/team.ts'
 import { config } from '../platform/config.ts'
 import { basePath, checkAddress, publicAddress, saveAddress } from '../platform/address.ts'
 import { mcpApps } from '../remote/apps-service.ts'
@@ -15,6 +15,7 @@ import { smtp } from '../integrations/smtp/smtp.ts'
 import { emails } from '../integrations/smtp/templates.ts'
 import { accountOf, isAdmin, openSession, requireAdmin, SESSION_DAYS, type Caller } from './identity.ts'
 import { allowsEmail, DOMAIN_DENIED, mailServer } from './auth.ts'
+import { teamName } from './team-name.ts'
 
 export { googleRedirectUri } from './auth.ts'
 
@@ -67,11 +68,12 @@ export const teamService = {
   async me({ caller }: { caller: Caller }): Promise<Me> {
     const row = await peopleQuery().where('m.id', '=', caller.id).executeTakeFirstOrThrow()
     const team = config.cloud && row.role === 'owner' ? await db.selectFrom('org').select('needs_model').where('id', '=', orgScope.current()).executeTakeFirst() : undefined
-    return { object: 'me', ...team?.needs_model && { needsModel: true }, user: personOf(row), canUpdate: row.role === 'owner' && updatable(), timeZone: settings.timeZone(), website: settings.website() ?? null, teamName: settings.teamName() ?? null }
+    return { object: 'me', ...team?.needs_model && { needsModel: true }, user: personOf(row), canUpdate: row.role === 'owner' && updatable(), timeZone: settings.timeZone(), website: settings.website() ?? null, teamName: await teamName() ?? null }
   },
 
-  async updateMe({ caller, name }: { caller: Caller; name: string }): Promise<Me> {
-    await db.updateTable('account').set({ name }).where('id', '=', await accountOf(caller.id)).execute()
+  async updateMe({ caller, patch: { name, needsModel } }: { caller: Caller; patch: UpdateMe }): Promise<Me> {
+    if (name) await db.updateTable('account').set({ name }).where('id', '=', await accountOf(caller.id)).execute()
+    if (needsModel === false && caller.role === 'owner') await db.updateTable('org').set({ needs_model: false }).where('id', '=', orgScope.current()).execute()
     return teamService.me({ caller })
   },
 
@@ -110,7 +112,7 @@ export const teamService = {
     const expiresAt = new Date(Date.now() + INVITE_DAYS * DAY_MS)
     const link = `${publicAddress()}/invite/${token}`
     const data = JSON.stringify({ role, ...email && { email } })
-    if (server && email) await smtp.send({ server, to: email, ...emails.invite(actor.email, link) })
+    if (server && email) await smtp.send({ server, to: email, ...emails.invite({ inviter: await nameOf(actor.id) ?? actor.email, team: await teamName(), url: link }) })
     await db.insertInto('code').values({ id, kind: 'invite', token_hash: sha(token), member_id: actor.id, data, expires_at: expiresAt }).execute()
     await db.deleteFrom('code').where('expires_at', '<', new Date()).execute()
     emit({ name: 'invite.created', actor, target: { type: 'invite', id, role } })
@@ -127,9 +129,10 @@ export const teamService = {
   },
 
   async getInvite({ token }: { token: string }): Promise<Invite> {
-    const row = await db.selectFrom('code').select(['id', 'data', 'expires_at']).where('kind', '=', 'invite').where('token_hash', '=', sha(token)).where('expires_at', '>', new Date()).executeTakeFirst()
+    const row = await db.selectFrom('code').select(['id', 'data', 'expires_at', 'member_id']).where('kind', '=', 'invite').where('token_hash', '=', sha(token)).where('expires_at', '>', new Date()).executeTakeFirst()
     if (!row) throw new HttpError(410, USED_INVITE)
-    return inviteOf(row)
+    const [team, invitedBy] = await Promise.all([teamName(), row.member_id ? nameOf(row.member_id) : undefined])
+    return { ...inviteOf(row), ...team && { team }, ...invitedBy && { invitedBy } }
   },
 
   async listInvites({ actor }: { actor: Caller }): Promise<Invite[]> {
@@ -259,6 +262,11 @@ function roleOf(data: string): MemberRole {
 
 function sessionOf({ person, token }: { person: Person; token: string }): { session: Session; token: string } {
   return { session: { id: sha(token).slice(0, 16), object: 'session', person, expiresAt: new Date(Date.now() + SESSION_DAYS * DAY_MS).toISOString() }, token }
+}
+
+async function nameOf(memberId: string): Promise<string | undefined> {
+  const person = await peopleQuery().where('m.id', '=', memberId).executeTakeFirst()
+  return person && (person.name || person.email)
 }
 
 function inviteOf(row: { id: string; data: string; expires_at: Date | string }): Invite {

@@ -242,7 +242,7 @@ function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected
 
 function CodexSignInStep({ onSignedIn }: { onSignedIn: () => void }) {
   const cancel = useStepBack('codex')
-  const { signIn, error, restart } = useCodexSignIn(onSignedIn)
+  const { signIn, error, restart } = useCodexSignIn({ onSignedIn })
   return <SetupSheet brand="codex" title="ChatGPT" blurb="Sign in with your ChatGPT plan. One for this whole install." error={error?.message} onClose={cancel}
     foot={<><Button data-cancel variant="secondary" onClick={cancel}>Cancel</Button>{error && <Button onClick={restart}>Start again</Button>}</>}>
     <p className="m-0 text-caption text-mute">{PLAN_LIMITS}</p>
@@ -296,18 +296,18 @@ function AntigravitySignInStep({ onSignedIn }: { onSignedIn: () => void }) {
       <Button data-cancel variant="secondary" onClick={cancel}>Cancel</Button>
       {start.error && <Button onClick={() => start.mutate()}>Start again</Button>}
     </>
-  return <SetupSheet brand="antigravity" title="Antigravity" blurb={blurb} error={start.error?.message} onClose={cancel}
+  return <SetupSheet brand="antigravity" title="Antigravity" blurb={blurb} error={(start.error ?? complete.error)?.message} onClose={cancel}
     onSubmit={opened ? (event) => {
       const value = formValues(event)('code').trim()
-      if (signIn && value.length >= 10) complete.mutate({ id: signIn.id, code: value }, { onSuccess: onSignedIn })
+      if (signIn && value.length >= 10) complete.mutate({ id: signIn.id, code: value }, { onSuccess: onSignedIn, onError: () => { setOpened(false); mutate() } })
     } : undefined}
     foot={foot}>
     {!opened && !start.error && (signIn?.url
-      ? <Button size="block" href={signIn.url} target="_blank" rel="noreferrer" onClick={() => setTimeout(() => setOpened(true), 0)}>Sign in with Google</Button>
+      ? <Button size="block" href={signIn.url} target="_blank" rel="noreferrer" onClick={() => { complete.reset(); setTimeout(() => setOpened(true), 0) }}>Sign in with Google</Button>
       : <span className="text-caption text-mute">Getting ready…</span>)}
     {opened && <>
-      <Field label="Code or URL" strong error={complete.error?.message}>
-        {(control) => <Input {...control} ref={code} mono name="code" required minLength={10} maxLength={4096} autoComplete="off" spellCheck={false} aria-label="Code from Google" placeholder="Paste the code or page URL" autoFocus={!phone} onInput={() => { setPicked(false); complete.reset() }} />}
+      <Field label="Code or URL" strong>
+        {(control) => <Input {...control} ref={code} mono name="code" required minLength={10} maxLength={4096} autoComplete="off" spellCheck={false} aria-label="Code from Google" placeholder="Paste the code or page URL" autoFocus={!phone} onInput={() => setPicked(false)} />}
       </Field>
       {picked && <p className="m-0 -mt-2 text-xs text-mute">Pasted from clipboard</p>}
       {signIn?.url && <Button variant="quiet" size="text" className="w-fit" href={signIn.url} target="_blank" rel="noreferrer">Reopen Google</Button>}
@@ -479,17 +479,16 @@ function SeatSignIn({ start: prepared, onClose = () => open(), onDone = () => op
   }, [waiting, refetch])
   const download = admin.data?.seat.download
   return <DialogCard title="Claude" className="w-[520px]" onClose={onClose}>
-    <form className="contents" onSubmit={(event) => signIn && complete.mutate({ id: signIn.id, code: formValues(event)('code') }, { onSuccess: onDone })}>
+    <form className="contents" onSubmit={(event) => signIn && complete.mutate({ id: signIn.id, code: formValues(event)('code') }, { onSuccess: onDone, onError: () => { setOpened(false); mutate() } })}>
       <p className="m-0 text-caption text-body">{opened ? <>Press <b>Authorize</b> on claude.ai, then paste the code here.</> : 'Sign in with your Claude plan. One for this whole install.'}</p>
       <p className="m-0 text-caption text-mute">{PLAN_LIMITS}</p>
-      {start.error && <FieldError>{start.error.message}</FieldError>}
+      {(start.error ?? complete.error) && <FieldError>{(start.error ?? complete.error)?.message}</FieldError>}
       {!opened && !start.error && (signIn?.url
-        ? <Button size="block" href={signIn.url} target="_blank" rel="noreferrer" onClick={() => setOpened(true)}>Sign in with Claude</Button>
+        ? <Button size="block" href={signIn.url} target="_blank" rel="noreferrer" onClick={() => { complete.reset(); setOpened(true) }}>Sign in with Claude</Button>
         : <span className="text-caption text-mute">{download ? `Getting Claude Code ready · ${download.total ? Math.floor((download.done / download.total) * 100) : 0}%` : 'Getting ready…'}</span>)}
       {opened && <>
         <Input ref={code} mono name="code" required minLength={10} autoComplete="off" spellCheck={false} aria-label="Code from claude.ai" placeholder="Paste the code from claude.ai" autoFocus={!phone} onInput={() => setPicked(false)} />
         {picked && <p className="m-0 -mt-1 text-xs text-mute">Pasted from clipboard</p>}
-        {complete.error && <FieldError>{complete.error.message}</FieldError>}
         <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={complete.isPending}>{complete.isPending ? 'Connecting…' : 'Connect'}</Button></div>
       </>}
     </form>

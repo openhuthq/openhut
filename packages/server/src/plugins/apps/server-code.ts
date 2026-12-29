@@ -9,7 +9,6 @@ type Script = { api: ReturnType<typeof cloudflareApi>; root: string; app: string
 
 const OBJECT = 'App'
 const DAMAGED = 10021
-const MAX_ANSWER = 50_000
 const ENTRY = `export { ${OBJECT} } from './${SERVER_FILE}'\nexport default { fetch: () => new Response('Offline', { status: 403 }) }`
 const STOPPED = `import { DurableObject } from 'cloudflare:workers'
 export class ${OBJECT} extends DurableObject {
@@ -100,6 +99,5 @@ export async function callApp({ host, token, method, path, body }: AppCall & { h
     throw new HttpError(424, 'The app didn’t answer. Read it again before you repeat a change.')
   })
   if (!response.headers.has('x-openhut-app')) throw new HttpError(409, 'The app turned the bot away. An admin publishes the app again to fix it.')
-  const text = await response.text()
-  return { status: response.status, text: text.length > MAX_ANSWER ? text.slice(0, MAX_ANSWER) + '\n[Cut. Ask the app for less.]' : text }
+  return { status: response.status, text: await response.text() }
 }

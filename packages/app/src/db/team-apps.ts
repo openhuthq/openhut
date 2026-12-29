@@ -25,13 +25,16 @@ export function useTeamApps(enabled = true, watch = false) {
     queryKey: KEY,
     enabled,
     queryFn: () => request({ schema: directory, path: '/api/team-apps/' }),
-    retry: false,
-    refetchInterval: watch ? (q) => q.state.data?.apps.some((app) => app.deployment === 'domain') ? 5000 : 30000 : false,
+    refetchInterval: (q) => {
+      if (q.state.data?.apps.some((app) => app.deployment === 'domain')) return 5000
+      return watch && 30_000
+    },
     refetchOnWindowFocus: true,
   })
 }
 
 type Directory = z.infer<typeof directory>
+export const knownApp = (id: string) => client.getQueryData<Directory>(KEY)?.apps.find((app) => app.id === id)
 export type TeamApp = Directory['apps'][number]
 
 export const deletingApp = mutationOptions({

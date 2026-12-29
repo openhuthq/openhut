@@ -96,7 +96,7 @@ export function ProfileSettings() {
   const name = me?.user.name || personName(email)
   return <><Rows>
     <Row icon={<PersonFace name={name} email={email} size={24} />} title="Name" note={email} wide>
-      <SaveField failed={update.isError} pending={update.isPending} reset={update.reset} key={name} name="name" label="Name" value={me?.user.name ?? ''} placeholder="Your name" onSave={(value) => update.mutate(value)} />
+      <SaveField failed={update.isError} pending={update.isPending} reset={update.reset} key={name} name="name" label="Name" value={me?.user.name ?? ''} placeholder="Your name" onSave={(value) => update.mutate({ name: value })} />
     </Row>
     <ThemeRow />
   </Rows>

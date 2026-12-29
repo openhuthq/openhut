@@ -1,7 +1,8 @@
-import { GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { CheckListIcon, GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import { workLine } from '@openhut/common/threads/destination.ts'
 import type { Checks, Link, PrState } from '@openhut/common/threads/progress.ts'
+import { CardBody, CardHead, ChatCard, type CardTone } from '@/components/chat-card'
 import { Glyph } from '@/components/glyph'
 import { I } from '@/components/ui/icon'
 import { StatusMark, type Mark } from '@/components/status-mark'
@@ -24,17 +25,16 @@ export function PlanCard({ thread, main }: { main?: boolean; thread: SourcedThre
   const line = workLine({ thread, nameOf })
   const now = progress.steps.findIndex((step) => !step.done)
   const done = progress.steps.filter((step) => step.done).length
-  return <section aria-label="Plan" className={cn('w-full max-w-[560px] overflow-hidden rounded-lg border border-hair bg-card py-1', !main && 'ml-[38px] w-[calc(100%-38px)] phone:ml-0 phone:w-full')}>
-    <header className="flex h-9 items-center gap-2 px-3.5 text-caption">
-      <span className="font-medium text-ink">Plan</span>
-      {line && <span className="text-mute">{line.state === 'working' ? 'Working' : line.text}</span>}
-      <span className="ml-auto text-xs text-mute tabular-nums">{done} of {progress.steps.length}</span>
-    </header>
-    <ul className="m-0 list-none p-0 text-caption">
-      {progress.steps.map((step, index) => <Step key={index} text={step.text} mark={step.done ? 'done' : index === now && line ? line.state : 'todo'} reason={index === now ? progress.waitingOn : null} />)}
-    </ul>
-  </section>
+  const count = `${done} of ${progress.steps.length}`
+  return <ChatCard aria-label="Plan" render={<section />} className={cn(!main && 'ml-[38px] w-[calc(100%-38px)] phone:ml-0 phone:w-full')}>
+    <CardHead icon={<I icon={CheckListIcon} size={18} />} title="Plan" tone={line ? TONE[line.state] : 'info'} status={line ? `${line.state === 'working' ? 'Working' : line.text} · ${count}` : count} />
+    <CardBody><ul className="m-0 flex list-none flex-col gap-2 p-0">
+      {progress.steps.map((step, index) => <Step key={index} text={step.text} mark={step.done ? 'done' : index === now && line ? line.state : 'todo'} reason={index === now && line?.state !== 'stopped' ? progress.waitingOn : null} />)}
+    </ul></CardBody>
+  </ChatCard>
 }
+
+const TONE: Record<'needs' | 'working' | 'stopped', CardTone> = { needs: 'needs', working: 'info', stopped: 'failed' }
 
 const DID: Record<PrState, string> = { open: 'Opened', merged: 'Merged', closed: 'Closed', gone: 'Closed' }
 
@@ -54,8 +54,8 @@ export function LinkLine({ link, main }: { main?: boolean; link: Link }) {
 }
 
 function Step({ text, mark, reason }: { text: string; mark: Mark; reason: string | null }) {
-  return <li className={cn('flex min-h-8 items-center gap-2.5 px-3.5 py-1', mark === 'done' ? 'text-mute' : 'text-ink')}>
-    <StatusMark mark={mark} size={14} />
+  return <li className={cn('flex items-start gap-2.5', mark === 'done' ? 'text-mute' : 'text-ink')}>
+    <StatusMark mark={mark} size={14} className={cn('mt-0.5', mark === 'done' && 'text-pass')} />
     <span className="min-w-0 flex-1 wrap-anywhere">{text}{reason && <span className="mt-1 block text-xs text-mute">{reason}</span>}</span>
   </li>
 }

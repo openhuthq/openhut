@@ -1,6 +1,9 @@
 import * as z from 'zod/mini'
+import { config } from '../../../server/platform/config.ts'
+import { messageOf } from '../../../server/platform/http-error.ts'
+import { checkedAddress, guardedLookup } from '../../../server/platform/network.ts'
 import { settings } from '../../../server/platform/settings.ts'
-import { getJson, keyed, listed, parse, type Provider } from './shared.ts'
+import { getJson, keyed, listed, parse, refuse, type Provider } from './shared.ts'
 
 const ModelList = z.object({ data: z.array(z.object({ id: z.string(), created: z.optional(z.number()) })) })
 const base = (): string => settings.providerBaseUrl('compatible').replace(/\/+$/, '')
@@ -16,6 +19,11 @@ export const compatible: Provider = {
   upstream: {
     ...keyedCompatible.upstream,
     get origin() { return base() },
+    lookup: config.cloud ? guardedLookup : undefined,
+    credential: async (bot, incoming, path) => {
+      if (config.cloud) await checkedAddress(new URL(base()).hostname).catch((err: unknown) => refuse(messageOf(err)))
+      return keyedCompatible.upstream.credential(bot, incoming, path)
+    },
     apply: ({ out, secret }) => {
       out.path = out.path.replace(/^\/v1/, '')
       out.headers.set('authorization', `Bearer ${secret}`)

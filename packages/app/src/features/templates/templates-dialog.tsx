@@ -7,8 +7,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CopyButton, useCopy } from '@/components/copy-button'
 import { Face, lookOf } from '@/components/bot-face'
-import { PersonFace } from '@/components/person-face'
-import { useMe, usePeople } from '@/db/people'
+import { usePeople } from '@/db/people'
 import { Glyph } from '@/components/glyph'
 import { isBrand } from '@/config/brand-icons'
 import { CONNECTION_TITLES } from '@openhut/common/connections/connection.ts'
@@ -33,7 +32,7 @@ export function TemplatesDialog({ opened, onClose, onScratch }: { opened: string
   const [category, setCategory] = useState<Category>('All')
   const body = useRef<HTMLDivElement>(null)
   const show = (id?: string) => { open(id ? `templates:${id}` : 'templates'); body.current?.scrollTo({ top: 0 }) }
-  return <Dialog size="full" label="New bot" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-fit max-h-[calc(100vh-64px)] w-[min(920px,calc(100vw-32px))] flex-col pb-5">
+  return <Dialog size="full" label="New bot" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-[min(740px,calc(100vh-64px))] w-[min(920px,calc(100vw-32px))] flex-col">
     <Header detail={detail} onBack={() => show()} onClose={onClose} />
     {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library templates={[...TEMPLATES, ...team]} category={category} onCategory={setCategory} body={body} onOpen={show} onScratch={onScratch} />}
   </Dialog>
@@ -53,12 +52,12 @@ function Library({ templates, category, onCategory, body, onOpen, onScratch }: {
   const big = category === 'All' ? picked.filter((template) => template.featured) : []
   const rest = picked.filter((template) => !big.includes(template))
   return <>
-    <div className="no-scrollbar shrink-0 overflow-x-auto px-8 pt-3 phone:px-4 phone:pt-0 phone:[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]">
+    <div className="no-scrollbar shrink-0 overflow-x-auto px-4 pt-3 phone:pt-0 phone:[mask-image:linear-gradient(to_right,#000_calc(100%-32px),transparent)]">
       <ToggleGroup variant={phone ? 'pill' : undefined} className={phone ? 'w-max flex-nowrap pr-4' : undefined} value={category} onPick={(value) => { onCategory(value as Category); body.current?.scrollTo({ top: 0 }) }} aria-label="Category">
         {CATEGORIES.map((each) => <ToggleGroupItem key={each} value={each} className="phone:h-11 phone:shrink-0 phone:px-4 phone:text-base">{each}</ToggleGroupItem>)}
       </ToggleGroup>
     </div>
-    <div ref={body} className="h-[572px] max-h-[calc(100vh-220px)] min-h-0 overflow-y-auto px-8 pt-3 pb-3 phone:pt-2 phone:h-auto phone:max-h-none phone:flex-1 phone:px-4 phone:-mb-(--safe-bottom) phone:pb-[calc(16px+var(--safe-bottom))]">
+    <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4 phone:pt-2 phone:-mb-(--safe-bottom) phone:pb-[calc(16px+var(--safe-bottom))]">
       {phone && <Rows>
         {category === 'All' && <Row icon={<span className="-m-1.5 grid size-10 place-items-center rounded-full border border-dashed border-mid text-body"><I icon={PlusSignIcon} size={20} /></span>} title={BLANK.title} note={BLANK.note} onClick={onScratch} />}
         {picked.map((template) => <Row key={template.id} icon={<span className="-m-1.5 grid"><Face bot={shown(template)} size={40} /></span>} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}
@@ -145,11 +144,11 @@ function Detail({ template, body, onBack }: { template: Template; body: React.Re
   const link = `${location.origin}${location.pathname}?open=${encodeURIComponent(`templates:${template.id}`)}`
   return <>
     <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 phone:px-4 phone:-mb-(--safe-bottom) phone:pb-(--safe-bottom)">
-      <div className="mx-auto my-auto flex w-full max-w-[720px] flex-col py-8 phone:pb-4 animate-fade phone:my-0 phone:pt-0">
+      <div className="mx-auto flex w-full max-w-[720px] flex-col py-8 phone:pb-4 animate-fade phone:pt-0">
         <div className="flex items-center gap-8 overflow-hidden rounded-xl border border-hair bg-sidebar p-6 phone:gap-3.5 phone:rounded-lg phone:border-[0.5px] phone:bg-card phone:p-4">
           <span className="shrink-0"><Face bot={shown(template)} size={phone ? 56 : 96} /></span>
           <div className="flex min-w-0 flex-col phone:w-full">
-            {!phone && <h2 className="m-0 text-[24px]/[32px] font-semibold text-ink wrap-anywhere">{template.name}</h2>}
+            {!phone && <h2 className="m-0 text-2xl font-semibold text-ink wrap-anywhere">{template.name}</h2>}
             <p className="m-0 mt-2 phone:mt-0 text-base/[1.55] text-body phone:text-base/[20px]">{template.summary}</p>
             {!phone && <div className="mt-5 flex flex-wrap items-center gap-2"><CreateButton template={template} /><CopyButton text={link} label="Copy link" variant="ghost" size="default" /></div>}
             {template.connections.length > 0 && <p className="m-0 mt-4 flex items-center gap-2 text-caption text-mute">Works with
@@ -180,19 +179,10 @@ function Shared({ team, onRemoved }: { team: NonNullable<Template['team']>; onRe
 }
 
 function Examples({ template }: { template: Template }) {
-  const me = useMe().data?.user
-  return <div className="flex flex-col gap-6 rounded-xl border border-hair px-5 py-5">
+  return <div className="flex flex-col gap-5 rounded-xl border border-hair p-5">
     {template.examples.map((example) => <div key={example.ask} className="flex flex-col gap-4">
-      <div className="flex gap-3">
-        {me ? <PersonFace name={me.name} email={me.email} size={28} /> : <span className="size-7 shrink-0" />}
-        <div className="flex min-w-0 flex-col items-start gap-1"><span className="text-caption text-body">{me?.name ?? 'You'}</span>
-          <span className="rounded-[4px_14px_14px_14px] bg-soft px-3.5 py-2 text-sm text-ink">{example.ask}</span></div>
-      </div>
-      <div className="flex gap-3">
-        <span className="-mx-[3px] -mt-[3px]"><Face bot={shown(template)} size={34} /></span>
-        <div className="flex min-w-0 flex-col gap-1"><span className="text-caption text-body">{template.name}</span>
-          <span className="text-sm text-ink">{example.answer}</span></div>
-      </div>
+      <span className="max-w-[84%] self-end rounded-xl rounded-br-[4px] bg-bubble px-4 py-2.5 text-sm text-primary-foreground"><span className="sr-only">You: </span>{example.ask}</span>
+      <span className="text-sm text-ink"><span className="sr-only">{template.name}: </span>{example.answer}</span>
     </div>)}
   </div>
 }

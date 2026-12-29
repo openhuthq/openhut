@@ -42,7 +42,7 @@ const X_SCHEDULER_GUIDE = `## Setup, the first time you talk
 
 const DRAFTS: Draft[] = [
   {
-    id: 'ci-fixer', name: 'CI Fixer', category: 'Engineering', featured: true, connections: ['github'],
+    id: 'ci-fixer', name: 'CI Fixer', category: 'Engineering', connections: ['github'],
     summary: 'Keeps main green and fixes what breaks it.',
     description: 'Watches your CI. When main goes red it finds the commit that broke it, fixes the cause and opens one small pull request, with the test that proves it.',
     does: ['Reads the failing job and finds the commit that broke it', 'Opens one small pull request with the fix and a test', 'Tells the author in the thread, and tags who owns the code'],
@@ -122,7 +122,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'lead-researcher', name: 'Lead Researcher', category: 'GTM', featured: true, connections: ['gmail'],
+    id: 'lead-researcher', name: 'Lead Researcher', category: 'GTM', connections: ['gmail'],
     summary: 'Every new lead researched before you reply.',
     description: 'When a new lead comes in, it looks up the person and their company and writes a short brief: who they are, what they likely need and how to start the conversation.',
     does: ['Reads each new lead as it reaches your inbox', 'Looks up the person, the company, its size and recent news', 'Writes a short brief with a suggested first reply'],
@@ -174,7 +174,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'competitor-watch', name: 'Competitor Watch', category: 'GTM', connections: [],
+    id: 'competitor-watch', name: 'Competitor Watch', category: 'GTM', featured: true, connections: [],
     summary: 'Know when a competitor ships, prices or hires.',
     description: 'Watches your competitors’ pricing pages, changelogs and job posts, and tells you what changed and why it matters to you.',
     does: ['Checks competitors’ pricing, changelogs and job posts every day', 'Posts only real changes, with a link to each', 'Sums up the month on the first Monday'],
@@ -204,7 +204,7 @@ const DRAFTS: Draft[] = [
     ],
   },
   {
-    id: 'social-listener', name: 'Social Listener', category: 'GTM', connections: [],
+    id: 'social-listener', name: 'Social Listener', category: 'GTM', featured: true, connections: [],
     summary: 'Mentions of your product, sorted by what needs a reply.',
     description: 'Finds where people mention your product online and sorts what they say: questions to answer, problems to fix and praise worth sharing.',
     does: ['Searches the web for mentions of your product every few hours', 'Sorts them into needs a reply, worth sharing and noise', 'Drafts replies for you to post'],
@@ -367,7 +367,15 @@ export function fromTeam(team: TeamTemplate): Template {
 }
 
 export function inCategory({ templates, category }: { templates: Template[]; category: Category }): Template[] {
-  return category === 'All' ? templates : templates.filter((template) => template.category === category)
+  const picked = category === 'All' ? templates : templates.filter((template) => template.category === category)
+  return [...picked].sort((a, b) => Number(a.connections.length > 0) - Number(b.connections.length > 0))
+}
+
+const FIRST_WORDS = ['Start now', 'What do you need from me first?']
+
+export function startersFor(about: string): string[] {
+  if (!about) return []
+  return TEMPLATES.find((template) => template.summary === about)?.examples.map(({ ask }) => ask) ?? FIRST_WORDS
 }
 
 export function freeName({ name, taken }: { name: string; taken: string[] }): string {

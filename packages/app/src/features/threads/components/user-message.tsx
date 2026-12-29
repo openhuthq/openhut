@@ -1,10 +1,12 @@
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import * as z from 'zod/mini'
 import type { ReplyTo } from '@openhut/common/threads/thread.ts'
 import { Button } from '@/components/ui/button'
 import { askerOf, senderOf, sentAt } from '@/features/threads/rows'
 import { useMe, usePeople } from '@/db/people'
 import { personName } from '@/lib/format'
+import { easeHeight } from '@/lib/motion'
 import { PersonFace } from '@/components/person-face'
 import { addressedText } from '@openhut/common/threads/reply.ts'
 import { useBots } from '@/db/bots'
@@ -61,7 +63,7 @@ export function UserMessage({ message, seen, later, entering }: { message: BotMe
   </div>
   const sentFiles = shownFiles && !text ? <CopyMenu text="" message={message}>{shownFiles}</CopyMenu> : shownFiles
   const plain = text && <CopyMenu text={raw} message={message}><div className="min-w-0 max-w-full text-sm text-ink [overflow-wrap:anywhere]"><Folded>{body}</Folded></div></CopyMenu>
-  if (source) return <div className="flex min-w-0 flex-col gap-1">
+  if (source) return <div className="flex w-full min-w-0 flex-col gap-1">
     <div className="flex min-w-0 items-center gap-2"><SourceLine source={source} at={sentAt(message.id)} title={raw} /><ReplyButton message={message} /></div>
     <div className="ml-[13px] flex min-w-0 flex-col gap-1 border-l-2 border-mid pl-[21px]">
       {other && <span className="text-caption font-medium">{named(other)}</span>}
@@ -96,8 +98,17 @@ function Folded({ children }: { children: ReactNode }) {
     return () => watch.disconnect()
   }, [])
   const folded = long && !open
+  const toggle = ({ currentTarget: button }: MouseEvent<HTMLButtonElement>) => {
+    const from = box.current?.offsetHeight ?? 0
+    const top = button.getBoundingClientRect().top
+    flushSync(() => setOpen(!open))
+    if (!open) return box.current && easeHeight({ el: box.current, from })
+    // Folding takes away what is above the button, so keep the button under the pointer.
+    const log = button.closest('[aria-live]')
+    if (log) log.scrollTop += button.getBoundingClientRect().top - top
+  }
   return <>
     <div ref={box} style={folded ? { maxHeight: FOLD_PX } : undefined} className={cn(folded && 'overflow-hidden [mask-image:linear-gradient(to_bottom,black_60%,transparent)]')}><div>{children}</div></div>
-    {long && <Button variant="link" onClick={() => setOpen(!open)} className="mt-1 mb-0.5 text-inherit opacity-80 hover:opacity-100">{open ? 'Show less' : 'Show more'}</Button>}
+    {long && <Button variant="link" onClick={toggle} className="mt-1 mb-0.5 text-inherit opacity-80 hover:opacity-100">{open ? 'Show less' : 'Show more'}</Button>}
   </>
 }

@@ -217,7 +217,6 @@ export const botService = {
   },
 
   async adoptPlan({ actor }: { actor?: Caller }): Promise<void> {
-    if (!config.cloud) return
     const model = connectedModel()
     if (!model) return
     const rows = await db.selectFrom('agent').select(['id', 'model']).execute()
@@ -332,7 +331,7 @@ async function updated({ actor, id, patch }: { actor: Caller; id: string; patch:
   })).where('id', '=', id).execute()
   if (access) await setAccess({ id, ...access })
   await tellBot(id)
-  if (wanted === 'running') await sleep.awake(id)
+  if (wanted === 'running') await sleep.awake(id).catch((err: unknown) => { if (!(err instanceof HttpError && err.status === 402)) throw err })
   if (wanted === 'stopped') await sleep.rest(id)
   emit({ name: 'agent.updated', actor, target: { type: 'agent', id, fields: Object.keys(patch) } })
   return botService.get({ actor, id })

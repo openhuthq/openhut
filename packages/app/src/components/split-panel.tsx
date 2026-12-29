@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 
 const SPLIT_KEY = 'openhut.artifactSplit'
 const STEP = 24
-const OPEN_MOTION = 'duration-[240ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none'
+const OPEN_MOTION = 'duration-[180ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none'
 const CLOSE_MOTION = 'duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]'
 
 export const MIN_CHAT = 360
@@ -43,20 +43,17 @@ export function SplitPane({ split, label, full, closing, children }: { split: Re
   const width = paneWidth({ total: split.total, fraction: split.fraction })
   const animate = !split.dragging && !full
   return <>
-    <div role="separator" inert={closing} hidden={full} aria-orientation="vertical" aria-label="Resize" aria-valuenow={Math.round(width / split.total * 100)} tabIndex={0} data-dragging={split.dragging || undefined}
+    <div role="separator" inert={closing} hidden={full || closing} aria-orientation="vertical" aria-label="Resize" aria-valuenow={Math.round(width / split.total * 100)} tabIndex={0} data-dragging={split.dragging || undefined}
       className={cn('group/divider relative z-10 -mx-1 w-[9px] shrink-0 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0 after:left-1 after:w-px after:bg-hair after:transition-colors hover:after:left-[3.5px] hover:after:w-0.5 hover:after:bg-mid focus-visible:after:left-[3.5px] focus-visible:after:w-0.5 focus-visible:after:bg-ink data-dragging:after:left-[3.5px] data-dragging:after:w-0.5 data-dragging:after:bg-ink',
-        !split.dragging && cn('transition-opacity starting:opacity-0', OPEN_MOTION),
-        closing && cn(CLOSE_MOTION, 'opacity-0'))}
+        !split.dragging && cn('transition-opacity starting:opacity-0', OPEN_MOTION))}
       {...split.handlers(width)}>
       {split.dragging && <span className="pointer-events-none absolute top-1/2 left-1/2 z-10 -translate-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-card">{width} px</span>}
     </div>
-    <section inert={closing} aria-label={label} className={cn('flex overflow-hidden bg-card',
-      animate && cn('transition-[width] starting:w-0', OPEN_MOTION),
-      full ? 'min-w-0 flex-1' : cn('shrink-0', closing ? cn(CLOSE_MOTION, 'w-0') : 'w-(--pw)'))} style={{ '--pw': `${width}px` } as CSSProperties}>
-      <div className={cn('flex flex-col',
-        animate && cn('transition-[transform,opacity] starting:translate-x-[18px] starting:opacity-0', OPEN_MOTION),
-        closing && !full && cn(CLOSE_MOTION, 'translate-x-[14px] opacity-0'),
-        full ? 'min-w-0 flex-1' : 'w-(--pw) shrink-0')}>{children(split.dragging)}</div>
+    <section inert={closing} aria-label={label} className={cn('flex flex-col bg-card',
+      animate && cn('transition-[translate,opacity] starting:translate-x-[18px] starting:opacity-0', OPEN_MOTION),
+      full ? 'min-w-0 flex-1' : 'w-(--pw) shrink-0',
+      closing && !full && cn(CLOSE_MOTION, 'absolute inset-y-0 right-0 translate-x-[14px] opacity-0'))} style={{ '--pw': `${width}px` } as CSSProperties}>
+      {children(split.dragging)}
     </section>
   </>
 }

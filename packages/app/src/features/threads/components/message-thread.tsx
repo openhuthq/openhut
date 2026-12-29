@@ -10,6 +10,7 @@ import { Details } from '@/features/threads/components/details'
 import { LiveLine } from '@/features/threads/components/live'
 import type { BotMessage } from '@/features/threads/components/messages'
 import { ReplyButton } from '@/features/threads/components/reply'
+import { RunCard } from '@/features/threads/components/run-card'
 import { messageSource } from '@/features/threads/message-source'
 import { routineOf } from '@/features/threads/rows'
 import { shownTitle } from '@/features/threads/thread-row'
@@ -34,11 +35,11 @@ export function MessageThread({ work, details, live, other, linked, children, ..
     {(labels.turned || labels.late || labels.askers.length > 0 || routineOf(message)) && <Label {...labels} indent={other} />}
     {children}
     {saved && <p className="mt-4 mb-0 text-sm text-pretty wrap-anywhere">{saved.preview}{saved.preview.length === PREVIEW_MAX && '…'}</p>}
-    {work || details.length || runs.length
-      ? <div className={cn('flex min-w-0 flex-wrap items-center gap-x-3', indent && 'pl-[38px]')}>
+    {runs.length > 0 && <div className={cn('mt-1 flex flex-col gap-2', indent && 'pl-[38px]')}>{runs.map((run) => <RunCard key={run.id} botId={bot.id} run={run} />)}</div>}
+    {work || details.length
+      ? <div className={cn('flex min-w-0 flex-wrap items-center gap-x-3', message.role === 'user' && !saved && 'mt-2.5', indent && 'pl-[38px]')}>
         {work && <TaskLine bot={bot} task={work} />}
         {details.map((task) => <Details key={task.id} task={task} />)}
-        {runs.map((run) => <Details key={run.id} task={{ ...run, agentId: bot.id }} />)}
         {reply && <ReplyButton message={message} />}
       </div>
       : reply && <ReplyButton message={message} className={cn('absolute top-full', linked ? 'right-0' : start)} />}

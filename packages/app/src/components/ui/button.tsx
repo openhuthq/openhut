@@ -49,6 +49,10 @@ export function Button({ className, variant = 'default', size, round, ...props }
   return <ButtonPrimitive type="button" data-slot="button" data-variant={variant} data-size={size} {...props} className={look} />
 }
 
+export function ButtonRow({ className, ...props }: ComponentProps<'div'>) {
+  return <div {...props} className={cn('-ml-2.5 flex min-w-0 flex-wrap items-center gap-y-1.5 phone:-ml-3 [&>:not([data-variant=quiet])]:ml-2.5 phone:[&>:not([data-variant=quiet])]:ml-3', className)} />
+}
+
 export function Press({ className, ...props }: Omit<ButtonPrimitive.Props, 'className'> & { className?: string }) {
   return <ButtonPrimitive type="button" data-slot="button" {...props} className={cn('m-0 border-0 bg-transparent p-0 text-left text-inherit outline-none focus-visible:underline focus-visible:underline-offset-4 focus-visible:[&:has(svg)]:bg-ink/15', className)} />
 }

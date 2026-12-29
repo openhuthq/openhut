@@ -29,6 +29,7 @@ import { BrowserFloat, COMPUTER_PANE, ComputerDot, ComputerEmpty, ComputerPane, 
 import { AddConnectionDialog, ForBot, ToolPermissionsDialog } from '@/features/connections'
 import { NewBotSteps } from '@/features/models'
 import { RoutinesDialog } from '@/features/routines'
+import { Starters } from '@/features/templates'
 import { Chat, ChatMarkdown, ChatParts, FILE_PREFIX, FilePane, HeadIcon, TABLE_PREFIX, TablePane, type OpenTable, ThreadPane } from '@/features/threads'
 import { WebhooksDialog } from '@/features/webhooks'
 
@@ -157,7 +158,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   }
   const threadOpen = shownArtifact?.startsWith(THREAD_PREFIX)
   const float = watched && !computerMounted && <BrowserFloat bot={data} forced={floating} onClearForced={clearFloating} onBrowsing={setBrowsing} onDock={() => pick(COMPUTER_PANE)} onFull={() => { setFull(COMPUTER_PANE); pick(COMPUTER_PANE) }} />
-  const chat = (id: string) => <ErrorBoundary key={id}><Chat covered={modal || coveredByPreview} bot={data} threadId={id} about={coveredByPreview ? undefined : about} asks={ASKS} actions={actions} float={float}
+  const chat = (id: string) => <ErrorBoundary key={id}><Chat covered={modal || coveredByPreview} bot={data} threadId={id} about={coveredByPreview ? undefined : about} asks={ASKS} actions={actions} float={float} starters={(fill) => <Starters about={data.about} onPick={fill} />}
     onTitle={phone ? () => navigate(botPath({ botId, dialog: 'setup' })) : undefined} /></ErrorBoundary>
   const actions = <>
     {(data.browser || data.canEdit) && <HeadIcon icon={ComputerIcon} label="Computer" active={!phone && computerOpen} onClick={toggleComputer} badge={<ComputerDot bot={bot.data} browsing={browsing} />} />}

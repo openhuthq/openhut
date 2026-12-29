@@ -6,7 +6,7 @@ import { botService } from '../../server/bots/bot-service.ts'
 import { removal } from '../../server/bots/removal.ts'
 import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
-import { log } from '../../server/platform/events.ts'
+import { emit, log } from '../../server/platform/events.ts'
 import { fileStore } from '../../server/platform/file-store.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import { orgScope } from '../../server/platform/org-scope.ts'
@@ -195,6 +195,7 @@ export const artifactService = {
     await forget(dropped)
     const [published] = await artifactsOf([row])
     if (botId) showCard({ botId, threadId, artifact: published! })
+    emit({ name: 'artifact.saved', target: { type: 'artifact', id: row.id, agentId: botId } })
     return published!
   },
 
@@ -293,7 +294,7 @@ export const artifactService = {
     return { id: row.id, title: row.title, kind: kindOf(row.entry), agentName: row.agentName ?? 'OpenHut', src: srcOf(row) }
   },
 
-  async file({ id: at, sig, path }: { id: string; sig: string; path: string }): Promise<{ type: string; body: Uint8Array; kind: ArtifactKind; name: string }> {
+  async file({ id: at, sig, path }: { id: string; sig: string; path: string }): Promise<{ type: string; body: Uint8Array; kind: ArtifactKind; name: string; app: boolean }> {
     if (!verify({ id: at, sig })) throw missing()
     const [id = '', ver] = at.split('~')
     const row = await found(id)
@@ -302,7 +303,8 @@ export const artifactService = {
     const files = await db.selectFrom('artifact_file').select(['path', 'type', 'key', 'body']).where('artifact_id', '=', id).where(filesAt(ver ? Number(ver) : undefined)).where('path', 'in', tried).execute()
     const file = tried.map((each) => files.find((one) => one.path === each)).find(Boolean)
     if (!file) throw new HttpError(404, 'That file isn’t in this artifact.')
-    return { type: file.type, body: await bytesOf(file), kind: kindOf(row.entry), name: file.path.split('/').at(-1)! }
+    const app = file.type.startsWith('text/html') && !!(await db.selectFrom('team_app').select('id').where('artifact', '=', id).executeTakeFirst())
+    return { type: file.type, body: await bytesOf(file), kind: kindOf(row.entry), name: file.path.split('/').at(-1)!, app }
   },
 }
 

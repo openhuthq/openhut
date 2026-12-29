@@ -46,9 +46,9 @@ export const emails = {
     subject: 'Sign in to OpenHut', title: 'Sign in to OpenHut',
     body: 'This link works once and expires in 10 minutes.', action: { label: 'Sign in', url }, note: ignore,
   }),
-  invite: (inviter: string, url: string) => message({
-    subject: `${inviter} invited you to OpenHut`, title: 'Join your team',
-    body: `${inviter} invited you to join their team on OpenHut.`, action: { label: 'Join team', url },
+  invite: ({ inviter, team, url }: { inviter: string; team?: string; url: string }) => message({
+    subject: `${inviter} invited you to ${team ? `${team} on ` : ''}OpenHut`, title: `Join ${team ?? 'your team'}`,
+    body: `${inviter} invited you to join ${team ?? 'their team'} on OpenHut.`, action: { label: 'Join team', url },
     note: 'This invitation works once and expires in 7 days.',
   }),
   passwordReset: (url: string) => message({

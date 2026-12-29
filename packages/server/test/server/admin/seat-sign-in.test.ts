@@ -6,7 +6,7 @@ import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
-import { claudeHost, seatToken, signInLink, stateOf } from '../../../src/server/admin/seat-sign-in.ts'
+import { claudeHost, refusal, seatToken, signInLink, stateOf } from '../../../src/server/admin/seat-sign-in.ts'
 
 const URL = 'https://claude.com/cai/oauth/authorize?code=true&client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e&response_type=code&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&scope=user%3Ainference&code_challenge=abc&code_challenge_method=S256&state=xyz'
 
@@ -20,6 +20,13 @@ test('the seat token is found through terminal colours and carriage returns', ()
   const token = `sk-ant-oat01-${'a1B2_c-'.repeat(14)}AA`
   assert.equal(seatToken(`\x1b[32m✓ Long-lived authentication token created successfully!\x1b[39m\r\n\r\nYour OAuth token (valid for 1 year):\r\n\r\n\x1b[1m${token}\x1b[22m\r\n\r\nStore this token securely.`), token)
   assert.equal(seatToken('OAuth error: invalid code'), undefined)
+})
+
+test('a refused code says why in plain words', () => {
+  assert.match(refusal('OAuth error: Invalid code. Please make sure the full code was copied Press Enter to retry.'), /^Claude didn't accept that code\. It may be incomplete, expired or already used\./)
+  assert.match(refusal("That code wasn't accepted. Press Enter to retry."), /^Claude didn't accept that code\./)
+  assert.equal(refusal('OAuth error: This organization is disabled. Press Enter to retry.'), 'Claude said: This organization is disabled. Start again to get a new code.')
+  assert.match(refusal(''), /^Claude didn't answer\./)
 })
 
 test('a pasted code names its sign-in by the state after the #', () => {

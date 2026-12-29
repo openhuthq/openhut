@@ -26,6 +26,8 @@ const QUERIES: Record<string, string[][]> = {
   channel: [['channels']],
   invite: [['invites']],
   template: [['templates']],
+  team_app: [['team-apps'], ['artifacts']],
+  artifact: [['artifacts']],
   memory: [MEMORY_KEY],
   admin: [UPDATES_KEY],
 }

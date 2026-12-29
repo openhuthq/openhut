@@ -33,9 +33,10 @@ const SendCard: AskView = ({ bot, ask }) => {
   const words = { placeholder: card.draft ? 'e.g. Make it shorter' : 'Your answer', maxLength: 10_000, refused: refuses(card), onSend: (text: string) => reply({ text, said: text }) }
   const pick = (action: Card['actions'][number]) => reply({ text: replyOf({ reply: action.reply, draft, edited: draft !== (card.draft ?? '') }), said: shortReply(action) })
   const line = answerLine({ ask, name: ask.answeredBy && ask.answeredBy !== me ? nameOf(ask.answeredBy) : undefined })
-  const rows = hinted(card) || card.draft === undefined || card.actions.some(({ label }) => label.length > LONG_LABEL)
+  const rows = hinted(card) || card.actions.some(({ label }) => label.length > LONG_LABEL)
+  const buttons = [...card.actions].sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended))
   return <RequestCard bot={bot} change={ask} outcome={line} words={words} description={card.text ?? null} error={answer.error?.message}
-    actions={!rows && card.actions.map((action, index) => <Button size="sm" key={index} variant={index ? 'secondary' : 'default'} disabled={answer.isPending} onClick={() => pick(action)}>
+    actions={!rows && buttons.map((action, index) => <Button size="sm" key={index} variant={index ? 'secondary' : 'default'} disabled={answer.isPending} onClick={() => pick(action)}>
       {action.icon && <Mark name={action.icon} size={17} />}{action.label}
     </Button>)}>
     {card.draft !== undefined && ask.status === 'open' && <Textarea aria-label="Draft" value={draft} maxLength={8000} onChange={(event) => edit(event.target.value)} />}

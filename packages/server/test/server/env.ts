@@ -1,11 +1,14 @@
 import '../tmp.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdtempSync, symlinkSync } from 'node:fs'
+import { enableCompileCache } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pg from 'pg'
 import { blankDatabase } from '../blank-db.ts'
 
+// Each test file loads the same app code in a new process, so keep it compiled between them.
+enableCompileCache(join(import.meta.dirname, '../../node_modules/.cache/compiled'))
 process.env.OPENHUT_DATA = mkdtempSync(join(tmpdir(), 'openhut-test-'))
 process.env.AGENTD_SOCK = join(process.env.OPENHUT_DATA, 'no-agentd.sock')
 process.env.OPENHUT_MODEL = 'test'

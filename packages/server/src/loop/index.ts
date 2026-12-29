@@ -9,6 +9,7 @@ import { agentd, forgetStates } from '../computers/runtime.ts'
 import { db } from '../server/platform/db.ts'
 import { log } from '../server/platform/events.ts'
 import { messageOf } from '../server/platform/http-error.ts'
+import { computeBalance, computeRefusal, usesCloudComputer } from '../server/team/compute-access.ts'
 import { CA_GUEST } from '@openhut/runtime/contract.ts'
 import { vaultCa } from '../server/gateway/vault-ca.ts'
 import { library } from './library.ts'
@@ -32,10 +33,7 @@ const totalTokens = (usage: UsageState) => Object.values(usage.models).reduce((s
 
 export const loop: Loop = {
   async setup({ ctx: given, running, restart = true }) {
-    if (config.cloud) {
-      const { computeBalance, usesCloudComputer } = await import('../server/team/compute-access.ts')
-      if (await usesCloudComputer(given.agent.id) && (await computeBalance()).left === 0) return 'none'
-    }
+    if (config.cloud && await usesCloudComputer(given.agent.id) && (await computeBalance()).left === 0) return 'none'
     const gateway = gatewayOf(given.agent)
     const { env, caVars, proxyable } = envOf({ ...given, gateway })
     const caPem = proxyable ? await vaultCa.bundlePem() : undefined
@@ -202,10 +200,11 @@ export function eventsOf({ live, entries, seen, shown, tools }: { live: LiveStat
     seen.add(entry.id)
     if (entry.kind === TAKEN) events.push({ type: 'taken', id: String((entry.data as { id?: unknown } | undefined)?.id) })
     if (entry.kind === 'pi.tool-result') {
-      const { toolCallId, toolName, isError } = entry.model?.[0] as { toolCallId: string; toolName: string; isError: boolean }
+      const { toolCallId, toolName, isError, content } = entry.model?.[0] as { toolCallId: string; toolName: string; isError: boolean; content?: Block[] }
       if (!isError) continue
       tools.set(toolCallId, 'failed')
-      events.push({ type: 'tool', progress: { tool: toolName, toolCallId, status: 'failed' } })
+      const error = computeRefusal(content?.map((block) => block.text ?? '').join('') ?? '')
+      events.push({ type: 'tool', progress: { tool: toolName, toolCallId, status: 'failed', ...error && { error } } })
     }
     if (entry.kind !== 'pi.assistant') continue
     finished = true

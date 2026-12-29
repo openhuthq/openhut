@@ -506,6 +506,16 @@ test('an app can run its own server code, hold keys and be used by its bot, and 
   assert.match((await run('call_app', { app: id, path: '/posts' }, await botTools('ag_other'))).text, /don’t look after that app/)
   assert.equal((await run('call_app', { app: id, path: 'https://evil.example.com' })).isError, true)
 
+  botCalls.splice(0)
+  const peek = (who: Caller, path = '/posts') => as(who).api({ path: `/api/team-apps/live-data?${new URLSearchParams({ artifact: draft.id, path })}` })
+  assert.partialDeepStrictEqual(await peek(omar), { status: 200, text: '{"posts":[]}' })
+  assert.deepEqual(botCalls.splice(0).map(({ url, method }) => [url, method]), [['https://posts.internal.example.com/api/app/posts', 'GET']], 'a draft only ever reads')
+  await assert.rejects(peek(sam), /Only people who can open the live app/)
+  await assert.rejects(peek(omar, 'https://evil.example.com'))
+  await db.updateTable('team_app').set({ viewers: [omar.email, sam.email] }).where('id', '=', id).execute()
+  await assert.rejects(peek(sam), /./, 'opening the live app is not enough to read it as its bot')
+  assert.equal(botCalls.length, 0, 'a refused read never reaches the app')
+
   await run('publish_artifact', { artifact: draft.id, ver: 1, files: [{ path: 'index.html', text: '<title>Posts</title>Two' }] })
   assert.equal((await run('request_publish', { artifact: draft.id, ver: 2 })).isError, false)
   broken = true
@@ -519,6 +529,7 @@ test('an app can run its own server code, hold keys and be used by its bot, and 
   assert.equal(server.keys.size, 0, 'offline means its keys are gone too')
   assert.deepEqual((await review()).keys, [])
   assert.match((await run('call_app', { app: id, path: '/posts' })).text, /no live server code/)
+  await assert.rejects(peek(omar), /no live data yet/)
 
   tokensAllowed = false
   const { id: second, git } = await as(omar).call('create_app', { name: 'Reminders' })

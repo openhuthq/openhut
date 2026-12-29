@@ -13,7 +13,7 @@ test('a table that fits keeps every width', () => {
 
 test('a date, an amount or a number keeps its whole width and no column gets too narrow to read, so the table scrolls', () => {
   assert.deepEqual(fitColumns({ widths: [90, 300, 300], whole: [true], room: 200 }), [90, 80, 80])
-  for (const text of ['2026-12-03', '3/12/26', 'Dec 3, 2026', '3 December', 'Thu, 3 Dec 09:00', '4.5', '$18,240.00', 'INV-2026-1184']) assert.equal(staysWhole(text), true, text)
+  for (const text of ['2026-12-03', '3/12/26', 'Dec 3, 2026', '3 December', 'Thu, 3 Dec 09:00', '4.5', '$18,240.00', 'INV-2026-1184', '100 GB']) assert.equal(staysWhole(text), true, text)
   for (const text of ['Marketing', '12 orders', 'We moved the launch to December 3 because of the audit']) assert.equal(staysWhole(text), false, text)
   assert.equal(wholeColumn(['$18,240.00', 'Free']), true)
   assert.equal(wholeColumn(['$18,240.00', 'We moved the launch to December 3']), false)

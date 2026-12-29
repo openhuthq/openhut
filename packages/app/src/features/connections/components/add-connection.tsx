@@ -1,5 +1,4 @@
 import { AccessFailures } from './access-failures'
-import { ErrorNote } from '@/components/error-note'
 import { PHONE, useMedia } from '@/lib/media'
 import { ConnectionPage } from './connection-page'
 import { afterPageChange } from '@/components/push-list'
@@ -51,9 +50,8 @@ export function AddConnectionDialog({ onClose }: { onClose: () => void }) {
   if (back || phone) return <ConnectionPage title="Add connection" onClose={onClose}>
     <div className="shrink-0 px-4 pb-3"><ConnectionSearch value={query} onChange={setQuery} /></div>
     <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-6">
-      <ErrorNote message={quick.error} />
       <AccessFailures />
-      <Rows>{byName(items, (item) => item.title).map((item) => <Row key={item.name} icon={<Glyph name={item.name} size={20} />} title={item.title} note={item.short} disabled={quick.pending} onClick={() => connect(item)}>
+      <Rows>{byName(items, (item) => item.title).map((item) => <Row key={item.name} icon={<Glyph name={item.name} size={20} />} title={item.title} note={quick.noteOf(item)} disabled={quick.pending} onClick={() => connect(item)}>
         <span data-add-connection={item.name} className="text-caption text-mute">Connect</span>
       </Row>)}</Rows>
       {!items.length && <p className="m-0 py-6 text-center text-base text-mute">No connection matches “{query.trim()}”.</p>}
@@ -61,10 +59,9 @@ export function AddConnectionDialog({ onClose }: { onClose: () => void }) {
   </ConnectionPage>
   return <DialogCard title="Add connection" onClose={onClose} className="h-[min(500px,calc(100vh-48px))] w-[440px] pb-0">
     <ConnectionSearch autoFocus value={query} onChange={setQuery} />
-    <ErrorNote message={quick.error} />
     <AccessFailures />
     <div ref={list.ref} className={cn('no-scrollbar -mx-2.5 min-h-0 flex-1 overflow-y-auto pb-3', list.more && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-32px),transparent)]')}>
-      <Rows>{items.map((item) => <Row key={item.name} icon={<Glyph name={item.name} size={20} />} title={item.title} note={item.short}>
+      <Rows>{items.map((item) => <Row key={item.name} icon={<Glyph name={item.name} size={20} />} title={item.title} note={quick.noteOf(item)}>
         <Button variant="ghost" size="sm" disabled={quick.pending} onClick={() => connect(item)}>Connect</Button>
       </Row>)}</Rows>
       {!items.length && <p className="m-0 py-6 text-center text-caption text-mute">No connection matches “{query.trim()}”.</p>}

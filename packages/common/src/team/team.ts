@@ -1,5 +1,5 @@
 import * as z from 'zod/mini'
-import { Timestamp } from '../api.ts'
+import { Timestamp, atLeastOneField } from '../api.ts'
 
 export const TeamRole = z.enum(['owner', 'admin', 'member'])
 export type TeamRole = z.infer<typeof TeamRole>
@@ -52,7 +52,7 @@ export type Setup = z.infer<typeof Setup>
 export const Session = z.object({ id: z.string(), object: z.literal('session'), person: Person, expiresAt: Timestamp })
 export type Session = z.infer<typeof Session>
 
-export const Invite = z.object({ id: z.string(), object: z.literal('invite'), role: MemberRole, createdAt: Timestamp, expiresAt: Timestamp, email: z.optional(z.string()), link: z.optional(z.string()) })
+export const Invite = z.object({ id: z.string(), object: z.literal('invite'), role: MemberRole, createdAt: Timestamp, expiresAt: Timestamp, email: z.optional(z.string()), link: z.optional(z.string()), team: z.optional(z.string()), invitedBy: z.optional(z.string()) })
 export type Invite = z.infer<typeof Invite>
 
 export const CreatePerson = z.union([
@@ -61,7 +61,7 @@ export const CreatePerson = z.union([
 ])
 export type CreatePerson = z.infer<typeof CreatePerson>
 
-export const UpdateMe = z.object({ name: Name })
+export const UpdateMe = z.object({ name: z.optional(Name), needsModel: z.optional(z.literal(false)) }).check(atLeastOneField)
 export type UpdateMe = z.infer<typeof UpdateMe>
 
 export const UpdatePerson = z.object({ role: MemberRole })

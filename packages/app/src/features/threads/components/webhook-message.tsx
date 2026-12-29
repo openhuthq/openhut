@@ -16,7 +16,7 @@ export function webhookOf(metadata: unknown): WebhookSource | undefined {
 
 export function CallText({ label, text }: { label?: string; text: string }) {
   const title = label || 'Message from another app'
-  return <span className="flex flex-wrap items-baseline gap-x-2"><span>{title}</span><PayloadButton title={title} text={text} /></span>
+  return <span className="flex flex-wrap items-baseline gap-x-2"><span>{title}</span><PayloadButton plain title={title} text={text} /></span>
 }
 
 function sizeOf(text: string): string {
@@ -24,29 +24,28 @@ function sizeOf(text: string): string {
   return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`
 }
 
-export function WebhookMessage({ webhook, at }: { webhook: WebhookSource; at?: string }) {
+export function WebhookMessage({ webhook, at }: { webhook: WebhookSource; at?: number }) {
   const summary = summarizeWebhook(webhook.payload)
   const json = typeof webhook.payload === 'string' ? webhook.payload : JSON.stringify(webhook.payload, null, 2)
-  const time = at && new Date(at).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false })
+  const time = at && new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
   return <Collapsible render={<ChatCard />}>
-    <CardHead icon={<I icon={WebhookIcon} size={17} />} tone={summary.severity ? TONE[summary.severity] : 'info'} title={summary.title}
+    <CardHead icon={<I icon={WebhookIcon} size={18} />} tone={summary.severity ? TONE[summary.severity] : 'info'} title={summary.title}
       status={[summary.severity && SEVERITY[summary.severity], webhook.source.name, time].filter(Boolean).join(' · ')} />
     {(summary.subtitle || summary.fields.length > 0) && <CardBody>
-      {summary.subtitle && <span className="text-sm text-body [overflow-wrap:anywhere]">{summary.subtitle}</span>}
+      {summary.subtitle && <span className="text-ink [overflow-wrap:anywhere]">{summary.subtitle}</span>}
       {summary.fields.length > 0 && <Fields>{summary.fields.map((field) => <FieldRow key={field.label} label={field.label}><span className="tabular-nums">{valueOf(field.value)}</span></FieldRow>)}</Fields>}
     </CardBody>}
-    <CollapsibleContent><pre className="m-0 max-h-[320px] overflow-auto border-t border-hair bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] px-3.5 py-3 font-mono text-xs text-body">{json}</pre></CollapsibleContent>
-    <CardFoot quiet={<CollapsibleTrigger className="group/payload inline-flex cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 text-caption text-mute hover:text-ink">
-      Payload · {sizeOf(json)}<I icon={ArrowDown01Icon} size={12} className="[transition:transform_.15s] group-data-panel-open/payload:rotate-180" />
-    </CollapsibleTrigger>}>
-      {summary.link && <Button variant="secondary" size="xs" href={summary.link.url} target="_blank" rel="noreferrer">{summary.link.label}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></Button>}
+    <CollapsibleContent><pre className="mx-4 mt-0 mb-4 max-h-[320px] overflow-auto rounded-lg bg-soft px-3 py-2.5 font-mono text-xs text-body">{json}</pre></CollapsibleContent>
+    <CardFoot>
+      {summary.link && <Button variant="secondary" size="sm" href={summary.link.url} target="_blank" rel="noreferrer">{summary.link.label}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></Button>}
+      <CollapsibleTrigger render={<Button variant="quiet" size="sm" />}>Payload · {sizeOf(json)}<I icon={ArrowDown01Icon} size={12} className="[transition:transform_.15s] in-data-panel-open:rotate-180" /></CollapsibleTrigger>
     </CardFoot>
   </Collapsible>
 }
 
 export function valueOf(value: string): string {
   if (!ISO.test(value) || Number.isNaN(Date.parse(value))) return value
-  return new Date(value).toLocaleString('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+  return new Date(value).toLocaleString('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/

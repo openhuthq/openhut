@@ -52,7 +52,7 @@ export const seatSignIn = {
 
   async complete({ id, code }: { id: string; code: string }): Promise<string> {
     const signIn = signInFor({ id, code })
-    if (!signIn) throw new HttpError(404, 'That sign-in timed out. Close this window and press Sign in again.')
+    if (!signIn) throw new HttpError(404, 'That sign-in timed out. Start again to get a new code.')
     const before = signIn.out.length
     signIn.proc.stdin.write(code.trim())
     await new Promise((resolve) => setTimeout(resolve, ENTER_AFTER_MS))
@@ -65,8 +65,7 @@ export const seatSignIn = {
       return token
     }
     log.warn({ event: 'seat.sign_in_failed', step: 'code', output: said.slice(-2000) })
-    const reason = FAILED.exec(said)?.[0]?.replace(/Press Enter to retry\.?/, '').trim()
-    throw new HttpError(400, reason ? `Claude said: ${reason} Close this window and press Sign in again.` : 'Claude didn\'t answer. Close this window and press Sign in again.', { param: 'code' })
+    throw new HttpError(400, refusal(said), { param: 'code' })
   },
 }
 
@@ -95,6 +94,13 @@ function terminal({ dir, env, run }: { dir: string; env: Record<string, string>;
 function signInFor({ id, code }: { id: string; code: string }): OpenSignIn | undefined {
   const state = code.trim().split('#')[1]
   return [...open.values()].find((signIn) => state && signIn.state === state) ?? open.get(id)
+}
+
+export function refusal(said: string): string {
+  const reason = FAILED.exec(said)?.[0]?.replace(/Press Enter to retry\.?/, '').trim()
+  if (!reason) return 'Claude didn\'t answer. Start again to get a new code.'
+  if (/code|accepted/i.test(reason)) return 'Claude didn\'t accept that code. It may be incomplete, expired or already used. Start again to get a new one.'
+  return `Claude said: ${reason.replace(/^OAuth error:\s*/i, '').replace(/\.$/, '')}. Start again to get a new code.`
 }
 
 export const stateOf = (url: string): string => new URL(url).searchParams.get('state') ?? ''

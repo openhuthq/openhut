@@ -48,7 +48,7 @@ test('every OpenHut tool but the generic ones runs through call_tool, and the in
 test('a plain ask for a checklist leads a bot to the apps skill, which covers building, changing and handing it over', () => {
   assert.match(skillIndex(), /\n- openhut-apps: How to make an app for your team, like a checklist/)
   const guide = readSkill({ name: 'openhut-apps' })
-  for (const rule of [/self-contained index\.html/, /publish_artifact with from/, /call read_artifact with its artifact ID and to/, /ver to request_publish/, /one app link from request_publish and one short sentence/, /admin publishes the app and picks who can open it/]) assert.match(guide, rule)
+  for (const rule of [/self-contained index\.html/, /publish_artifact with from/, /call read_artifact with its artifact ID and to/, /ver to request_publish/, /card under your reply that shows the draft and has its Publish button/, /call request_publish again with the newest ver/, /admin publishes the app and picks who can open it/]) assert.match(guide, rule)
 })
 
 test('no bot can list, create, change or delete other bots', () => {

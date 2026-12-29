@@ -1,5 +1,5 @@
 import { PageHeader, DesktopNav } from '@/components/ui/page-header'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { ArrowUpRight01Icon, ViewIcon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { PHONE, useMedia } from '@/lib/media'
@@ -10,61 +10,38 @@ import { DialogCard } from '@/components/window'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { I } from '@/components/ui/icon'
 import { cn } from '@/lib/utils'
-import { ChatCard } from '@/components/chat-card'
+import { CardBody, CardFoot, CardHead, ChatCard, type CardTone } from '@/components/chat-card'
 import { initialsOf } from '@/lib/format'
-import { brandColor, clockOf, payloadOf, pretty, statusLabel, tileOf, toneOf, type Call, type CallCard, type CallRow, type Tone } from '@/lib/webhook-call'
+import { brandColor, clockOf, payloadOf, pretty, statusLabel, toneOf, visibleOn, type Call, type CallCard, type CallRow, type Tone } from '@/lib/webhook-call'
 
 const DOT: Record<Tone, string> = { green: 'bg-pass', red: 'bg-fail', amber: 'bg-wait', grey: 'bg-mute-2' }
 
-function Pill({ tone, children }: { tone?: Tone; children: ReactNode }) {
-  return <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-soft px-2 py-0.5 text-xs font-medium whitespace-nowrap text-mute">
-    {tone && <span className={cn('size-1.5 rounded-full', DOT[tone])} />}{children}
-  </span>
-}
-
-function Tile({ card, name }: { card: CallCard; name: string }) {
+function CallIcon({ card, name }: { card: CallCard; name: string }) {
   const color = card.icon && brandColor(card.icon.hex)
-  if (!card.icon || !color) return <span className="grid size-[30px] place-items-center rounded-lg bg-soft text-xs font-semibold text-body" aria-hidden>{initialsOf({ name })}</span>
-  return <span className="grid size-[30px] place-items-center rounded-lg" style={{ background: tileOf(color) }} aria-hidden>
-    <svg viewBox="0 0 24 24" width={17} height={17}><path d={card.icon.path} fill={color} /></svg>
-  </span>
+  if (!card.icon || !color) return initialsOf({ name })
+  return <svg viewBox="0 0 24 24" width={18} height={18} aria-hidden><path d={card.icon.path} fill={visibleOn(color)} /></svg>
 }
 
-function CallCardBody({ card, name, seen, calls, children }: { card: CallCard; name: string; seen?: number; calls?: CallRow[]; children?: ReactNode }) {
-  const many = calls && calls.length > 1 ? calls : undefined
-  return <div className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-3">
-    <Tile card={card} name={name} />
-    <div className="grid min-w-0 gap-1">
-      <div className="flex min-h-[30px] items-center gap-2">
-        <span className="min-w-0 flex-1 text-sm font-semibold text-ink [overflow-wrap:anywhere]">{card.title}</span>
-        {many && <Pill>{many.length} calls</Pill>}
-        {!many && (seen ?? 0) > 1 && <Pill>Seen {seen}×</Pill>}
-        {card.status && <Pill tone={toneOf(card.status)}>{statusLabel(card.status)}</Pill>}
-      </div>
-      {card.details && <span className="text-caption text-mute [overflow-wrap:anywhere]">{card.details}</span>}
-      {many && <div className="mt-1.5 grid w-fit grid-cols-[max-content_max-content_max-content] items-center gap-x-4 gap-y-1 border-l border-hair pl-2.5 text-caption">
-        {many.map((row, index) => <CallLine key={index} row={row} />)}
-      </div>}
-      {children}
-    </div>
-  </div>
+const TONE: Record<Tone, CardTone> = { green: 'done', red: 'failed', amber: 'needs', grey: 'info' }
+
+function CallHead({ card, name, seen, calls = [] }: { card: CallCard; name: string; seen?: number; calls?: CallRow[] }) {
+  const status = [card.status && statusLabel(card.status), card.details, calls.length > 1 ? `${calls.length} calls` : (seen ?? 0) > 1 && `Seen ${seen} times`].filter(Boolean).join(' · ')
+  return <CardHead icon={<CallIcon card={card} name={name} />} tone={card.status ? TONE[toneOf(card.status)] : 'info'} title={card.title} status={status} />
 }
 
 function CallLine({ row }: { row: CallRow }) {
-  const tone = toneOf(row.status)
   return <>
-    <span className="flex min-w-0 items-center gap-1.5 text-ink"><span className={cn('size-1.5 shrink-0 rounded-full', DOT[tone])} />{statusLabel(row.status)}{row.details && ` · ${row.details}`}</span>
-    <span className="text-mute tabular-nums">{clockOf(row.at)}</span>
-    <span>{row.seen && row.seen > 1 ? <Pill>Seen {row.seen}×</Pill> : null}</span>
+    <span className="flex min-w-0 items-center gap-1.5 text-ink"><span className={cn('size-1.5 shrink-0 rounded-full', DOT[toneOf(row.status)])} />{statusLabel(row.status)}{row.details && ` · ${row.details}`}</span>
+    <span className="text-right text-mute tabular-nums">{clockOf(row.at)}{row.seen && row.seen > 1 ? ` · ${row.seen} times` : ''}</span>
   </>
 }
 
-export function PayloadButton({ title, text }: { title: string; text: string }) {
+export function PayloadButton({ title, text, plain }: { title: string; text: string; plain?: boolean }) {
   const [open, setOpen] = useState(false)
   const phone = useMedia(PHONE)
   const json = pretty(payloadOf(text))
   return <>
-    <Button variant="link" onClick={() => setOpen(true)}>Show payload</Button>
+    {plain ? <Button variant="link" className="text-inherit underline" onClick={() => setOpen(true)}>Show payload</Button> : <Button variant="quiet" size="sm" onClick={() => setOpen(true)}>Show payload</Button>}
     {open && <DialogCard phoneTitle={title} phoneAction={<CopyButton text={json} label="Copy" />} onClose={() => setOpen(false)} className="max-h-[min(680px,calc(100vh-48px))] w-[640px]">
       {!phone && <PageHeader as={DialogTitle} title={title} trailing={<DesktopNav onClick={() => setOpen(false)} />}
         actions={<CopyButton text={json} label="Copy" />} className="mb-0 px-0" />}
@@ -74,13 +51,14 @@ export function PayloadButton({ title, text }: { title: string; text: string }) 
 }
 
 export function CallCardMessage({ call, card, name, text }: { call: Call; card: CallCard; name: string; text: string }) {
-  return <ChatCard className="w-fit max-w-[440px] min-w-[280px] px-3.5 py-3 text-sm">
-    <CallCardBody card={card} name={name} seen={call.seen} calls={call.calls}>
-      <span className="mt-1 flex flex-wrap items-center gap-x-3">
-        {card.link && <a href={card.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-sm text-mute underline underline-offset-2 hover:text-ink">Open run<I icon={ArrowUpRight01Icon} size={12} /></a>}
-        <PayloadButton title={`${name} payload`} text={text} />
-      </span>
-    </CallCardBody>
+  const rows = call.calls ?? []
+  return <ChatCard>
+    <CallHead card={card} name={name} seen={call.seen} calls={rows} />
+    {rows.length > 1 && <CardBody><div className="grid grid-cols-[minmax(0,1fr)_max-content] items-center gap-x-4 gap-y-1.5">{rows.map((row, index) => <CallLine key={index} row={row} />)}</div></CardBody>}
+    <CardFoot>
+      {card.link && <Button size="sm" variant="secondary" href={card.link} target="_blank" rel="noreferrer">Open run<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></Button>}
+      <PayloadButton title={`${name} payload`} text={text} />
+    </CardFoot>
   </ChatCard>
 }
 
@@ -91,7 +69,7 @@ export function PreviewCard({ card, name }: { card: CallCard; name: string }) {
   const trigger = <><I icon={ViewIcon} size={13} />Preview card</>
   const content = <>
     <span className="text-xs text-mute">From the last call</span>
-    <CallCardBody card={card} name={name} />
+    <div className="-mx-4 -mb-4"><CallHead card={card} name={name} /></div>
   </>
   if (phone) return <>
     <Button variant="ghost" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{trigger}</Button>

@@ -56,6 +56,6 @@ const INLINE: MarkdownComponents = { ...BASE, p: ({ children }: { children?: Rea
 
 export const Md = memo(function Md({ text, compact, inline, components, extensions, className }: { text: string; compact?: boolean; inline?: boolean; components?: MarkdownComponents; extensions?: MarkdownExtension[]; className?: string }) {
   const body = <Rendered text={bullets(text)} extensions={extensions} components={{ ...inline ? INLINE : BASE, ...components }} />
-  if (inline) return <span className="msg-t inline">{body}</span>
+  if (inline) return <span className="msg-t said inline">{body}</span>
   return <div className={cn('msg-t', compact && 'compact', className)}>{body}</div>
 })

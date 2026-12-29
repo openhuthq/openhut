@@ -35,7 +35,7 @@ let n = 0
 const say = (event) => console.log(JSON.stringify(event))
 const tool = (name, input) => say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu' + (n++), name, input }] } })
 say({ type: 'system', subtype: 'init', session_id: 'ses_1' })
-if (mode === 'big') for (let i = 0; i < 3000; i++) { say({ type: 'user', message: { content: [{ type: 'tool_result', content: 'x'.repeat(2000) }] } }); tool('Read', { file_path: '/app/src/f' + i + '.ts' }) }
+if (mode === 'big') for (let i = 0; i < 400; i++) { say({ type: 'user', message: { content: [{ type: 'tool_result', content: 'x'.repeat(12_000) }] } }); tool('Read', { file_path: '/app/src/f' + i + '.ts' }) }
 if (!session) tool('TodoWrite', { todos: [{ content: 'Find the button', status: 'completed' }, { content: 'Fix it', status: 'in_progress' }] })
 if (mode === 'crash' && !session || mode === 'always') process.exit(1)
 if (mode === 'killed' && !session) { say({ type: 'assistant', message: { content: [{ type: 'text', text: 'y'.repeat(2000) }] } }); process.exit(1) }
@@ -226,7 +226,7 @@ test('a long log is read in pieces from where the last read stopped', async () =
   const { id } = await start('big')
   await settle(id)
   assert.equal((await row(id)).status, 'done')
-  assert.equal(workOf((await replies(id)).at(-1)!)?.calls.length, 3002, 'every call is kept although the log is far over one exec answer')
+  assert.equal(workOf((await replies(id)).at(-1)!)?.calls.length, 402, 'every call is kept although the log is far over one exec answer')
 })
 
 test('a failed launch during a Main turn is reviewed once after that turn finishes', { timeout: 5000 }, async t => {

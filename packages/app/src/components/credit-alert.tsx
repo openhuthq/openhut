@@ -9,11 +9,15 @@ import { withBase } from '@/lib/base'
 import { useCredits, useTopUpInterest } from '@/lib/cloud'
 import { useIsAdmin } from '@/db/people'
 import { navigate } from '@/lib/router'
+import { botState } from '@/components/status-badge'
 
 export function CreditAlert({ bot }: { bot: Bot }) {
   const credits = useCredits()
   const admin = useIsAdmin()
   if (bot.computer || credits.data?.left !== 0) return null
+  if (credits.data.granted === 0) return botState(bot) === 'no_seat' ? null : <p className="mx-auto m-0 w-full max-w-[832px] shrink-0 px-8 pb-3 text-caption text-mute phone:px-3">
+    {bot.name} can chat now. To run code or browse, {admin ? <a href={withBase('/settings/computers')} className="underline underline-offset-2 hover:text-ink">connect a computer</a> : 'ask an admin to connect a computer'}.
+  </p>
   return <div className="mx-auto w-full max-w-[832px] shrink-0 px-8 pb-3 phone:px-3">
     <Alert variant="warning" className="flex flex-wrap items-center gap-3 px-3 py-2.5">
       <I icon={Coins01Icon} size={20} />

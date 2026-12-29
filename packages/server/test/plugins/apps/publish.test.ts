@@ -6,6 +6,7 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal, sha, unseal } from '../../../src/server/platform/secrets.ts'
+import { asks } from '../../../src/core/asks.ts'
 import { addPeople } from '../../server/people.ts'
 import { botTools } from '../../helpers/bot-tools.ts'
 import { botApps, refreshViewers, resumePublish } from '../../../src/plugins/apps/apps.ts'
@@ -157,7 +158,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
       return api({ id: 'access', aud: 'aud' })
     }
     if (path === '/d1/database') return api(init?.method === 'POST' ? { uuid: 'db-' + ++databases } : [])
-    if (path === '/d1/database/db-1/query') {
+    if (/^\/d1\/database\/db-\d\/query$/.test(path)) {
       const query = JSON.parse(String(init?.body))
       if (query.sql.includes('INSERT OR REPLACE INTO grants')) renewed.push(JSON.parse(query.params[1]))
       return api([{ success: true }])
@@ -365,6 +366,28 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
     url: '/api/team-apps/' + id, method: 'DELETE', headers: { cookie: 'openhut_session=tok-' + who }, payload: { release },
   })
   assert.equal((await call(path, await read())).statusCode, 200)
+  const draft = async (ver: number) => {
+    await make({ artifact, ver: ver - 1, files: [{ path: 'index.html', text: `<h1>Version ${ver}</h1>` }] })
+    const result = await tools.callTool({ name: 'request_publish', arguments: { artifact, ver, origin: { platform: 'api_server', chat_id: 'th_opsapp01' } } })
+    assert.match(result.content[0].text, /\/bots\/ag_ops\/a\/art_\w+\nAsked for approval \(ask_\w+\): Publish Expenses\./)
+    return db.selectFrom('ask').selectAll().where('kind', '=', 'publish_app').orderBy('created_at', 'desc').executeTakeFirstOrThrow()
+  }
+  const maya = { id: 'usr_maya', email: 'maya@example.com', role: 'admin' } as const
+  await db.insertInto('thread').values({ id: 'th_opsapp01', agent_id: 'ag_ops', title: 'Expenses app', origin: '{}' }).execute()
+  const replaced = await draft(3)
+  const wanted = await draft(4)
+  assert.equal((await asks.approve({ actor: maya, id: replaced.id })).status, 'expired', 'a newer draft takes the old Publish button away')
+  assert.equal((await lookup()).find((app: { id: string }) => app.id === id).liveVersion, 2)
+  assert.equal((await asks.approve({ actor: maya, id: wanted.id })).status, 'done')
+  assert.deepEqual((await lookup()).find((app: { id: string }) => app.id === id), { id, title: 'Expenses', draftVersion: 4, liveVersion: 4, url: 'https://' + host })
+  assert.deepEqual(renewed.at(-1), ['maya@example.com'], 'the same people keep access')
+  assert.match(uploads.at(-1)!, /Version 4/)
+  const byHand = await draft(5)
+  assert.equal((await call(path, await read())).statusCode, 200)
+  assert.equal((await asks.get({ actor: maya, id: byHand.id })).status, 'done', 'publishing in Apps answers the card')
+  await make({ artifact, ver: 5, note: 'Bigger grid', files: [{ path: 'index.html', text: '<h1>Version 6</h1>' }] })
+  const followed = (await call('/' + id)).json()
+  assert.deepEqual([followed.version, followed.note, followed.live], [6, 'Bigger grid', 5], 'the draft to publish is the page on the screen, even when the bot only saved it')
   const latest = (await call('/')).json().apps.find((app: { id: string }) => app.id === id).release
   assert.equal((await remove(latest, 'sam')).statusCode, 403)
   assert.equal((await remove(final.release)).statusCode, 409)
@@ -374,12 +397,29 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   denyUpload = true
   assert.equal((await remove(latest)).statusCode, 424)
   assert.doesNotMatch(uploads.at(-1)!, /Offline/)
-  assert.equal((await call('/' + id)).json().live, 2)
+  assert.equal((await call('/' + id)).json().live, 5)
   denyUpload = false
   assert.deepEqual((await remove(latest)).json(), { id, object: 'team_app', deleted: true })
   assert.match(uploads.at(-1)!, /Offline/)
   assert.equal((await call('/' + id)).statusCode, 404)
   assert.equal(await db.selectFrom('artifact').select('id').where('id', '=', artifact).executeTakeFirst(), undefined)
+  protectedHost = false
+  const waiting = await make({ title: 'Expenses', files: [{ path: 'index.html', text: '<h1>First</h1>' }] })
+  assert.ok(!(await tools.callTool({ name: 'request_publish', arguments: { artifact: waiting, ver: 1 } })).isError)
+  const app = () => db.selectFrom('team_app').selectAll().where('artifact', '=', waiting).executeTakeFirstOrThrow()
+  const first = await app()
+  const { host: address, release: approved } = (await call('/' + first.id)).json()
+  assert.deepEqual((await call('/' + first.id + '/publish', { host: address, release: approved, viewers: ['maya@example.com'] })).json(), { publishing: true })
+  await make({ artifact: waiting, ver: 1, files: [{ path: 'index.html', text: '<h1>Second</h1>' }] })
+  const tooSoon = await tools.callTool({ name: 'request_publish', arguments: { artifact: waiting, ver: 2 } })
+  assert.match(tooSoon.content[0].text, /still going live/)
+  assert.equal((await app()).release, approved, 'a new version leaves the publish that waits for its address alone')
+  protectedHost = true
+  await resumePublish(first.id)
+  assert.match(uploads.at(-1)!, /First/)
+  while ((await app()).version !== 2) await sleep(10)
+  assert.equal((await app()).live, 1, 'the approved version goes live, then the new one is the draft')
+  await db.deleteFrom('team_app').where('id', '=', first.id).execute()
   const remaining = (await call('/')).json().apps
   assert.deepEqual(remaining.map((app: { artifact: string }) => app.artifact), [blank])
   await db.deleteFrom('app_hosting').execute()

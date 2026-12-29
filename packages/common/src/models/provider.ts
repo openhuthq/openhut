@@ -14,7 +14,8 @@ export const reasons = (provider: ProviderId | undefined): boolean => provider =
 export const ProviderKind = z.enum(['subscription', 'key'])
 export type ProviderKind = z.infer<typeof ProviderKind>
 
-export const KEY_MESSAGE = 'That does not look like a key. Paste the whole thing.'
+export const KEY_PATTERN = /^\S{8,400}$/
+export const KEY_MESSAGE = 'That doesn’t look like a key. Paste the whole thing.'
 
 export const PROVIDERS = [
   { id: 'claude', kind: 'subscription', name: 'Claude subscription', short: 'Claude', blurb: 'Pro or Max', keysAt: null, keyHint: null },
@@ -72,7 +73,7 @@ export const DefaultModel = z.object({ model: z.nullable(z.string().check(z.maxL
 
 export const UpdateProvider = z.object({
   baseUrl: z.optional(z.url({ protocol: /^https?$/, error: 'Enter the API base URL, like https://api.x.ai/v1.' }).check(z.maxLength(300))),
-  apiKey: z.optional(z.string().check(z.regex(/^\S{8,400}$/, KEY_MESSAGE))),
+  apiKey: z.optional(z.string().check(z.regex(KEY_PATTERN, KEY_MESSAGE))),
   models: z.optional(z.array(z.object({ id: z.string().check(z.maxLength(200)), on: z.boolean() })).check(z.maxLength(2000))),
 }).check(atLeastOneField)
 export type UpdateProvider = z.infer<typeof UpdateProvider>

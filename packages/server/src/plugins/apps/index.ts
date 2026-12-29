@@ -6,7 +6,8 @@ import { AskDescription, defineAsk, definePlugin, defineTool } from '../../core/
 import { sitePath } from '../../server/platform/address.ts'
 import { defineController, securityAccess } from '../../server/platform/security-access.ts'
 import { finishHosting, startHosting } from '../connections/cloudflare.ts'
-import { APP_NAME, appTitle, assignBot, botApps, choices, connect, createApp, deleteApp, deployCommit, gitAccess, listApps, publish, publishStatus, requestPublish, review, setAppKey, setSignIn, signInWays, startRenewal, summary, useApp, writeKey } from './apps.ts'
+import { isAdmin } from '../../server/team/identity.ts'
+import { APP_NAME, appTitle, assignBot, botApps, choices, connect, createApp, deleteApp, deployCommit, gitAccess, listApps, liveData, mayAskToPublish, publish, publishByHand, publishDraft, publishStatus, requestPublish, review, setAppKey, setSignIn, signInWays, startRenewal, summary, useApp, writeKey } from './apps.ts'
 
 const id = z.string().regex(/^app_[a-z0-9]{8}$/)
 const params = z.object({ id })
@@ -18,6 +19,8 @@ const KEY_LINE = 'Paste the key, on one line, to save it.'
 const keyName = z.string().regex(/^[A-Z][A-Z0-9_]{1,39}$/, 'Use capitals, digits and _, like X_CLIENT_ID.')
 const keyValue = z.string({ error: KEY_LINE }).trim().min(1, KEY_LINE).max(4000, KEY_LINE).regex(/^[^\r\n]*$/, KEY_LINE)
 const AppKey = z.object({ app: id.describe('Its id from list_team_apps.'), name: keyName.describe('Capitals, digits and _, like X_CLIENT_ID. Your code reads it as this.env.X_CLIENT_ID.') })
+const appPath = z.string().max(2000).regex(/^\/[^\s#]*$/)
+const Draft = z.object({ appId: id, ver: z.number().int().positive(), artifactId: z.string().max(60) })
 const release = z.object({ release: z.string().min(1).max(100), host: z.hostname() })
 
 export const appsController = defineController(async (app) => {
@@ -59,6 +62,7 @@ export const appsController = defineController(async (app) => {
   app.patch('/:id', { config: member, schema: { params, body: z.object({ bot: z.string().max(60).regex(/^(?:ag_[a-z0-9]+)?$/) }).strict() } }, (req) =>
     assignBot({ actor: req.actor, id: req.params.id, bot: req.body.bot }),
   )
+  app.get('/live-data', { config: member, schema: { querystring: z.object({ artifact: z.string().max(60), path: appPath }) } }, (req) => liveData({ actor: req.actor, ...req.query }))
   app.get('/:id/summary', { config: member, schema: { params } }, (req) => summary({ actor: req.actor, id: req.params.id }))
   app.post('/:id/keys', { config: member, schema: { params } }, (req) => writeKey({ actor: req.actor, id: req.params.id }))
   app.post('/:id/server-keys', { config: member, schema: { params, body: z.object({ name: keyName, value: keyValue }).strict() } }, (req) =>
@@ -72,7 +76,7 @@ export const appsController = defineController(async (app) => {
   app.post(
     '/:id/publish',
     { config, schema: { params, body: release.extend({ address: z.string().trim().toLowerCase().min(1).max(63).optional(), viewers: z.array(z.email()).min(1).max(50) }).strict() } },
-    (req) => publish(req.actor.id, req.params.id, req.body.release, req.body.host, [...new Set(req.body.viewers)], undefined, req.body.address),
+    (req) => publishByHand({ actor: req.actor.id, id: req.params.id, ...req.body, viewers: [...new Set(req.body.viewers)] }),
   )
   app.post('/:id/unpublish', { config, schema: { params, body: release.strict() } }, (req) =>
     publish(req.actor.id, req.params.id, req.body.release, req.body.host, null),
@@ -110,6 +114,15 @@ export const apps = definePlugin({
         return `The app has it as this.env.${input.name}. You can’t read it back.`
       },
     }),
+    publish_app: defineAsk({
+      input: Draft,
+      possible: ({ actor }) => isAdmin(actor),
+      title: async ({ botId, input }) => `Publish ${await appTitle({ bot: botId, id: input.appId })}`,
+      run: async ({ actor, ask: { input } }) => {
+        const url = (await publishDraft({ actor, id: input.appId, version: input.ver }))?.url
+        return url ? `Version ${input.ver} is live at ${url}.` : `Version ${input.ver} is publishing. Cloudflare is still setting up its address, so list_team_apps has the link in a few minutes.`
+      },
+    }),
   },
   tools: {
     request_app_key: defineTool({
@@ -122,7 +135,7 @@ export const apps = definePlugin({
       input: {
         app: AppKey.shape.app,
         method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).default('GET'),
-        path: z.string().max(2000).regex(/^\/[^\s#]*$/).describe('Like /posts?month=2027-01.'),
+        path: appPath.describe('Like /posts?month=2027-01.'),
         body: z.unknown().optional().describe('Sent as JSON.'),
       },
       run: async ({ app, ...call }, { bot }) => {
@@ -136,9 +149,13 @@ export const apps = definePlugin({
       run: async (_, { bot }) => JSON.stringify(await botApps(bot.id)),
     }),
     request_publish: defineTool({
-      description: 'Prepare a private draft for an admin to publish. Its title is the app’s name: 1 to 3 words, like "Refund desk". Returns one app link.',
-      input: { artifact: z.string().max(60), ver: z.number().int().positive() },
-      run: ({ artifact, ver }, { bot }) => requestPublish({ bot: bot.id, artifact, version: ver }),
+      description: 'Show the person your saved draft on a card with a Publish button. Call it for every new version, and again when they say to publish. Its title is the app’s name: 1 to 3 words, like "Refund desk". Returns one app link.',
+      input: { artifact: z.string().max(60), ver: z.number().int().positive(), description: AskDescription.default('Put the new version live for the people who use it.') },
+      run: async ({ artifact, ver, description }, { bot, origin }) => {
+        const { id: appId, link } = await requestPublish({ bot: bot.id, artifact, version: ver })
+        if (!origin || !await mayAskToPublish(bot.id)) return link
+        return `${link}\n${await ask({ kind: 'publish_app', input: { appId, ver, artifactId: artifact }, description, bot, origin })}`
+      },
     }),
   },
 })

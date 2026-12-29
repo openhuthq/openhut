@@ -14,7 +14,7 @@ import { navigate } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { StatusMark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
-import { ChatCard } from '@/components/chat-card'
+import { CardFoot, CardHead, ChatCard } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
 import { useBotTools, useConnections, useSetToolPermission } from '@/db/connections'
 import { connectionBrand } from '@/config/catalog'
@@ -34,7 +34,7 @@ export function WorkLine({ bot, compact, work, notes = [], live, activity }: { b
     <ul className="m-0 -ml-1 list-none p-0 pl-1 text-sm text-body"><Row onExpand={onExpand} call={only} ms={work.ms} /></ul>
     {only.status === 'blocked' && <Blocked bot={bot} call={only} />}
   </>
-  const { title, count, duration, label } = workSummary(work, now)
+  const { title, count, duration, trouble, label } = workSummary(work, now)
   const summary = compact && work.calls.length > 1 && !live && !open
   const elapsed = activity && (!open || !duration)
   const compactCount = activity?.stop ? '@max-[360px]/work:sr-only' : '@max-[300px]/work:sr-only'
@@ -54,7 +54,8 @@ export function WorkLine({ bot, compact, work, notes = [], live, activity }: { b
             </span>
             {!summary && count && <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums', elapsed && !open && compactCount)}>· {count}</span>}
             {elapsed ? <ActivityTime from={activity.from} />
-              : duration && <span className={cn('shrink-0 whitespace-nowrap text-mute', count && NARROW_META)}>· {duration}</span>}
+              : duration && <span className={cn('shrink-0 whitespace-nowrap text-mute', count && NARROW_META, trouble && '@max-[420px]/work:group-not-data-panel-open/work:hidden')}>· {duration}</span>}
+            {trouble && <span className="shrink-0 whitespace-nowrap text-fail">· {trouble}</span>}
           </span>
           <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute-2 [transition:transform_.15s] group-data-panel-open/work:rotate-90" />
         </CollapsibleTrigger>
@@ -164,27 +165,26 @@ function Detail({ title, text }: { title: string; text: string }) {
 function Blocked({ bot, call }: { bot: Bot; call: ToolCall }) {
   const connectionId = call.connectionId
   if (!connectionId) return null
-  return <ChatCard className="flex-row flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5">
-    <Square call={call} />
-    <AppBlocked bot={bot} call={call} connectionId={connectionId} />
-  </ChatCard>
+  return <AppBlocked bot={bot} call={call} connectionId={connectionId} />
 }
 
 const NOW_SET = { allow: 'Always allow', ask: 'Ask first' }
 
 function AppBlocked({ bot, call, connectionId }: { bot: Bot; call: ToolCall; connectionId: string }) {
   const tools = useBotTools({ agentId: bot.id, connectionId })
+  const connection = useConnections().data?.find((each) => each.id === connectionId)
   const set = useSetToolPermission()
   const reads = tools.data?.filter((tool) => tool.group === 'read').map((tool) => tool.name) ?? []
   const allow = () => set.mutate({ agentId: bot.id, connectionId, tools: reads, permission: 'allow' })
   const now = tools.data?.find((tool) => tool.name === call.tool)?.permission
-  if (now) return <span className="min-w-0 flex-1 text-caption text-mute">{call.label} was set to Never. It’s {NOW_SET[now]} now. {set.isSuccess && <span role="status">Ask again.</span>}</span>
-  return <>
-    <span className="min-w-0 flex-1 text-caption text-ink">{call.label} is set to Never</span>
-    <span className="flex shrink-0 gap-1.5">
+  const icon = connection ? <Glyph name={connectionBrand(connection)} size={18} /> : STEP_ICONS[kindOf(call.tool)]
+  if (now) return <ChatCard><CardHead icon={icon} tone="done" title={call.label} status={<>Was set to Never, now {NOW_SET[now]}{set.isSuccess && <span role="status"> · Ask again</span>}</>} /></ChatCard>
+  return <ChatCard>
+    <CardHead icon={icon} tone="failed" title={call.label} status="Blocked · Set to Never" />
+    <CardFoot>
       {call.kind === 'read' && bot.canEdit && <Button size="sm" variant="secondary" disabled={!reads.length || set.isPending} onClick={allow}>Allow reads</Button>}
-      <Button size="sm" variant="ghost" onClick={() => navigate(`${botPath({ botId: bot.id, dialog: 'connections', detail: connectionId })}#${encodeURIComponent(call.tool)}`)}>Change permission</Button>
-    </span>
-    <Feedback className="basis-full" error={set.error} message="Couldn’t allow reads. Check permissions and try again." />
-  </>
+      <Button size="sm" variant="quiet" onClick={() => navigate(`${botPath({ botId: bot.id, dialog: 'connections', detail: connectionId })}#${encodeURIComponent(call.tool)}`)}>Change permission</Button>
+      <Feedback className="basis-full" error={set.error} message="Couldn’t allow reads. Check permissions and try again." />
+    </CardFoot>
+  </ChatCard>
 }

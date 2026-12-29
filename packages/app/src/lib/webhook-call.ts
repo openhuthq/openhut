@@ -62,12 +62,12 @@ export function brandColor(hex: string): string | undefined {
   return /^[0-9a-f]{6}$/i.test(clean) ? `#${clean.toLowerCase()}` : undefined
 }
 
-export function tileOf(color: string): string {
+export function visibleOn(color: string): string {
   const [r, g, b] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255)
   const light = 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0)
-  return light < 0.15 ? '#f3f3f4' : `color-mix(in srgb, ${color} 10%, var(--card))`
+  return light < 0.15 || light > 0.85 ? 'currentColor' : color
 }
 
 export function clockOf(at: string): string {
-  return new Date(at).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false })
+  return new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }

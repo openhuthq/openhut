@@ -18,7 +18,7 @@ function resolveTheme({ theme, systemDark }: { theme: Theme; systemDark: boolean
   return theme
 }
 
-const THEME_COLOR = { light: '#fcfcfc', dark: '#161616' } as const
+const THEME_COLOR = { light: '#ffffff', dark: '#161616' } as const
 
 function syncChrome(look: Look) {
   let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')

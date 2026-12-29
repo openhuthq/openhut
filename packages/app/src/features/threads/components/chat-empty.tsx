@@ -12,7 +12,7 @@ import { Face } from '@/components/bot-face'
 import { botPath } from '@/config/paths'
 import { Feedback } from '@/components/feedback'
 
-export function ChatEmpty({ bot }: { bot: Bot }) {
+export function ChatEmpty({ bot, children }: { bot: Bot; children?: ReactNode }) {
   const state = botState(bot)
   const note = {
     running: '',
@@ -26,6 +26,7 @@ export function ChatEmpty({ bot }: { bot: Bot }) {
   return <Welcome bot={bot}>
     {note && <p className="m-0 flex flex-wrap items-center gap-x-2 text-caption text-mute">{note}{state === 'no_seat' && <ModelStep bot={bot} />}</p>}
     {detail && <Details text={detail} />}
+    {state !== 'no_seat' && children}
   </Welcome>
 }
 
@@ -40,13 +41,13 @@ function ModelStep({ bot }: { bot: Bot }) {
 }
 
 export function Welcome({ bot, children }: { bot: Bot; children?: ReactNode }) {
-  return <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-2.5"><span className="-mt-1"><Face bot={bot} size={28} /></span><div className="flex min-w-0 flex-col gap-2">
+  return <div className="flex min-w-0 flex-col items-start gap-3"><Face bot={bot} size={40} />
     <div className="msg-t text-sm">
       <p>Hey! I’m {bot.name}.</p>
-      <p>{bot.summary || 'Ask me anything, or tell me what my job is.'}</p>
+      <p>{bot.about ? `My job: ${bot.about}` : 'Ask me anything, or tell me what my job is.'}</p>
     </div>
     {children}
-  </div></div>
+  </div>
 }
 
 function Details({ text }: { text: string }) {

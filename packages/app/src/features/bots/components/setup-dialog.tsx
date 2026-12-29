@@ -125,7 +125,7 @@ function Head({ title, subtitle, count, action, crumb }: { title: string; subtit
   if (crumb) return <PageHeader title={crumb.label} className="min-h-8 pr-14 pl-0" leading={<DesktopNav back label={`Back to ${title}`} onClick={crumb.onBack} />} />
   return <div className="mb-5 flex shrink-0 items-end gap-4 pr-8">
     <div className="min-w-0 flex-1">
-      <h2 className="m-0 text-[24px]/[32px] font-semibold">{title}</h2>
+      <h2 className="m-0 text-2xl font-semibold">{title}</h2>
       <p className="m-0 mt-1 text-sm wrap-anywhere text-body">{line}</p>
     </div>
     {action}
@@ -144,7 +144,7 @@ function GeneralPane({ bot }: { bot: Bot }) {
         <Press aria-label="Edit name and face" disabled={!bot.canEdit} onClick={() => open('customize')} className="shrink-0 rounded-full"><Face bot={bot} size={52} /></Press>
         <span className="flex min-w-0 flex-1 flex-col items-start">
           <Press disabled={!bot.canEdit} onClick={() => open('customize')} className="max-w-full truncate text-base font-medium text-ink phone:h-11 phone:w-full">{bot.name}</Press>
-          <Press disabled={!bot.canEdit} onClick={() => open('does')} className="max-w-full truncate text-sm text-mute hover:text-ink phone:h-11 phone:w-full">{bot.summary || 'Add what it does'}</Press>
+          <Press disabled={!bot.canEdit} onClick={() => open('does')} className="max-w-full truncate text-sm text-mute hover:text-ink phone:h-11 phone:w-full">{bot.about || 'Add what it does'}</Press>
         </span>
         <span className="flex shrink-0 items-center gap-0.5 phone:flex-col">
           {bot.canEdit && <Button size="icon" variant="ghost" aria-pressed={bot.featured} aria-label={bot.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={bot.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} onClick={() => pin.mutate({ featured: !bot.featured })}>
@@ -166,7 +166,7 @@ function GeneralPane({ bot }: { bot: Bot }) {
           {bot.canEdit && <Button size="sm" variant="ghost" onClick={() => open('does:soul')}>Edit</Button>}
         </Row>
       </Group>
-      <Group title="Capabilities" note={`Running code is always on. Turn on what else ${bot.name} may use.`}>
+      <Group title="Capabilities" note={`Turn on what ${bot.name} may use besides running code.`}>
         <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-sky" />} title="Browser" note={bot.computer ? `Doesn’t work on ${bot.computer.name} yet` : 'A real Chrome it drives, and you can take over'}>
           <Switch checked={bot.browser && !bot.computer} aria-label="Browser" disabled={!bot.canEdit || !!bot.computer} onCheckedChange={(on) => browser.mutate({ browser: on })} />
         </Row>

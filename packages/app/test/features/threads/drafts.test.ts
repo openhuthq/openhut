@@ -2,18 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { draftOf, keepDraft, keepPicked, pickedOf } from '../../../src/features/threads/drafts.ts'
 
-test('text typed about one app never turns up under another app or in the plain chat', () => {
-  const chat = { threadId: 'ops', draftKey: 'ops' }
-  const first = { threadId: 'ops', draftKey: 'ops:art_1' }
-  const second = { threadId: 'ops', draftKey: 'ops:art_2' }
-  keepDraft({ ...chat, text: 'Make it' })
-  keepDraft({ ...first, text: draftOf(first) })
-  assert.equal(draftOf(chat), 'Make it')
-  keepDraft({ ...first, text: 'Make it blue' })
-  assert.deepEqual([chat, first, second].map(draftOf), ['', 'Make it blue', ''])
-  keepDraft({ ...second, text: 'Add a total' })
-  keepDraft({ ...first, text: '' })
-  assert.deepEqual([chat, first, second].map(draftOf), ['', '', 'Add a total'])
+test('what you typed stays with its chat, and goes when you clear it', () => {
+  keepDraft({ threadId: 'ops', text: 'Make it blue' })
+  assert.deepEqual(['ops', 'sales'].map(draftOf), ['Make it blue', ''])
+  keepDraft({ threadId: 'ops', text: '' })
+  assert.equal(draftOf('ops'), '')
 })
 
 test('the message you picked to reply to is kept with its chat until it is sent or removed', () => {

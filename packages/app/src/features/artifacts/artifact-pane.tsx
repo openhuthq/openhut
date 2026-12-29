@@ -1,10 +1,10 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { ArrowDown01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, LinkSquare02Icon, MoreHorizontalIcon, Share03Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { AppNote, AppTitle, ManageApp } from '@/components/team-app-card'
-import { useAppForPage, useTeamApps } from '@/db/team-apps'
+import { AppNote, AppTitle, LiveLink, ManageApp, useAppCard } from '@/components/team-app-card'
+import { useAppForPage, useTeamApps, type TeamApp } from '@/db/team-apps'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PhoneHeader } from '@/components/push-list'
@@ -15,9 +15,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CopyButton, useCopy } from '@/components/copy-button'
 import { ConfirmPills, useConfirming } from '@/components/confirm-button'
-import { ErrorNote, LoadError } from '@/components/error-note'
+import { LoadError } from '@/components/error-note'
 import { PersonFace } from '@/components/person-face'
 import { I } from '@/components/ui/icon'
+import { Spinner } from '@/components/ui/spinner'
 import { type PaneProps } from '@/components/split-panel'
 import { PaneBar, PaneHead } from '@/components/window'
 import { Face } from '@/components/bot-face'
@@ -30,7 +31,7 @@ import { useOpen } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
 import { ACCESS_WORD, ArtifactView, keptSrc, titleParts, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
-import { ACCESS_ICON, artifactKey, fetchArtifact, KindTile, retryUnlessGone } from '@/features/artifacts/artifact-card'
+import { ACCESS_ICON, artifactKey, artifactQuery, KindTile } from '@/features/artifacts/artifact-card'
 import { withBase } from '@/lib/base'
 
 export const NotesMarkdown = createContext<ComponentType<{ text: string }>>(({ text }) => <p className="m-0 whitespace-pre-wrap">{text}</p>)
@@ -42,7 +43,7 @@ const NOTE: Record<ArtifactAccess, string> = {
 }
 
 export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, onEnlarge, onClose }: { bot: Bot; artifactId: string } & PaneProps) {
-  const view = useQuery({ queryKey: artifactKey(artifactId), queryFn: () => fetchArtifact(artifactId), retry: retryUnlessGone, refetchInterval: (query) => query.state.data?.canManage && query.state.data.kind === 'page' ? 15_000 : false })
+  const view = useQuery({ ...artifactQuery(artifactId), refetchInterval: (query) => query.state.data?.canManage && query.state.data.kind === 'page' ? 15_000 : false })
   const [picked, setPicked] = useState<number>()
   const { copy, feedback } = useCopy('Link copied')
   const client = useQueryClient()
@@ -62,9 +63,9 @@ export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, onEnlarg
   const chatCovered = !!useOpen() || sheet || enlarged
   if (app) return <div className="@container flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
     {chatCovered && <title>{`${app.title} · OpenHut`}</title>}
-    <PaneHead sheet={sheet} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} title={<AppTitle app={app} />}><span className="contents"><ManageApp app={app} variant="secondary" /></span></PaneHead>
+    <PaneHead sheet={sheet} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} title={<AppTitle app={app} />}><AppTools app={app}>{latest && data && <VersionMenu view={latest} shown={data.ver} onPick={setPicked} />}</AppTools></PaneHead>
     <p className={phone ? 'm-0 border-b border-hair px-4 pb-2 text-center' : 'sr-only'}><AppNote app={app} /></p>
-    <div className={cn('min-h-0 flex-1', still && 'pointer-events-none')}><RunningApp artifactId={artifactId} /></div>
+    <div className={cn('min-h-0 flex-1', still && 'pointer-events-none')}>{data ? <AppFrame view={data} /> : <PageLoading of={view} />}</div>
   </div>
   const own = confirming
     ? <ConfirmPills box={box} question="Delete for everyone?" action="Delete" danger busy={remove.isPending} onCancel={() => setConfirming(false)} onConfirm={() => remove.mutate()} />
@@ -91,9 +92,29 @@ export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, onEnlarg
     <Feedback className="px-3 py-2" error={remove.error} message="Couldn’t delete this file. Check whether it’s still available and try again." />
     <div className={cn('relative min-h-0 flex-1 overflow-hidden', still && 'pointer-events-none')}>
       {phone && (data?.kind === 'page' || data?.kind === 'pdf') && <div aria-hidden className="absolute inset-y-0 left-0 z-10 w-5 touch-pan-x" />}
-      {data ? <Viewer view={data} /> : <div className="grid size-full place-items-center">{gone ? <p className="m-0 p-6 text-center text-mute">This was deleted, or you can’t open it.</p> : <ErrorNote message={view.error?.message} />}</div>}
+      {data ? <Viewer view={data} /> : <div className="grid size-full place-items-center">{gone ? <p className="m-0 p-6 text-center text-mute">This was deleted, or you can’t open it.</p> : <PageLoading of={view} />}</div>}
     </div>
   </div>
+}
+
+const Asked = z.object({ openhut: z.literal('live-data'), id: z.number(), path: z.string() })
+const LiveData = z.object({ status: z.number(), text: z.string() })
+
+function useLiveData(artifact: string, frame: () => HTMLIFrameElement | null | undefined) {
+  const from = useRef(frame)
+  from.current = frame
+  useEffect(() => {
+    const answer = async (event: MessageEvent) => {
+      const page = from.current()?.contentWindow
+      const asked = z.safeParse(Asked, event.data).data
+      if (!page || event.source !== page || !asked) return
+      const said = await request({ schema: LiveData, path: `/api/team-apps/live-data?${new URLSearchParams({ artifact, path: asked.path })}` })
+        .catch((error: Error) => ({ status: error instanceof RequestError ? error.status : 503, text: JSON.stringify({ error: error.message }) }))
+      page.postMessage({ openhut: 'live-data', id: asked.id, type: 'application/json', ...said }, '*')
+    }
+    addEventListener('message', answer)
+    return () => removeEventListener('message', answer)
+  }, [artifact])
 }
 
 const SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals'
@@ -101,11 +122,13 @@ const FRAME = 'block size-full border-0 bg-card'
 
 export function Viewer({ view }: { view: Pick<ArtifactView, 'id' | 'kind' | 'src' | 'title'> & { ver?: number; size?: number } }) {
   const kept = useRef<ShownSrc>(undefined)
+  const page = useRef<HTMLIFrameElement>(null)
+  useLiveData(view.id, () => page.current)
   kept.current = keptSrc({ kept: kept.current, key: `${view.id}:${view.ver ?? ''}`, src: withBase(view.src), now: Date.now() })
   const src = kept.current.src
   switch (view.kind) {
-    case 'page': return <iframe title={view.title} src={src} sandbox={SANDBOX} referrerPolicy="no-referrer" className={FRAME} />
-    case 'pdf': return <iframe title={view.title} src={src} referrerPolicy="no-referrer" className={FRAME} />
+    case 'page': return <iframe key={src} ref={page} title={view.title} src={src} sandbox={SANDBOX} referrerPolicy="no-referrer" className={FRAME} />
+    case 'pdf': return <iframe key={src} title={view.title} src={src} referrerPolicy="no-referrer" className={FRAME} />
     case 'image': return <div className="grid size-full place-items-center overflow-auto p-4"><img src={src} alt={view.title} className="max-h-full max-w-full rounded-lg object-contain" /></div>
     case 'md': return <Notes src={src} />
     case 'file': return <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center">
@@ -200,7 +223,7 @@ function SharePopover({ bot, view, icon }: { bot: Bot; view: ArtifactView; icon?
     <div role="separator" className="my-0.5 h-px bg-hair" />
     <span className="text-xs text-mute">General access</span>
     <ToggleGroup disabled={update.isPending || reset.isPending} variant="segmented" value={view.access} onPick={(access) => update.mutate({ access: access as ArtifactAccess })} aria-label="General access" className="grid grid-cols-3 rounded-[10px] p-[3px]">
-      {(['private', 'team', 'link'] as const).map((access) => <ToggleGroupItem key={access} value={access} className="h-[30px] justify-center rounded-lg text-caption whitespace-nowrap phone:h-11 phone:px-1 phone:whitespace-normal">{ACCESS_WORD[access]}</ToggleGroupItem>)}
+      {(['private', 'team', 'link'] as const).map((access) => <ToggleGroupItem key={access} value={access} className="h-[30px] justify-center rounded-lg px-1 text-center text-caption leading-tight whitespace-normal phone:h-11">{ACCESS_WORD[access]}</ToggleGroupItem>)}
     </ToggleGroup>
     <span className="text-caption text-mute">{NOTE[view.access]}</span>
     <Feedback error={update.error} message="Couldn’t save access. Check who can open this file and try again." />
@@ -232,8 +255,17 @@ function CompactTitle({ title }: { title: string }) {
 }
 
 export function RunningApp({ artifactId }: { artifactId: string }) {
-  const view = useQuery({ queryKey: artifactKey(artifactId), queryFn: () => fetchArtifact(artifactId), retry: retryUnlessGone })
-  return view.data ? <AppFrame view={view.data} /> : <LoadError of={view} />
+  const view = useQuery(artifactQuery(artifactId))
+  return view.data ? <AppFrame view={view.data} /> : <PageLoading of={view} />
+}
+
+function PageLoading({ of }: { of: { error: Error | null; isFetching: boolean; refetch: () => unknown } }) {
+  return <div className="grid size-full place-items-center">{of.error ? <LoadError of={of} /> : <Spinner className="animate-late" />}</div>
+}
+
+function AppTools({ app, children }: { app: TeamApp; children: ReactNode }) {
+  const { url } = useAppCard(app)
+  return <span className="flex items-center gap-1.5">{children}<span className="contents @max-[560px]:hidden"><LiveLink url={url} /></span><ManageApp app={app} variant={url && app.live === app.version ? 'secondary' : 'default'} /></span>
 }
 
 type Running = { id: string; frame: HTMLIFrameElement; shown?: ShownSrc }
@@ -263,6 +295,7 @@ function move({ frame, to }: { frame: HTMLIFrameElement; to: HTMLElement }) {
 function AppFrame({ view }: { view: ArtifactView }) {
   const host = useRef<HTMLDivElement>(null)
   const running = useRef<Running>(undefined)
+  useLiveData(view.id, () => running.current?.frame)
   useLayoutEffect(() => {
     if (!host.current) return
     const app = parked?.id === view.id ? parked : started(view.id)
@@ -284,7 +317,13 @@ function AppFrame({ view }: { view: ArtifactView }) {
     const shown = keptSrc({ kept: app.shown, key: `${view.id}:${view.ver}`, src: withBase(view.src), now: Date.now() })
     app.frame.hidden = false
     app.frame.title = view.title
-    if (shown.src !== app.shown?.src) app.frame.src = shown.src
+    if (shown.src !== app.shown?.src) {
+      const { frame } = app.shown ? started(view.id) : app
+      frame.title = view.title
+      frame.src = shown.src
+      if (frame !== app.frame) app.frame.replaceWith(frame)
+      app.frame = frame
+    }
     app.shown = shown
   })
   return <div ref={host} className="size-full" />

@@ -45,7 +45,8 @@ export class App extends DurableObject {
 
 - An alarm can run twice after a crash, and people can change things while it waits for another site. So take one item at a time and save that you’re about to send it before you do, as above. An item left at “sending” or “check” may or may not have gone out: show it to a person, and never send it again by yourself.
 - Set the alarm again in the constructor, as above. Taking an app offline uses the old alarm up.
-- X-OpenHut-Viewer says who is asking: the person’s email, or bot. OpenHut checked it, so nothing else on the page needs a sign-in.
+- A draft in OpenHut has no server of its own. It reads the live app’s data with GET, only for an admin or the owner of the app’s bot, and saves nothing, and before the first publish it has nothing to read. So when a GET answers 409, show clearly marked example data, never an error.
+- X-OpenHut-Viewer says who is asking: the person’s email, or bot (you, or a draft). OpenHut checked it, so nothing else on the page needs a sign-in.
 - Change things only on POST, PUT, PATCH or DELETE, never on GET. Check everything you’re sent.
 - Keys come from this.env, like this.env.EXAMPLE_KEY. Never return one, write it in an error or put it in the file.
 - Show failures on the page with what to do next. Nobody reads logs.

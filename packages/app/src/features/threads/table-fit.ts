@@ -3,7 +3,7 @@ const DATE = /\d[-/.]\d+[-/.]\d|\d.*\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|n
 
 export const SHORT = 24
 
-export const staysWhole = (text: string): boolean => text.length <= SHORT && (DATE.test(text) || /^\S*\d\S*$/.test(text))
+export const staysWhole = (text: string): boolean => text.length <= SHORT && (DATE.test(text) || /^\S*\d\S*( \p{L}{1,3})?$/u.test(text))
 
 export const wholeColumn = (cells: string[]): boolean => cells.some(staysWhole) && cells.every((text) => text.length <= SHORT)
 

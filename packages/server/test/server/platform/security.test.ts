@@ -70,7 +70,7 @@ test('enforceSecurity rejects any route registered without config.security', asy
   await app.close()
 })
 
-test('every core and plugin controller registers routes with valid config.security', async () => {
+test('every core and plugin controller registers routes with valid config.security', async (t) => {
   const app = Fastify()
   answerErrors(app)
   enforceSecurity(app)
@@ -96,13 +96,55 @@ test('every core and plugin controller registers routes with valid config.securi
   await app.register(grantController, { prefix: '/api/grants' })
   await app.register(memoryController, { prefix: '/api/memory' })
   await app.register(templateController, { prefix: '/api/templates' })
+  const served: Record<string, string[]> = {}
   for (const plugin of plugins()) {
-    for (const [prefix, routes] of Object.entries(plugin.routes?.() ?? {})) await app.register(routes, { prefix })
+    if (!plugin.routes) continue
+    const routes = plugin.routes()
+    for (const [prefix, controller] of Object.entries(routes)) await app.register(controller, { prefix })
+    served[plugin.name] = Object.keys(routes)
   }
   await app.register(adminController, { prefix: '/api/admin' })
   await app.register(eventsController, { prefix: '/api/events' })
   await app.register(updateController, { prefix: '/api/updates' })
   await app.ready()
+  await t.test('plugin URLs reach their handlers as the signed-in owner', async () => {
+    assert.deepEqual(served.inbox, ['/api/briefings', '/api/routines', '/api/webhooks', '/inbox'])
+    assert.deepEqual(served.chat, ['/api/threads', '/api/chat-identities'])
+    assert.deepEqual(served.github, ['/api/bots', '/api/github-app'])
+    assert.deepEqual(served.apps, ['/api/team-apps'])
+    assert.deepEqual(served.artifacts, ['/api/artifacts', '/api/shared-artifacts', '/a'])
+    assert.deepEqual(served.delegations, ['/api/delegations'])
+    assert.equal(served.progress, undefined)
+    assert.ok(served.connections.includes('/api/connection-access'))
+
+    const get = async (url: string) => {
+      const response = await app.inject({ url, headers: OWN })
+      assert.equal(response.statusCode, 200, url + ' ' + response.body)
+      return response.json()
+    }
+    for (const url of [
+      '/api/briefings', '/api/routines?agentId=ag_secpriv1', '/api/webhooks?agentId=ag_secpriv1',
+      '/api/threads?agentId=ag_secpriv1', '/api/delegations?parent=ag_secpriv1', '/api/connection-access?agentId=ag_secpriv1',
+    ]) {
+      assert.deepEqual(await get(url), { object: 'list', url: url.split('?')[0], hasMore: false, data: [] })
+    }
+    assert.deepEqual(await get('/api/bots/ag_secpriv1/face'), { object: 'agent_face', agentId: 'ag_secpriv1', sha256: null })
+    assert.equal((await get('/api/github-app')).object, 'github_app')
+    assert.deepEqual(await get('/api/team-apps'), { base: null, apps: [] })
+    assert.deepEqual(await get('/api/artifacts?agent=ag_secpriv1'), [])
+    const expired = await app.inject({ url: '/api/chat-identities/unknown' })
+    assert.equal(expired.statusCode, 302)
+    assert.ok(expired.headers.location?.endsWith('/?linked=expired'))
+    const webhook = await app.inject({ method: 'POST', url: '/inbox/wh_missing1', payload: 'hello' })
+    assert.equal(webhook.statusCode, 404)
+    assert.match(webhook.json().error.message, /no webhook/)
+    for (const url of ['/api/shared-artifacts/unknown', '/a/ar_missing1/invalid/index.html']) {
+      const response = await app.inject({ url })
+      assert.equal(response.statusCode, 404)
+      assert.match(response.json().error.message, /artifact/)
+    }
+    assert.equal((await app.inject({ url: '/api/progress', headers: OWN })).statusCode, 404)
+  })
   await app.close()
 })
 

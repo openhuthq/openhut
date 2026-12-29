@@ -45,33 +45,38 @@ test('pending answers keep their labels, long attachments keep removal and missi
   }
 })
 
-test('unified split panel glides outer width with fixed inner content, keeps resize live and releases split in full mode', async () => {
+test('unified split panel takes its width at once, slides only itself, keeps resize live and releases split in full mode', async () => {
   const root = new URL('../../', import.meta.url).pathname
   const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'silent' })
   try {
     const { SplitPane } = await vite.ssrLoadModule('/src/components/split-panel.tsx')
-    const render = (closing: boolean, total = 1166, dragging = false, full = false) => renderToStaticMarkup(createElement(SplitPane, {
-      split: { total, fraction: 0.5, dragging, handlers: () => ({}) }, label: 'Preview', full, closing, children: () => 'Content',
+    const render = (closing: boolean, total = 1166, dragging = false, full = false, fraction = 0.5) => renderToStaticMarkup(createElement(SplitPane, {
+      split: { total, fraction, dragging, handlers: () => ({}) }, label: 'Preview', full, closing, children: () => 'Content',
     }))
-    for (const closing of [false, true, false, true, false]) {
+    for (const closing of [false, true]) {
       const html = render(closing)
       assert.match(html, /--pw:583px/)
-      assert.match(html, /transition-\[width\]/)
-      assert.match(html, /transition-\[transform,opacity\]/)
-      assert.equal(html.includes('inert=""'), closing)
+      assert.match(html, /transition-\[translate,opacity\]/)
+      assert.doesNotMatch(html, /transition-\[width\]/)
+      assert.equal(/<section [^>]*inert=""/.test(html), closing)
+      assert.equal(/<div role="separator"[^>]*inert=""/.test(html), closing)
       assert.equal(html.includes('duration-150'), closing)
-      assert.equal(/(?:^|[\s"])w-0(?=["\s])/.test(html), closing)
+      assert.equal(html.includes('absolute inset-y-0'), closing)
       assert.ok(html.includes('w-(--pw)'))
+    }
+    for (const total of [720, 1050]) {
+      const html = render(false, total, true, false, 0.95)
+      assert.ok(html.includes(`--pw:${total - 360}px`))
     }
     const drag = render(false, 1050, true)
     assert.match(drag, /--pw:525px/)
-    assert.doesNotMatch(drag, /transition-\[width\]/)
-    assert.doesNotMatch(drag, /transition-\[transform,opacity\]/)
-    for (const full of [true, false]) for (const closing of [false, true, false]) {
+    assert.doesNotMatch(drag, /transition-\[translate,opacity\]/)
+    for (const full of [true, false]) for (const closing of [false, true]) {
       const html = render(closing, 1050, false, full)
       assert.equal(html.includes('w-(--pw)'), !full)
-      assert.equal(html.includes('transition-[width]'), !full)
-      assert.equal(html.includes('inert=""'), closing)
+      assert.equal(html.includes('transition-[translate,opacity]'), !full)
+      assert.equal(/<section [^>]*inert=""/.test(html), closing)
+      assert.equal(/<div role="separator"[^>]*inert=""/.test(html), closing)
     }
   } finally {
     await vite.close()

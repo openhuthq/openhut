@@ -1,7 +1,9 @@
 import * as z from 'zod/mini'
 import { providerInfo, type ProviderId } from '@openhut/common/models/provider.ts'
+import { config } from '../../../server/platform/config.ts'
 import { log } from '../../../server/platform/events.ts'
 import { HttpError, messageOf } from '../../../server/platform/http-error.ts'
+import { guardedFetch } from '../../../server/platform/network.ts'
 import { settings } from '../../../server/platform/settings.ts'
 import type { Upstream } from '../../../server/gateway/broker.ts'
 
@@ -46,9 +48,11 @@ export async function getJson({ id, url, key, account }: { id: ProviderId; url: 
   const { name, short } = providerInfo(id)
   const headers: Record<string, string> = { authorization: `Bearer ${key}`, accept: 'application/json' }
   if (account) headers['chatgpt-account-id'] = account
-  const res = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) })
+  const ask = config.cloud && id === 'compatible' ? guardedFetch : fetch
+  const res = await ask(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) })
     .catch((err: unknown) => {
       log.warn({ event: 'provider.unreachable', provider: id, error: messageOf(err) })
+      if (id === 'compatible') throw new HttpError(502, `Nothing answered at that address. ${config.cloud ? 'It has to be one anyone on the internet can reach.' : 'Check it and try again.'}`, { param: 'baseUrl' })
       throw new HttpError(502, `${name} didn't answer. Check your connection and try again.`)
     })
   if (res.status === 401 || res.status === 403) throw new HttpError(400, `${short} refused that key. Check it and try again.`, { param: 'apiKey' })

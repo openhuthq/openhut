@@ -1,9 +1,10 @@
 import type { Query, QueryClient } from '@tanstack/react-query'
 
-const QUIET_MS = 50
+const QUIET_MS = 16
 const LONGEST_MS = 3000
 
-const first = (query: Query) => query.state.status === 'pending'
+// A query with `meta: { unseen: true }` draws nothing, so nothing waits for it.
+const first = (query: Query) => query.state.status === 'pending' && !query.meta?.unseen
 const starting = (query: Query) => first(query) && !('enabled' in query.options && query.options.enabled === false)
 
 export function onceLoaded({ client, images, done }: { client: QueryClient; images: () => HTMLImageElement[]; done: () => void }): () => void {
@@ -33,7 +34,7 @@ export function onceLoaded({ client, images, done }: { client: QueryClient; imag
     }, QUIET_MS)
   }
   const longest = setTimeout(finish, LONGEST_MS)
-  const unsubscribe = client.getQueryCache().subscribe(check)
+  const unsubscribe = client.getQueryCache().subscribe(({ query }) => { if (!query.meta?.unseen) check() })
   check()
   return stop
 }

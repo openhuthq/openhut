@@ -16,7 +16,7 @@ export const meController = defineController(async (app) => {
     return teamService.me({ caller: req.actor })
   })
 
-  app.patch('/', UpdateMeRequest, async (req) => teamService.updateMe({ caller: req.actor, name: req.body.name }))
+  app.patch('/', UpdateMeRequest, async (req) => teamService.updateMe({ caller: req.actor, patch: req.body }))
 })
 
 export const setupController = defineController(async (app) => {

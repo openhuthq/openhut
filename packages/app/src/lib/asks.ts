@@ -6,6 +6,8 @@ import type { Ask } from '@openhut/common/asks/ask.ts'
 export type AskRow = ComponentType<{ bot: Bot; ask: Ask; row?: boolean }>
 export type AskView = ComponentType<{ bot: Bot; ask: Ask }>
 export type AskIcon = (props: { ask: Ask }) => ReactNode
+// `here` picks the requests that belong at one place in the chat. A linked request is the one its address names.
+export type PendingProps = { bot: Bot; threadId: string; shown: Set<string>; here: (ask: Ask, linked: boolean) => boolean }
 export type AskKinds = { rows: Record<string, AskRow | undefined>; cards: Record<string, AskView | undefined>; icons: Record<string, AskIcon | undefined> }
 
 export function mayAnswer({ bot, ask }: { bot: Pick<Bot, 'canEdit'>; ask: Pick<Ask, 'yours' | 'anyone'> }): boolean {
@@ -48,7 +50,7 @@ export function toolAnswer(choice: ToolChoice): { verb: 'approvals' | 'declines'
   return { verb: 'approvals', body: { answer: { always: choice === 'always' } } }
 }
 
-const DONE: Record<string, string | undefined> = { add_secret: 'Key saved', add_app_key: 'Key saved', add_connection: 'Connected', send_card: 'Answered', update_self: 'Applied' }
+const DONE: Record<string, string | undefined> = { add_secret: 'Key saved', add_app_key: 'Key saved', publish_app: 'Published', add_connection: 'Connected', send_card: 'Answered', update_self: 'Applied' }
 const CLOSED = { declined: 'Declined', expired: 'Expired', undone: 'Undone' }
 
 export function outcomeOf({ kind, status, note, input }: Pick<Ask, 'kind' | 'status' | 'note' | 'input'>): string | undefined {

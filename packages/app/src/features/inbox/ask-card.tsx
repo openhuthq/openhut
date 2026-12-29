@@ -3,11 +3,13 @@ import type { Ask } from '@openhut/common/asks/ask.ts'
 import { askTitle } from '@openhut/common/asks/words.ts'
 import { Face } from '@/components/bot-face'
 import { Button } from '@/components/ui/button'
+import { ChatCard } from '@/components/chat-card'
 import { Approve, AskFields, RequestCard } from '@/components/request-card'
 import { useHold } from '@/lib/hold'
-import { useSearch } from '@/lib/router'
+import { usePath, useSearch } from '@/lib/router'
+import { threadRoute } from '@/config/paths'
 import { notice } from '@/lib/toast'
-import type { AskKinds } from '@/lib/asks'
+import type { AskKinds, PendingProps } from '@/lib/asks'
 import { isLater, snooze, useAnswer, useAsks } from '@/db/asks'
 
 function useChatAsks(botId: string) {
@@ -23,12 +25,17 @@ export function AskCards({ bot, ids, kinds }: { bot: Bot; ids: string[]; kinds: 
   return <AskList bot={bot} asks={shown} kinds={kinds} />
 }
 
-export function PendingAsks({ bot, threadId, shown, kinds }: { bot: Bot; threadId: string; shown: Set<string>; kinds: AskKinds }) {
+const waited = new Set<string>()
+
+export function PendingAsks({ bot, threadId, shown, here, kinds }: PendingProps & { kinds: AskKinds }) {
   const { asks, linked } = useChatAsks(bot.id)
-  const open = asks.filter((each) => each !== linked && each.status === 'open' && !shown.has(each.id)).concat(linked ?? [])
-    .filter((each) => threadId === bot.id || (each.threadId ?? bot.id) === threadId)
-  if (!open.length) return null
-  return <div className="mt-2 flex w-full flex-col gap-4 phone:mt-3"><AskList bot={bot} asks={open} kinds={kinds} /></div>
+  const path = usePath()
+  const besides = ({ threadId: at }: Ask) => !!at && at !== threadId && path.startsWith(threadRoute({ botId: bot.id, threadId: at }))
+  const mine = asks.filter((each) => !shown.has(each.id) && (threadId === bot.id ? !besides(each) : (each.threadId ?? bot.id) === threadId))
+  for (const each of mine) if (each.status === 'open') waited.add(each.id)
+  const listed = mine.filter((each) => each !== linked && waited.has(each.id)).concat(linked ?? []).filter((each) => here(each, each === linked))
+  if (!listed.length) return null
+  return <div className="mt-2 flex w-full flex-col gap-4 phone:mt-3"><AskList bot={bot} asks={listed} kinds={kinds} /></div>
 }
 
 function AskList({ bot, asks, kinds }: { bot: Bot; asks: Ask[]; kinds: AskKinds }) {
@@ -38,13 +45,13 @@ function AskList({ bot, asks, kinds }: { bot: Bot; asks: Ask[]; kinds: AskKinds 
   const done = rows.filter((each) => each.status !== 'open').length
   const listed = rows.length > 1 && done < rows.length ? rows : []
   return <>
-    {listed.length > 0 && <div className="flex w-full max-w-[560px] min-w-0 flex-col gap-1 overflow-hidden rounded-lg border border-hair bg-card p-2" data-checklist>
+    {listed.length > 0 && <ChatCard className="gap-3 p-4" data-checklist>
       {listed.map((ask) => {
         const Row = kinds.rows[ask.kind]
         return Row && <Row key={ask.id} bot={bot} ask={ask} row />
       })}
-      <p className="m-0 mt-1 border-t border-hair px-2 pt-2.5 pb-1 text-caption text-mute">{done} of {rows.length} done</p>
-    </div>}
+      <p className="m-0 text-xs text-mute tabular-nums">{done} of {rows.length} done</p>
+    </ChatCard>}
     {now.filter((each) => !listed.includes(each)).map((ask) => <OneAsk key={ask.id} bot={bot} ask={ask} kinds={kinds} />)}
     {later.map((ask) => <LaterAsk key={ask.id} bot={bot} ask={ask} />)}
   </>

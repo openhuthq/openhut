@@ -19,7 +19,7 @@ const WAKE_EVERY_MS = 60_000
 
 const pathOf = (botId: string) => `/api/bots/${encodeURIComponent(botId)}`
 
-const botQuery = (botId: string) => queryOptions({
+export const botQuery = (botId: string) => queryOptions({
   queryKey: botKey(botId),
   queryFn: async () => {
     const bot = await request({ schema: Bot, of: botId, path: pathOf(botId) })

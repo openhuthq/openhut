@@ -82,7 +82,7 @@ export function EntryScreen({ title, line, foot, back, close, icon, side, center
         <div key={title} data-moves className={cn('flex w-[360px] max-w-full shrink-0 animate-arrive flex-col gap-6 text-left wrap-anywhere phone:w-full phone:max-w-[420px]', wide && !centered && 'mt-[12dvh]', centered && 'my-auto phone:mt-[8dvh]')}>
           <div className={cn('flex flex-col gap-1', centered && 'items-center text-center')}>
             {icon}
-            <h1 className="m-0 text-[24px]/[32px] font-semibold text-balance">{title}</h1>
+            <h1 className="m-0 text-2xl font-semibold text-balance">{title}</h1>
             {line && <p className="m-0 text-base text-mute text-pretty">{line}</p>}
           </div>
           {children && <div className="flex w-full flex-col gap-4 text-sm empty:hidden [&_input:not([type=checkbox],[type=radio])]:h-10 phone:[&_input:not([type=checkbox],[type=radio])]:h-12 [&_input:not([type=checkbox],[type=radio])]:text-base">{children}</div>}

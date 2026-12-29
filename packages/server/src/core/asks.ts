@@ -3,7 +3,7 @@ import * as z from 'zod'
 import { sql, type Kysely, type Selectable } from 'kysely'
 import { ApproveAsk, DeclineAsk, SnoozeAsk, ListAsks, type Ask } from '@openhut/common/asks/ask.ts'
 import { chosenIn } from '@openhut/common/asks/chosen.ts'
-import { isYes } from '@openhut/common/threads/typed.ts'
+import { isQuestion, isYes } from '@openhut/common/threads/typed.ts'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import type { SendChat } from '@openhut/common/threads/thread.ts'
 import { botService } from '../server/bots/bot-service.ts'
@@ -138,7 +138,17 @@ export const asks = {
     return oneAtATime({ id, work: () => declining({ actor, id, note }) })
   },
 
+  // An open ask that something else has settled: a newer one replaced it, or a person did it another way.
+  async close({ kind, where, status, note }: { kind: string; where: (input: Record<string, unknown>) => boolean; status: 'done' | 'expired'; note: string }): Promise<void> {
+    const open = await db.selectFrom('ask').selectAll().where('kind', '=', kind).where('status', '=', 'open').execute()
+    for (const row of open.filter(({ input }) => where(JSON.parse(input)))) {
+      await db.updateTable('ask').set({ status, note, told: true, answered_at: new Date() }).where('id', '=', row.id).where('status', '=', 'open').execute()
+      emit({ name: `ask.${status}`, target: { type: 'ask', id: row.id, agentId: row.agent_id, kind } })
+    }
+  },
+
   async typed({ botId, threadId, personId, text, at, replyTo }: { botId: string; threadId: string; personId: string; text: string; at: Date; replyTo?: string }): Promise<void> {
+    if (!replyTo && isQuestion(text)) return
     const open = await db.selectFrom('ask').selectAll().where('agent_id', '=', botId).where('status', '=', 'open').where('wake_id', 'is', null)
       .where((eb) => eb.or([eb('snoozed_until', 'is', null), eb('snoozed_until', '<=', new Date())])).execute()
     const here = open.filter((row) => kinds()[row.kind]?.replies && threadOf(row) === threadId)
@@ -288,7 +298,7 @@ function askCard(row: Row): CardSpec {
   const choices = choicesOf(row)
   const replies = !!kinds()[row.kind]?.replies
   const word = replies && row.status === 'done' ? 'Answered' : ANSWERED[row.status] ?? row.status
-  const answered = row.status === 'open' || applied(row) ? undefined : row.note ? `${word}: ${row.note}` : word
+  const answered = row.status === 'open' || applied(row) ? undefined : row.note ? `${word.split(':')[0]}: ${row.note}` : word
   const elements: Record<string, CardElement> = {}
   const children: string[] = []
   const add = (id: string, element: CardElement) => { elements[id] = element; children.push(id) }

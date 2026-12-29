@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight02Icon, PencilEdit02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
+import { ArrowRight02Icon, PencilEdit02Icon } from '@hugeicons/core-free-icons'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import { Button, Press } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
@@ -22,7 +22,7 @@ function Diff({ lines, unchanged }: { lines: DiffLine[]; unchanged: number }) {
     measure()
     return () => observer.disconnect()
   }, [expanded])
-  return <div className="flex flex-col overflow-hidden rounded-[10px] bg-canvas font-mono text-xs" data-diff>
+  return <div className="flex flex-col overflow-hidden rounded-lg bg-soft font-mono text-xs" data-diff>
     {overflow && <Press className="min-h-8 border-b border-hair px-3 font-sans text-caption font-medium text-ink phone:min-h-11 pointer-coarse:min-h-11" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show less' : 'Show full diff'}</Press>}
     <div ref={preview} className={expanded ? undefined : 'max-h-64 overflow-y-auto'}>
       <div>
@@ -57,18 +57,18 @@ const SelfChange: AskView = ({ bot, ask }) => {
   const soul = typeof ask.input.soul === 'string' ? ask.input.soul : undefined
   const oldName = open ? bot.name : before.name
   const pick = (verb: 'approvals' | 'declines' | 'undos') => answer.mutate({ id: ask.id, verb, body: {} })
-  if (ask.status === 'undone') return <div data-ask className="flex max-w-[560px] min-w-0 items-center gap-2 text-caption">
-    <I icon={Undo02Icon} size={14} className="shrink-0 text-mute" />
-    <span className="min-w-0 text-mute">You undid {bot.name}’s {soul !== undefined ? 'soul' : instructions === undefined ? 'name' : 'instruction'} change. It’s back to how it was.</span>
-  </div>
   const diff = soul !== undefined ? changedLines({ before: soulOf(open ? bot.soul : before.soul), after: soulOf(soul) }) : instructions === undefined ? undefined : changedLines({ before: open ? bot.instructions : before.instructions ?? '', after: instructions })
   const count = diff ? diff.removed + diff.added : 0
   return <RequestCard bot={bot} change={ask}
     title={<><b>{bot.name}</b> {verbOf({ status: ask.status, renamed: name !== undefined, instructions: instructions !== undefined, soul: soul !== undefined })}</>}
     error={answer.error?.message}
-    after={<>{diff && count > 0 && <><Tally removed={diff.removed} added={diff.added} /><ChangesToggle count={count} shown={shown} onToggle={() => setShown(!shown)} /></>}{ask.status === 'done' && bot.canEdit && <Button size="xs" variant="quiet" className="-mr-1.5 ml-auto" disabled={answer.isPending} onClick={() => pick('undos')}>Undo</Button>}</>}
+    outcome={ask.status === 'undone' ? 'Undone, back to how it was' : undefined}
+    after={ask.status === 'done' && <>
+      {count > 0 && <Button size="xs" variant="quiet" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Changes'}</Button>}
+      {bot.canEdit && <Button size="xs" variant="quiet" className="-mr-1.5" disabled={answer.isPending} onClick={() => pick('undos')}>Undo</Button>}
+    </>}
     actions={<Approve disabled={answer.isPending} onClick={() => pick('approvals')} />}>
-    {name !== undefined && <NameChange from={oldName} to={name} />}
+    {name !== undefined && (open || shown) && <NameChange from={oldName} to={name} />}
     {diff && count > 0 && (open || shown) && <Diff lines={diff.lines} unchanged={diff.unchanged} />}
   </RequestCard>
 }
@@ -80,15 +80,7 @@ function NameChange({ from, to }: { from?: string; to: string }) {
   </span>
 }
 
-function Tally({ removed, added }: { removed: number; added: number }) {
-  return <span className="font-mono text-xs whitespace-nowrap text-mute">−{removed} +{added}</span>
-}
-
-function ChangesToggle({ count, shown, onToggle }: { count: number; shown: boolean; onToggle: () => void }) {
-  return <Button size="xs" variant="quiet" aria-expanded={shown} onClick={onToggle}>{shown ? 'Hide changes' : `Show ${count === 1 ? '1 change' : `${count} changes`}`}</Button>
-}
-
-const Pencil: AskIcon = () => <I icon={PencilEdit02Icon} size={20} />
+const Pencil: AskIcon = () => <I icon={PencilEdit02Icon} size={18} />
 
 export const icons = { update_self: Pencil }
 export const cards = { update_self: SelfChange }

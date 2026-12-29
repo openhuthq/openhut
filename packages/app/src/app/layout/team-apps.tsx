@@ -40,11 +40,14 @@ const review = z.object({
   server: z.nullable(z.string()),
   keys: z.array(z.string()),
   publishing: z.optional(z.boolean()),
+  failed: z.optional(z.boolean()),
+  why: z.optional(z.string()),
   suggested: z.optional(z.string()),
   publishingHost: z.optional(z.string()),
   viewers: z.array(z.string()),
   members: z.array(z.string()),
   files: z.number(),
+  note: z.optional(z.string()),
   pushed: z.nullable(z.string()),
   code: z.object({ remote: z.nullable(z.string()), note: z.nullable(z.string()), reconnect: z.boolean() }),
 })
@@ -252,14 +255,16 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
     <p className="m-0 px-5 pb-2 text-sm text-mute">Its saved data stays. When you publish it again, choose who can open it.</p>
     <Foot><Button size="block" autoFocus onClick={onClose}>Done</Button></Foot>
   </>
-  const error = !sending && (last?.error || watching) ? failure({ app, error: last?.error, viewers: last?.variables }) : undefined
+  const stopped = app.failed ? `Version ${app.version} didn’t publish. ${app.why ?? 'Try again.'}` : undefined
+  const error = !sending && (last?.error || watching) ? failure({ app, error: last?.error, viewers: last?.variables }) : !sending && stopped
   const draftOpen = path === '/apps/' + app.id || path.endsWith('/a/' + app.artifact)
   return (
     <>
       <Head app={app} onClose={onClose} />
       <div className="min-h-0 overflow-y-auto">
         <div className="grid gap-4 px-5 pt-1 pb-2 text-sm">
-          {app.live && !current && <p className="m-0 text-mute">Version {app.live} stays live for the same people until you publish this one.</p>}
+          {app.note && !current && <p className="m-0 wrap-anywhere"><span className="text-mute">What’s new: </span>{app.note}</p>}
+          {app.live && !current && <p className="m-0 text-mute">People see version {app.live} until you publish this one.</p>}
           {!app.host ? <p className="m-0 text-mute">Connect Cloudflare to choose who can open it. Your draft stays private.</p> : <>
             {editing === undefined ? <div className="flex min-w-0 items-center gap-2">
               <Glyph name="cloudflare" size={20} />
@@ -399,7 +404,10 @@ function Viewers({ members, value, onChange, disabled }: { members: string[]; va
   const name = useNames()
   const only = value.length < 50 ? 'Only these people can sign in' + how + '.' : 'Up to 50 people.'
   return <div className="grid min-w-0 gap-2">
-    <span className="font-medium">Share with</span>
+    <div className="flex min-h-7 items-center justify-between">
+      <span className="font-medium">Share with</span>
+      {members.length <= 50 && members.some((email) => !value.includes(email)) && <Button variant="ghost" size="sm" className="-mr-2.5 phone:-mr-3" disabled={disabled} onClick={() => onChange(members)}>Add everyone</Button>}
+    </div>
     <Combobox multiple autoHighlight items={members} value={value} disabled={disabled}
       onValueChange={(emails, details) => {
         if (details.reason !== 'escape-key') return onChange(emails)

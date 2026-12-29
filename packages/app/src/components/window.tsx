@@ -80,7 +80,7 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
       {icon ?? <Glyph name={brand} size={inWindow ? 30 : 28} />}
       <div className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
         <div className="flex flex-wrap items-center gap-2">
-          {inWindow ? <h2 className="m-0 text-[24px]/[32px] font-semibold">{title}</h2> : <DialogTitle>{title}</DialogTitle>}
+          {inWindow ? <h2 className="m-0 text-2xl font-semibold">{title}</h2> : <DialogTitle>{title}</DialogTitle>}
           {eta && <span className="inline-flex items-center gap-1 text-xs text-mute"><I icon={Clock01Icon} size={12} />{eta}</span>}
         </div>
         <p className="m-0 text-sm text-body">{blurb}</p>

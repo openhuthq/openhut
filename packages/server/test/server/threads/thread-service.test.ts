@@ -93,9 +93,9 @@ fakeLoop(async function* ({ session, text, message, system, signal, onTokens }) 
     yield speak('Asked your owner.')
     return yield done
   }
-  if (text === 'slow') {
+  if (text === 'slow' || text === 'very slow') {
     yield speak('Halfway, ')
-    await new Promise((resolve) => { setTimeout(resolve, 300); signal.addEventListener('abort', resolve, { once: true }) })
+    await new Promise((resolve) => { setTimeout(resolve, text === 'slow' ? 300 : 10_000); signal.addEventListener('abort', resolve, { once: true }) })
     yield speak('then done.')
     return yield done
   }
@@ -670,11 +670,11 @@ test('a turn keeps going when the person leaves mid-reply and is saved whole; on
   assert.deepEqual(saved?.parts.filter((part) => part.type === 'text').map((part) => part.text), ['Halfway, then done.'])
 
   const started = Date.now()
-  const stopped = say('ag_chatgone', 'slow')
+  const stopped = say('ag_chatgone', 'very slow')
   await new Promise((resolve) => setTimeout(resolve, 100))
   assert.equal((await app.inject({ method: 'POST', url: '/api/threads/ag_chatgone/stops', headers: as() })).statusCode, 200)
   assert.doesNotMatch((await stopped).body, /then done/)
-  assert.ok(Date.now() - started < 300)
+  assert.ok(Date.now() - started < 5000)
   assert.equal((await app.inject({ method: 'GET', url: '/api/threads/ag_chatgone', headers: as() })).json().activeTurn, null)
 })
 

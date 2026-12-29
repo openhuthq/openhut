@@ -6,7 +6,7 @@ import { I } from '@/components/ui/icon'
 import { PhoneHeader } from '@/components/push-list'
 import { Dialog } from '@/components/ui/dialog'
 import { PHONE, useMedia } from '@/lib/media'
-import { Button } from '@/components/ui/button'
+import { Button, ButtonRow } from '@/components/ui/button'
 import { HoldAnswer, snooze, useAnswer } from '@/db/asks'
 import { notice } from '@/lib/toast'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -51,11 +51,11 @@ export function AskActions({ bot, ask, words, children }: { bot: Bot; ask: Ask; 
     <PopoverContent align="start" className="w-[min(360px,calc(100vw-24px))] p-2">{field}</PopoverContent>
   </Popover>
   const decline = ask.kind !== 'call_tool' && (inbox || ask.kind !== 'send_card') && <Button size="sm" variant={words ? 'quiet' : 'secondary'} onClick={() => answer.mutate({ id: ask.id, verb: 'declines', body: {} })}>Decline</Button>
-  return <div data-answers className="-ml-2.5 flex min-w-0 flex-wrap items-center gap-y-1.5 phone:-ml-3 [&>:not([data-variant=quiet])]:ml-2.5 phone:[&>:not([data-variant=quiet])]:ml-3">{children}
+  return <ButtonRow data-answers>{children}
     {!words && decline}
     {reply}
     {inbox && <Button size="sm" variant="quiet" onClick={() => snooze(ask.id, new Date(Date.now() + 3600_000).toISOString())
       .catch((error: Error) => notice({ title: 'Couldn’t snooze request', note: error.message, failure: true }))}>Snooze</Button>}
     {words && !words.refused && decline}
-  </div>
+  </ButtonRow>
 }

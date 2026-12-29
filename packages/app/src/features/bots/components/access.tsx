@@ -17,7 +17,8 @@ export function AccessPicker({ owner, value, onChange, disabled = false }: { own
   const named = (email: string): Member => team.find((member) => member.email === email) ?? { email, name: email }
   const members = [named(owner), ...team.filter((member) => member.email !== owner)]
   const having = value.shared ? members : [named(owner), ...value.people.filter((email) => email !== owner).map(named)]
-  const label = value.shared ? 'Whole team' : 'Specific people'
+  const some = having.length > 1 ? 'Specific people' : 'Private'
+  const label = value.shared ? 'Whole team' : some
   const toggle = (email: string, on: boolean) => onChange({ shared: false, people: on ? [...value.people, email] : value.people.filter((each) => each !== email) })
   return <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="field" className="w-[260px] min-w-0 max-w-full" />} disabled={disabled} aria-label={`Who can use it: ${label}`}>

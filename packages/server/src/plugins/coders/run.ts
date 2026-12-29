@@ -199,7 +199,7 @@ async function follow(row: Run): Promise<void> {
   const [head = '', ...lines] = ran.output.split('\n')
   const read = ran.code === 0 && head.startsWith('{') ? JSON.parse(head) as { alive: boolean; size: number; next: number; died?: string } : undefined
   if (!read) {
-    if (Date.now() - new Date(row.answered_at).getTime() > LOST_MS) await end({ row, ended: { status: 'paused', text: 'Its computer stopped answering for 30 minutes. Send a message to carry on in the same session.' } })
+    if (Date.now() - new Date(row.answered_at).getTime() > LOST_MS) await end({ row, ended: { status: 'paused', text: 'Its computer stopped answering for 30 minutes.' } })
     return
   }
   const parsed = adapters[row.coder].read(lines.join('\n'))
@@ -217,7 +217,7 @@ async function follow(row: Run): Promise<void> {
       if (!reserved) return
     }
     const again = retry ? await launch({ row: { ...row, session }, prompt: GO_ON, resume: true, append: true, env: adapters[row.coder].resumeEnv }).catch(() => undefined) : undefined
-    if (again?.code !== 0) ended = read.died ? { status: 'failed', text: read.died.includes('already has an active writer') ? `${nameOf(row.coder)} is still finishing its last turn in this thread. Try again in a moment.` : `It stopped with an error: ${read.died}` } : { status: 'paused', text: 'Its computer restarted while it worked. Send a message to carry on in the same session.' }
+    if (again?.code !== 0) ended = read.died ? { status: 'failed', text: read.died.includes('already has an active writer') ? `${nameOf(row.coder)} is still finishing its last turn in this thread. Try again in a moment.` : `It stopped with an error: ${read.died}` } : { status: 'paused', text: 'Its computer restarted while it worked.' }
   }
   const quiet = read.next > row.read_to || !row.finished_at ? new Date() : new Date(row.finished_at)
   const more = read.next > row.read_to && read.next < read.size

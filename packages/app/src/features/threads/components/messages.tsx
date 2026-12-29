@@ -18,6 +18,8 @@ import { Details } from '@/features/threads/components/details'
 import { MentionChip } from '@/features/threads/components/mention-layer'
 import { Face } from '@/components/bot-face'
 import { Tooltip } from '@/components/ui/tooltip'
+import { useAsks } from '@/db/asks'
+import type { PendingProps } from '@/lib/asks'
 import { useBots } from '@/db/bots'
 import { botPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
@@ -46,15 +48,14 @@ import { webhookOf, WebhookMessage } from '@/features/threads/components/webhook
 import { callOf } from '@/lib/webhook-call'
 import { SentFile, FileCode, OutMedia, ChatImage, nameOf, ChatTable } from '@/features/threads/components/chat-files'
 import { UserMessage } from '@/features/threads/components/user-message'
-
-const SYSTEM = 'flex min-w-0 items-center gap-1.5 text-caption text-mute'
+import { isSaved, sentAt } from '@/features/threads/rows'
 
 export type BotMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; tasks: unknown; runs: StartedRun[]; checks: CheckReport[]; step: Record<string, never>; status: TurnStatus }>
 type BotPart = BotMessage['parts'][number]
 
 export const ChatFiles = createContext({ agentId: '', threadId: '' })
 
-export type AskSlots = { Cards: ComponentType<{ bot: Bot; ids: string[] }>; Pending: ComponentType<{ bot: Bot; threadId: string; shown: Set<string> }> }
+export type AskSlots = { Cards: ComponentType<{ bot: Bot; ids: string[] }>; Pending: ComponentType<PendingProps> }
 
 export const ChatAsks = createContext<AskSlots>({ Cards: () => null, Pending: () => null })
 
@@ -62,10 +63,21 @@ export const ChatParts = createContext<{ keepTable?: (opened: OpenTable) => void
 
 // A link to one of this app's artifacts (…/bots/<bot>/a/art_…, or /agents/ before the rename): it shows as the artifact's card.
 const ARTIFACT_LINK = /\/(?:bots|agents)\/[\w-]+\/a\/(art_[a-z0-9]+)/
+const idOf = (data: unknown): string | undefined => {
+  const id = (data as { id?: unknown } | null)?.id
+  return typeof id === 'string' ? id : undefined
+}
+
+// A card that asks to publish an app already shows the app.
+function NotAsked({ botId, ids, artifact, children }: { botId: string; ids: string[]; artifact?: string; children: ReactNode }) {
+  const asked = useAsks(botId).data?.some((ask) => ids.includes(ask.id) && ask.input.artifactId === artifact)
+  return ids.length && asked ? null : children
+}
+
 const linkedArtifacts = (text: string): string[] => [...new Set([...text.matchAll(new RegExp(ARTIFACT_LINK, 'g'))].map((match) => match[1]!))]
 
-function NotifiedRow({ notified }: { notified: Notified[number] }) {
-  return <span className={cn(SYSTEM, 'self-center')} title={notified.text}>Posted in <PlaceIcon platform={notified.place.platform} size={14} /><span className="font-medium text-body">{placeName(notified.place)}</span></span>
+function NotifiedRow({ notified }: { notified: Notified }) {
+  return <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-mute">Posted in{notified.map(({ place, text }, index) => <span key={index} title={text} className="inline-flex min-w-0 items-center gap-1"><PlaceIcon platform={place.platform} size={14} /><span className="font-medium text-body">{placeName(place)}</span></span>)}</span>
 }
 
 export function Day({ iso }: { iso: string }) {
@@ -78,7 +90,7 @@ export function Day({ iso }: { iso: string }) {
 export const Message = memo(function Message({ bot, thread, continued, message, done = false, seen, later, entering = false, live, task, step, failure, onRetry, onStop, elsewhere, unread }: { elsewhere?: string; unread?: boolean; bot: Bot; thread: SourcedThread; continued?: boolean; message: BotMessage; done?: boolean; seen: boolean; later?: string; entering?: boolean; live: boolean; task?: SourcedThread; step?: string; failure?: string; onRetry?: (message: BotMessage) => unknown; onStop?: (botId: string) => void }) {
   const bots = useBots().data
   const webhook = webhookOf(message.metadata)
-  if (webhook && !callOf(message.metadata) && message.role === 'user') return <WebhookMessage webhook={webhook} at={thread.createdAt} />
+  if (webhook && !callOf(message.metadata) && message.role === 'user') return <WebhookMessage webhook={webhook} at={isSaved(message.id) ? sentAt(message.id) : Date.now()} />
   if (message.role === 'user') return <UserMessage message={message} seen={seen ? thread.id : undefined} later={later} entering={entering} />
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === bot.id ? undefined : bots?.find((each) => each.id === author)
@@ -93,9 +105,9 @@ function ErrorLines({ botId, error, onRetry }: { botId: string; error: string; o
   const { head, hint } = errorParts(error)
   const rest = withoutRetry(hint).trim()
   const shown = rest && `, ${rest.charAt(0).toLowerCase()}${rest.slice(1)}`
-  return <span role="alert" className="flex min-h-5 items-center gap-2 text-sm text-body">
-    <I icon={AlertCircleIcon} size={15} className="shrink-0 text-fail" />
-    <span className="min-w-0 flex-1 truncate">{shown ? head.replace(/[.!]$/, '') : head}{shown && <span className="text-mute">{shown.split(/(Setup)/).map((part, index) => part === 'Setup' ? <a key={index} href={`${botPath({ botId, dialog: 'setup', detail: 'general' })}`} className="text-hue-blue no-underline">Setup</a> : part)}</span>}</span>
+  return <span role="alert" className="flex min-h-5 items-start gap-2 text-sm text-body">
+    <I icon={AlertCircleIcon} size={15} className="mt-[3px] shrink-0 text-fail" />
+    <span className="min-w-0 wrap-anywhere">{shown ? head.replace(/[.!]$/, '') : head}{shown && <span className="text-mute">{shown.split(/(Setup)/).map((part, index) => part === 'Setup' ? <a key={index} href={`${botPath({ botId, dialog: 'setup', detail: 'general' })}`} className="text-hue-blue no-underline">Setup</a> : part)}</span>}</span>
     {onRetry && <span className="-my-1 shrink-0"><RetryButton onRetry={onRetry} /></span>}
   </span>
 }
@@ -152,8 +164,10 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
   const shownStep = stage.current === 'thinking' && stageOf({ step, spoke: false }) !== 'thinking' ? undefined : step
   const waiting = live && !blocks.length
   const running = stored && splitLive({ work: stored, live }).running
-  const carded = new Set(message.parts.flatMap((part) => part.type === 'data-artifact' && typeof (part.data as { id?: unknown }).id === 'string' ? [(part.data as { id: string }).id] : []))
-  const linked = linkedArtifacts(blocks.map((block) => block.type === 'text' ? block.text : '').join('\n')).filter((id) => !carded.has(id))
+  const artifacts = message.parts.flatMap((part) => part.type === 'data-artifact' ? [part.data] : [])
+  const posted = message.parts.flatMap((part) => part.type === 'data-notified' ? part.data : [])
+  const carded = new Set(artifacts.map(idOf))
+  const linked = live ? [] : linkedArtifacts(blocks.map((block) => block.type === 'text' ? block.text : '').join('\n')).filter((id) => !carded.has(id)).map((id) => ({ id }))
   const typed = blocks.reduce((sum, block) => sum + (block.type === 'text' ? block.text.length : 0), 0)
   const [pausedAt, setPausedAt] = useState(-1)
   const paused = pausedAt === typed
@@ -195,10 +209,9 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
         : hasSpec && <MessageCard key="card" spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards bot={bot} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} botId={botId} card={part.data} done={done} />)}
-      {message.parts.map((part, index) => part.type === 'data-artifact' && <parts.Artifact key={index} botId={botId} threadId={threadId} data={part.data} />)}
-      {!live && linked.map((id) => <parts.Artifact key={id} botId={botId} threadId={threadId} data={{ id }} />)}
+      {[...artifacts, ...linked].map((data, index) => <NotAsked key={idOf(data) ?? index} botId={bot.id} ids={ids} artifact={idOf(data)}><parts.Artifact botId={botId} threadId={threadId} data={data} /></NotAsked>)}
       {message.parts.flatMap((part, index) => part.type === 'data-checks' ? part.data.filter((report) => report.runs.length).map((report, at) => <CheckCard key={`${index}-check-${at}`} report={report} />) : [])}
-      {message.parts.flatMap((part, index) => part.type === 'data-notified' ? part.data.map((each, at) => <NotifiedRow key={`${index}-${at}`} notified={each} />) : [])}
+      {posted.length > 0 && <NotifiedRow notified={posted} />}
       {!live && error === 'Stopped.' && <StoppedLine main by={stoppedBy} onRetry={onRetry} />}
       {!live && !!error && error !== 'Stopped.' && <ErrorLines botId={bot.id} error={inTask ? executionError(shownError) : shownError} onRetry={onRetry} />}
       {!live && z.safeParse(Notes, message.metadata).data?.notes.map((note) => <a key={note.path} href={note.path} className="flex items-center gap-1.5 text-caption text-mute no-underline hover:text-ink"><I icon={SparklesIcon} size={13} />{note.text}</a>)}
@@ -246,7 +259,7 @@ const ReplyText = memo(function ReplyText({ text, found, live }: { text: string;
   // apply to code fences, tables, and quotes after the stream finishes.
   // Keep the same video element when the final text replaces a streaming reply.
   if (!live || hasInlineVideo(text)) return <div className="msg-t text-sm"><div><Rendered text={text} extensions={extensions} components={REPLY_PARTS} /></div></div>
-  return <div className="msg-t text-sm"><Streamdown prefix="sd" isAnimating animated={{ animation: 'fadeIn', duration: 220, stagger: 0 }} remarkPlugins={plugins} rehypePlugins={NO_HTML} components={REPLY_PARTS}>{text}</Streamdown></div>
+  return <div className="msg-t text-sm"><Streamdown prefix="sd" isAnimating animated={{ animation: 'fadeIn', duration: 100, stagger: 0 }} remarkPlugins={plugins} rehypePlugins={NO_HTML} components={REPLY_PARTS}>{text}</Streamdown></div>
 })
 
 export function CopyMenu({ text, message, children }: { text: string; message?: BotMessage; children: ReactElement }) {

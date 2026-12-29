@@ -80,7 +80,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const isHttpProxy = /^https?:\/\//i.test(rawUrl)
   const url = isHttpProxy ? new URL(rawUrl) : new URL(rawUrl, 'http://gateway')
   if (!isHttpProxy && url.pathname === '/up') return json(res, 200, { ok: true })
-  if (!isHttpProxy && url.pathname.startsWith('/test-anthropic/') && config.modelMode === 'test') return testAnthropic({ req, body: await readBody(req), res })
+  if (!isHttpProxy && url.pathname.startsWith('/test-anthropic/') && config.modelMode === 'test') return testAnthropic({ req, body: await readBody(req, 32 << 20), res })
   const token = isHttpProxy ? tokenFromHeaders(req.headers) : /^(?:Agent|Bearer) (?:sk-ant-oat01-)?(.+)$/.exec(String(req.headers.authorization ?? ''))?.[1]
   const bot = token ? await botService.byToken({ token }) : undefined
   if (!bot) return json(res, isHttpProxy ? 407 : 401, errorBody({ status: isHttpProxy ? 407 : 401, message: 'Send this bot\'s own token.' }))
@@ -118,7 +118,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   const brokered = /^\/u\/([a-z]+)(\/.*)$/.exec(path)
   const upstream = brokered && upstreams.get(brokered[1])
   if (brokered && upstream) return brokerService.forward({ agent: bot, upstream, path: brokered[2] + url.search, req, res })
-  if (path.startsWith('/test-llm/') && config.modelMode === 'test') return testModel({ path, body: await readBody(req), res })
+  if (path.startsWith('/test-llm/') && config.modelMode === 'test') return testModel({ path, body: await readBody(req, 32 << 20), res })
   json(res, 404, errorBody({ status: 404, message: `No route ${path}.` }))
 }
 

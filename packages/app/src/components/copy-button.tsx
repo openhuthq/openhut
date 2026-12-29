@@ -52,7 +52,7 @@ export function useCopy(success = 'Copied') {
   return { copy, clear, copied, feedback }
 }
 
-export function CopyButton({ text, label, name, plain = false, variant = 'secondary', size = 'sm', className }: { text: string; label: string; name?: string; plain?: boolean; className?: string } & ButtonVariants) {
+export function CopyButton({ text, label, name, plain = false, variant = 'secondary', size = 'sm', className }: { text: string; label?: string; name?: string; plain?: boolean; className?: string } & ButtonVariants) {
   const { copy, feedback, copied } = useCopy()
   return <>
     <Button variant={variant} size={size} aria-label={name} className={className} onClick={() => void copy(text)}>

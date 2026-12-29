@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { createServer } from 'vite'
 
-test('one card per question at its newest message, a line per day, an empty reply says why it is empty, and a picked message is still picked on return', async () => {
+test('one card per question at its newest message, a line per day, an empty reply says why it is empty, and a picked message is still picked on return', async (t) => {
   const react = createRequire(import.meta.url)('react')
   const useStore = react.useSyncExternalStore
   react.useSyncExternalStore = (subscribe: unknown, read: unknown) => useStore(subscribe, read, read)
@@ -19,6 +19,17 @@ test('one card per question at its newest message, a line per day, an empty repl
   try {
     const { Chat } = await vite.ssrLoadModule('/src/features/threads/components/chat.tsx')
     const bot = { id: 'ops', name: 'Ops', instructions: '', status: 'running' }
+    await t.test('the header link opens General for the named bot', async () => {
+      const { PanelButton } = await vite.ssrLoadModule('/src/features/threads/components/thread-head.tsx')
+      const { routeOf } = await vite.ssrLoadModule('/src/app/routes.ts')
+      for (const current of [bot, { ...bot, id: 'sales', name: 'Sales' }]) {
+        const html = renderToStaticMarkup(react.createElement(PanelButton, { bot: current }))
+        assert.ok(html.includes(`aria-label="Open ${current.name}’s settings"`))
+        const href = /<a [^>]*href="([^"]+)"/.exec(html)?.[1]
+        assert.ok(href)
+        assert.deepEqual(routeOf(href), { page: 'bot', botId: current.id, dialog: 'setup', detail: 'general' })
+      }
+    })
     const idAt = (day: number, minute: number) => `msg_${new Date(2026, 11, day, 9, minute).getTime().toString(36).padStart(9, '0')}`
     const text = (words: string) => ({ type: 'text', text: words })
     const messages = [

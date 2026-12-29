@@ -10,6 +10,7 @@ import { syncBadge } from '@/lib/desktop'
 import { fromOtherPage, hasParentEntry, routeOf, type Route } from '@/app/routes'
 import { botPath } from '@/config/paths'
 import { useBots, useShareLocalFaces } from '@/db/bots'
+import { useMe, usePeople } from '@/db/people'
 import { AppsPage } from '@/app/routes/apps'
 import { BotView } from '@/app/routes/bot'
 import { LoadError } from '@/components/error-note'
@@ -128,6 +129,9 @@ function Home({ first, ready, adding }: { first: Contact; ready: boolean; adding
 }
 
 function FirstBot() {
+  const me = useMe().data?.user
+  const owner = usePeople().data?.find((person) => person.role === 'owner')
+  const joined = me && me.role !== 'owner'
   return <div className="flex h-dvh flex-col overflow-y-auto bg-canvas pt-[calc(env(safe-area-inset-top)+var(--titlebar,0px))] pb-[env(safe-area-inset-bottom)]">
     <header className="flex shrink-0 items-center justify-between px-8 py-5 phone:px-4 phone:py-2">
       <span className="flex items-center gap-2 text-base font-semibold"><Mark className="size-[22px]" />openhut</span>
@@ -135,8 +139,8 @@ function FirstBot() {
     </header>
     <main className="my-auto flex flex-col items-center px-6 pt-10 pb-28 text-center phone:pb-24">
       <BotTrio />
-      <h1 className="m-0 mt-8 text-[24px]/[32px] font-semibold">Create your first bot</h1>
-      <p className="m-0 mt-2 max-w-80 text-base text-balance text-mute">Start with a template or tell your bot what you want it to do.</p>
+      <h1 className="m-0 mt-8 text-2xl font-semibold">{joined ? 'No bots are shared with you yet' : 'Create your first bot'}</h1>
+      <p className="m-0 mt-2 max-w-80 text-base text-balance text-mute">{joined ? `Ask ${owner?.name || owner?.email || 'an admin'} to share one with you, or make your own.` : 'Start with a template or tell your bot what you want it to do.'}</p>
       <div className="mt-6"><Button size="block" onClick={() => open('templates')}><I icon={PlusSignIcon} size={16} />New bot</Button></div>
       <Button variant="quiet" href="/apps" className="mt-4">Deploy an app instead</Button>
     </main>

@@ -12,6 +12,7 @@ import { I } from '@/components/ui/icon'
 import { botState } from '@/components/status-badge'
 import { TOUCH, useMedia } from '@/lib/media'
 import { sizeOf } from '@/lib/format'
+import { easeHeight, useEasedHeight } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { useTyping } from '@/db/presence'
 import { PresenceFaces, TypingNow } from '@/features/threads/components/live'
@@ -29,13 +30,15 @@ import type { Problem } from '@/features/threads/voice'
 import { Hint } from '@/components/rows'
 
 const DOCK = 'composer-dock shrink-0 px-8 pb-5 @max-md:px-4 phone:px-3 phone:pb-2'
-const BOX = 'relative mx-auto flex max-w-[840px] flex-col gap-2 rounded-[10px] border border-mid focus-within:border-ink/24 bg-card px-3 pt-3 pb-2.5 transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2'
+const BOX = 'relative mx-auto flex max-w-[840px] flex-col justify-end gap-2 rounded-[10px] border border-mid focus-within:border-ink/24 bg-card px-3 pt-3 pb-2.5 transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2'
+
+const A_LINE_PX = 40
 
 export function ComposerSkeleton() {
   return <div className={DOCK}><div className={cn(BOX, 'h-[114.5px]')} /></div>
 }
 
-export function Composer({ covered = false, bot, threadId, draftKey = threadId, busy, quiet, attachments, archive, placeholder, members = [], replyTo, onDropReply, onSend, onStop }: { replyTo?: ReplyTo; onDropReply: () => void; covered?: boolean; bot: Bot; threadId: string; draftKey?: string; busy: boolean; quiet: boolean; attachments: Attachments; archive?: ReactNode; placeholder?: string; members?: string[]; onSend: (sent: { text: string; people: string[]; from: From }) => void; onStop: () => void }) {
+export function Composer({ covered = false, bot, threadId, busy, quiet, attachments, archive, placeholder, members = [], replyTo, onDropReply, onSend, onStop }: { replyTo?: ReplyTo; onDropReply: () => void; covered?: boolean; bot: Bot; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; archive?: ReactNode; placeholder?: string; members?: string[]; onSend: (sent: { text: string; people: string[]; from: From }) => void; onStop: () => void }) {
   const touch = useMedia(TOUCH)
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
@@ -44,17 +47,17 @@ export function Composer({ covered = false, bot, threadId, draftKey = threadId, 
   const changed = useRef(0)
   useEffect(() => { changed.current = Date.now() }, [busy, empty]) // Stop and Send share one spot, so a press right after it turns is ignored.
   useEffect(() => {
-    const kept = draftOf({ threadId, draftKey })
+    const kept = draftOf(threadId)
     if (box.current && box.current.value !== kept) {
       box.current.value = kept
       setEmpty(!kept.trim())
       grow(box.current)
       box.current.dispatchEvent(new Event('input'))
     }
-    const save = () => { if (box.current) keepDraft({ threadId, draftKey, text: box.current.value }) }
+    const save = () => { if (box.current) keepDraft({ threadId, text: box.current.value }) }
     addEventListener('pagehide', save)
     return () => { removeEventListener('pagehide', save); save() }
-  }, [draftKey])
+  }, [threadId])
   const picked = replyTo?.kind === 'message' ? replyTo.id : undefined
   const focused = useRef(picked)
   useEffect(() => {
@@ -79,17 +82,21 @@ export function Composer({ covered = false, bot, threadId, draftKey = threadId, 
     insertAt({ box: current, text })
   } })
   const listening = voice.phase !== 'idle'
+  const form = useEasedHeight<HTMLFormElement>(`${attachments.items.length > attachments.failed.length} ${replyTo?.id ?? ''}`)
   const opening = voice.phase === 'opening'
   const transcribing = voice.phase === 'transcribing'
   const recording = voice.phase === 'recording'
   const waveform = opening || recording
-  const textBox = 'px-1.5 py-0.5 text-sm pointer-coarse:text-[16px]'
+  const textBox = 'text-start [unicode-bidi:plaintext] px-1.5 py-0.5 text-sm pointer-coarse:text-[16px]'
   const grow = (box: HTMLTextAreaElement) => {
     const held = box.form
-    if (held) held.style.height = `${held.offsetHeight}px`
+    const from = held?.offsetHeight ?? 0
+    if (held) held.style.height = `${from}px`
     box.style.height = 'auto'
     box.style.height = `${Math.min(box.scrollHeight, 240)}px`
-    if (held) held.style.height = ''
+    if (!held) return
+    held.style.height = ''
+    if (Math.abs(held.offsetHeight - from) > A_LINE_PX) easeHeight({ el: held, from })
   }
   const mentions = useMentions({ members: members.length ? members : [bot.id], onPicked: (box) => { setEmpty(false); grow(box) } })
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -125,7 +132,7 @@ export function Composer({ covered = false, bot, threadId, draftKey = threadId, 
       </div>)}
     </div>}
     {(!ready || state === 'not_answering') && !busy && !quiet && <NotReady bot={bot} />}
-    <form className={BOX} onSubmit={submit}>
+    <form ref={form} className={BOX} onSubmit={submit}>
       {mentions.picker}
       <TypingNow threadId={threadId} />
       {replyTo && <ReplyChip to={replyTo} onRemove={() => { onDropReply(); box.current?.focus() }} />}
@@ -138,8 +145,8 @@ export function Composer({ covered = false, bot, threadId, draftKey = threadId, 
         : waveform && <Listening levels={voice.levels} started={voice.started} />}
       <MentionLayer box={box} className={textBox} />
       <Textarea ref={box} variant="composer" name="text" rows={touch ? 1 : 2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(bot)} disabled={!ready} autoFocus={!touch && !covered}
-          className={cn(textBox, 'relative min-h-[48px] phone:min-h-0 w-full placeholder:truncate text-ellipsis text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]')} onKeyDown={enter} onPaste={paste} onBlur={(event) => { keepDraft({ threadId, draftKey, text: event.currentTarget.value }); typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
-          onInput={(event) => { if (covered || !event.nativeEvent.bubbles) return; const box = event.currentTarget; keepDraft({ threadId, draftKey, text: box.value }); setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
+          className={cn(textBox, 'relative min-h-[48px] phone:min-h-0 w-full placeholder:truncate text-ellipsis text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]')} onKeyDown={enter} onPaste={paste} onBlur={(event) => { keepDraft({ threadId, text: event.currentTarget.value }); typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
+          onInput={(event) => { if (covered || !event.nativeEvent.bubbles) return; const box = event.currentTarget; keepDraft({ threadId, text: box.value }); setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
       </div>
       <div className="flex items-center gap-1">
         <Button size="icon" variant="ghost" aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>

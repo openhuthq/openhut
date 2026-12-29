@@ -71,7 +71,7 @@ const BUTTON = { once: 'default', decline: 'secondary', always: 'quiet' } as con
 
 const ToolAsk: AskView = ({ bot, ask }) => {
   const answer = useAnswer(bot.id)
-  const actions = toolChoices().map((choice) => <Button size="sm" key={choice} variant={BUTTON[choice]} disabled={answer.isPending}
+  const actions = toolChoices().map((choice) => <Button size="sm" key={choice} variant={choice === 'once' && undoable(ask) ? 'destructive' : BUTTON[choice]} disabled={answer.isPending}
     onClick={() => answer.mutate({ id: ask.id, ...toolAnswer(choice), ...choice !== 'decline' && { said: LABEL[choice] } })}>{LABEL[choice]}</Button>)
   return <RequestCard bot={bot} change={ask} error={answer.error?.message} actions={actions} words={false}>
     {undoable(ask) && <span className="inline-flex items-center gap-1.5 text-caption text-ink"><I icon={AlertCircleIcon} size={14} className="text-fail" />This can’t be undone.</span>}
@@ -123,10 +123,10 @@ const ToolIcon: AskIcon = ({ ask }) => {
 
 const ConnectIcon: AskIcon = ({ ask }) => {
   const wanted = z.safeParse(WantedConnection, ask.input).data
-  return <Glyph name={wanted ? brandOf(wanted) : 'mcp'} size={20} />
+  return <Glyph name={wanted ? brandOf(wanted) : 'mcp'} size={18} />
 }
 
-const KeyIcon: AskIcon = () => <I icon={Key01Icon} size={20} />
+const KeyIcon: AskIcon = () => <I icon={Key01Icon} size={18} />
 
 export const icons = { call_tool: ToolIcon, add_connection: ConnectIcon, add_secret: KeyIcon, add_app_key: KeyIcon }
 
@@ -212,7 +212,7 @@ function LinkCard({ reason, bot, name, brand, kind, waiting, error, busy, existi
     {waiting === undefined && existing.length > 0 && <div className="mt-6 flex w-full flex-col gap-1.5 text-left phone:mt-1 phone:gap-2">
       {phone && <span className="text-[14px] font-medium">Choose an account</span>}
       {existing.map((connection) => <PickRow key={connection.id} picked={chosen === connection.id} onClick={() => onChoose(connection.id)}>
-        <span className="flex min-w-0 flex-1 flex-col"><span className="truncate text-caption text-ink phone:text-[14px] phone:whitespace-normal phone:wrap-anywhere">{!phone && 'Use '}{connection.name}</span><span className="truncate text-xs text-mute phone:whitespace-normal phone:wrap-anywhere">{connection.account || `Connected by ${connection.ownerName}`}</span></span>
+        <span className="flex min-w-0 flex-1 flex-col"><span className="truncate text-caption text-ink phone:text-[14px] phone:whitespace-normal phone:wrap-anywhere">{connection.name}</span><span className="truncate text-xs text-mute phone:whitespace-normal phone:wrap-anywhere">{connection.account || `Connected by ${connection.ownerName}`}</span></span>
       </PickRow>)}
       <PickRow picked={!chosen} onClick={() => onChoose(null)}><span className="text-caption text-ink">Sign in to another account</span></PickRow>
     </div>}
@@ -220,11 +220,11 @@ function LinkCard({ reason, bot, name, brand, kind, waiting, error, busy, existi
   </>
   const actions = <>
     {waiting === undefined
-      ? <Button size="block" className="mt-14 phone:mt-0" disabled={busy} onClick={onConnect}>{using ? `Use ${using.name}` : `Connect ${name}`}</Button>
-      : <Button variant="secondary" size="block" className="mt-14 phone:mt-0" disabled><Spinner />Waiting for {name}</Button>}
+      ? <Button size="block" className="mt-8 phone:mt-0" disabled={busy} onClick={onConnect}>{using ? `Use ${using.name}` : `Connect ${name}`}</Button>
+      : <Button variant="secondary" size="block" className="mt-8 phone:mt-0" disabled><Spinner />Waiting for {name}</Button>}
     {waiting === undefined
-      ? <Button variant="quiet" className="mt-4 phone:mt-0 phone:min-h-11" disabled={busy} onClick={onDecline}>Decline</Button>
-      : <span className="mt-4 flex h-9 items-center gap-3 text-sm text-mute">{waiting && <a href={waiting} target="_blank" rel="noreferrer" className="text-ink underline underline-offset-2">Open again</a>}<Button variant="quiet" onClick={onCancel}>Cancel</Button></span>}
+      ? <Button variant="quiet" className="mt-2 phone:mt-0 phone:min-h-11" disabled={busy} onClick={onDecline}>Decline</Button>
+      : <span className="mt-2 flex h-9 items-center gap-3 text-sm text-mute">{waiting && <a href={waiting} target="_blank" rel="noreferrer" className="text-ink underline underline-offset-2">Open again</a>}<Button variant="quiet" onClick={onCancel}>Cancel</Button></span>}
   </>
   if (phone) return <ConnectionPage modal title={title} onClose={onClose}>
     <ConnectionBody className="items-center text-center">

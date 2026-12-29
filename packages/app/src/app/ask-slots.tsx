@@ -23,12 +23,11 @@ const RequestIcon: AskIcon = ({ ask }) => {
     case 'remove_channel': return <I icon={Delete02Icon} size={18} />
     case 'move_routine': return <I icon={Clock01Icon} size={18} />
     case 'add_webhook': return <I icon={WebhookIcon} size={18} />
-    case 'send_card': return <I icon={Message01Icon} size={18} />
     default: return <I icon={HelpCircleIcon} size={18} className="text-mute" />
   }
 }
 
 export const ASKS: AskSlots = {
   Cards: (props) => <ChatAskIcon value={RequestIcon}><AskCards kinds={ASK_KINDS} {...props} /></ChatAskIcon>,
-  Pending: (props) => <PendingAsks kinds={ASK_KINDS} {...props} />,
+  Pending: (props) => <ChatAskIcon value={RequestIcon}><PendingAsks kinds={ASK_KINDS} {...props} /></ChatAskIcon>,
 }

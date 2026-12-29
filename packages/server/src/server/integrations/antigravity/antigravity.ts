@@ -127,7 +127,7 @@ export async function antigravityHost(): Promise<string> {
   if (config.antigravityHostBin) return config.antigravityHostBin
   const onPath = await findOnPath('antigravity')
   if (onPath) return onPath
-  throw new HttpError(503, 'Antigravity isn\'t installed on this computer.')
+  throw new HttpError(503, 'Google sign-in isn\'t set up on this server. Choose another provider.')
 }
 
 export const antigravitySignIn = {
@@ -151,7 +151,7 @@ export const antigravitySignIn = {
     if (!pending) {
       log.warn({ event: 'antigravity.sign_in_failed', step: 'link', output: plain(signIn.out).slice(-500) })
       closeSignIn(signIn.id)
-      throw new HttpError(503, 'Couldn\'t start the Antigravity sign-in. Try again in a minute.')
+      throw new HttpError(503, 'Couldn\'t start the Google sign-in. Try again in a minute.')
     }
     signIn.pending = pending
     return { id: signIn.id, object: 'antigravity_sign_in', status: 'open', url: pending.authorizationUrl }
@@ -159,9 +159,9 @@ export const antigravitySignIn = {
 
   async complete({ id, code }: { id: string; code: string }): Promise<AntigravitySecret> {
     const signIn = open.get(id)
-    if (!signIn || signIn.org !== orgScope.maybe() || signIn.completing) throw new HttpError(404, 'That sign-in timed out. Close this window and press Sign in again.')
+    if (!signIn || signIn.org !== orgScope.maybe() || signIn.completing) throw new HttpError(404, 'That sign-in timed out. Start again to get a new code.')
     const accepted = parseAntigravityLoginResponse({ pending: signIn.pending, input: code })
-    if (!accepted) throw new HttpError(400, 'Paste the code from the Antigravity page, or that page\'s full URL.', { param: 'code' })
+    if (!accepted) throw new HttpError(400, 'Paste the code from the Google page, or that page\'s full URL.', { param: 'code' })
     signIn.completing = true
     let exitCode: number | null
     let raw: string | undefined
@@ -178,12 +178,12 @@ export const antigravitySignIn = {
     }
     if (exitCode !== 0 || !raw) {
       log.warn({ event: 'antigravity.sign_in_failed', step: 'code', exitCode, output: tail })
-      throw new HttpError(400, 'Google didn\'t accept that code. Start the sign-in again.', { param: 'code' })
+      throw new HttpError(400, 'Google didn\'t accept that code. Start again to get a new one.', { param: 'code' })
     }
     const parsed = parseAntigravityTokenFile(raw)
     if (!parsed) {
       log.warn({ event: 'antigravity.sign_in_failed', step: 'token_parse' })
-      throw new HttpError(502, 'Antigravity returned credentials OpenHut can\'t read. Try again.')
+      throw new HttpError(502, 'Google sent a sign-in OpenHut can\'t read. Try again.')
     }
     const projectId = await antigravity.loadProject(parsed.accessToken).catch(() => undefined)
     log.info({ event: 'antigravity.signed_in' })

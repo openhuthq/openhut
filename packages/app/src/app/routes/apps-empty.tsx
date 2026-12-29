@@ -7,26 +7,28 @@ import { connectCloudflare } from '@/components/team-app-card'
 import { Button } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
 import { botPath } from '@/config/paths'
+import { startDraft } from '@/features/threads'
 import { cn } from '@/lib/utils'
 
-const VALUES = [[SquareLock02Icon, 'Zero-trust sign-in'], [Database01Icon, 'Data stays in your account'], [CloudServerIcon, 'No servers to run']] as const
+const VALUES = [[SquareLock02Icon, 'Only people you pick can open it'], [Database01Icon, 'Data stays in your account'], [CloudServerIcon, 'No servers to run']] as const
 const TOOLS = [['claude', 'Claude Code'], ['t3code', 'T3 Code'], ['codex', 'Codex']] as const
+
+export const askForApp = (botId: string) => startDraft({ threadId: botId, text: 'Make us an app that ' })
 
 export function AppsEmpty({ bots, admin, connected }: { bots: Bot[]; admin: boolean; connected: boolean }) {
   const [bot] = bots
-  const connect = admin && !connected
   useEffect(() => { document.getElementById(history.state?.left)?.focus({ preventScroll: true }) }, [])
-  const toChat = (id: string) => ({ id, href: botPath({ botId: bot.id }), onClick: () => history.replaceState({ ...history.state, left: id }, '') })
+  const toChat = (id: string) => ({ id, href: botPath({ botId: bot.id }), onClick: () => { askForApp(bot.id); history.replaceState({ ...history.state, left: id }, '') } })
   return <div data-slot="empty-state" className="m-auto flex w-full flex-col items-center overflow-x-clip px-8 py-10 text-center phone:px-4 phone:pt-6">
     <Drawing bots={bots} />
-    <h2 className="m-0 mt-10 text-[32px]/[38px] font-semibold tracking-[-.03em] text-balance phone:mt-8 phone:text-[28px]/[34px]">Secure team apps</h2>
-    <p className="m-0 mt-3 text-base text-balance text-mute">Every app deploys the same way, to your own Cloudflare account.</p>
+    <h2 className="m-0 mt-10 text-[32px]/[38px] font-semibold tracking-[-.03em] text-balance phone:mt-8 phone:text-[28px]/[34px]">Apps for your team</h2>
+    <p className="m-0 mt-3 text-base text-balance text-mute">Say what you need, try the draft here, then publish it to your own Cloudflare account.</p>
     <ul className="m-0 mt-5 flex list-none flex-wrap justify-center gap-x-6 gap-y-2 p-0 text-sm font-medium">
       {VALUES.map(([icon, value]) => <li key={value} className="flex items-center gap-2"><I icon={icon} size={16} className="text-mute" />{value}</li>)}
     </ul>
-    <div className="mt-7 w-fit phone:w-full">
-      {connect && <Button size="block" onClick={connectCloudflare}><Glyph name="cloudflare" size={20} />Connect Cloudflare</Button>}
-      {!connect && bot && <Button size="block" {...toChat('ask-for-app')}>Ask {bot.name} for an app</Button>}
+    <div className="mt-7 flex w-fit flex-col gap-2 phone:w-full">
+      {bot && <Button size="block" {...toChat('ask-for-app')}>Ask {bot.name} for an app</Button>}
+      {admin && !connected && <Button size="block" variant="ghost" onClick={connectCloudflare}><Glyph name="cloudflare" size={20} />Connect Cloudflare to publish</Button>}
       {connected && !bot && <Button size="block" href="/settings/mcp">Connect a coding app</Button>}
     </div>
     <div className="mt-9 flex items-center gap-1 text-caption text-mute phone:mt-6 phone:gap-0">

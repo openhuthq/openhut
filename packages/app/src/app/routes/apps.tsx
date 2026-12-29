@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { ArrowUpRight01Icon, Delete02Icon, MoreHorizontalIcon, PencilEdit02Icon, Robot02Icon, SquareLock02Icon, UnavailableIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpRight01Icon, CloudUploadIcon, Delete02Icon, MoreHorizontalIcon, PencilEdit02Icon, Robot02Icon, SquareLock02Icon, UnavailableIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { appState } from '@openhut/common/team-app.ts'
 import { hasParentEntry } from '@/app/routes'
-import { AppsEmpty } from '@/app/routes/apps-empty'
+import { AppsEmpty, askForApp } from '@/app/routes/apps-empty'
 import { Face } from '@/components/bot-face'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { LoadError } from '@/components/error-note'
@@ -16,10 +16,10 @@ import { AppIcon, AppNote, AppTitle, connectCloudflare, manageApp, ManageApp, us
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSubmenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { I } from '@/components/ui/icon'
-import { DesktopNav, PageHeader } from '@/components/ui/page-header'
+import { DesktopNav, PageHeader, ScreenHeader } from '@/components/ui/page-header'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip } from '@/components/ui/tooltip'
-import { artifactPath, askPath } from '@/config/paths'
+import { artifactPath, askPath, botPath } from '@/config/paths'
 import { useBots } from '@/db/bots'
 import { useIsAdmin, useMe, useOwner } from '@/db/people'
 import { assigning, deletingApp, useTeamApps, type TeamApp } from '@/db/team-apps'
@@ -72,17 +72,20 @@ export function AppsPage({ appId }: { appId?: string }) {
     <Button variant="secondary" onClick={backToApps}>Back to Apps</Button>
   </section>
   const empty = !!apps.data && !list.length
-  const title = <><span className={cn(!phone && 'text-2xl font-semibold')}>Apps</span>{list.length > 0 && <span className="font-normal text-mute tabular-nums">{list.length}</span>}</>
-  const cloudflare = admin && base && <Button variant="ghost" size="sm" onClick={connectCloudflare}><Glyph name="cloudflare" size={18} />Cloudflare</Button>
+  const maker = bots?.[0]
+  const actions = <>
+    {admin && base && <Button variant="ghost" size="sm" onClick={connectCloudflare}><Glyph name="cloudflare" size={18} />Cloudflare</Button>}
+    {maker && <Button size="sm" href={botPath({ botId: maker.id })} onClick={() => askForApp(maker.id)}>New app</Button>}
+  </>
   return <section aria-label="Apps" className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas">
     <title>Apps · OpenHut</title>
-    {phone && <PhoneHeader back label="Apps" title={title} onClose={back} action={cloudflare} />}
-    {!phone && !empty && <PageHeader as="h1" title={title} actions={cloudflare} className="mx-auto mt-16 mb-6 w-full max-w-[820px] px-8 select-none" />}
+    {phone && <PhoneHeader back label="Apps" title={<>Apps{list.length > 0 && <span className="font-normal text-mute tabular-nums">{list.length}</span>}</>} onClose={back} action={actions} />}
+    {!phone && !empty && <ScreenHeader title="Apps" count={list.length} actions={actions} />}
     <div ref={setScroller} className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
       {!apps.data && <LoadError of={apps} line="Couldn’t load your apps." />}
       {admin && !base && list.length > 0 && <ConnectCard />}
       {empty ? known && bots && <AppsEmpty bots={bots} admin={admin} connected={!!base} />
-        : <div aria-busy={apps.isPending} className="mx-auto grid w-full max-w-[820px] shrink-0 grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3 px-8 pb-16 phone:px-4">
+        : <div aria-busy={apps.isPending} className="mx-auto grid w-full max-w-[784px] shrink-0 grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3 px-8 pb-16 phone:px-4">
           {apps.isPending && [0, 1, 2, 3].map((each) => <span key={each} className="flex animate-late items-center gap-3 rounded-xl border border-hair p-4"><Skeleton className="size-11 rounded-lg" /><span className="grid gap-2"><Skeleton className="h-3.5 w-24" /><Skeleton className="h-3 w-14" /></span></span>)}
           {list.map((each) => <AppTile key={each.id} app={each} admin={admin} base={base} onDelete={setDeleting} />)}
         </div>}
@@ -125,7 +128,7 @@ function BotChoices({ app, onPick }: { app: TeamApp; onPick?: () => void }) {
 }
 
 function ConnectCard() {
-  return <div className="mx-auto w-full max-w-[820px] shrink-0 px-8 pb-6 phone:px-4">
+  return <div className="mx-auto w-full max-w-[784px] shrink-0 px-8 pb-6 phone:px-4">
     <div className="flex items-center gap-4 rounded-lg border-[0.5px] border-hair bg-card p-4 phone:flex-col phone:items-stretch">
       <span className="flex phone:hidden"><Glyph name="cloudflare" size={32} /></span>
       <div className="min-w-0 flex-1">
@@ -143,13 +146,14 @@ function AppTile({ app, admin, base, onDelete }: { app: TeamApp; admin: boolean;
   const assign = useAssignLabel(app)
   const deployed = app.version > 0
   const edit = deployed && by?.bot
-  const access = url && admin
+  const access = deployed && admin
   const canDelete = admin && !!app.release
   const who = by && (by.bot ? `${by.name} looks after this app` : `${by.name} owns this app`)
-  const link = { href: deployed ? url ?? `/apps/${app.id}` : undefined, target: url && '_blank', rel: url && 'noopener noreferrer' }
+  const running = !update && url
+  const link = { href: deployed ? running || `/apps/${app.id}` : undefined, ...(running && { target: '_blank', rel: 'noopener noreferrer' }) }
   const manage = () => navigate(manageApp('/apps', app.id), true)
   const failed = app.deployment === 'failed'
-  const review = access && update && !app.deployment
+  const review = admin && update && !app.deployment
   const dot = <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', url ? 'bg-hue-green' : 'bg-mute-2', (review || app.deployment) && 'bg-hue-amber', failed && 'bg-hue-red')} />
   return <div className={cn('relative flex min-w-0 items-center gap-4 rounded-xl border border-hair py-4 pr-2.5 pl-4 select-none phone:pr-1', deployed && 'transition-colors hover:border-mid')}>
     <div className="relative shrink-0">
@@ -162,12 +166,12 @@ function AppTile({ app, admin, base, onDelete }: { app: TeamApp; admin: boolean;
       <a id={app.id} {...link} draggable={false} title={app.title} className="truncate font-medium text-ink no-underline underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:underline">
         {app.title}
         {who && <span className="sr-only">, {who}</span>}
-        {url && <span className="sr-only">, opens in a new tab</span>}
+        {running && <span className="sr-only">, opens in a new tab</span>}
       </a>
       {failed && admin ? <Button variant="quiet" className="z-1 w-fit" aria-label={`Publish failed for ${app.title}. Review and retry`} onClick={manage}>{dot}Publish failed · Retry</Button>
         : step ? <span role="status" title={step} className="flex min-w-0 items-center gap-1.5 text-caption text-mute">{dot}<span>{status} · {failed ? 'Ask an admin to retry' : 'Checking link'}</span></span>
-        : review ? <Button variant="quiet" className="z-1 w-fit" aria-label={`Update ready for ${app.title}. Review it`} onClick={manage}>{dot}Update ready</Button>
-        : <span className="flex items-center gap-1.5 text-caption text-mute">{dot}{url ? 'Live' : status}</span>}
+        : review ? <Button variant="quiet" className="z-1 w-fit" aria-label={`${status}. Publish ${app.title}`} onClick={manage}>{dot}{status} · Publish</Button>
+        : <span className="flex items-center gap-1.5 text-caption text-mute">{dot}{url ? 'Live' : status}{running && <I icon={ArrowUpRight01Icon} size={12} />}</span>}
     </div>
     {(edit || assign || access || canDelete) && <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="z-1" />} aria-label={`More options for ${app.title}`} title="More">
@@ -176,7 +180,8 @@ function AppTile({ app, admin, base, onDelete }: { app: TeamApp; admin: boolean;
       <DropdownMenuContent aria-label={app.title} align="end">
         {edit && <DropdownMenuItem onClick={() => editApp(app)}><I icon={PencilEdit02Icon} />Edit</DropdownMenuItem>}
         {assign && <DropdownMenuSubmenu label={assign} icon={<I icon={Robot02Icon} />}><BotChoices app={app} /></DropdownMenuSubmenu>}
-        {access && <DropdownMenuItem onClick={manage}><I icon={SquareLock02Icon} />{update ? 'Review update' : 'Access'}</DropdownMenuItem>}
+        {access && <DropdownMenuItem onClick={manage}><I icon={running ? SquareLock02Icon : CloudUploadIcon} />{running ? 'Share' : 'Publish'}</DropdownMenuItem>}
+        {url && update && <DropdownMenuItem onClick={() => window.open(url, '_blank', 'noopener')}><I icon={ArrowUpRight01Icon} />Open live app</DropdownMenuItem>}
         {canDelete && (edit || assign || access) && <DropdownMenuSeparator />}
         {canDelete && <DropdownMenuItem variant="destructive" onClick={() => onDelete(app)}><I icon={Delete02Icon} />Delete…</DropdownMenuItem>}
       </DropdownMenuContent>
@@ -198,7 +203,7 @@ function OpenApp({ app, artifactId, bot, url }: { app: TeamApp; artifactId: stri
           <DropdownMenuTrigger autoFocus={picked} render={<Button variant="ghost" size="sm" />} aria-label={assign}><span>Assign<span className="@max-[560px]:hidden"> a bot</span></span></DropdownMenuTrigger>
           <DropdownMenuContent aria-label={assign} align="end"><BotChoices app={app} onPick={() => setPicked(true)} /></DropdownMenuContent>
         </DropdownMenu>}
-        <ManageApp app={app} variant={url ? 'ghost' : 'default'} />
+        <ManageApp app={app} variant={url && app.live === app.version ? 'ghost' : 'default'} />
       </>} />
     {phone && <p className="@container m-0 flex flex-wrap items-baseline gap-x-2 border-b border-hair pr-4 pb-2 pl-16"><AppNote app={app} />{live}</p>}
     <div className="min-h-0 flex-1"><RunningApp artifactId={artifactId} /></div>

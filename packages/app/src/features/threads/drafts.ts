@@ -13,15 +13,11 @@ function write({ key, text }: { key: string; text: string }) {
   try { if (text) localStorage.setItem(DRAFT + key, text); else localStorage.removeItem(DRAFT + key) } catch { return }
 }
 
-export const draftOf = ({ threadId, draftKey }: { threadId: string; draftKey: string }): string => read(draftKey) || read(threadId)
+export const draftOf = (threadId: string): string => read(threadId)
 
-export function keepDraft({ threadId, draftKey, text }: { threadId: string; draftKey: string; text: string }) {
-  if (draftKey !== threadId && !read(draftKey)) {
-    if (text === read(threadId)) return
-    write({ key: threadId, text: '' })
-  }
-  write({ key: draftKey, text })
-}
+export const startDraft = ({ threadId, text }: { threadId: string; text: string }) => { if (!read(threadId)) write({ key: threadId, text }) }
+
+export const keepDraft = ({ threadId, text }: { threadId: string; text: string }) => write({ key: threadId, text })
 
 const Picked = z.object({ kind: z.literal('message'), id: z.string(), name: z.string(), text: z.string(), agentId: z.optional(z.string()) })
 export type Picked = z.infer<typeof Picked>

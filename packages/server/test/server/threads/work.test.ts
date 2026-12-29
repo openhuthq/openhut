@@ -89,8 +89,8 @@ test('the bot\'s own description is the row\'s label when it gave one', async ()
 test('a step that failed stays failed, also when the bot sent nothing else about it', async () => {
   const work = turnWork({ bot: { id: 'ag_workfail', owner_id: 'usr_workowner' }, session: 'ag_workfail', started: Date.now() })
   await work.tool({ tool: 'terminal', toolCallId: 'a', status: 'pending', description: 'Run the tests' })
-  await work.tool({ tool: 'terminal', toolCallId: 'a', status: 'failed' })
-  assert.deepEqual(work.done({})?.calls.map((call) => [call.label, call.status]), [['Run the tests', 'failed']])
+  await work.tool({ tool: 'terminal', toolCallId: 'a', status: 'failed', error: 'This bot has no computer yet.' })
+  assert.deepEqual(work.done({})?.calls.map((call) => [call.label, call.status, call.error]), [['Run the tests', 'failed', 'This bot has no computer yet.']])
 })
 
 test('a bot keeping its own progress never shows as work, in a running reply or a saved one', async () => {

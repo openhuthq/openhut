@@ -30,7 +30,7 @@ export function PhoneSettings() {
           : <span role="status" className="text-sm text-mute">{loading ? 'Creating code…' : 'Code expired'}</span>}
       </div>
       <div className="flex min-w-0 flex-col gap-3">
-        <Step n={1} state="now" title="Get OpenHut on your iPhone" />
+        <Step n={1} state="now" title="Get OpenHut on your iPhone"><Button variant="link" className="self-start" href="https://apps.apple.com/us/app/openhut/id6836418708" target="_blank" rel="noreferrer">Open the App Store</Button></Step>
         <Step n={2} state="now" title="Open it and tap Scan QR code" />
         <Step n={3} state="now" title="Point the camera at this code" />
         <div className="ml-[34px] flex flex-col items-start gap-2">

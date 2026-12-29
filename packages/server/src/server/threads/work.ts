@@ -145,7 +145,7 @@ export function turnWork({ bot, session, started }: { bot: { id: string; owner_i
       const status = endOf({ status: progress.status, tool: short })
       const ownWords = said(typeof progress.description === 'string' ? progress.description : undefined)
       if (known) {
-        if (status !== 'running') known.call = { ...known.call, ...ownWords, status, ms: Date.now() - known.start }
+        if (status !== 'running') known.call = { ...known.call, ...ownWords, ...typeof progress.error === 'string' && { error: progress.error }, status, ms: Date.now() - known.start }
         return view()
       }
       if (short === 'call_tool' && label) {

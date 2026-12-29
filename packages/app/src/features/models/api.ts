@@ -45,11 +45,11 @@ export function useSetModel() {
   })
 }
 
-export function useCodexSignIn(onSignedIn: () => void) {
-  const started = useRef(false)
+export function useCodexSignIn({ onSignedIn, resume, onStarted }: { onSignedIn: () => void; resume?: string; onStarted?: (id: string) => void }) {
+  const started = useRef(!!resume)
   const finished = useRef(false)
-  const start = useMutation({ mutationFn: () => request({ schema: CodexSignIn, path: '/api/admin/codex-sign-ins', method: 'POST' }) })
-  const id = start.data?.id
+  const start = useMutation({ mutationFn: () => request({ schema: CodexSignIn, path: '/api/admin/codex-sign-ins', method: 'POST' }), onSuccess: ({ id }) => onStarted?.(id) })
+  const id = start.isIdle ? resume : start.data?.id
   const poll = useQuery({
     queryKey: codexSignInKey(id),
     enabled: !!id,
@@ -70,7 +70,7 @@ export function useCodexSignIn(onSignedIn: () => void) {
     finished.current = true
     void Promise.resolve(providers.again()).finally(onSignedIn)
   }, [done, onSignedIn])
-  return { signIn: start.data, error: start.error ?? poll.error, restart: () => start.mutate() }
+  return { signIn: start.data ?? poll.data, error: start.error ?? poll.error, restart: () => start.mutate() }
 }
 
 export function useAdmin() {

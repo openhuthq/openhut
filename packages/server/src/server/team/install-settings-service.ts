@@ -15,6 +15,7 @@ import { sharedGoogleClient } from '../../plugins/connections/google.ts'
 import { requireAdmin, type Caller } from './identity.ts'
 import { emailDomain, googleRedirectUri } from './auth.ts'
 import { track } from '../platform/track.ts'
+import { teamName } from './team-name.ts'
 
 export const installSettingsService = {
   async get({ actor }: { actor: Caller }): Promise<InstallSettings> {
@@ -32,7 +33,7 @@ export const installSettingsService = {
       shareHostname: !!settings.sharedHostname(),
       githubFooter: settings.githubFooter(),
       website: settings.website() ?? null,
-      name: settings.teamName() ?? null,
+      name: await teamName() ?? null,
     }
   },
 

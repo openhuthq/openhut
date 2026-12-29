@@ -165,6 +165,14 @@ test('a title the bot chose stays when it republishes, and a page without one fo
   assert.equal(renamed.title, 'Order sync, fixed')
 })
 
+test('only an app’s page reads the live app’s data, and each script is added once', () => {
+  assert.doesNotMatch(withNewTabs('<head></head>'), /live-data/)
+  const page = withNewTabs('<head></head><script>fetch("/api/app/posts")</script>')
+  assert.match(page, /live-data/)
+  assert.equal(withNewTabs(page), page)
+  assert.match(withNewTabs('<head></head>', true), /live-data/)
+})
+
 test('a folder path opens its index.html before the entry, and an odd signature is a 404, not an error', async () => {
   const site = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }, { path: 'docs/index.html', text: 'docs' }] })
   const base = `/a/${site.id}/${sign({ id: site.id })}/`

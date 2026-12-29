@@ -9,6 +9,7 @@ import { botPath, threadRoute } from '@/config/paths'
 import { CalmEmpty } from '@/components/calm-empty'
 import { ErrorNote, LoadError } from '@/components/error-note'
 import { Button, Press } from '@/components/ui/button'
+import { ScreenHeader } from '@/components/ui/page-header'
 import { ChatAskIcon } from '@/components/request-card'
 import { LaterAsk } from '@/features/inbox/ask-card'
 import { keepOrder, onReturn, openAfter, saidOf, tooLate } from '@/features/inbox/model'
@@ -96,8 +97,8 @@ export function Inbox({ kinds, Body }: { kinds: AskKinds; Body: Body }) {
     </div>
     <div ref={setScroller} className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" onClickCapture={(event) => { if (!hold.settling()) return; event.preventDefault(); event.stopPropagation() }}>
       <LoadError of={[inbox, roster].filter((query) => !query.data)} />
-      {!phone && <h1 className="mx-auto mt-[76px] mb-[22px] w-full max-w-[592px] px-8 text-[24px]/[32px] font-semibold tracking-[-.03em]">Inbox {live.size > 0 && <span className="font-normal text-mute tabular-nums">{live.size}</span>}</h1>}
-      <div className={cn('mx-auto w-full max-w-[592px] px-4', (live.size > 0 || inbox.later.length > 0 || briefing.data?.length) && 'pb-[120px]')}>
+      {!phone && <ScreenHeader title="Inbox" count={live.size} />}
+      <div className={cn('mx-auto w-full max-w-[784px] px-4', (live.size > 0 || inbox.later.length > 0 || briefing.data?.length) && 'pb-[120px]')}>
         {(inbox.isPending || (live.size > 0 && roster.isPending)) && <div role="status" aria-label="Loading inbox">
           {[0, 1, 2].map((row) => <div key={row} className="flex min-h-14 items-center gap-3.5 px-4 phone:px-3.5">
             <span className="-mx-1 size-8 rounded-full bg-soft" /><span className="h-3 w-2/3 rounded-md bg-soft" />

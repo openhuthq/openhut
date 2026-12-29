@@ -33,6 +33,14 @@ test('a tool whose result is an error is reported as failed, never as completed'
   assert.deepEqual(eventsOf({ ...state, live, entries: [] }), [])
 })
 
+test('a step refused for want of a computer says so, and any other failure keeps its output to the bot', () => {
+  const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map<string, string>() }
+  const result = (id: number, text: string) => ({ id, kind: 'pi.tool-result', model: [{ role: 'toolResult', toolCallId: `c${id}`, toolName: 'terminal', isError: true, content: [{ type: 'text', text }] }] })
+  const refused = 'Out of compute credits. See Billing for hosting options.'
+  const events = eventsOf({ ...state, live: undefined, entries: [result(1, `Error: ${refused}`), result(2, 'token=abc [exit code 1]')] as never })
+  assert.deepEqual(events.map((event) => event.type === 'tool' && (event.progress as { error?: string }).error), [refused, undefined])
+})
+
 test('a tool call that runs before its reply is saved waits for the name of what it calls', () => {
   const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map<string, string>() }
   const live = { tools: [{ callId: 'c1', name: 'call_tool', status: 'running' }] } as never

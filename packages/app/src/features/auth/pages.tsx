@@ -42,7 +42,7 @@ export function SetupPage() {
   // The app sends a signed-out visitor on to /login ("Welcome back"); a signed-in one stays.
   if (setup.data?.open === false) return <Redirect to="/" />
   return <AuthForm title="Create your account" line="You’re first here, so this is the owner account." error={invalid ?? createPerson.error}
-    fields={['teamName', 'email', 'password']} busy={createPerson.isPending} button="Create account" foot="Usage data shared with openhut.dev includes your agent count and team name. If you leave the name blank, we use your work email domain. Turn sharing off in Settings › Admin."
+    fields={['teamName', 'email', 'password']} busy={createPerson.isPending} button="Create account" foot="Usage data shared with openhut.dev includes your bot count and team name. If you leave the name blank, we use your work email domain. Turn sharing off in Settings › Admin."
     onSubmit={(event) => {
       const failure = checkDetails(event.currentTarget)
       setInvalid(failure)
@@ -147,7 +147,7 @@ export function InvitePage({ token }: { token: string }) {
   </EntryScreen>
   if (setup.data.cloudUrl) return <CloudInvite invite={invite.data} token={token} url={setup.data.cloudUrl} />
   const password = setup.data.passwordSignIn
-  return <AuthForm title="Join your team" line={`You’re invited as ${invite.data.role === 'admin' ? 'an admin' : 'a member'}. ${password ? 'Pick your name and password.' : 'Enter your details, then sign in to continue.'}`} error={invalid ?? createPerson.error}
+  return <AuthForm title={invited(invite.data)} line={`You’ll join as ${invite.data.role === 'admin' ? 'an admin' : 'a member'}. ${password ? 'Pick your name and password.' : 'Enter your details, then sign in to continue.'}`} error={invalid ?? createPerson.error}
     fields={['name', 'email', 'password']} busy={createPerson.isPending} button="Join"
     foot={<span>Have an account? <a className={QUIET} href="/login">Sign in</a></span>}
     onSubmit={(event) => {
@@ -162,12 +162,17 @@ export function InvitePage({ token }: { token: string }) {
   </AuthForm>
 }
 
+function invited({ team, invitedBy }: Invite) {
+  if (!invitedBy) return `Join ${team ?? 'your team'}`
+  return `${invitedBy} invited you to ${team ?? 'OpenHut'}`
+}
+
 function CloudInvite({ invite, token, url }: { invite: Invite; token: string; url: string }) {
   const account = useCloud()
   const join = useJoin()
   const role = invite.role === 'admin' ? 'an admin' : 'a member'
-  if (account.isPending) return <EntryScreen title="Join your team" line="Checking your account…" />
-  if (account.error instanceof CloudError && account.error.status === 401) return <EntryScreen title="Join your team"
+  if (account.isPending) return <EntryScreen title={invited(invite)} line="Checking your account…" />
+  if (account.error instanceof CloudError && account.error.status === 401) return <EntryScreen title={invited(invite)}
     line={invite.email ? `Sign in as ${invite.email} to join as ${role}.` : `Sign in to join as ${role}.`}>
     <Button size="entry" onClick={() => location.assign(`${url}/#${location.pathname}`)}>Sign in to join</Button>
   </EntryScreen>
@@ -177,7 +182,7 @@ function CloudInvite({ invite, token, url }: { invite: Invite; token: string; ur
   const { name, email } = account.data
   if (invite.email && invite.email !== email) return <EntryScreen title="This invite is for another account"
     line={`You’re signed in as ${email}. Open this link in a private window and sign in as ${invite.email}.`} />
-  return <EntryScreen title="Join your team" line={`You’ll join as ${role} using ${email}.`}>
+  return <EntryScreen title={invited(invite)} line={`You’ll join as ${role} using ${email}.`}>
     <ErrorNote message={join.error?.message} />
     <Button size="entry" disabled={join.isPending} onClick={() => join.mutate({ inviteToken: token, name: name.trim().slice(0, 80) || email.split('@')[0]!, email })}>{join.isPending ? 'Joining…' : 'Join'}</Button>
   </EntryScreen>

@@ -41,3 +41,19 @@ test('a request that never answers holds the chat for three seconds at most', (t
   stop()
   client.clear()
 })
+
+test('a chat does not wait for a query that draws nothing', async () => {
+  const client = new QueryClient()
+  const observe = (key: string, meta?: { unseen: boolean }) => new QueryObserver(client, { queryKey: [key], queryFn: () => new Promise(() => undefined), meta }).subscribe(() => undefined)
+  const unseen = observe('face', { unseen: true })
+  let shown = 0
+  onceLoaded({ client, images: () => [], done: () => { shown += 1 } })
+  assert.equal(shown, 1)
+  const seen = observe('thread')
+  const stop = onceLoaded({ client, images: () => [], done: () => { shown += 1 } })
+  assert.equal(shown, 1)
+  stop()
+  unseen()
+  seen()
+  client.clear()
+})

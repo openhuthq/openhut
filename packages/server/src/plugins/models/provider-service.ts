@@ -107,6 +107,7 @@ function catalogOf(id: ProviderId, stored = settings.catalog(id)): StoredCatalog
 async function connect({ actor, id, key }: { actor: Caller; id: ProviderId; key: string }): Promise<void> {
   const info = PROVIDERS.find((each) => each.id === id)
   if (info?.kind !== 'key') throw new HttpError(409, `${info?.short ?? 'That provider'} signs in with an account, not a key.`, { param: 'apiKey' })
+  if (key.startsWith('sk-ant-') && id !== 'compatible') throw new HttpError(400, `That's a Claude API key. Use one from ${info.keysAt}, or choose Claude to sign in with your plan.`, { param: 'apiKey' })
   const found = await providers[id].listModels(key)
   if (!found.length) throw new HttpError(409, `${info.short} accepted that key but has no models for it. Try another key.`, { param: 'apiKey' })
   const models = { at: new Date().toISOString(), models: build({ listed: found, previous: settings.catalog(id)?.models, firstOn: firstOn({ id, listed: found }) }) }
