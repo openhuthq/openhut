@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { replyOf, replyText, plainLine } from '../../src/threads/reply.ts'
+import { asidesOf, replyOf, replyText, plainLine } from '../../src/threads/reply.ts'
 
 test('the reply is the text after the last tool step; text before a step belongs to the work', () => {
   const parts = [{ type: 'text', text: 'I need X' }, { type: 'data-work', data: { calls: [] } }, { type: 'data-step', data: {} }, { type: 'text', text: 'answer' }]
@@ -19,4 +19,17 @@ test('a preview drops the marks but keeps the stars, tildes and sums people mean
   assert.equal(plainLine('0 9 * * 1-5 and 2 * 3 * 4, 3*4 in ~5 minutes'), '0 9 * * 1-5 and 2 * 3 * 4, 3*4 in ~5 minutes')
   assert.equal(plainLine('* one\n* two'), 'one two')
   assert.equal(plainLine('Draft:\n\n```message\nHi Sam\n```\n```npm test```'), 'Draft: Hi Sam npm test')
+})
+
+test('once a reply is done, the short lines between its steps join the steps, and what is for the person stays', () => {
+  const step = { type: 'data-step', data: {} }
+  const say = (text: string) => ({ type: 'text', text })
+  const folded = (parts: { type: string }[], metadata?: object) => [...asidesOf({ parts, metadata })]
+  assert.deepEqual(folded([say('I’ll check the logs.'), step, say('All 79 tests passed. Merging now.'), step, say('Merged.')]), [0, 2])
+  assert.deepEqual(folded([say('Yes, it failed before it published.'), step, say('Found it.'), step, say('Fixed.')]), [2], 'an opening that answers')
+  for (const kept of ['Which branch do you want?', 'See https://a.example', 'Saved ~/report.pdf', '- one', 'Here it is:', 'x'.repeat(201), 'One.\nTwo.']) assert.deepEqual(folded([say('Hi.'), step, say(kept), step, say('Done.')]), [], kept)
+  const parts = [say('Hi.'), step, say('Two tests left.'), step, say('Done.')]
+  assert.deepEqual(folded(parts), [2])
+  assert.deepEqual(folded(parts.slice(0, -1)), [], 'nothing else was said')
+  for (const metadata of [{ failed: true }, { stopped: true }, { answers: ['a', 'b'] }, { inputIds: ['a', 'b'] }]) assert.deepEqual(folded(parts, metadata), [])
 })

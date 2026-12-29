@@ -1,10 +1,10 @@
 import { toast } from 'sonner'
 
-export function notice({ title, note, failure = false, action }: { title: string; note: string; failure?: boolean; action?: { label: string; onClick: () => void } }) {
+export function notice({ title, note, failure = false, passing = false, action }: { title: string; note: string; failure?: boolean; passing?: boolean; action?: { label: string; onClick: () => void } }) {
   const show = failure ? toast.error : toast.info
   show(title, {
     description: note,
-    duration: Infinity,
+    duration: passing ? 8000 : Infinity,
     action: action ?? { label: 'Got it', onClick: () => undefined },
   })
 }

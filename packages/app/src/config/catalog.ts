@@ -1,4 +1,4 @@
-import type { Connection, ConnectionKind } from '@openhut/common/connections/connection.ts'
+import { CONNECTION_TITLES, type Connection, type ConnectionKind } from '@openhut/common/connections/connection.ts'
 import type { BrandName } from '@/config/brand-icons'
 
 export type CatalogName = ConnectionKind
@@ -101,7 +101,7 @@ export function integration(name: string): Integration | undefined {
 }
 
 export function titleOf(kind: CatalogName): string {
-  return integration(kind)?.title ?? kind
+  return integration(kind)?.title ?? CONNECTION_TITLES[kind]
 }
 
 export function uniqueName({ title, taken }: { title: string; taken: string[] }) {

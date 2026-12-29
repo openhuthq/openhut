@@ -1,3 +1,4 @@
+import { CONNECTION_TITLES } from '@openhut/common/connections/connection.ts'
 import { asks } from '../../core/asks.ts'
 import { github } from './broker.ts'
 import { connectionService } from '../connections/connection-service.ts'
@@ -40,7 +41,7 @@ export const installWaits = {
       if (row.status !== 'open') await drop(row.id)
       if (row.status !== 'open' || !fresh) continue
       const { config, account } = await github.installed(fresh.installationId)
-      const connection = await connectionService.save({ actor: wait.actor, kind: 'github', name: github.app()?.name ?? 'GitHub', config, account, signIn: false })
+      const connection = await connectionService.save({ actor: wait.actor, kind: 'github', name: CONNECTION_TITLES.github, config, account, signIn: false })
       await drop(row.id)
       await asks.approve({ actor: wait.actor, id: row.id, answer: { connectionId: connection.id, permissions: wait.permissions } })
     }

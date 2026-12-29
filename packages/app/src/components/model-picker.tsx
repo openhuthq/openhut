@@ -147,7 +147,7 @@ export function ModelValue({ providers, value, none, known, effort }: { provider
   </>
   return <>
     <span className="grid w-3.5 shrink-0 place-items-center"><Glyph name={glyphOf(split)} size={14} /></span>
-    <span className="min-w-0 flex-1 truncate text-left phone:whitespace-normal phone:[overflow-wrap:anywhere]">{model?.name ?? known ?? split.model} <span className="text-mute phone:block phone:text-caption"><span className="phone:hidden">· </span>{providerInfo(split.provider).short}{effort && reasons(split.provider) && ` · ${EFFORT_NAMES[effort]}`}</span></span>
+    <span className="min-w-0 flex-1 truncate text-left phone:whitespace-normal phone:[overflow-wrap:anywhere]">{model?.name ?? known ?? split.model} <span className="text-mute phone:block phone:text-caption"><span className="phone:hidden">· </span>{effort && reasons(split.provider) && `${EFFORT_NAMES[effort]} · `}{providerInfo(split.provider).short}</span></span>
     <I icon={UnfoldMoreIcon} size={12} className="text-mute" />
   </>
 }

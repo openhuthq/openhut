@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import * as z from 'zod/mini'
 import { CreateGithubApp, CreateGithubConnection, type GithubAppInfo, type GithubInstallation } from '@openhut/common/connections/github-app.ts'
-import type { Connection } from '@openhut/common/connections/connection.ts'
+import { CONNECTION_TITLES, type Connection } from '@openhut/common/connections/connection.ts'
 import { connectionService } from '../connections/connection-service.ts'
 import { installWaits } from './waits.ts'
 import { github } from './broker.ts'
@@ -80,7 +80,7 @@ export const serverAppService = {
     const unknown = repositories.find((name) => !found.repositories.includes(name))
     if (unknown) throw new HttpError(400, `The GitHub App can't reach ${found.account.login}/${unknown}. Add it to the install on GitHub first.`, { param: 'repositories' })
     const { config, account } = await github.installed(installationId, [...repositories].sort())
-    return connectionService.save({ actor, kind: 'github', name: github.app()?.name ?? 'GitHub', config, account, signIn: false })
+    return connectionService.save({ actor, kind: 'github', name: CONNECTION_TITLES.github, config, account, signIn: false })
   },
 
   async ask({ actor }: { actor: Caller }): Promise<GithubAppInfo> {

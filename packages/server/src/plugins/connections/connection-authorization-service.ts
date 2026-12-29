@@ -35,7 +35,7 @@ export const connectionAuthorizationService = {
     if (kind === 'github') {
       const app = github.app()
       if (!app) throw new HttpError(409, github.NOT_SET_UP)
-      await remember(state, { ...base, name: existing?.name ?? app.name })
+      await remember(state, { ...base, name: TITLES.github })
       return started({ state, kind, authorizationUrl: github.installUrl({ app, state }) })
     }
     if (isGoogle(kind)) {

@@ -182,6 +182,7 @@ export function modelFailure({ bot: { name, model }, message, now = Date.now() }
   if (resets) return `Your ${it} plan is used up until ${whenOf({ at: resets, now })}. To go on now, ${other}.`
   if (/\b(429|529)\b|rate limit|usage limit|overloaded/i.test(message)) return `${it} can't take more requests right now. Try again in a few minutes, or ${other}.`
   if (/^(request )?aborted\.?$|timed? ?out/i.test(message.trim())) return `${it} took too long to answer. Ask again.`
+  if (/^5\d\d\b|upstream|fetch failed|connection error|socket|\bECONN/i.test(message)) return `${it} isn't answering right now. Try again in a few minutes, or ${other}.`
   return `${name}'s model failed: ${shortReason(message)}`
 }
 

@@ -451,7 +451,11 @@ function ChatFrame({ covered = false, bot, thread, working, composer, float, too
   const stay = useCallback(() => void scrollToBottom({ animation: 'instant', ignoreEscapes: !phone, duration: HOLD_MS }), [phone, scrollToBottom])
   // The stick-to-bottom hook observes messages, but the keyboard can resize the viewport.
   const followLatest = useCallback(() => {
-    if (phone ? !pinned.current : !state.isAtBottom || typeof state.animation?.behavior === 'object') return
+    if (phone ? !pinned.current : !state.isAtBottom) return
+    // Something closing under the chat moves its scroll up. The hook must not take that for a person scrolling away.
+    state.resizeDifference = 1
+    requestAnimationFrame(() => setTimeout(() => { state.resizeDifference = 0 }, 1))
+    if (!phone && typeof state.animation?.behavior === 'object') return
     state.scrollTop = state.targetScrollTop
     if (phone || !state.animation?.ignoreEscapes) stay()
   }, [phone, state, stay])

@@ -88,7 +88,7 @@ test('a member gives access to picked repositories of an installation; repositor
   assert.deepEqual((await serverAppService.installations()).map((each) => each.repositories), [['app', 'docs']])
   await assert.rejects(serverAppService.connect({ actor: member, installationId: 5, repositories: ['secret'] }), /can't reach acme\/secret/)
   const made = await serverAppService.connect({ actor: member, installationId: 5, repositories: ['docs', 'app'] })
-  assert.equal(made.account, 'acme · 2 repos · acme-openhut[bot]')
+  assert.deepEqual([made.name, made.account], ['GitHub', 'acme · 2 repos · acme-openhut[bot]'])
   await settings.setGithubApp(null)
 })
 

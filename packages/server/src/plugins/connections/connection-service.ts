@@ -2,7 +2,7 @@ import { threadService } from '../../server/threads/thread-service.ts'
 import { sql, type Selectable } from 'kysely'
 import * as z from 'zod'
 import type { Deleted } from '@openhut/common/api.ts'
-import { KEYED_KINDS, SIGN_IN_KINDS, type Connection, type ConnectionKind, type ConnectionStatus, type ConnectionTool, type CreateConnection, type ReconnectConnection } from '@openhut/common/connections/connection.ts'
+import { CONNECTION_TITLES, KEYED_KINDS, SIGN_IN_KINDS, type Connection, type ConnectionKind, type ConnectionStatus, type ConnectionTool, type CreateConnection, type ReconnectConnection } from '@openhut/common/connections/connection.ts'
 import { db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
 import { emit, listen, log } from '../../server/platform/events.ts'
@@ -123,7 +123,8 @@ export const connectionService = {
       return connectionService.get({ actor, id })
     }
     const made = newId('cn')
-    await connectionRecords.put({ id: made, ownerId: actor.id, value: { kind, name: name.trim().slice(0, 60) || kind, account, signIn, createdAt: new Date().toISOString() }, secret: config })
+    const given = name.trim().slice(0, 60)
+    await connectionRecords.put({ id: made, ownerId: actor.id, value: { kind, name: given && given !== kind ? given : CONNECTION_TITLES[kind], account, signIn, createdAt: new Date().toISOString() }, secret: config })
     emit({ name: 'connection.created', actor, target: { type: 'connection', id: made, kind } })
     return connectionService.get({ actor, id: made })
   },

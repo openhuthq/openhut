@@ -40,9 +40,10 @@ export function ConnectionsSettings() {
   const returned = new URLSearchParams(useSearch()).get('error') ?? undefined
   const [query, setQuery] = useState('')
   if (!connections.data) return connections.error ? <LoadError of={connections} /> : <div className="flex flex-col gap-4"><ConnectionSearch value="" onChange={() => undefined} /><SettingsSkeleton rows={Array(phone ? 12 : 8).fill({ title: 'Connection name', ...!phone && { note: 'What this connection is for', action: 'button' } })} /></div>
-  const { found: rows, missed } = searchConnections({ rows: connectionRows({ items: INTEGRATIONS, connections: connections.data }), query, words: ({ title, note }) => `${title} ${note}`, kind: ({ item, connection }) => item?.name ?? connection?.kind ?? '' })
+  const { found, missed } = searchConnections({ rows: connectionRows({ items: INTEGRATIONS, connections: connections.data }), query, words: ({ title, note }) => `${title} ${note}`, kind: ({ item, connection }) => item?.name ?? connection?.kind ?? '' })
+  const groups = [found.filter(({ connection }) => connection), found.filter(({ connection }) => !connection)]
   const enter = () => {
-    const [row] = rows
+    const [row] = groups.flat()
     if (!query.trim() || missed || !row) return
     if (row.item && !phone && quick.direct(row.item)) quick.connect(row.item)
     else navigate(hrefOf(row))
@@ -52,22 +53,14 @@ export function ConnectionsSettings() {
     <AccessFailures />
     <ConnectionSearch value={query} onChange={setQuery} onEnter={enter} />
     {missed && <Missed query={query} />}
-    {phone ? <PhoneConnections rows={rows} /> : <Rows>{rows.map((row) => <Row key={row.key} icon={<Glyph name={row.brand} size={20} />} title={row.title} note={row.item && !row.connection ? quick.noteOf(row.item) : row.note} href={hrefOf(row)}>
-      {row.connection ? <StatusBadge status={row.connection.status} /> : row.item && <ConnectAction item={row.item} quick={quick} />}
-    </Row>)}</Rows>}
+    {groups.map((group, at) => group.length > 0 && <Rows key={at}>{group.map((row) => phone ? <PhoneConnection key={row.key} row={row} />
+      : <Row key={row.key} icon={<Glyph name={row.brand} size={20} />} title={row.title} note={row.item && !row.connection ? quick.noteOf(row.item) : row.note} href={hrefOf(row)}>
+        {row.connection ? <StatusBadge status={row.connection.status} /> : row.item && <ConnectAction item={row.item} quick={quick} />}
+      </Row>)}</Rows>)}
   </div>
 }
 
 const hrefOf = (row: ConnectionItem) => row.href ?? `/connections/new/${row.item?.name}`
-
-function PhoneConnections({ rows }: { rows: ConnectionItem[] }) {
-  const connected = rows.filter(({ connection }) => connection)
-  const others = rows.filter(({ connection }) => !connection)
-  return <>
-    {connected.length > 0 && <Rows>{connected.map((row) => <PhoneConnection key={row.key} row={row} />)}</Rows>}
-    {others.length > 0 && <Rows>{others.map((row) => <PhoneConnection key={row.key} row={row} />)}</Rows>}
-  </>
-}
 
 function PhoneConnection({ row }: { row: ConnectionItem }) {
   const note = row.connection && accountNote(row)

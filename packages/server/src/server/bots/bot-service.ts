@@ -53,6 +53,7 @@ function connectedModel(): string | undefined {
 export const defaultModel = (): string => connectedModel() ?? DEFAULT_MODEL
 const JOB_MAX = 120
 const GENERIC = /^(answer|reply|respond|be|keep it|stay)\b[^.!?]{0,40}\b(brief(ly)?|short|concise(ly)?|helpful|friendly|polite|clear(ly)?)[.!?]?$/i
+const INTRODUCED = /^You are( \p{Lu}[\p{L}\p{N}&’'-]*){1,4}[.!?]$/u
 const MAX_BOTS = 250
 const restarting = new Set<string>()
 
@@ -593,10 +594,11 @@ type Health = { health: BotHealth | null; detail: string }
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, SUMMARY_MAX)
 
 export const jobOf = ({ instructions, name }: { instructions: string; name: string }): string => {
-  const first = instructions.split('\n').map((each) => each.trim()).find((each) => each && !each.startsWith('#')) ?? ''
-  const line = first.replace(new RegExp(`^You are ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[.,]\\s*`, 'i'), '')
-  const sentence = (/^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line).slice(0, JOB_MAX)
-  if (instructions === starterInstructions(name) || GENERIC.test(sentence)) return ''
+  if (instructions === starterInstructions(name)) return ''
+  const named = new RegExp(`^You are ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[.,]\\s*`, 'i')
+  const lines = instructions.slice(0, 2_000).split('\n').map((each) => each.trim()).filter((each) => each && !each.startsWith('#'))
+  const sentences = lines.flatMap((line) => line.replace(named, '').match(/\S.*?[.!?](?=\s|$)|\S.*$/g) ?? [])
+  const sentence = (sentences.find((each) => !GENERIC.test(each) && !INTRODUCED.test(each)) ?? '').slice(0, JOB_MAX)
   return sentence.charAt(0).toUpperCase() + sentence.slice(1)
 }
 

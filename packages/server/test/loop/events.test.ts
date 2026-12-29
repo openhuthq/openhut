@@ -89,6 +89,7 @@ test('a failed model call says why and what to do next', () => {
   assert.equal(said(limited), 'Claude can\'t take more requests right now. Try again in a few minutes, or pick another model in Rawi\'s settings.')
   assert.match(said('401 {"type":"error","error":{"type":"authentication_error","message":"Invalid bearer token"}}', 'codex:gpt-6-sol'), /^ChatGPT isn't connected any more\. .*Settings › AI Providers\.$/)
   assert.match(said('529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'), /^Claude can't take more requests right now/)
+  for (const down of ['The upstream sent nothing for 60 seconds.', '502 {"error":{"message":"The upstream didn\'t answer (ECONNRESET)."}}', 'Connection error.']) assert.match(said(down), /^Claude isn't answering right now\. Try again/)
   assert.match(said('402 {"error":{"message":"Insufficient credits"}}', 'openrouter:x/y'), /^OpenRouter is out of credits\. Add some there/)
   assert.equal(said('400 {"error":{"message":"No model \\"x\\". Pick another."}}'), 'Rawi\'s model failed: No model "x".')
   assert.equal(said(), 'Rawi\'s model failed: The bot couldn\'t answer: model_error.')

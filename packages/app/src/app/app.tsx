@@ -77,7 +77,7 @@ function SignedOut({ path }: { path: string }) {
 function Missing({ to }: { to: string }) {
   useLayoutEffect(() => {
     navigate(to, true)
-    setTimeout(() => notice({ failure: true, title: 'That page doesn’t exist', note: 'The link may be wrong or out of date.' }), TOASTER_READY_MS)
+    setTimeout(() => notice({ failure: true, passing: true, title: 'That page doesn’t exist', note: 'The link may be wrong or out of date.' }), TOASTER_READY_MS)
   }, [to])
   return null
 }

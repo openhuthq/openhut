@@ -27,7 +27,7 @@ import { useMe } from '@/db/people'
 import { botPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
 import { useHomeFiles } from '@/features/threads/api/threads'
-import { replyText, STEP, stoppedText } from '@openhut/common/threads/reply.ts'
+import { asidesOf, replyText, STEP, stoppedText } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
@@ -134,13 +134,15 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
   const stop = onStop && !stopping ? () => { setStopping(true); void Promise.resolve(onStop()).finally(() => setTimeout(() => setStopping(false), 2000)) } : undefined
   const { failed = false, stoppedBy } = metaOf(message)
   const written = failed ? { ...message, parts: message.parts.slice(0, message.parts.map((part) => part.type).lastIndexOf(STEP) + 1) } : message
-  const blocks = failure ? [] : blocksOf(written)
-  const earlier = failure ? [] : earlierText(written)
+  const stored = workOf(message)
+  const work = stored && withoutCards(live ? stored : endedWork(stored))
+  const asides = !live && work?.calls.length ? asidesOf(message) : new Set<number>()
+  const kept = { ...written, parts: written.parts.map((part, at) => part.type === 'text' && asides.has(at) ? { ...part, text: '' } : part) }
+  const blocks = failure ? [] : blocksOf(kept)
+  const earlier = failure ? [] : earlierText(kept)
   const ids = changesOf(message).filter((id) => !elsewhere.split(' ').includes(id))
   const thoughts = message.parts.flatMap((part) => part.type === 'reasoning' ? [part.text] : [])
   const thought = live ? headingOf(thoughts.at(-1) ?? '') : undefined
-  const stored = workOf(message)
-  const work = stored && withoutCards(live ? stored : endedWork(stored))
   const error = failure ?? endOf({ message, work })
   const { spec, hasSpec } = useJsonRenderMessage(message.parts)
   const paths = live ? [] : homePathsIn(blocks.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n'))
@@ -207,7 +209,7 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
     <CopyMenu text={textOf(message)} message={live ? undefined : message}><div className="flex min-w-0 flex-col gap-2 rounded-xl [&>.msg-t+.msg-t]:mt-2 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && !coder && !continued && <b className="-mb-1 text-caption leading-snug font-medium">{name}</b>}
       {earlier.map(({ text, at }) => <ReplyText key={`text-${at}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), bots, mentions })} />)}
-      {work && <WorkLine compact={inTask} bot={bot} work={work} activity={inline ? { indicator, from: moved.current.at, stop: beside } : undefined} live={live} />}
+      {work && <WorkLine compact={inTask} bot={bot} work={work} notes={message.parts.flatMap((part, at) => part.type === 'text' && asides.has(at) ? [part.text] : [])} activity={inline ? { indicator, from: moved.current.at, stop: beside } : undefined} live={live} />}
       {waiting && !inline && <span role="status" className="flex min-w-0 items-center gap-2">{indicator}{statusLine}</span>}
       {said.map((block, index) => block.type === 'text'
         ? <ReplyText key={`text-${block.at}`} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), bots, mentions })} />
