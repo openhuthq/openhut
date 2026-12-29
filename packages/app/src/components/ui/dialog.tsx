@@ -210,6 +210,8 @@ function leaveAfter({ sheet, backdrop, push }: { sheet: HTMLElement | null; back
       sheet.querySelectorAll('*').forEach((node, i) => {
         if (node.scrollTop) copies[i].scrollTop = node.scrollTop
         if (node.scrollLeft) copies[i].scrollLeft = node.scrollLeft
+        // A cloned canvas is blank, and every bot's face is one.
+        if (node instanceof HTMLCanvasElement && node.width && node.height) (copies[i] as HTMLCanvasElement).getContext('2d')?.drawImage(node, 0, 0)
       })
     }
     requestAnimationFrame(() => requestAnimationFrame(() => { if (ghost.isConnected) Object.assign(ghost.style, to) }))
