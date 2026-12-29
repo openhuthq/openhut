@@ -43,6 +43,7 @@ function SignedIn({ path }: { path: string }) {
   useLinkedNote()
   const resuming = useMemo(() => me.data && path === '/' ? pendingApp.take() : undefined, [me.data, path])
   useEffect(() => { if (resuming) location.replace(resuming) }, [resuming])
+  useEffect(() => { if (me.data) pendingApp.arrived() }, [me.data])
   const close = () => {
     if (hasParentEntry(history.state?.from, background.current.path)) history.back()
     else navigate(background.current.path, true)
@@ -52,7 +53,7 @@ function SignedIn({ path }: { path: string }) {
   if (route.page === 'settings') settings = route.tab
   else if (route.page === 'connections') settings = 'connections'
   const settingsView = settings !== undefined && <Suspense fallback={null}><SettingsView tab={settings} onClose={close} /></Suspense>
-  if (me.error instanceof RequestError && me.error.status === 401) return <Redirect to="/login" />
+  if (me.error instanceof RequestError && me.error.status === 401) return <SignedOut path={path} />
   if (resuming) return null
   if (me.data?.needsModel && path !== '/welcome' && !needsNoModel(route)) return <Redirect to="/welcome" />
   const shellRoute: ShellRoute = inShell ? route : background.current.route
@@ -61,6 +62,15 @@ function SignedIn({ path }: { path: string }) {
     {settingsView}
     {route.page === 'missing' && <Missing to={background.current.path} />}
   </Gate>
+}
+
+// Signing in opens the page that was asked for, not Home.
+function SignedOut({ path }: { path: string }) {
+  useLayoutEffect(() => {
+    if (path !== '/') pendingApp.save()
+    navigate('/login', true)
+  }, [path])
+  return null
 }
 
 function Missing({ to }: { to: string }) {

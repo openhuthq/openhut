@@ -22,10 +22,16 @@ test('an account that still can’t answer isn’t sent round again', () => {
   assert.equal(pendingApp.save(), false)
 })
 
-test('an old request, or any other address, is dropped', () => {
+test('a link opened while signed out opens after signing in', () => {
+  Object.assign(page, { pathname: '/team/bots/ag_1/threads/th_1', search: '' })
+  assert.equal(pendingApp.save(), true)
+  assert.equal(pendingApp.take(), '/team/bots/ag_1/threads/th_1#signed-in')
+})
+
+test('an old request, or another website, is dropped', () => {
   write({ at: Date.now() - 11 * 60_000, path: '/allow-app?x=1' })
   assert.equal(pendingApp.take(), undefined)
-  for (const path of ['//evil.example/allow-app?x=1', 'https://evil.example/allow-app?x=1', '/settings', 'javascript:alert(1)//allow-app?']) {
+  for (const path of ['//evil.example/allow-app?x=1', 'https://evil.example/allow-app?x=1', '/\\evil.example', 'javascript:alert(1)//allow-app?']) {
     write({ at: Date.now(), path })
     assert.equal(pendingApp.take(), undefined, path)
   }

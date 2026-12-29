@@ -13,11 +13,15 @@ export const pendingApp = {
     }
   },
 
+  arrived() {
+    if (location.hash === RESUMED) history.replaceState(history.state, '', location.pathname + location.search)
+  },
+
   take(): string | undefined {
     try {
       const { at, path } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { at?: unknown; path?: unknown }
       localStorage.removeItem(KEY)
-      if (typeof at !== 'number' || typeof path !== 'string' || Date.now() - at > KEEP_MS || !/^(\/[\w-]+)?\/allow-app\?/.test(path)) return undefined
+      if (typeof at !== 'number' || typeof path !== 'string' || Date.now() - at > KEEP_MS || !/^\/(?![/\\])/.test(path)) return undefined
       return `${path}${RESUMED}`
     } catch {
       return undefined

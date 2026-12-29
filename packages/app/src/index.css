@@ -126,7 +126,7 @@
   :root {
     color-scheme: light;
     --sidebar: #f4f4f6; --hover: #0000000a; --picked: #00000012; --canvas: #ffffff; --card: #ffffff; --raised: #ffffff; --soft: #0000000d; --mid: #e4e4e4;
-    --hair: #ebebeb; --ink: #0b0b0c; --body: #363636; --mute: #6f6f6f; --mute-2: #a6a6a6;
+    --hair: #ebebec; --ink: #0b0b0c; --body: #3c3c3d; --mute: #6f6f70; --mute-2: #a9a9aa;
     --tint: #00000005; --wait: #D9824A; --unread: #1680f3; --star: #f59312;
     --primary: var(--color-bubble); --primary-hover: #172f72; --action: var(--primary); --on-primary: #fff; --breeze: var(--ink);
     --night: #0b0b0c; --night-muted: #9a9aa2;
