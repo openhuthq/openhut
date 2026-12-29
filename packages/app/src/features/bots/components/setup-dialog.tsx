@@ -65,12 +65,14 @@ const SETUP_TABS = [
   { slug: 'usage', name: 'Usage', icon: Analytics01Icon, hue: 'text-hue-sky' },
   { slug: 'activity', name: 'Activity', icon: Pulse01Icon, hue: 'text-hue-blue' },
 ] as const
+const EDITORS_ONLY = ['routines', 'webhooks']
 
 const KINDS: Record<ChannelKind, string> = { slack: 'Slack', discord: 'Discord', telegram: 'Telegram' }
 
 export function SetupDialog({ bot, tab, onClose, children, skill }: { skill?: SkillSelection; bot: Bot; tab: string | undefined; onClose: () => void; children?: ReactNode }) {
   if (tab === 'runtime' || tab === 'tasks') tab = 'general'
   const current = SETUP_TABS.find((each) => each.slug === tab) ?? SETUP_TABS[0]
+  const tabs = SETUP_TABS.filter(({ slug }) => bot.canEdit || slug === tab || !EDITORS_ONLY.includes(slug))
   const phone = useMedia(PHONE)
   const step = stepOf(useOpen())
   const setup = useModelSetup(step)
@@ -79,7 +81,7 @@ export function SetupDialog({ bot, tab, onClose, children, skill }: { skill?: Sk
   if (phone) return <ModelSetup value={setup}><Dialog size="full" label={`Setup · ${bot.name}`} onClose={onClose} onEscape={inlineProvider ? () => open() : undefined} className="flex flex-col overflow-hidden"><SheetClose value={onClose}>
     <DialogTitle className="sr-only">{`Setup · ${bot.name}`}</DialogTitle>
     <div inert={inlineProvider} className="relative flex min-h-0 flex-1 flex-col overflow-clip">
-      <PushList label="Setup" head={<><Face bot={bot} size={28} /><span className="truncate text-base font-semibold">{bot.name}</span></>} items={SETUP_TABS} onPick={go} />
+      <PushList label="Setup" head={<><Face bot={bot} size={28} /><span className="truncate text-base font-semibold">{bot.name}</span></>} items={tabs} onPick={go} />
       {tab && SETUP_TABS.some((each) => each.slug === tab) && <PushPage customHeader key={current.slug} back="Setup" label={current.name} onBack={() => go()}><div className="flex min-h-0 flex-1 flex-col px-4"><InWindow value="Setup"><Pane bot={bot} tab={current.slug} skill={skill} /></InWindow></div></PushPage>}
     </div>
     <InWindow value={current?.name ?? 'Setup'}><div className="absolute left-[env(safe-area-inset-left)] right-[env(safe-area-inset-right)] top-[env(safe-area-inset-top)] bottom-[calc(var(--kb)+var(--safe-bottom))] z-20 flex flex-col overflow-hidden bg-canvas empty:hidden">{children}</div></InWindow></SheetClose>
@@ -87,7 +89,7 @@ export function SetupDialog({ bot, tab, onClose, children, skill }: { skill?: Sk
   return <ModelSetup value={setup}><Dialog size="window" label={`Setup · ${bot.name}`} onClose={onClose} className="flex overflow-hidden phone:flex-col">
     <nav role="tablist" aria-orientation="vertical" aria-label="Setup" className={cn('no-scrollbar flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-hair bg-sidebar px-3 py-6', 'phone:mx-4 phone:mt-1 phone:w-auto phone:shrink-0 phone:flex-row phone:gap-5 phone:overflow-x-auto phone:border-b phone:border-hair phone:bg-transparent phone:p-0 phone:pr-8 phone:[mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] phone:[&>[role=tab],&>a]:shrink-0 phone:[&>[role=tab],&>a]:rounded-none phone:[&>[role=tab],&>a]:!bg-transparent phone:[&>[role=tab],&>a]:px-0 phone:[&>[role=tab],&>a]:py-3 phone:[&>[role=tab],&>a]:whitespace-nowrap phone:[&>[role=tab],&>a]:text-base phone:[&>[role=tab],&>a]:text-mute phone:[&>[aria-current=page],&>[aria-selected=true]]:text-ink phone:[&>[aria-current=page],&>[aria-selected=true]]:shadow-[inset_0_-2px_0_var(--ink)] phone:[&_svg]:hidden')}>
       <DialogTitle className="sr-only">{`Setup · ${bot.name}`}</DialogTitle>
-      {SETUP_TABS.map(({ slug, name, icon, hue }) => <ListRow picked={slug === current.slug} key={slug} role="tab" aria-selected={slug === current.slug}
+      {tabs.map(({ slug, name, icon, hue }) => <ListRow picked={slug === current.slug} key={slug} role="tab" aria-selected={slug === current.slug}
         onClick={() => go(slug)}
         className="focus-visible:underline">
         <I icon={icon} size={20} className={hue} />{name}
@@ -282,7 +284,7 @@ function ConnectionsPane({ bot }: { bot: Bot }) {
     <PaneBody>
       {access.state === 'error' && <LoadError of={[connections, grants]} />}
       {access.state === 'loading' && <Section title={`${bot.name} uses`}><SettingsSkeleton count={4} /></Section>}
-      {access.state === 'ready' && !all.length && <EmptyState art="connections" title="No connections yet" line={`Add Gmail, GitHub or a database, and ${bot.name} can use it.`} />}
+      {access.state === 'ready' && !all.length && <EmptyState art="connections" title="No connections yet" line={bot.canEdit ? `Add Gmail, GitHub or a database, and ${bot.name} can use it.` : `${bot.name}’s owner or an admin can add Gmail, GitHub or a database.`} />}
       {access.state === 'ready' && all.length > 0 && <Section title={`${bot.name} uses`} action={<span className="text-mute">{used.length}</span>}>
         {used.length ? <Rows>{used.map((connection) => row(connection, <Button size="sm" variant="ghost" disabled={!writable || saving(connection.id)} onClick={() => open(`connections:${connection.id}`)}>Manage</Button>))}</Rows>
           : <ListNote>{writable && other.length ? 'Nothing yet. Add one below.' : 'Nothing yet.'}</ListNote>}
@@ -315,8 +317,8 @@ function ChannelsPane({ bot }: { bot: Bot }) {
         const channel = channels.data?.find((each) => each.kind === kind)
         const connected = channel?.status === 'connected'
         return <Row key={kind} icon={<Glyph name={kind} size={20} />} title={KINDS[kind]} note={channel ? <ChannelNote channel={channel} /> : 'Not connected'}>
-          <Button size="sm" variant="ghost" aria-label={connected ? `Manage ${KINDS[kind]}` : undefined} disabled={!bot.canEdit} onClick={() => open(kind)}>{channel ? connected ? 'Manage' : 'Finish' : 'Connect'}</Button>
-          {connected && <Switch checked aria-label={`Disconnect ${KINDS[kind]}`} disabled={!bot.canEdit} onCheckedChange={() => setLeaving(kind)} />}
+          {bot.canEdit && <Button size="sm" variant="ghost" aria-label={connected ? `Manage ${KINDS[kind]}` : undefined} onClick={() => open(kind)}>{channel ? connected ? 'Manage' : 'Finish' : 'Connect'}</Button>}
+          {connected && bot.canEdit && <Switch checked aria-label={`Disconnect ${KINDS[kind]}`} onCheckedChange={() => setLeaving(kind)} />}
           {channel && !connected && bot.canEdit && <Button size="icon-sm" variant="destructive-ghost" aria-label={`Remove ${KINDS[kind]} setup`} title="Remove setup" onClick={() => setLeaving(kind)}><I icon={Delete02Icon} size={16} /></Button>}
         </Row>
       })}</Rows>}

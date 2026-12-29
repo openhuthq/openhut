@@ -252,7 +252,7 @@ function FooterLink({ href, label, icon, active, dot, text }: { href: string; la
 }
 
 const statusMarks = { idle: null, thinking: 'working', working: 'working', waiting: 'needs', sleep: 'stopped' } as const
-const statusLabels = { idle: '', thinking: 'Thinking', working: 'Working', waiting: 'Your turn', sleep: 'Paused' }
+const statusLabels = { idle: '', thinking: 'Thinking', working: 'Working', waiting: 'Needs you', sleep: 'Paused' }
 type SidebarPose = keyof typeof statusMarks
 
 const faceSlots = { 32: 'size-8', 40: 'size-10', 56: 'size-14' }

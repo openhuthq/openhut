@@ -133,6 +133,7 @@ const say = async (threadId: string, text: string) => replyOf({ threadId, res: a
 }) })
 
 const OWNER = { id: 'usr_chatownr', email: 'owner@example.com', role: 'owner' as const }
+const LATE = { id: 'usr_chatlate', email: 'late@example.com', role: 'member' as const }
 const started = async ({ botId, text }: { botId: string; text: string }) => {
   const id = await threadService.begin({ actor: OWNER, botId, text })
   await chat.flush(id)
@@ -829,6 +830,26 @@ test('a thread starts on its first message: named from it, with who started it, 
   const opened = await app.inject({ method: 'PATCH', url: `/api/threads/${thread.id}`, headers: as(), payload: { seen: true } })
   assert.equal(opened.json().status, null)
   assert.ok(opened.json().seenAt)
+})
+
+test('what was said before someone joined is not news to them, and what comes after is', async () => {
+  const { id } = await started({ botId: 'ag_chatnewt', text: 'What broke the build?' })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await addPeople([{ id: 'usr_chatlate', email: 'late@example.com', name: 'Late', role: 'member', removed_at: null }])
+  assert.equal((await threadService.view({ actor: LATE, id })).status, null)
+  await threadService.save({ threadId: id, message: { id: placedId(Date.now() + 1000), role: 'assistant', parts: [{ type: 'text', text: 'Fixed now.' }] } })
+  assert.equal((await threadService.view({ actor: LATE, id })).status, 'done')
+})
+
+test('tagging a teammate in a bot’s chat needs them until they open it', async () => {
+  const id = 'ag_chatnewt'
+  const status = async () => (await threadService.view({ actor: LATE, id })).status
+  const message = { id: placedId(Date.now()), role: 'user' as const, parts: [{ type: 'text', text: '@Late can you check this?' }], metadata: { author: OWNER.email, people: [LATE.email] } }
+  await threadService.add({ threadId: id, messages: [message] })
+  assert.equal(await status(), 'needs')
+  assert.notEqual((await threadService.view({ actor: OWNER, id })).status, 'needs')
+  await threadService.seen({ actor: LATE, id })
+  assert.equal(await status(), null)
 })
 
 test('a new thread is named by its lead', async () => {

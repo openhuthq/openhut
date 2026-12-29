@@ -62,11 +62,12 @@ export function ModelsSettings() {
     returningTo = undefined
   }, [providers, editable])
   const none = !providers?.some((each) => each.connected)
-  const ordered = [...(providers ?? [])].sort((a, b) => Number(b.connected) - Number(a.connected))
+  const ordered = (providers ?? []).filter((each) => editable || each.connected).sort((a, b) => Number(b.connected) - Number(a.connected))
   return <>
     <LoadError of={admin} />
     {!ready && (providerQuery.error ? <LoadError of={providerQuery} /> : <SettingsSkeleton rows={bones(PROVIDERS)} />)}
-    {ready && <>
+    {ready && !ordered.length && <ListNote>No AI provider yet. An admin can connect one here.</ListNote>}
+    {ready && ordered.length > 0 && <>
       <Rows>{ordered.map((provider) => <ProviderRow key={provider.id} provider={provider} editable={editable}
         lead={none && provider.id === 'claude'} note={provider.connected ? notesOf({ provider, testModel }) : providerInfo(provider.id).blurb} />)}</Rows>
       {!none && <DefaultModel editable={editable} providers={providers} />}

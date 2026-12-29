@@ -1364,10 +1364,10 @@ async function withBotMentions({ chat, message }: { chat: Chat; message: ChatMes
 }
 
 async function joinFrom({ threadId, message, seen }: { threadId: string; message: ChatMessage; seen?: Date }): Promise<void> {
-  if (message.role !== 'user' || isWake(message) || !threadId.startsWith('th_')) return
+  if (message.role !== 'user' || isWake(message)) return
   const at = new Date(timeOf(message.id) || Date.now())
   const author = metaOf(message).author
-  if (typeof author === 'string') await threadMembers.join({ threadId, emails: [author], at, seen: seen ?? at })
+  if (typeof author === 'string' && threadId.startsWith('th_')) await threadMembers.join({ threadId, emails: [author], at, seen: seen ?? at })
   const people = metaOf(message).people
   if (Array.isArray(people)) await threadMembers.join({ threadId, emails: people.filter((each): each is string => typeof each === 'string' && each !== author), at, mentioned: !seen, seen })
 }
@@ -1428,7 +1428,7 @@ async function viewOf(actor?: Caller): Promise<View> {
     actor ? threadMembers.of(actor.email) : new Map<string, MemberRow>(),
     actor ? botService.visibleIds({ actor }) : new Set<string>(),
     db.selectFrom('agent').select(['id', 'owner_id']).execute(),
-    db.selectFrom(roster()).select(['id', 'email']).execute(),
+    db.selectFrom(roster()).select(['id', 'email', 'created_at']).execute(),
     db.selectFrom('thread_link').select(['thread_id', 'url', 'kind', 'label', 'title', 'state', 'checks', 'created_at']).orderBy('created_at').execute(),
     db.selectFrom('thread').selectAll().where('key', '=', MAIN_KEY).execute(),
     db.selectFrom('delegation').select(['parent_id', 'thread_id', 'status'])
@@ -1439,7 +1439,7 @@ async function viewOf(actor?: Caller): Promise<View> {
   const onTask = [...talking].flatMap(([key, talk]) => talk.taskId && !key.includes('.learn.') ? [talk.taskId] : [])
   const linked = new Map<string, Link[]>()
   for (const { thread_id, created_at, ...link } of links) linked.set(thread_id, [...linked.get(thread_id) ?? [], { ...link, checks: link.checks as Link['checks'], at: new Date(created_at).toISOString() }])
-  return { waiting, busy: new Set(busy.flatMap(row => row.status === 'working' || turns.current(row.thread_id) ? [row.parent_id, row.thread_id] : []).concat(onTask)), workers: new Map(workers.map((row) => [row.parent_id, row])), links: linked, mains: new Map(mains.map((row) => [row.id, row])), personId: actor?.id, members, usable, email: actor?.email, owners: new Map(bots.map((bot) => [bot.id, bot.owner_id])), people: new Map(people.map((row) => [row.id, row.email])) }
+  return { waiting, busy: new Set(busy.flatMap(row => row.status === 'working' || turns.current(row.thread_id) ? [row.parent_id, row.thread_id] : []).concat(onTask)), workers: new Map(workers.map((row) => [row.parent_id, row])), links: linked, mains: new Map(mains.map((row) => [row.id, row])), personId: actor?.id, joinedAt: people.find((row) => row.id === actor?.id)?.created_at, members, usable, email: actor?.email, owners: new Map(bots.map((bot) => [bot.id, bot.owner_id])), people: new Map(people.map((row) => [row.id, row.email])) }
 }
 
 function waitsOn({ id, view }: { id: string; view: View }): boolean {
@@ -1450,7 +1450,8 @@ function waitsOn({ id, view }: { id: string; view: View }): boolean {
 }
 
 function statusOf({ id, last, view, member }: { id: string; last?: Said; view: View; member?: MemberRow }): ThreadStatus | null {
-  const seen = member?.seen_at ? new Date(member.seen_at).getTime() : 0
+  // What was said before a person joined is not news to them.
+  const seen = new Date(member?.seen_at ?? view.joinedAt ?? 0).getTime()
   if (waitsOn({ id, view }) || (member?.mentioned_at && new Date(member.mentioned_at).getTime() > seen)) return 'needs'
   if (turns.current(id) || view.busy.has(id)) return 'working'
   if (last?.message.role === 'assistant' && metaOf(last.message).failed === true) return 'failed'
@@ -1722,7 +1723,7 @@ type Facts = ReturnType<typeof repliesIn> & { lead: string; members: string[]; e
 type Said = { id: string; at: number; by: string; message: ChatMessage; session?: string }
 type Inbound = { ref: string; at: Date; author: string; text: string; parts: ChatMessage['parts']; meta: Record<string, unknown> }
 type Waiting = { asks: Map<string, { agentId: string; anyone: boolean; personId: string | null }[]>; calledAt: Map<string, number> }
-type View = { waiting: Waiting; busy: Set<string>; workers: Map<string, ThreadRow>; links: Map<string, Link[]>; mains: Map<string, ThreadRow>; personId?: string; members: Map<string, MemberRow>; usable: Set<string>; email?: string; owners: Map<string, string>; people: Map<string, string> }
+type View = { joinedAt?: Date; waiting: Waiting; busy: Set<string>; workers: Map<string, ThreadRow>; links: Map<string, Link[]>; mains: Map<string, ThreadRow>; personId?: string; members: Map<string, MemberRow>; usable: Set<string>; email?: string; owners: Map<string, string>; people: Map<string, string> }
 export type ThreadPlace = Place & { url?: string }
 export type FilePart = z.infer<typeof FilePart>
 export type ImagePart = { type: 'image_url'; image_url: { url: string } }
