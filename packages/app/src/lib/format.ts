@@ -41,9 +41,11 @@ export function resetLabel(iso: string, now = new Date()) {
   return `Resets ${day} at ${clockOf(at)}`
 }
 
+const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+
 export function dollars(value: number): string {
   if (value > 0 && value < 0.01) return '<$0.01'
-  return `$${Math.max(0, value).toFixed(2)}`
+  return usd.format(Math.max(0, value))
 }
 
 export function runtime(seconds: number): string {

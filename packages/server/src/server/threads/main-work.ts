@@ -1,6 +1,6 @@
 import { sql } from 'kysely'
 import type { Routine } from '@openhut/common/routines/routine.ts'
-import type { ChatMessage } from '@openhut/common/threads/thread.ts'
+import type { ChatMessage, Command } from '@openhut/common/threads/thread.ts'
 import { replyOf, replyText } from '@openhut/common/threads/reply.ts'
 import { db } from '../platform/db.ts'
 
@@ -75,6 +75,11 @@ export const mainTurns = {
   open<T extends Entry>(history: T[], botId: string): T[] {
     const done = receipts(history, botId)
     return history.filter(e => e.message.role === 'user' && mainTurns.background(e) && !meta(e).overheard && !done.has(e.id))
+  },
+
+  commands(history: Entry[], botId: string): Command[] {
+    return mainTurns.open(history, botId).filter(e => meta(e).state === 'running' && !meta(e).privateDraft)
+      .map(e => ({ id: e.id, title: String(meta(e).doing || 'Command'), startedAt: time(e.id) }))
   },
 
   pending<T extends Entry>(history: T[], botId: string): T[] {

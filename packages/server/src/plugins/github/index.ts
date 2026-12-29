@@ -15,7 +15,7 @@ export const github = definePlugin({
   name: 'github',
   migrate: createTables,
   routes: () => ({ '/api/bots': faceController, '/api/github-app': serverAppController }),
-  bot: ({ agent: bot, connections }) => ({ instructions: connections.some(({ kind }) => kind === 'github') ? trailerNote(bot.name) : '' }),
+  bot: ({ agent: bot, connections }) => ({ instructions: connections.some(({ kind }) => kind === 'github') ? `${trailerNote(bot.name)}\n\n${PICTURES}` : '' }),
   connectorCall: async ({ botId, kind, tool, args }) => {
     if (kind !== 'github' || !settings.githubFooter()) return args
     const signing = signingOf({ tool, args })
@@ -33,6 +33,10 @@ export const github = definePlugin({
     installWaits.start()
   },
 })
+
+const PICTURES = `## Pictures in a pull request
+
+Commit them to a branch and link https://github.com/<owner>/<repo>/raw/<commit>/<path>. In a private repository GitHub shows them only in a signed-in browser, never in its phone app, so put the pictures in your reply too, with MEDIA:<path>. More than four go on one page with publish_artifact.`
 
 function trailerNote(name: string): string {
   return `## Git commits

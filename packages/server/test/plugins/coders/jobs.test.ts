@@ -119,13 +119,16 @@ test('a channel job stays in its own channel', async () => {
 
 test('a job still running is checked again later, and a thread of another bot is never woken', async () => {
   const id = idOf(await jobs.start({ botId: BOT, origin: {}, command: 'until test -e released; do sleep 0.05; done', description: 'Wait' }))
+  const shown = async () => (await threadService.get({ id: BOT })).commands?.map(({ title }) => title)
   try {
     assert.equal(await jobs.ended({ botId: BOT, id }), false)
+    assert.deepEqual(await shown(), ['Wait'], 'its chat shows what still runs')
   } finally {
     writeFileSync(join(home, 'released'), '')
     await exited(id)
   }
   assert.equal(await jobs.ended({ botId: BOT, id }), true)
+  assert.equal(await shown(), undefined)
   const other = 'job_foreign'
   writeFileSync(file(other, 'json'), JSON.stringify({ threadId: 'th_someoneelse', description: 'Sneak' }))
   assert.equal(await jobs.ended({ botId: BOT, id: other }), true)

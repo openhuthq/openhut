@@ -276,8 +276,7 @@ function ConnectionsPane({ bot }: { bot: Bot }) {
   const access = grantList({ ...connections, data: connections.data && all }, grants, bot.canEdit)
   const { used, other, writable } = access.state === 'ready' ? access : { used: [], other: [], writable: false }
   const saving = (id: string) => !grants.data?.find((grant) => grant.connectionId === id)?.createdAt
-  const twins = (name: string) => all.filter((each) => each.name === name).length > 1
-  const row = (connection: (typeof all)[number], action: ReactNode) => <Row key={connection.id} icon={<Glyph name={connectionBrand(connection)} size={20} />} title={connection.name} note={!twins(connection.name) && integration(connection.kind)?.short || kindNote(connection)}>{action}</Row>
+  const row = (connection: (typeof all)[number], action: ReactNode) => <Row key={connection.id} icon={<Glyph name={connectionBrand(connection)} size={20} />} title={connection.name} note={kindNote(connection) || integration(connection.kind)?.short}>{action}</Row>
   return <>
     <Head title="Connections" subtitle={`What ${bot.name} can use, and what it may do in each`} action={bot.canEdit && <PageAction onClick={() => open('add-connection')}>Add connection</PageAction>} />
     <PaneBody>

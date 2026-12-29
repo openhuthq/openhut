@@ -112,7 +112,8 @@ function Row({ call, ms, onExpand }: { call: ToolCall; ms?: number; onExpand?: (
   const status = call.status === 'failed' || call.status === 'blocked' ? STATUS[call.status] : undefined
   const given = call.input?.trim() === '{}' ? undefined : call.input
   const single = ms !== undefined
-  const folded = single || call.tool === 'codemode'
+  const described = call.tool === 'codemode' || (kindOf(call.tool) === 'code' && call.label === call.past)
+  const folded = single || described
   const hint = given && !folded && hintOf(given)
   const input = given && (folded ? given : inputShown(given))
   const label = labelOf(plainStep(call))

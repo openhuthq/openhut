@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import * as z from 'zod/mini'
 import { telemetryHostname } from '@openhut/common/telemetry.ts'
+import { SeatWindow } from '@openhut/common/admin/admin.ts'
 import { ProviderModel } from '@openhut/common/models/provider.ts'
 import { db } from './db.ts'
 import { orgScope } from './org-scope.ts'
@@ -25,6 +26,8 @@ export const GithubApp = z.object({
   pem: z.string(), botId: z.number(), clientId: z.optional(z.string()), clientSecret: z.optional(z.string()),
 })
 const StoredCatalog = z.object({ at: z.string(), models: z.array(ProviderModel) })
+const SeatLimits = z.object({ seatAt: z.nullable(z.string()), windows: z.array(SeatWindow) })
+export type SeatLimits = z.infer<typeof SeatLimits>
 const byOrg = new Map<string, Map<string, string>>()
 async function load(): Promise<void> {
   byOrg.clear()
@@ -59,6 +62,8 @@ export const settings = {
   formerDevices: (): string[] => z.safeParse(z.array(z.string()), JSON.parse(rows.get('former_devices') ?? '[]')).data ?? [],
   setFormerDevices: (devices: string[]) => write('former_devices', JSON.stringify(devices.slice(-20))),
   setSeatAt: (at: string) => write('seat_at', at),
+  seatLimits: (): SeatLimits | undefined => z.safeParse(SeatLimits, JSON.parse(rows.get('seat_limits') ?? 'null')).data,
+  setSeatLimits: (limits: SeatLimits) => write('seat_limits', JSON.stringify(limits)),
   codexTokens: (): CodexTokens | undefined => {
     const sealed = rows.get('codex_tokens')
     return sealed ? z.parse(CodexTokens, JSON.parse(unseal(sealed))) : undefined

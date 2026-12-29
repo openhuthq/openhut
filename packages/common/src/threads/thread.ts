@@ -42,12 +42,16 @@ export type BotEnd = z.infer<typeof BotEnd>
 export const RetryReply = z.object({ messageId: z.string() })
 export type RetryReply = z.infer<typeof RetryReply>
 
+export const Command = z.object({ id: z.string(), title: z.string(), startedAt: Timestamp })
+export type Command = z.infer<typeof Command>
+
 export const Thread = z.object({
   id: z.string(),
   object: z.literal('thread'),
   activeWork: z.optional(z.boolean()),
   parentId: z.optional(z.string()),
   computerStarting: z.optional(z.boolean()),
+  commands: z.optional(z.array(Command)),
   root: z.optional(z.nullable(z.string())),
   replies: z.optional(z.number()),
   agentId: z.string(),

@@ -1,7 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { limitsFrom, seatLimits } from '../../../src/server/admin/seat-limits.ts'
+import { migrate } from '../../../src/server/platform/db.ts'
 import { orgScope } from '../../../src/server/platform/org-scope.ts'
+import { settings } from '../../../src/server/platform/settings.ts'
+
+await migrate()
 
 const used = (share: string) => new Headers({ 'anthropic-ratelimit-unified-5h-utilization': share })
 
@@ -34,4 +38,15 @@ test('a window that has already reset is left out until Claude reports the new o
     return seatLimits.latest()
   })
   assert.deepEqual(latest.map(({ kind }) => kind), ['seven_day'])
+})
+
+test('the limits outlive a restart, and another sign-in starts without them', async () => {
+  await orgScope.run('org_d', async () => {
+    await settings.setSeatToken('sk-ant-oat01-first')
+    await settings.setSeatLimits({ seatAt: settings.seatAt(), windows: [{ kind: 'five_hour', percent: 30, resetsAt: null }] })
+    await settings.reload()
+    assert.equal(seatLimits.latest()[0]?.percent, 30)
+    await settings.setSeatAt('2026-12-01T00:00:00.000Z')
+    assert.deepEqual(seatLimits.latest(), [])
+  })
 })

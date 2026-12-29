@@ -876,7 +876,8 @@ test('a thread read with messages=false carries its row and no messages', async 
 test('until the model names it, a thread is named from its first message: no tags, joiners, greetings or quotes, cut at the first : . ? ! or 6 words', () => {
   const names = ['Ops', 'Growth', 'CI Fixer']
   assert.equal(titleOf({ text: 'Release check: please just reply "ok"', names }), 'Release check')
-  assert.equal(titleOf({ text: '@Ops @Growth why did SMB churn jump in October?', names }), 'Why did SMB churn jump in')
+  assert.equal(titleOf({ text: '@Ops @Growth why did SMB churn jump in October?', names }), 'Why did SMB churn jump')
+  assert.equal(titleOf({ text: 'What should I wait for', names }), 'What should I wait for')
   assert.equal(titleOf({ text: 'hi, can you @CI Fixer fix main. It is red', names }), 'Fix main')
   assert.equal(titleOf({ text: '"Deploy v1.2 at 10:30" today', names }), 'Deploy v1.2 at 10:30 today')
   assert.equal(titleOf({ text: '@Ops', names }), 'New thread')

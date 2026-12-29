@@ -125,7 +125,7 @@ function hostOf(address: string): string | null {
   return protocol === 'https:' && !LOOPBACK.has(hostname) ? host : null
 }
 
-const nameOf = (name = ''): string => name.replace(/\s+/g, ' ').replace(/\p{C}/gu, '').replace(/\(openhut\) *$/i, '').trim().slice(0, 60) || 'An app'
+const nameOf = (name = ''): string => name.replace(/\s+/g, ' ').replace(/\p{C}/gu, '').replace(/\((?:openhut|mcp-remote)\) *$/i, '').trim().slice(0, 60) || 'An app'
 
 const allowed = (scopes: McpScope[]): McpScope[] => McpScope.options.filter((scope) => scope === 'read' || scopes.includes(scope))
 
@@ -138,7 +138,7 @@ function placeOf(req: FastifyRequest): { ip: string; country: string | null } {
 
 function appOf(row: Selectable<Database['mcp_app']>): McpApp {
   return {
-    id: row.id, object: 'mcp_app', name: row.name, host: row.host, device: row.device, country: row.country, ip: row.ip, scopes: row.scopes,
+    id: row.id, object: 'mcp_app', name: nameOf(row.name), host: row.host, device: row.device, country: row.country, ip: row.ip, scopes: row.scopes,
     createdAt: new Date(row.created_at).toISOString(), lastUsedAt: row.last_used_at ? new Date(row.last_used_at).toISOString() : null,
   }
 }

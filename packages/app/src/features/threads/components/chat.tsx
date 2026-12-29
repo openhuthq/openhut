@@ -60,6 +60,7 @@ import { MessageThread } from '@/features/threads/components/message-thread'
 import { Replying } from '@/features/threads/components/reply'
 import { TaskHistory } from './task-history'
 import { StoppedLine, ChatAsks, ChatFiles, Day, Message, cardPlaces, changesOf, isEmpty, spoke, textOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
+import { CommandLine } from '@/features/threads/components/live'
 import { Composer, ComposerSkeleton, ArchiveChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop, type Attachments } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
@@ -209,10 +210,8 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   }
   const asksHere = useAsks(bot.id).data ?? []
   const [openedAt] = useState(() => Math.max(Date.now(), ...stored.slice(-1).map((message) => sentAt(message.id)).filter(Number.isFinite)))
-  const [picked, setPicked] = useState(() => {
-    const kept = pickedOf(thread.id)
-    return thread.messages.some((message) => message.id === kept?.id) ? kept : undefined
-  })
+  const [chosen, setPicked] = useState(() => pickedOf(thread.id))
+  const picked = thread.messages.some((message) => message.id === chosen?.id) ? chosen : undefined
   const choose = (next?: Picked) => {
     setPicked(next)
     keepPicked({ threadId: thread.id, picked: next })
@@ -414,6 +413,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
       }}</Rows>
     </> : thread.id === bot.id && <ChatEmpty bot={bot}>{!thread.readOnly && starters?.(fill)}</ChatEmpty>}
     {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={main} unread={!stopping} onRetry={closed || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
+    {!busy && thread.commands?.map((command) => <CommandLine key={command.id} bot={bot} command={command} />)}
   </>
   return <Replying value={replying}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame covered={covered} bot={bot} thread={thread} working={thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
       <Button variant="action" className="ml-auto" disabled={stop.isPending} onClick={stopAll}>{stop.isPending ? 'Stopping…' : 'Stop'}</Button>
