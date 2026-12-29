@@ -17,7 +17,8 @@ import { settings } from '../../server/platform/settings.ts'
 import { artifactService } from '../artifacts/service.ts'
 import { exchange, gitRegistered, pendingGrant, signInRegistered, type Grant } from '../connections/cloudflare.ts'
 import { asks } from '../../core/asks.ts'
-import { APP_MB, cloudflare, cloudflareApi, Rejected, signInPage, type AppFile, type Hosting, type Resources, type Team } from './cloudflare.ts'
+import { durable } from '../../core/durable.ts'
+import { APP_MB, cloudflare, cloudflareApi, refused, Rejected, signInPage, type AppFile, type Hosting, type Resources, type Team } from './cloudflare.ts'
 import { privateSnapshot, type Replacement } from './snapshots.ts'
 import { repos, type Code } from './git.ts'
 import { callApp, SERVER_FILE, serverIn, type AppCall } from './server-code.ts'
@@ -84,7 +85,7 @@ export async function connect(actor: string, { ticket, zone, signIn }: { ticket:
       await tx.updateTable('app_hosting').set({ config: seal(JSON.stringify(config)) }).where('id', '=', id).execute()
     } else await tx.insertInto('app_hosting').values({ id, config: seal(JSON.stringify(config)) }).execute()
   })
-  const left = signIn ? await signInPage(config).set(await team(config.base), grant.token).catch(() => 'none') : null
+  const left = signIn ? await dress({ hosting: config, grant }) : null
   return { base: config.base, left }
 }
 
@@ -101,8 +102,25 @@ async function team(base?: string): Promise<Team> {
 
 export async function setSignIn(grant?: Grant) {
   if (!grant) return 'none'
-  const hosting = await provider()
-  return signInPage(hosting).set(await team(hosting.base), grant.token)
+  return dress({ hosting: await provider(), grant })
+}
+
+const DRESS_AGAIN_MS = 2 * 60_000
+
+const dressing = durable<{ grant: string }>('app-sign-in', 'latest', async ({ grant }) => {
+  await dress({ hosting: await provider(), grant: JSON.parse(unseal(grant)) })
+})
+
+// The person approved this once. Cloudflare being down must not cost them another approval.
+async function dress({ hosting, grant }: { hosting: Hosting; grant: Grant }): Promise<string | null> {
+  try {
+    return await signInPage(hosting).set(await team(hosting.base), grant.token)
+  } catch (error) {
+    log.warn({ event: 'app.sign_in_page_failed', error: messageOf(error) })
+    if (refused(error) || Date.now() + DRESS_AGAIN_MS > grant.expires) return 'none'
+    await dressing.send(orgScope.current(), { grant: seal(JSON.stringify(grant)) }, { afterMs: DRESS_AGAIN_MS })
+    return 'later'
+  }
 }
 
 export async function signInWays() {
@@ -238,6 +256,13 @@ export async function publishByHand({ actor, id, release, host, viewers, address
   const result = await publish(actor, id, release, host, viewers, undefined, address)
   await asks.close({ kind: 'publish_app', where: ({ appId }) => appId === id, status: 'done', note: 'Published' })
   return result
+}
+
+export async function takeDown({ actor, id, remove }: { actor: Caller; id: string; remove: boolean }) {
+  if (!isAdmin(actor)) throw new HttpError(403, 'Only an admin can take an app offline or delete it.')
+  const app = await db.selectFrom('team_app').selectAll().where('id', '=', id).executeTakeFirst()
+  if (app && remove) await deleteApp({ actor, id, release: app.release })
+  else if (app?.live) await publish(actor.id, id, app.release, await hostOf(app), null)
 }
 
 async function hostOf({ slug, resources }: { slug: string; resources: string }) {
@@ -690,7 +715,7 @@ export async function deleteApp({ actor, id, release }: { actor: Caller; id: str
       if (app.artifact) return artifactService.drop({ tx, id: app.artifact, draft: app.version })
     })
     await cleanup?.()
-    await asks.close({ kind: 'publish_app', where: ({ appId }) => appId === id, status: 'expired', note: 'The app was deleted.' })
+    for (const kind of ['publish_app', 'unpublish_app']) await asks.close({ kind, where: ({ appId }) => appId === id, status: 'expired', note: 'The app was deleted.' })
     emit({ name: 'app.deleted', actor, target: { type: 'team_app', id } })
     return deleted({ id, object: 'team_app' })
   } catch (error) {
@@ -784,7 +809,7 @@ export async function setAppKey({ actor, id, name, value }: { actor: Caller; id:
   }
 }
 
-async function botApp({ bot, id }: { bot: string; id: string }) {
+export async function botApp({ bot, id }: { bot: string; id: string }) {
   const app = await db.selectFrom('team_app').select(['id', 'title', ADDRESS, 'live', 'resources']).where('id', '=', id).where('bot', '=', bot).executeTakeFirst()
   if (!app) throw new HttpError(404, 'You don’t look after that app. list_team_apps has the ids of yours.')
   return app

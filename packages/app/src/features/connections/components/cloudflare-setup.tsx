@@ -16,7 +16,9 @@ export const signInPage = queryOptions({
   queryFn: () => request({ schema: z.object({ ways: z.array(z.string()), offer: z.nullable(offer) }), path: '/api/team-apps/sign-in' }),
 })
 const zones = z.array(z.object({ id: z.string(), name: z.string(), account: z.string(), signIn: z.nullable(offer) }))
+const LATER = 'later'
 const unfinished = new Map([
+  [LATER, 'Cloudflare isn’t answering right now. OpenHut keeps trying, and your sign-in page changes by itself.'],
   ['none', 'The sign-in page didn’t change.'],
   ['design', 'The sign-in page now shows your team, but email codes couldn’t be added.'],
   ['codes', 'Email codes are on, but your team name and logo couldn’t be added.'],
@@ -149,7 +151,7 @@ export function CloudflareSetup({
       {...sheet}
       title="Cloudflare is connected"
       blurb="You can publish apps now."
-      foot={<>{goTo('Try again', 'ghost')}<Button onClick={onReady}>Continue</Button></>}
+      foot={<>{undone !== LATER && goTo('Try again', 'ghost')}<Button onClick={onReady}>Continue</Button></>}
     >
       <p data-autofocus tabIndex={-1} className="m-0 text-sm text-body outline-none">{left}</p>
     </ConnectionSetup>

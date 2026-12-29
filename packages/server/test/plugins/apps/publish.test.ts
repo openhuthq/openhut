@@ -319,7 +319,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   assert.equal(await chooseSignIn(), 'design')
   denySignIn = ''
   icon = 500
-  assert.equal(await chooseSignIn(), 'codes')
+  assert.equal(await chooseSignIn(), 'later', 'what broke by itself is tried again, with the approval the person gave')
   assert.deepEqual(changed(), ['POST'])
   icon = 404
   assert.equal(await chooseSignIn(), null)
@@ -422,8 +422,25 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   assert.doesNotMatch(uploads.at(-1)!, /Offline/)
   assert.equal((await call('/' + id)).json().live, 5)
   denyUpload = false
-  assert.deepEqual((await remove(latest)).json(), { id, object: 'team_app', deleted: true })
+  const wish = async (how: string) => {
+    const said = (await tools.callTool({ name: 'take_down_app', arguments: { app: id, how, origin: { platform: 'api_server', chat_id: 'th_opsapp01' } } })).content[0].text
+    return { said, ask: await db.selectFrom('ask').selectAll().where('kind', '=', how + '_app').where('status', '=', 'open').executeTakeFirst() }
+  }
+  const off = await wish('unpublish')
+  assert.match(off.said, /Asked for approval \(ask_\w+\): Unpublish Expenses\./)
+  assert.equal((await call('/' + id)).json().live, 5, 'nothing changes before the OK')
+  const ownedBy = (owner_id: string) => db.updateTable('agent').set({ owner_id }).where('id', '=', off.ask!.agent_id).execute()
+  await ownedBy('usr_sam')
+  await assert.rejects(asks.approve({ actor: { id: 'usr_sam', email: 'sam@example.com', role: 'member' }, id: off.ask!.id }), /Only an admin/)
+  assert.equal((await call('/' + id)).json().live, 5, 'the bot’s owner can’t approve it unless they are an admin')
+  await ownedBy('usr_maya')
+  assert.equal((await asks.approve({ actor: maya, id: off.ask!.id })).status, 'done')
+  assert.equal((await call('/' + id)).json().live, null)
   assert.match(uploads.at(-1)!, /Offline/)
+  assert.match((await wish('unpublish')).said, /isn’t live/)
+  const gone = await wish('delete')
+  assert.match(gone.said, /Delete Expenses/)
+  assert.equal((await asks.approve({ actor: maya, id: gone.ask!.id })).status, 'done')
   assert.equal((await call('/' + id)).statusCode, 404)
   assert.equal(await db.selectFrom('artifact').select('id').where('id', '=', artifact).executeTakeFirst(), undefined)
   protectedHost = false

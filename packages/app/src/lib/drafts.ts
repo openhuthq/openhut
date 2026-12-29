@@ -16,7 +16,7 @@ function write({ key, text }: { key: string; text: string }) {
 
 export const draftOf = (threadId: string): string => read(threadId)
 
-// The chat may already be open under a window, so its composer reads the draft again.
+// The chat may already be open under a window, so its composer reads the draft again. The phone app opens its own chat with it.
 export const STARTED = 'openhut:draft'
 
 const starters = new Map<string, string>()
@@ -27,7 +27,7 @@ export function startDraft({ threadId, text }: { threadId: string; text: string 
   const own = last && typed.endsWith(last) ? typed.slice(0, -last.length) : typed && `${typed}\n`
   starters.set(threadId, text)
   write({ key: threadId, text: own + text })
-  dispatchEvent(new Event(STARTED))
+  dispatchEvent(new CustomEvent(STARTED, { detail: { threadId, text } }))
 }
 
 export const keepDraft = ({ threadId, text }: { threadId: string; text: string }) => write({ key: threadId, text })

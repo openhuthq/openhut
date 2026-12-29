@@ -7,7 +7,7 @@ import { sitePath } from '../../server/platform/address.ts'
 import { defineController, securityAccess } from '../../server/platform/security-access.ts'
 import { finishHosting, startHosting } from '../connections/cloudflare.ts'
 import { isAdmin } from '../../server/team/identity.ts'
-import { APP_NAME, appTitle, assignBot, botApps, choices, connect, createApp, deleteApp, deployCommit, gitAccess, listApps, liveData, mayAskToPublish, publish, publishByHand, publishDraft, publishStatus, requestPublish, review, setAppKey, setSignIn, signInWays, startRenewal, summary, useApp, writeKey } from './apps.ts'
+import { APP_NAME, appTitle, assignBot, botApp, botApps, choices, connect, createApp, deleteApp, deployCommit, gitAccess, listApps, liveData, mayAskToPublish, publish, publishByHand, publishDraft, publishStatus, requestPublish, review, setAppKey, setSignIn, signInWays, startRenewal, summary, takeDown, useApp, writeKey } from './apps.ts'
 
 const id = z.string().regex(/^app_[a-z0-9]{8}$/)
 const params = z.object({ id })
@@ -21,6 +21,7 @@ const keyValue = z.string({ error: KEY_LINE }).trim().min(1, KEY_LINE).max(4000,
 const AppKey = z.object({ app: id.describe('Its id from list_team_apps.'), name: keyName.describe('Capitals, digits and _, like X_CLIENT_ID. Your code reads it as this.env.X_CLIENT_ID.') })
 const appPath = z.string().max(2000).regex(/^\/[^\s#]*$/)
 const Draft = z.object({ appId: id, ver: z.number().int().positive(), artifactId: z.string().max(60) })
+const OneApp = z.object({ appId: id })
 const release = z.object({ release: z.string().min(1).max(100), host: z.hostname() })
 
 export const appsController = defineController(async (app) => {
@@ -100,7 +101,7 @@ export const apps = definePlugin({
       org_id text not null, name text not null, app text not null references team_app(id) on delete cascade, primary key (org_id, name))`.execute(db)
   },
   skill: {
-    description: 'How to make an app for your team, like a checklist, a tracker or a dashboard: how it looks, how it works, its icon and its link. Read it before you build or change one.',
+    description: 'How to make an app for your team, like a checklist, a tracker or a dashboard: how it looks, how it works, its icon and its link. Read it before you build, change or take down one.',
     guide: readFileSync(new URL('./GUIDE.md', import.meta.url), 'utf8'),
     files: { 'SERVER.md': readFileSync(new URL('./SERVER.md', import.meta.url), 'utf8') },
   },
@@ -121,6 +122,24 @@ export const apps = definePlugin({
       run: async ({ actor, ask: { input } }) => {
         const url = (await publishDraft({ actor, id: input.appId, version: input.ver }))?.url
         return url ? `Version ${input.ver} is live at ${url}.` : `Version ${input.ver} is publishing. Cloudflare is still setting up its address, so list_team_apps has the link in a few minutes.`
+      },
+    }),
+    unpublish_app: defineAsk({
+      input: OneApp,
+      possible: ({ actor }) => isAdmin(actor),
+      title: async ({ botId, input }) => `Unpublish ${await appTitle({ bot: botId, id: input.appId })}`,
+      run: async ({ actor, ask: { input } }) => {
+        await takeDown({ actor, id: input.appId, remove: false })
+        return 'It’s offline. Its saved data stays, and request_publish can put it live again.'
+      },
+    }),
+    delete_app: defineAsk({
+      input: OneApp,
+      possible: ({ actor }) => isAdmin(actor),
+      title: async ({ botId, input }) => `Delete ${await appTitle({ bot: botId, id: input.appId })}`,
+      run: async ({ actor, ask: { input } }) => {
+        await takeDown({ actor, id: input.appId, remove: true })
+        return 'It’s deleted, with its drafts.'
       },
     }),
   },
@@ -147,6 +166,18 @@ export const apps = definePlugin({
       description: 'Find the id, live Cloudflare URL and version of this bot’s own team apps, and the names of the keys each one holds. A null URL means there is no published link.',
       input: {},
       run: async (_, { bot }) => JSON.stringify(await botApps(bot.id)),
+    }),
+    take_down_app: defineTool({
+      description: 'When someone wants an app of yours offline or gone: shows them a card to approve. Unpublish keeps the app and its data, and it can go live again. Delete removes it for good.',
+      input: { app: AppKey.shape.app, how: z.enum(['unpublish', 'delete']) },
+      run: async ({ app, how }, { bot, origin }) => {
+        const { live } = await botApp({ bot: bot.id, id: app })
+        if (how === 'unpublish' && !live) return 'It isn’t live, so there is nothing to unpublish.'
+        if (!origin || !await mayAskToPublish(bot.id)) return 'Only an admin can do this: in Apps, the app’s **…** menu, or press and hold it on the phone.'
+        return how === 'delete'
+          ? ask({ kind: 'delete_app', input: { appId: app }, description: 'This removes it for everyone, for good. Its code and data in Cloudflare stay there.', bot, origin })
+          : ask({ kind: 'unpublish_app', input: { appId: app }, description: 'It stops working right away for everyone. Its saved data stays. Its keys are deleted.', bot, origin })
+      },
     }),
     request_publish: defineTool({
       description: 'Show the person your saved draft on a card with a Publish button. Call it for every new version, and again when they say to publish. Its title is the app’s name: 1 to 3 words, like "Refund desk". Returns one app link.',

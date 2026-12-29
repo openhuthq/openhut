@@ -28,6 +28,8 @@ export class Rejected extends HttpError {
   }
 }
 
+export const refused = (error: unknown) => error instanceof Rejected && error.upstream < 500 && error.upstream !== 429
+
 export function cloudflareApi(token: string) {
   async function api<T>(path: string, method = 'GET', body?: object): Promise<T> {
     const multipart = body instanceof FormData
@@ -118,6 +120,8 @@ export function signInPage({ token, account }: { token: string; account: string 
       design && look(team).then((body) => change(root + 'organizations', 'PATCH', body)),
       codes && change(root + 'identity_providers', 'POST', { name: 'One-time PIN login', type: 'onetimepin', config: {} }),
     ])
+    const broke = [page, code].find((part) => part.status === 'rejected' && !refused(part.reason))
+    if (broke?.status === 'rejected') throw broke.reason
     if (page.status === code.status) return page.status === 'fulfilled' ? null : 'none'
     if (page.status === 'fulfilled') return design ? 'design' : 'none'
     return codes ? 'codes' : 'none'

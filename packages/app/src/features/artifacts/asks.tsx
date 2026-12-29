@@ -109,5 +109,5 @@ function Peek({ app, className = 'border-b' }: { app: TeamApp; className?: strin
 
 const AppMark: AskIcon = () => <I icon={AppStoreIcon} size={18} />
 
-export const icons = { publish_app: AppMark }
+export const icons = { publish_app: AppMark, unpublish_app: AppMark, delete_app: AppMark }
 export const cards = { publish_app: PublishAsk }

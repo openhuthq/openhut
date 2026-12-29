@@ -51,7 +51,7 @@ export function toolAnswer(choice: ToolChoice): { verb: 'approvals' | 'declines'
   return { verb: 'approvals', body: { answer: { always: choice === 'always' } } }
 }
 
-const DONE: Record<string, string | undefined> = { add_secret: 'Key saved', add_app_key: 'Key saved', publish_app: 'Published', add_connection: 'Connected', send_card: 'Answered', update_self: 'Applied' }
+const DONE: Record<string, string | undefined> = { add_secret: 'Key saved', add_app_key: 'Key saved', publish_app: 'Published', unpublish_app: 'Unpublished', delete_app: 'Deleted', add_connection: 'Connected', send_card: 'Answered', update_self: 'Applied' }
 const CLOSED = { declined: 'Declined', expired: 'Expired', undone: 'Undone' }
 
 export function outcomeOf({ kind, status, note, input }: Pick<Ask, 'kind' | 'status' | 'note' | 'input'>): string | undefined {

@@ -22,7 +22,7 @@ function fieldsOf({ kind, title, input }: Asked): [string, unknown][] {
     case 'add_webhook': return [['Events', input.threads === 'each' ? 'Each one on its own' : 'Related ones together']]
     case 'add_connection': return connectionFields(input)
     case 'add_channel': case 'update_channel': return discord ? [['Channels', list(input.allowed)]] : [['Your Telegram ID', input.ownerAddress], ['Who can message it', whoCan(input)]]
-    case 'remove_channel': case 'move_routine': case 'publish_app': return []
+    case 'remove_channel': case 'move_routine': case 'publish_app': case 'unpublish_app': case 'delete_app': return []
     case 'call_tool': return plain(Object.entries(record(input.arguments)))
     default: return plain(Object.entries(input).filter(([key]) => !HIDDEN.test(key)))
   }
