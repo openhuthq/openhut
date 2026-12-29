@@ -81,14 +81,14 @@ export function signInPage({ token, account }: { token: string; account: string 
     return true
   }
 
-  async function missing({ name, website, ours }: Team) {
+  async function missing({ ours }: Team) {
     const [org, list, others] = await Promise.all([
       api<{ login_design?: Record<string, string> }>(root + 'organizations'),
       providers(),
       shared(ours),
     ])
     return {
-      design: !!(name || website) && !Object.values(org.login_design ?? {}).some(Boolean),
+      design: !Object.values(org.login_design ?? {}).some(Boolean),
       codes: !others && !list.some((p) => p.type === 'onetimepin'),
       others,
     }
@@ -100,18 +100,22 @@ export function signInPage({ token, account }: { token: string; account: string 
   }
 
   async function look({ name, website }: Team) {
-    if (!website) return { header_text: name }
+    // Cloudflare names an account after its address, like frosty-thunder-82f3, and the page shows that as its heading.
+    const org = await api<{ name?: string; auth_domain: string }>(root + 'organizations')
+    const unnamed = !org.name || [org.auth_domain, org.auth_domain.split('.')[0]].includes(org.name)
+    const page = (logo_path?: string) => ({ ...(unnamed && name && { name }), login_design: { background_color: '#f4f4f6', text_color: '#0b0b0c', logo_path } })
+    if (!website) return page()
     const logo = 'https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url=' + encodeURIComponent(website)
     const icon = await fetch(logo, { signal: AbortSignal.timeout(5000) })
     if (!icon.ok && (icon.status !== 404 || !name)) throw new HttpError(424, 'The website icon is unavailable.')
-    return { header_text: name, logo_path: icon.ok ? logo : undefined }
+    return page(icon.ok ? logo : undefined)
   }
 
   async function set(team: Team, write: string) {
     const { design, codes } = await missing(team)
     const change = cloudflareApi(write)
     const [page, code] = await Promise.allSettled([
-      design && look(team).then((login_design) => change(root + 'organizations', 'PATCH', { login_design })),
+      design && look(team).then((body) => change(root + 'organizations', 'PATCH', body)),
       codes && change(root + 'identity_providers', 'POST', { name: 'One-time PIN login', type: 'onetimepin', config: {} }),
     ])
     if (page.status === code.status) return page.status === 'fulfilled' ? null : 'none'

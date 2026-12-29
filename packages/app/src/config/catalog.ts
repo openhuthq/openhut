@@ -127,7 +127,8 @@ export function byName<T>(list: T[], name: (each: T) => string): T[] {
 
 export function kindNote(connection: Pick<Connection, 'kind' | 'name' | 'account'>): string {
   const branded = connection.kind === 'mcp' && connectionBrand(connection) !== 'mcp'
-  return [branded ? '' : titleOf(connection.kind), connection.account].filter(Boolean).join(' · ')
+  const kind = titleOf(connection.kind)
+  return [branded || kind === connection.name ? '' : kind, connection.account].filter(Boolean).join(' · ')
 }
 
 const BRANDED_HOSTS: { brand: BrandName; domain: string }[] = [

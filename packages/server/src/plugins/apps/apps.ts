@@ -15,7 +15,7 @@ import { orgScope } from '../../server/platform/org-scope.ts'
 import { newId, newToken, seal, unseal } from '../../server/platform/secrets.ts'
 import { settings } from '../../server/platform/settings.ts'
 import { artifactService } from '../artifacts/service.ts'
-import { exchange, gitRegistered, pendingGrant, signInRegistered, startHosting, type Grant } from '../connections/cloudflare.ts'
+import { exchange, gitRegistered, pendingGrant, signInRegistered, type Grant } from '../connections/cloudflare.ts'
 import { asks } from '../../core/asks.ts'
 import { APP_MB, cloudflare, cloudflareApi, Rejected, signInPage, type AppFile, type Hosting, type Resources, type Team } from './cloudflare.ts'
 import { privateSnapshot, type Replacement } from './snapshots.ts'
@@ -60,7 +60,7 @@ export async function choices(actor: string, ticket: string) {
   return zones.map((z) => ({ id: z.id, name: z.name, account: z.account.name, signIn: registered ? (offers.get(z.account.id) ?? null) : null }))
 }
 
-export async function connect(actor: string, { ticket, zone, id: app, signIn }: { ticket: string; zone: string; id: string; signIn: boolean }) {
+export async function connect(actor: string, { ticket, zone, signIn }: { ticket: string; zone: string; signIn: boolean }) {
   const grant = await pendingGrant(actor, ticket)
   const api = cloudflareApi(grant.token)
   const selected = await api<Zone>('/zones/' + zone)
@@ -84,26 +84,33 @@ export async function connect(actor: string, { ticket, zone, id: app, signIn }: 
       await tx.updateTable('app_hosting').set({ config: seal(JSON.stringify(config)) }).where('id', '=', id).execute()
     } else await tx.insertInto('app_hosting').values({ id, config: seal(JSON.stringify(config)) }).execute()
   })
-  return { base: config.base, ...(signIn && (await startHosting(actor, app, true))) }
+  const left = signIn ? await signInPage(config).set(await team(config.base), grant.token).catch(() => 'none') : null
+  return { base: config.base, left }
 }
 
-async function team(): Promise<Team> {
+async function team(base?: string): Promise<Team> {
   const org = platform.cloud && (await db.selectFrom('org').select('name').where('id', '=', orgScope.current()).executeTakeFirst())
   const apps = await db.selectFrom('team_app').select('resources').execute()
   const ours = new Set(apps.flatMap((app) => {
     const { access, links }: Resources = JSON.parse(app.resources)
     return [access, ...(links ?? []).map((link) => link.access)]
   }))
-  return { name: settings.teamName() ?? (org ? org.name : undefined), website: settings.website(), ours }
+  const domain = base?.slice(base.indexOf('.') + 1)
+  return { name: settings.teamName() ?? (org ? org.name : domain), website: settings.website() ?? (domain && 'https://' + domain), ours }
 }
 
 export async function setSignIn(grant?: Grant) {
   if (!grant) return 'none'
-  return signInPage(await provider()).set(await team(), grant.token)
+  const hosting = await provider()
+  return signInPage(hosting).set(await team(hosting.base), grant.token)
 }
 
 export async function signInWays() {
-  return { ways: await signInPage(await provider()).ways() }
+  const hosting = await provider()
+  const page = signInPage(hosting)
+  const offer = async () => ((await signInRegistered()) ? page.offer(await team(hosting.base)) : null)
+  const [ways, offered] = await Promise.all([page.ways(), offer().catch(() => null)])
+  return { ways, offer: offered }
 }
 
 const refreshing = new Map<string, Promise<Saved>>()
@@ -260,11 +267,23 @@ function deployment({ release, resources, lease, locked_until }: { release: stri
   if (failed === release) return 'failed' as const
 }
 
+// Pages write their icon as base64, URL-encoded or raw. The phone draws the SVG's text, so every icon leaves here in one form.
+export function iconOf(link: string): string {
+  const at = link.indexOf(',')
+  const body = link.slice(at + 1)
+  const text = link.slice(0, at).endsWith(';base64') ? Buffer.from(body, 'base64').toString() : decoded(body)
+  return `data:image/svg+xml,${encodeURIComponent(text)}`
+}
+
+function decoded(text: string): string {
+  try { return decodeURIComponent(text) } catch { return text }
+}
+
 export async function listApps(actor: Caller) {
   const row = await hosting()
   const base = row ? (JSON.parse(unseal(row.config)) as Saved).base : null
   const owners = await teammates()
-  const shown = <T extends { artifact: string | null; owner: string | null }>({ artifact, owner, ...app }: T) => ({ ...app, ...(artifact && { artifact }), owner: (owner && owners.get(owner)) || null })
+  const shown = <T extends { artifact: string | null; owner: string | null; icon: string | null }>({ artifact, owner, icon, ...app }: T) => ({ ...app, icon: icon && iconOf(icon), ...(artifact && { artifact }), owner: (owner && owners.get(owner)) || null })
   const query = db.selectFrom('team_app').select(['id', 'bot', 'owner', 'artifact', 'title', ADDRESS, 'version', 'live', 'release', 'resources', 'lease', 'locked_until', ICON]).orderBy('title')
   if (!isAdmin(actor)) {
     const viewer = actor.id

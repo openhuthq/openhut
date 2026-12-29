@@ -29,8 +29,8 @@ export const appsController = defineController(async (app) => {
   })
   app.get('/', { config: member }, req => listApps(req.actor))
   app.post('/', { config: member, schema: { body: z.object({ name: z.string().trim().min(1).max(APP_NAME) }).strict() } }, (req) => createApp({ actor: req.actor, name: req.body.name }))
-  app.post('/authorize', { config, schema: { body: z.object({ id: draft }) } }, (req) =>
-    startHosting(req.actor.id, req.body.id),
+  app.post('/authorize', { config, schema: { body: z.object({ id: draft, signIn: z.boolean().default(false) }) } }, (req) =>
+    startHosting(req.actor.id, req.body.id, req.body.signIn),
   )
   app.get(
     '/callback',
@@ -49,7 +49,7 @@ export const appsController = defineController(async (app) => {
   app.post('/zones', { config, schema: { body: z.object({ ticket }) } }, (req) => choices(req.actor.id, req.body.ticket))
   app.post(
     '/connect',
-    { config, schema: { body: z.object({ ticket, zone: z.string().regex(/^[a-f0-9]{32}$/), id: draft.default(''), signIn: z.boolean().default(false) }) } },
+    { config, schema: { body: z.object({ ticket, zone: z.string().regex(/^[a-f0-9]{32}$/), signIn: z.boolean().default(false) }) } },
     (req) => connect(req.actor.id, req.body),
   )
   app.get('/git', { config }, gitAccess)

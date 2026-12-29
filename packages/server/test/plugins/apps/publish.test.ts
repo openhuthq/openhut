@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
 import Fastify from 'fastify'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { db, migrate } from '../../../src/server/platform/db.ts'
@@ -9,7 +10,7 @@ import { seal, sha, unseal } from '../../../src/server/platform/secrets.ts'
 import { asks } from '../../../src/core/asks.ts'
 import { addPeople } from '../../server/people.ts'
 import { botTools } from '../../helpers/bot-tools.ts'
-import { botApps, refreshViewers, resumePublish } from '../../../src/plugins/apps/apps.ts'
+import { botApps, iconOf, refreshViewers, resumePublish } from '../../../src/plugins/apps/apps.ts'
 import { orgScope } from '../../../src/server/platform/org-scope.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { appsController } from '../../../src/plugins/apps/index.ts'
@@ -82,7 +83,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   const shared = async () => (await call('/', undefined, 'sam')).json()
   assert.deepEqual(await shared(), { base: null, apps: [] })
   let gitAllowed = false
-  globalThis.fetch = async () => Response.redirect('https://app.example/callback?' + (gitAllowed ? 'login' : 'error=invalid_scope'))
+  globalThis.fetch = async (input) => Response.redirect('https://app.example/callback?' + (gitAllowed && !/access-(org|idp)\.write/.test(String(input)) ? 'login' : 'error=invalid_scope'))
   const early = new URL((await call('/authorize', { id })).json().url)
   assert.doesNotMatch(early.searchParams.get('scope')!, /artifacts/)
   gitAllowed = true
@@ -105,10 +106,13 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
     refreshes = 0,
     registered = false
   let design: Record<string, string> = {}
+  let orgName = 'acme.cloudflareaccess.com'
   let providers: { type: string; name: string; config?: object }[] = []
   const wiki = { id: 'other', type: 'self_hosted', domain: 'wiki.example.com' }
   let accessApps: object[] = [wiki]
   const signInChanges: object[] = []
+  const signInScopes = 'access-org.write access-idp.write'
+  const granted = new Map<string, string>()
   const zone = { id: 'b'.repeat(32), status: 'active', name: 'example.com', account: { id: 'a'.repeat(32), name: 'Acme' } }
   const issuer = 'https://acme.cloudflareaccess.com'
   const uploads: string[] = []
@@ -126,8 +130,10 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
         sha((init?.body as URLSearchParams).get('code_verifier')!),
         Buffer.from(auth.searchParams.get('code_challenge')!, 'base64url').toString('hex'),
       )
-      const second = auth.searchParams.get('scope') === 'access-org.write access-idp.write'
-      return Response.json({ access_token: second ? 'sign-in-test-value' : 'confidential-test-value', refresh_token: 'refresh' })
+      const scope = auth.searchParams.get('scope')!
+      const token = scope === signInScopes ? 'sign-in-test-value' : 'confidential-test-value'
+      granted.set('Bearer ' + token, scope)
+      return Response.json({ access_token: token, refresh_token: 'refresh' })
     }
     if (url.hostname === 't3.gstatic.com') return new Response('png', { status: icon })
     if (url.origin === issuer) return Response.json({ keys: [{}] })
@@ -136,7 +142,9 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
     assert.equal(url.hostname, 'api.cloudflare.com')
     const path = url.pathname.replace(/^\/client\/v4(\/accounts\/[a-z0-9]+)?/, '')
     const accountWide = ['/access/organizations', '/access/identity_providers'].includes(path) && init?.method !== 'GET'
-    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + (accountWide ? 'sign-in-test-value' : 'confidential-test-value'))
+    const bearer = new Headers(init?.headers).get('authorization')!
+    if (accountWide) assert.ok(granted.get(bearer)?.endsWith(signInScopes))
+    else assert.equal(bearer, 'Bearer confidential-test-value')
     if (path === '/zones') return api([zone])
     if (path.endsWith('/dns_records')) return denyDns
       ? Response.json({ success: false, errors: [{ code: 10000, message: 'confidential-test-value' }] }, { status: 403 })
@@ -147,7 +155,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
       signInChanges.push({ method: init?.method, ...JSON.parse(String(init?.body)) })
       return api({})
     }
-    if (path === '/access/organizations') return api({ auth_domain: 'acme.cloudflareaccess.com', login_design: design })
+    if (path === '/access/organizations') return api({ name: orgName, auth_domain: 'acme.cloudflareaccess.com', login_design: design })
     if (path === '/access/identity_providers') return api(providers)
     if (path.startsWith('/access/apps')) {
       const page = Number(url.searchParams.get('page'))
@@ -194,7 +202,6 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   accessApps = [launcher]
   assert.equal(await offer(), null)
   registered = true
-  assert.deepEqual(await offer(), { design: false, codes: true, others: false })
   await settings.setTeamName('Acme')
   assert.deepEqual(await offer(), { design: true, codes: true, others: false })
   accessApps = [launcher, wiki]
@@ -209,7 +216,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   providers = []
   const connected = await call('/connect', { ticket, zone: zone.id })
   assert.equal(connected.statusCode, 200, connected.body)
-  assert.deepEqual(connected.json(), { base: 'internal.example.com' })
+  assert.deepEqual(connected.json(), { base: 'internal.example.com', left: null })
   assert.equal((await call('/connect', { ticket, zone: zone.id })).statusCode, 409)
   assert.ok(!(await db.selectFrom('app_hosting').select('config').executeTakeFirstOrThrow()).config.includes('confidential-test-value'))
   const read = async () => {
@@ -298,14 +305,9 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   const chooseSignIn = async () => {
     signInChanges.length = 0
     const ticket = (await returnTo((await call('/authorize', { id })).json().url)).get('ticket')
-    const { url } = (await call('/connect', { ticket, zone: zone.id, id, signIn: true })).json()
-    assert.equal(new URL(url).searchParams.get('scope'), 'access-org.write access-idp.write')
-    assert.deepEqual(signInChanges, [])
-    const before = await saved()
-    const query = await returnTo(url)
-    assert.deepEqual(await saved(), before)
-    assert.equal(query.get('id'), id)
-    return query.get('canceled')
+    const { base, left } = (await call('/connect', { ticket, zone: zone.id, signIn: true })).json()
+    assert.equal(base, 'internal.example.com')
+    return left
   }
   const changed = () => signInChanges.map((change) => (change as { method: string }).method)
   denySignIn = '/access/organizations /access/identity_providers'
@@ -321,7 +323,8 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   assert.deepEqual(changed(), ['POST'])
   icon = 404
   assert.equal(await chooseSignIn(), null)
-  assert.ok(signInChanges.some((change) => JSON.stringify(change) === '{"method":"PATCH","login_design":{"header_text":"Acme"}}'))
+  const colors = { background_color: '#f4f4f6', text_color: '#0b0b0c' }
+  assert.ok(signInChanges.some((change) => isDeepStrictEqual(change, { method: 'PATCH', name: 'Acme', login_design: colors })))
   icon = 200
   accessApps = [{ id: 'access', type: 'self_hosted' }, wiki]
   assert.equal(await chooseSignIn(), null)
@@ -334,9 +337,23 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   providers = [{ type: 'onetimepin', name: '' }, { type: 'okta', name: 'Okta' }, { type: 'cloudflare', name: 'Cloudflare', config: { restrict_to_account_members: true } }]
   assert.equal(await chooseSignIn(), null)
   assert.equal(signInChanges.length, 1)
-  assert.partialDeepStrictEqual(signInChanges[0], { method: 'PATCH', login_design: { header_text: 'Acme' } })
+  assert.partialDeepStrictEqual(signInChanges[0], { method: 'PATCH', name: 'Acme', login_design: colors })
   assert.match(JSON.stringify(signInChanges[0]), /logo_path.*acme\.example/)
-  assert.deepEqual((await call('/sign-in')).json(), { ways: ['an email code', 'Okta', 'a login to your Cloudflare account'] })
+  const ways = ['an email code', 'Okta', 'a login to your Cloudflare account']
+  assert.deepEqual((await call('/sign-in')).json(), { ways, offer: { design: true, codes: false, others: false } })
+  signInChanges.length = 0
+  orgName = 'Acme Inc'
+  await settings.setWebsite(null)
+  const before = await saved()
+  const { url } = (await call('/authorize', { id, signIn: true })).json()
+  assert.equal(new URL(url).searchParams.get('scope'), signInScopes)
+  const query = await returnTo(url)
+  assert.deepEqual([query.get('canceled'), query.get('id')], [null, id])
+  assert.deepEqual(await saved(), before)
+  assert.equal((signInChanges[0] as { name?: string }).name, undefined, 'a name the team chose stays')
+  assert.match(JSON.stringify(signInChanges[0]), /logo_path.*example\.com/, 'the logo comes from the apps’ own domain')
+  design = { header_text: 'Welcome' }
+  assert.deepEqual((await call('/sign-in')).json(), { ways, offer: null })
   assert.equal((await call('/sign-in', undefined, 'sam')).statusCode, 403)
   const expired = { ...JSON.parse(unseal((await saved()).config)), expires: 0 }
   await db.updateTable('app_hosting').set({ config: seal(JSON.stringify(expired)) }).execute()
@@ -432,4 +449,10 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   assert.equal((await server.inject({ url: '/api/team-apps/' + remaining[0].id, method: 'DELETE', headers: { cookie: 'openhut_session=tok-maya' }, payload: { release: remaining[0].release } })).statusCode, 200)
   assert.deepEqual(await lookup(), [])
   t.diagnostic('Access pending → offline until the saved approval can resume. Member → 403. Stale approval → 409. Two versions, one D1, then offline.')
+})
+
+test('an icon saved as base64, encoded or raw reaches the phone as the same readable SVG', () => {
+  const svg = `<svg width='100%'><path fill='#1E3A8A'/></svg>`
+  const links = [`;base64,${Buffer.from(svg).toString('base64')}`, `,${encodeURIComponent(svg)}`, `,${svg}`, `;charset=utf-8,${encodeURIComponent(svg)}`]
+  for (const link of links) assert.equal(decodeURIComponent(iconOf(`data:image/svg+xml${link}`).slice('data:image/svg+xml,'.length)), svg)
 })

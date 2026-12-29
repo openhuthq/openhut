@@ -17,7 +17,7 @@ export function linkRef(href: string): LinkRef | undefined {
 const GOOGLE: Record<string, BrandName> = { mail: 'gmail', drive: 'drive', chat: 'google_chat', contacts: 'google_contacts' }
 
 function googleBrand({ host, parts }: { host: string; parts: string[] }): BrandName {
-  if (host === 'docs.google.com' && parts[0] === 'spreadsheets') return 'google'
+  if (host === 'docs.google.com' && parts[0] === 'spreadsheets') return 'google_sheets'
   return GOOGLE[host.split('.')[0] ?? ''] ?? 'google_sign_in'
 }
 

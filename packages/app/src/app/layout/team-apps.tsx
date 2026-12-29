@@ -5,7 +5,7 @@ import { Tick02Icon } from '@hugeicons/core-free-icons'
 import { CopyButton } from '@/components/copy-button'
 import { ErrorNote } from '@/components/error-note'
 import { Field } from '@/components/ui/field'
-import { CloudflareSetup } from '@/features/connections'
+import { CloudflareSetup, signInPage } from '@/features/connections'
 import { ICONS } from '@/components/icons'
 import { Glyph } from '@/components/glyph'
 import { AppIcon, useAppBy } from '@/components/team-app-card'
@@ -57,7 +57,6 @@ const review = z.object({
 const result = z.union([z.object({ url: z.nullable(z.string()) }), z.object({ publishing: z.literal(true) })])
 type Draft = TeamApp & z.infer<typeof review>
 const keysSaved = z.object({ id: z.string(), keys: z.array(z.string()) })
-const signIn = z.object({ ways: z.array(z.string()) })
 const progress = z.object({ publishing: z.boolean(), published: z.nullable(z.string()) })
 const root = '/api/team-apps'
 const CHANGED = 'This app changed. Load the latest version.'
@@ -104,6 +103,7 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
   const query = new URLSearchParams(useSearch())
   const id = admin ? query.get('id') ?? '' : ''
   const [setup, setSetup] = useState(query.get('setup') === '1')
+  const [look, setLook] = useState(query.get('look') === '1')
   const [reading, setReading] = useState(false)
   const [picked, setPicked] = useState<string[]>()
   const sending = useIsMutating({ mutationKey: ['publish', id] }) > 0
@@ -117,7 +117,7 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
     refetchOnReconnect: false,
     queryFn: () => request({ schema: review, path: root + '/' + encodeURIComponent(id) }),
   })
-  const connecting = admin && (setup || query.has('ticket') || query.has('canceled'))
+  const connecting = admin && (setup || look || query.has('ticket') || query.has('canceled'))
   if (!admin && query.has('id')) return <Dialog size="confirm" onClose={onClose} className="flex flex-col overflow-hidden">
     <Head title="Publish" onClose={onClose} />
     <p className="mx-5 mt-0 mb-2 text-sm text-mute">Only an admin can publish this app. Send them the link.</p>
@@ -131,9 +131,11 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
         base={list.data?.base}
         ticket={query.get('ticket')}
         canceled={query.get('canceled')}
+        look={look}
         onClose={onClose}
         onReady={() => {
           setSetup(false)
+          setLook(false)
           navigate(link(id), true)
           void list.refetch()
           void client.resetQueries({ queryKey: ['team-app', id] })
@@ -150,7 +152,7 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
     <Dialog size="confirm" dismissable={!sending && !reading} onClose={onClose} onEscape={onClose} className="flex flex-col overflow-hidden">
       <div className="mx-auto mt-2 hidden h-1 w-9 shrink-0 rounded-full bg-mid phone:block" />
       <span role="status" className="sr-only">{app || failed ? '' : 'Loading'}</span>
-      {app ? <Publish key={app.release} app={app} picked={picked} setPicked={setPicked} onClose={onClose} onRead={setReading} reconnect={() => setSetup(true)} /> : <>
+      {app ? <Publish key={app.release} app={app} picked={picked} setPicked={setPicked} onClose={onClose} onRead={setReading} reconnect={() => setSetup(true)} dress={() => setLook(true)} /> : <>
         <Head app={listed} title={connecting ? 'Cloudflare' : undefined} onClose={onClose} />
         {lost && <p className="mx-5 mt-0 mb-2 text-sm text-mute">This app was deleted, or the link is wrong.</p>}
         {wanted.error && !lost && <ErrorNote className="mx-5 mb-2 w-auto px-0" message={said(wanted.error)} />}
@@ -198,7 +200,7 @@ function Foot({ children }: { children: ReactNode }) {
   return <div className="flex shrink-0 items-center gap-2 px-5 pt-3 pb-5">{children}</div>
 }
 
-function Publish({ app, picked, setPicked, onClose, onRead, reconnect }: { app: Draft; picked?: string[]; setPicked: (emails: string[]) => void; onClose: () => void; onRead: (open: boolean) => void; reconnect: () => void }) {
+function Publish({ app, picked, setPicked, onClose, onRead, reconnect, dress }: { app: Draft; picked?: string[]; setPicked: (emails: string[]) => void; onClose: () => void; onRead: (open: boolean) => void; reconnect: () => void; dress: () => void }) {
   const email = useOwner()
   const path = usePath()
   const who = useWho()
@@ -240,7 +242,8 @@ function Publish({ app, picked, setPicked, onClose, onRead, reconnect }: { app: 
   const failed = !sending && (last?.error || watching) ? failure({ app, error: last?.error, viewers: last?.variables }) : !sending && stopped
   const error = left && left === typed.trim() ? `${left} isn’t added yet. Pick a name from the list, or clear it.` : failed
   const ended = online ? 'online' : done && 'done'
-  const box = useEasedHeight<HTMLDivElement>(`${busy || ended} ${!!error}`)
+  const offer = useQuery({ ...signInPage, enabled: !!app.host }).data?.offer
+  const box = useEasedHeight<HTMLDivElement>(`${busy || ended} ${!!error} ${!!offer}`)
   const publish = () => {
     setLeft(typed.trim())
     if (!typed.trim()) send(viewers)
@@ -310,6 +313,7 @@ function Publish({ app, picked, setPicked, onClose, onRead, reconnect }: { app: 
             {!app.members.length ? <p className="m-0 text-mute">Apps open only for verified emails, and your team has none yet. Sign out, then sign in with an email code or Google.</p>
               : <Viewers members={app.members} value={viewers} onChange={setPicked} typed={typed} onTyped={setTyped} disabled={sending} />}
           </>}
+          {offer && <SignInPage codes={!offer.design} disabled={sending} onPress={dress} />}
           {app.server !== null && app.host && <ServerCode id={app.id} title={app.title} keys={app.keys} disabled={sending} />}
           <Code {...app.code} files={app.files} pushed={app.pushed} reconnect={app.code.reconnect ? reconnect : undefined} />
           <div className="-mx-2.5 flex items-center justify-between phone:-mx-3">
@@ -407,6 +411,16 @@ export function Code({ remote, note, files, pushed, reconnect }: { remote: strin
   </div>
 }
 
+function SignInPage({ codes, disabled, onPress }: { codes: boolean; disabled: boolean; onPress: () => void }) {
+  return <div className="grid min-w-0 gap-0.5">
+    <div className="flex min-w-0 items-center gap-1.5">
+      <span className="min-w-0 flex-1 font-medium">Sign-in page</span>
+      <Button variant="ghost" size="sm" className="-mr-2.5 phone:-mr-3" disabled={disabled} onClick={onPress}>{codes ? 'Add email codes' : 'Add your logo'}</Button>
+    </div>
+    <p className="m-0 text-caption text-mute">{codes ? 'People can’t sign in with an email code yet.' : 'It shows Cloudflare’s name now, not your team’s.'}</p>
+  </div>
+}
+
 function useNames() {
   const names = new Map(usePeople().data?.map((p) => [p.email, p.name]))
   return (email: string) => names.get(email) || personName(email)
@@ -423,7 +437,7 @@ function useWho() {
 
 function Viewers({ members, value, onChange, typed, onTyped, disabled }: { members: string[]; value: string[]; onChange: (emails: string[]) => void; typed: string; onTyped: (text: string) => void; disabled: boolean }) {
   const phone = useMedia(PHONE)
-  const ways = useQuery({ queryKey: ['app-sign-in'], retry: false, queryFn: () => request({ schema: signIn, path: root + '/sign-in' }) }).data?.ways
+  const ways = useQuery(signInPage).data?.ways
   const how = ways?.length ? ', with ' + new Intl.ListFormat('en', { type: 'disjunction' }).format(ways) : ''
   const name = useNames()
   const all = members.length > 1 && members.every((email) => value.includes(email)) ? ' People who join the team later aren’t added.' : ''

@@ -92,7 +92,7 @@ export function ManageApp({ app, variant }: { app: TeamApp; variant: ButtonVaria
 }
 
 export function AppIcon({ app, className }: { app: TeamApp; className: string }) {
-  if (app.icon) return <img src={app.icon} alt="" draggable={false} className={cn('block shrink-0', className)} />
+  if (app.icon) return <img src={app.icon} alt="" draggable={false} className={cn('block shrink-0 bg-white', className)} />
   return <span aria-hidden className={cn('grid shrink-0 place-items-center bg-mid font-semibold text-ink', className)}>{Array.from(app.title)[0]?.toUpperCase()}</span>
 }
 

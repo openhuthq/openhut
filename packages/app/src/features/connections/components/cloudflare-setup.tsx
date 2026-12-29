@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { request, RequestError } from '@/lib/api-client'
 import { Button, Press } from '@/components/ui/button'
@@ -10,6 +10,11 @@ import { Step } from '@/components/window'
 import { ConnectionSetup } from './connection-page'
 
 const offer = z.object({ design: z.boolean(), codes: z.boolean(), others: z.boolean() })
+export const signInPage = queryOptions({
+  queryKey: ['app-sign-in'],
+  retry: false,
+  queryFn: () => request({ schema: z.object({ ways: z.array(z.string()), offer: z.nullable(offer) }), path: '/api/team-apps/sign-in' }),
+})
 const zones = z.array(z.object({ id: z.string(), name: z.string(), account: z.string(), signIn: z.nullable(offer) }))
 const unfinished = new Map([
   ['none', 'The sign-in page didn’t change.'],
@@ -22,6 +27,7 @@ export function CloudflareSetup({
   base,
   ticket,
   canceled,
+  look,
   onClose,
   onReady,
 }: {
@@ -29,16 +35,19 @@ export function CloudflareSetup({
   base?: string | null
   ticket: string | null
   canceled: string | null
+  look: boolean
   onClose: () => void
   onReady: () => void
 }) {
   const [picked, pick] = useState('')
-  const [chosen, choose] = useState<boolean>()
+  const [signIn, setSignIn] = useState(true)
+  const [undone, setUndone] = useState(canceled)
+  const left = unfinished.get(undone ?? '')
   const client = useQueryClient()
   const domain = base?.slice(base.indexOf('.') + 1)
   const git = useQuery({
     queryKey: ['app-git-access'],
-    enabled: !!domain && !ticket,
+    enabled: !!domain && !ticket && !look,
     retry: false,
     queryFn: () => request({ schema: z.object({ problem: z.optional(z.string()) }), path: '/api/team-apps/git' }),
   })
@@ -51,9 +60,8 @@ export function CloudflareSetup({
   const domains = base === undefined ? undefined : list.data?.filter((item) => !domain || item.name === domain)
   const zone = domains?.find((item) => item.id === picked) ?? domains?.[0]
   const adds = zone?.signIn
-  const signIn = !!adds && (chosen ?? !adds.others)
   const label = adds?.design ? 'Team name and logo' + (adds.codes ? ', and sign-in by email code' : ' on the sign-in page') : 'Sign-in by email code'
-  const left = unfinished.get(canceled ?? '')
+  const page = useQuery({ ...signInPage, enabled: look && !left }).data?.offer
   const checking = !domains && !list.error
   const none = domain ? `This account doesn’t have ${domain}. Sign in with the one that does.` : 'This account has no active domain. Sign in with another one, or add a domain in Cloudflare.'
   const count = domains?.length === 1 ? '1 domain found' : domains?.length + ' domains found'
@@ -62,14 +70,18 @@ export function CloudflareSetup({
   const connect = useMutation({
     networkMode: 'always',
     mutationFn: (zone: string | undefined) => request({
-      schema: z.object({ url: z.optional(z.string()) }),
+      schema: z.object({ url: z.optional(z.string()), left: z.nullish(z.string()) }),
       path: '/api/team-apps/' + (zone ? 'connect' : 'authorize'),
       method: 'POST',
-      body: zone ? { ticket, zone, id, signIn } : { id },
+      body: zone ? { ticket, zone, signIn: !!adds && signIn } : { id, signIn: look || !!left },
     }),
     onSuccess: () => void client.invalidateQueries({ queryKey: ['team-apps'] }),
   })
-  const start = (zone?: string) => connect.mutate(zone, { onSuccess: ({ url }) => url ? window.location.assign(url) : onReady() })
+  const start = (zone?: string) => connect.mutate(zone, { onSuccess: ({ url, left }) => {
+    if (url) window.location.assign(url)
+    else if (left) setUndone(left)
+    else onReady()
+  } })
   const goTo = (text: string, variant?: 'ghost' | 'secondary') => (
     <Button variant={variant} disabled={connect.isPending || git.isFetching} focusableWhenDisabled onClick={() => start()}>
       {connect.isPending && !connect.variables ? 'Opening Cloudflare…' : text}
@@ -84,7 +96,7 @@ export function CloudflareSetup({
     safe: 'Bots never see your Cloudflare sign-in.',
     error: error && !(error instanceof RequestError) ? 'OpenHut didn’t answer. Check your connection and try again.' : error?.message,
   }
-  if (ticket) return (
+  if (ticket && !left) return (
     <ConnectionSetup
       {...sheet}
       title={domain ? 'Reconnect Cloudflare' : 'Choose where apps will live'}
@@ -102,7 +114,7 @@ export function CloudflareSetup({
             <Press
               key={item.id}
               aria-pressed={zone.id === item.id}
-              onClick={() => { pick(item.id); choose(undefined) }}
+              onClick={() => pick(item.id)}
               className="flex items-center justify-between rounded-lg border border-hair p-3 text-left aria-pressed:bg-picked"
             >
               <span>
@@ -123,10 +135,10 @@ export function CloudflareSetup({
             <span className="min-w-0 flex-1">
               {label}
               <span className="mt-1 block text-caption text-mute">
-                This applies to the whole {zone.account} account on Cloudflare, including {adds.others ? 'your other apps' : 'apps you later put'} behind Cloudflare Access. Cloudflare will ask you to allow it.
+                This applies to the whole {zone.account} account on Cloudflare, including {adds.others ? 'your other apps' : 'apps you later put'} behind Cloudflare Access.
               </span>
             </span>
-            <Switch className="mt-0.5" checked={signIn} disabled={connect.isPending} aria-label={label} onCheckedChange={choose} />
+            <Switch className="mt-0.5" checked={signIn} disabled={connect.isPending} aria-label={label} onCheckedChange={setSignIn} />
           </label>
         )}
       </div>
@@ -140,6 +152,15 @@ export function CloudflareSetup({
       foot={<>{goTo('Try again', 'ghost')}<Button onClick={onReady}>Continue</Button></>}
     >
       <p data-autofocus tabIndex={-1} className="m-0 text-sm text-body outline-none">{left}</p>
+    </ConnectionSetup>
+  )
+  if (look && !canceled && page !== null) return (
+    <ConnectionSetup {...sheet} title="Your sign-in page" blurb="What people see before an app opens." foot={<>{cancel}{goTo('Continue to Cloudflare')}</>}>
+      <div data-autofocus tabIndex={-1} className="grid gap-3 text-sm text-body outline-none">
+        {page?.design !== false && <p className="m-0"><span className="font-medium text-ink">Your team’s name and logo</span> replace the code name Cloudflare shows there now.</p>}
+        {page?.codes && <p className="m-0"><span className="font-medium text-ink">A code sent by email</span> gets people in, with no Cloudflare account.</p>}
+        <p className="m-0 text-caption text-mute">This changes your whole Cloudflare account{page?.others ? ', including your other apps behind Cloudflare Access' : ''}. Cloudflare asks you to allow it.</p>
+      </div>
     </ConnectionSetup>
   )
   const gitProblem = git.data?.problem ?? (git.isError ? 'OpenHut couldn’t check Git permissions with Cloudflare.' : undefined)

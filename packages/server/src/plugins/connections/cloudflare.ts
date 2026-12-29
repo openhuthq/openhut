@@ -55,8 +55,8 @@ export const signInRegistered = () => registered(signInScopes)
 export const gitRegistered = () => registered(gitScopes).catch(() => undefined)
 
 async function hostingScopes() {
-  const [git, bots] = await Promise.all([gitRegistered(), registered(botScopes).catch(() => undefined)])
-  return [scopes, git !== false && gitScopes, bots && botScopes].filter(Boolean).join(' ')
+  const [git, bots, signIn] = await Promise.all([gitRegistered(), registered(botScopes).catch(() => undefined), signInRegistered().catch(() => undefined)])
+  return [scopes, git !== false && gitScopes, bots && botScopes, signIn && signInScopes].filter(Boolean).join(' ')
 }
 
 async function registered(scope: string) {
