@@ -171,8 +171,8 @@ function GeneralPane({ bot }: { bot: Bot }) {
         </Row>
       </Group>
       <Group title="Capabilities" note={`Turn on what ${bot.name} may use besides running code.`}>
-        <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-sky" />} title="Browser" note={bot.computer ? `Doesn’t work on ${bot.computer.name} yet` : 'A real Chrome it drives, and you can take over'}>
-          <Switch checked={bot.browser && !bot.computer} aria-label="Browser" disabled={!bot.canEdit || !!bot.computer} onCheckedChange={(on) => browser.mutate({ browser: on })} />
+        <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-sky" />} title="Browser" note="A real Chrome it drives, and you can take over">
+          <Switch checked={bot.browser} aria-label="Browser" disabled={!bot.canEdit} onCheckedChange={(on) => browser.mutate({ browser: on })} />
         </Row>
         <Feedback className={FAILED} error={browser.error} message="Couldn’t change browser access. Try again." />
         <CoderRows bot={bot} onChange={(selected) => coders.mutate({ coders: selected })} />

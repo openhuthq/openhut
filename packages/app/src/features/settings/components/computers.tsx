@@ -27,7 +27,6 @@ import { useCloudUrl } from '@/db/setup'
 import { open, useOpen } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
-const NAMES = new Intl.ListFormat('en-US', { type: 'conjunction' })
 const COMMAND_MS = 10 * 60_000
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 
@@ -59,7 +58,7 @@ export function ComputersSettings() {
 function ComputerRow({ icon, title, note, bots, children }: { icon: ReactNode; title: ReactNode; note: string; bots: Bot[]; children?: ReactNode }) {
   const phone = useMedia(PHONE)
   const who = <span className="flex items-center gap-2 text-caption text-mute phone:mt-1.5">
-    {bots.length > 0 && <FaceStack overlap size={24} max={4} faces={bots.map((bot) => ({ key: bot.id, name: bot.name, face: <Face bot={bot} size={24} label={bot.name} still /> }))} />}
+    {bots.length > 0 && <FaceStack size={22} max={6} faces={bots.map((bot) => ({ key: bot.id, name: bot.name, face: <Face bot={bot} size={22} label={bot.name} still /> }))} />}
     {bots.length ? `${bots.length} ${bots.length === 1 ? 'bot' : 'bots'}` : 'No bots yet'}
   </span>
   return <Row icon={icon} title={title} note={<>{note}{phone && who}</>}>{!phone && who}{children}</Row>
@@ -152,7 +151,6 @@ function BotsDialog({ computer, bots }: { computer: Computer; bots: Bot[] }) {
   const [picked, setPicked] = useState<Record<string, boolean>>({})
   const on = (bot: Bot) => picked[bot.id] ?? here(bot)
   const moving = bots.filter((bot) => on(bot) !== here(bot))
-  const losing = moving.filter((bot) => bot.browser && !bot.computer).map((bot) => bot.name)
   const save = () => move.mutate(moving.map((bot) => ({ agentId: bot.id, computerId: on(bot) ? computer.id : null })), { onSuccess: () => open() })
   return <DialogCard title={`Who runs on ${computer.name}?`} onClose={() => open()} className="w-[480px]">
     <div className="-mx-2 max-h-72 overflow-y-auto">{order.flatMap((id) => bots.filter((bot) => bot.id === id)).map((bot) => <Check key={bot.id} checked={on(bot)} disabled={move.isPending} onChange={() => setPicked({ ...picked, [bot.id]: !on(bot) })}>
@@ -161,7 +159,6 @@ function BotsDialog({ computer, bots }: { computer: Computer; bots: Bot[] }) {
       <span className="shrink-0 text-caption text-mute">{bot.computer?.name ?? home}</span>
     </Check>)}</div>
     <p className={cn('m-0 text-caption text-mute', !moving.length && 'invisible')}>{movesText({ cloud, moves: moving.map((bot) => ({ from: bot.computer, here: here(bot) })) }) || 'Nothing moves.'}</p>
-    {losing.length > 0 && <p className="m-0 text-caption text-ink">{NAMES.format(losing)} can’t use the browser here.</p>}
     <Feedback error={move.error} message={move.error?.message} />
     <div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => open()}>Not now</Button>
       <Button disabled={!moving.length || move.isPending} onClick={save}>{move.isPending ? 'Moving…' : `Move ${moving.length === 1 ? '1 bot' : `${moving.length || ''} bots`.trim()}`}</Button></div>

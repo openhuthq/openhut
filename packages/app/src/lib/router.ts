@@ -1,14 +1,9 @@
 import { useLayoutEffect, useSyncExternalStore } from 'react'
+import { movedPath } from '@openhut/common/moved-path.ts'
 import { isStale } from './build.ts'
 import { BASE, stripBase, withBase, withoutBase } from './base.ts'
 
 const MOVED = 'openhut:navigate'
-
-export const movedPath = (path: string): string => path
-  .replace(/^\/agents(?=[/?#]|$)/, '/bots')
-  .replace(/^\/(?:work|tasks)(?=[?#]|$)/, '/apps')
-  .replace(/^(\/settings|\/bots\/[^/?#]+(?:\/setup)?)\/apps(?=[/?#]|$)/, '$1/connections')
-  .replace(/([?&]open=)(?:(add-)app|apps)(?=%3A|[:&#]|$)/i, (_, open: string, add?: string) => add ? `${open}add-connection` : `${open}connections`)
 
 // history.back() lands later, so what comes after closing a window waits for it.
 let closing = false
@@ -105,7 +100,7 @@ function subscribe(listener: () => void) {
 function follow(event: MouseEvent) {
   const link = event.target instanceof Element ? event.target.closest('a') : null
   if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  const to = inAppPath({ href: link.getAttribute('href') ?? '', target: link.target, download: link.hasAttribute('download'), here: location.href, base: BASE })
+  const to = inAppPath({ href: withBase(link.getAttribute('href') ?? ''), target: link.target, download: link.hasAttribute('download'), here: location.href, base: BASE })
   if (!to) return
   event.preventDefault()
   navigate(to, opened(to) && opened(location.search) && to.split('?')[0] === withoutBase(location.pathname))

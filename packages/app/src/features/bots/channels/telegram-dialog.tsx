@@ -70,7 +70,7 @@ function People({ channel }: { channel: Channel }) {
   const remove = (id: string) => update.mutate({ channel, change: { allowed: channel.allowed.filter((each) => each !== id) } })
   return <>
     <div className="flex flex-col gap-1.5">
-      <Person name={nameOf(channel, channel.ownerAddress)} note="you · owner" />
+      <Person name={nameOf(channel, channel.ownerAddress)} note="Owner" />
       {channel.allowed.map((id) => <Person key={id} name={nameOf(channel, id)} note={<Button variant="quiet" disabled={update.isPending} onClick={() => remove(id)}>Remove</Button>} />)}
     </div>
     <Feedback error={update.error} message="Couldn’t remove this person. Check who has access and try again." />

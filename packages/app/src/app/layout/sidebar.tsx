@@ -360,7 +360,7 @@ function RowMenu({ bot, href, children }: { bot: Bot; href: string; children: Re
       <DialogHead title={bot.name} subtitle={accessOf(bot)} onClose={() => setAccess(false)} />
       <div className="px-5 pb-4 text-sm"><AccessDetails bot={bot} /></div>
     </Dialog>}
-    <ConfirmDialog open={deleting} onOpenChange={setDeleting} question={`Delete ${bot.name}?`} detail="Its chats and skills go with it." action="Delete" onConfirm={() => remove.mutate()} />
+    <ConfirmDialog open={deleting} onOpenChange={setDeleting} question={`Delete ${bot.name}?`} detail="Its chats, skills, routines and webhooks go with it." action="Delete" onConfirm={() => remove.mutate()} />
   </>
 }
 

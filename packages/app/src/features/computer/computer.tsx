@@ -11,6 +11,7 @@ import { Screen } from '@/features/computer/screen'
 import { screenStateOf, useLive, type ScreenState } from '@/features/computer/live'
 import { PHONE, TOUCH, useMedia } from '@/lib/media'
 import { useCredits } from '@/lib/cloud'
+import { useIsAdmin } from '@/db/people'
 import { CREDITS_KEY } from '@/lib/query-keys'
 import { withBase } from '@/lib/base'
 import { cn } from '@/lib/utils'
@@ -24,11 +25,15 @@ export const ACTION_WORDS: Record<string, string> = { open: 'Opened', navigate: 
 type ComputerProps = { bot: Bot; control: boolean; sheet?: boolean; onFloat?: () => void; onBrowsing: (browsing: boolean) => void; children: (parts: { screen: ReactNode; headerActions: ReactNode; status?: ReactNode; full: boolean }) => ReactNode }
 
 export function ComputerView(props: ComputerProps) {
-  const out = useCredits().data?.left === 0
-  if (out) return props.children({ headerActions: null, full: false, screen: <section role="alert" className="m-auto flex w-full max-w-md flex-col items-center gap-3 overflow-auto rounded-xl bg-card p-5 text-ink">
+  const credits = useCredits().data
+  const admin = useIsAdmin()
+  const none = credits?.granted === 0
+  if (!props.bot.computer && credits?.left === 0) return props.children({ headerActions: null, full: false, screen: <section role="alert" className="m-auto flex w-full max-w-md flex-col items-center gap-3 overflow-auto rounded-xl bg-card p-5 text-ink">
     <I icon={ComputerRemoveIcon} size={32} className="text-mute" />
-    <strong className="text-base font-medium text-ink">Out of credits</strong>
-    <a href={withBase('/settings/billing')} className="text-sm font-medium text-ink underline underline-offset-2">View billing</a>
+    <strong className="text-base font-medium text-ink">{none ? 'No computer yet' : 'Out of credits'}</strong>
+    {none && !admin
+      ? <span className="text-sm text-mute">Ask an admin to connect a computer.</span>
+      : <a href={withBase(none ? '/settings/computers' : '/settings/billing')} className="text-sm font-medium text-ink underline underline-offset-2">{none ? 'Connect a computer' : 'View billing'}</a>}
   </section> })
   return <ConnectedComputer {...props} />
 }

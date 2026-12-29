@@ -31,7 +31,7 @@ export function ComputerEmpty({ bot }: { bot: Bot }) {
       <strong className="text-base font-medium text-ink">Browser is turned off</strong>
       <p className="m-0 text-sm text-mute">{bot.canEdit ? `Turn on Browser so ${bot.name} can open web pages and you can watch or take over here.` : `Ask an editor to turn on Browser for ${bot.name}.`}</p>
     </div>
-    {bot.canEdit && !bot.computer && <Button size="sm" variant="secondary" disabled={update.isPending} onClick={() => update.mutate({ browser: true })}>{update.isPending ? 'Turning on…' : 'Turn on Browser'}</Button>}
+    {bot.canEdit && <Button size="sm" variant="secondary" disabled={update.isPending} onClick={() => update.mutate({ browser: true })}>{update.isPending ? 'Turning on…' : 'Turn on Browser'}</Button>}
     <Feedback error={update.error} message="Couldn’t turn on Browser. Try again." />
   </section>
 }

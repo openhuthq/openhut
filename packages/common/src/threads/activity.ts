@@ -92,7 +92,8 @@ const workOf = (message?: Said) => (message?.metadata ?? {}) as { mainWork?: unk
 export function lateTask<T extends { id: string; root?: string | null }>({ said, at, tasks }: { said: Said[]; at: number; tasks?: T[] }): T | undefined {
   const { mainWork, taskId } = workOf(said[at])
   const task = mainWork ? tasks?.find((each) => each.id === taskId) : undefined
-  if (!task) return undefined
+  const above = workOf(said[at - 1])
+  if (!task || (above.mainWork && above.taskId === taskId)) return undefined
   const root = said.findIndex((each) => each.id === task.root)
   const mixed = said.slice(root + 1, at).some((each) => each.role === 'user' || (workOf(each).mainWork && workOf(each).taskId !== taskId))
   return root < 0 || mixed ? task : undefined

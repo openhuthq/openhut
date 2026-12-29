@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { movedPath, inAppPath, navigate } from '../../src/lib/router.ts'
+import { movedPath } from '@openhut/common/moved-path.ts'
+import { inAppPath, navigate } from '../../src/lib/router.ts'
 
 const link = (href: string, here: string, more: { target?: string; download?: boolean } = {}) => inAppPath({ href, target: more.target ?? '', download: more.download ?? false, here })
 

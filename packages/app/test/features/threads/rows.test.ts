@@ -123,6 +123,7 @@ test('an answer names its job only when other messages came in between, or its q
   assert.equal(late([question, answer('th_2'), answer('th_1')]), 'th_1')
   assert.equal(late([question, answer('th_2')]), 'th_2')
   assert.equal(late([question, other, started]), undefined)
+  assert.equal(late([question, started, other, answer('th_1'), answer('th_1')]), undefined, 'the reply right above already names it')
 })
 
 test('Details sits under the question while the work runs, and under its answer once there is one', () => {

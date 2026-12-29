@@ -125,7 +125,7 @@ export const computers = {
 
 export function serverUrl(): string {
   const address = config.cloud ?? settings.address()
-  if (!address) throw new HttpError(409, 'Give OpenHut an HTTPS address first, in Settings › General. Your computer connects to it there.', { param: 'address' })
+  if (!address) throw new HttpError(409, 'Give OpenHut an HTTPS address first, in Settings › Admin. Your computer connects to it there.', { param: 'address' })
   return address
 }
 
