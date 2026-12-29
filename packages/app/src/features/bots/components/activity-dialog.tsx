@@ -36,9 +36,10 @@ export function ActivityList({ bot }: { bot: Bot }) {
     <Rows>{events.data?.map((event) => {
       const connection = connections.find((each) => each.id === event.connectionId)
       const outcome = outcomeOf(event)
+      const app = connection?.name ?? (event.tool.startsWith('github ') ? 'GitHub' : undefined)
       const tool = connection ? event.tool.replace(`${connection.kind}_`, '') : event.tool
       return <Row key={event.id} icon={<StatusMark mark={outcome.mark} size={20} label="" />} title={<span title={`${event.tool}: ${event.reason}`}>{sentenceOf({ outcome: event.outcome, tool })}</span>}
-        note={connection ? `${connection.name} · ${outcome.word}` : outcome.word}>
+        note={app ? `${app} · ${outcome.word}` : outcome.word}>
         <span className="text-caption text-mute">{ago(event.at)} ago</span>
       </Row>
     })}</Rows>

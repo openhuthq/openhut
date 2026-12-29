@@ -132,10 +132,10 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
   const wanted = stopping ? 'Stopping…' : given ?? runStep
   const step = live ? wanted : undefined
   const stop = onStop && !stopping ? () => { setStopping(true); void Promise.resolve(onStop()).finally(() => setTimeout(() => setStopping(false), 2000)) } : undefined
-  const { failed = false, stoppedBy } = metaOf(message)
+  const { failed = false, stoppedBy, carriesOn } = metaOf(message)
   const written = failed ? { ...message, parts: message.parts.slice(0, message.parts.map((part) => part.type).lastIndexOf(STEP) + 1) } : message
   const stored = workOf(message)
-  const work = stored && withoutCards(live ? stored : endedWork(stored))
+  const work = stored && withoutCards(live ? stored : endedWork({ work: stored, carriesOn }))
   const asides = !live && work?.calls.length ? asidesOf(message) : new Set<number>()
   const kept = { ...written, parts: written.parts.map((part, at) => part.type === 'text' && asides.has(at) ? { ...part, text: '' } : part) }
   const blocks = failure ? [] : blocksOf(kept)
@@ -228,7 +228,7 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
   </div>
 }
 
-const metaOf = (message: BotMessage) => (message.metadata ?? {}) as { failed?: boolean; stopped?: boolean; stoppedBy?: unknown }
+const metaOf = (message: BotMessage) => (message.metadata ?? {}) as { failed?: boolean; stopped?: boolean; stoppedBy?: unknown; carriesOn?: boolean }
 
 export const isEmpty = (message: BotMessage): boolean => message.parts.every((part) => part.type === 'step-start')
 

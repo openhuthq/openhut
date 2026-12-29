@@ -376,6 +376,7 @@ test('kill points: a crash anywhere heals on the next sweep, with nothing lost a
     assert.equal((await replyRows(id)).filter(([, text]) => text.startsWith('Stopped')).length, 0, 'no Stopped note')
     const said = await threadService.messages(id)
     assert.ok(said.some((each) => (each.message.metadata as { resumed?: boolean } | undefined)?.resumed), 'a silent continue wake is saved')
+    assert.equal((said.find((each) => each.message.id === 'msg_turnk3xx')?.message.metadata as { carriesOn?: boolean } | undefined)?.carriesOn, true, 'the cut reply says another follows')
     assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndchief'], 'the bot runs again at once')
   })
 

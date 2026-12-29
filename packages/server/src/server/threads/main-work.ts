@@ -60,16 +60,21 @@ export const mainTurns = {
     return typeof meta(entry).mainWork === 'string'
   },
 
+  // Main has nothing to report until the command or worker it started for this work is done.
+  async goesOn({ botId, work, history }: { botId: string; work: string; history: Entry[] }) {
+    return mainTurns.open(history, botId).some(e => meta(e).state === 'running' && meta(e).mainWork === work) || (await workersOf(botId)).has(work)
+  },
+
   fallback(waiting: Entry[], { failed, approval }: { failed: boolean; approval: boolean }) {
     if (approval) return 'I need your answer before I can continue.'
     if (failed) return 'I could not finish reviewing this work. Check the error before retrying.'
     const states = waiting.map(e => meta(e).state)
     if (states.every((s) => s === 'routine' || s === 'webhook')) return
-    if (states.includes('progress')) return 'A tracked pull request changed. I could not verify the outcome.'
-    if (states.includes('followup')) return 'I could not verify the result of the follow-up.'
-    if (states.includes('decision')) return 'Your decision was recorded. I could not verify what happened next.'
-    const status = states.includes('failed') ? 'A worker failed.' : states.includes('paused') ? 'A worker paused.' : 'Background work finished.'
-    return status + ' I could not verify the outcome. Ask me to review it before continuing.'
+    if (states.includes('progress')) return 'A tracked pull request changed. Ask me what changed.'
+    if (states.includes('followup')) return 'The follow-up is done. Ask me how it went.'
+    if (states.includes('decision')) return 'I have your answer. Ask me what happened next.'
+    const status = states.includes('failed') ? 'Some background work failed.' : states.includes('paused') ? 'Some background work paused.' : 'The background work is done.'
+    return status + ' Ask me how it went.'
   },
 
   open<T extends Entry>(history: T[], botId: string): T[] {
@@ -109,12 +114,16 @@ function outcome(at: string, reply?: Message): Run {
   return { at, status, answeredAt: time(reply.id), text: silent ? null : replyText(reply.message.parts).slice(0, 2000) }
 }
 
+async function workersOf(botId: string) {
+  const running = await db.selectFrom('delegation as d').innerJoin('thread as t', 't.id', 'd.parent_id')
+    .select(['t.id', 't.key']).where('d.lead_id', '=', botId).where('t.agent_id', '=', botId).where('d.status', '=', 'working').execute()
+  return new Set(running.map(row => mainTurns.workOf(row.key) ?? row.id))
+}
+
 // Main can be settled between runs. Read by occurrence across active and saved
 // chats, and keep receipts from pre-Main schedules in their original threads.
 async function routineRuns({ id, agent_id: botId }: { id: string; agent_id: string }): Promise<Run[]> {
-  const running = await db.selectFrom('delegation as d').innerJoin('thread as t', 't.id', 'd.parent_id')
-    .select('t.key').where('d.lead_id', '=', botId).where('t.agent_id', '=', botId).where('d.status', '=', 'working').execute()
-  const busy = new Set(running.map(row => mainTurns.workOf(row.key)))
+  const busy = await workersOf(botId)
   const requests = await db.selectFrom('ask').select('wake_id').where('agent_id', '=', botId).where('wake_id', 'is not', null)
     .where(eb => eb.or([eb('status', '=', 'open'), eb.and([eb('told', '=', false), eb('status', 'in', ['done', 'declined', 'expired'])])])).execute()
   const approvals = new Set(requests.map(row => row.wake_id))

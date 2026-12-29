@@ -39,9 +39,13 @@ test('a Codex stream reads as its session, plan, status and notes, a command onc
     { type: 'item.started', item: { type: 'todo_list', items: [{ text: 'Find it', completed: true }, { text: 'Fix it', completed: false }] } },
     { type: 'item.started', item: { id: 'i1', type: 'command_execution', command: 'bash -lc ls' } },
     { type: 'item.completed', item: { id: 'i1', type: 'command_execution', command: 'bash -lc ls', aggregated_output: 'a\nb', exit_code: 2 } },
+    { type: 'error', message: 'Reconnecting... 1/5 (stream disconnected before completion)' },
     { type: 'item.completed', item: { id: 'i2', type: 'agent_message', text: 'Done.' } },
     { type: 'turn.completed' },
   ))
+  assert.deepEqual(read.notes.filter((note) => note.type === 'error'), [], 'a retry is not a failure')
+  assert.equal(codex.read(lines({ type: 'turn.started' }, { type: 'error', message: 'Reconnecting... 2/5' })).status, 'working')
+  assert.equal(codex.read(lines({ type: 'turn.failed', error: { message: 'stream disconnected' } })).status, 'failed')
   assert.equal(read.session, 't1')
   assert.equal(read.status, 'done')
   assert.deepEqual(read.plan, [{ text: 'Find it', done: true }, { text: 'Fix it', done: false }])

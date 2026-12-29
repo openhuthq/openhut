@@ -21,6 +21,8 @@ function callOf(item: Json): Call | undefined {
 }
 
 function event(read: Read, event: Json): void {
+  // Codex reports each retry as an error and then carries on. A lost connection ends with turn.failed.
+  if (event.type === 'error' && String(event.message).startsWith('Reconnecting')) return
   if (event.type === 'thread.started' && typeof event.thread_id === 'string') read.session = event.thread_id
   if (event.type === 'turn.started') read.status = 'working'
   if (event.type === 'turn.completed') read.status = 'done'

@@ -8,6 +8,7 @@ import type { Routine } from '@openhut/common/routines/routine.ts'
 import { clockOf, scheduleOf } from '@openhut/common/routines/schedule.ts'
 import { Button } from '@/components/ui/button'
 import { SettingsSkeleton } from '@/components/rows'
+import { Md } from '@/components/markdown'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
 import { ConfirmButton } from '@/components/confirm-button'
 import { RoutineRows } from '@/components/bot-rows'
@@ -151,10 +152,10 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
       </div>
       {routine.last && <div className="ml-10 grid gap-1">
         <span className="text-xs text-mute">Last time · {dayOf({ at: new Date(routine.last.at), now })}, {clockOf(new Date(routine.last.at))}</span>
-        <p className="m-0 flex max-w-[60ch] gap-1.5 text-sm whitespace-pre-wrap text-ink">
+        <div className="flex max-w-[60ch] gap-1.5">
           {routine.last.status === 'failed' && <I icon={CancelCircleIcon} size={15} className="mt-[3px] shrink-0 text-fail" />}
-          {saidOf(routine.last)}
-        </p>
+          <Md text={saidOf(routine.last)} compact className="min-w-0 text-sm wrap-anywhere" />
+        </div>
       </div>}
     </div>
     <Feedback error={run.error} message="Couldn’t confirm the run. Check the last run before trying again." />

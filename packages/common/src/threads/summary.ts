@@ -6,8 +6,10 @@ const SHOWN = new Set<ToolCall['status']>(['done', 'running'])
 // The bot's own words are the same before and after. A raw shell command isn't: "Run git log", "Ran git log".
 export function plainStep(call: ToolCall): ToolCall {
   const command = (call.tool === 'terminal' || call.tool === 'Bash') && call.label !== call.past
-  return command ? { ...call, label: 'Run a command', past: 'Ran a command' } : call
+  return command ? { ...call, label: 'Run a command', past: 'Ran a command' } : { ...call, label: plain(call.label), past: plain(call.past) }
 }
+
+const plain = (text: string) => text.replace(/([^.])\.$/, '$1')
 
 export function summaryOf(work: Work, room = Infinity): string {
   const groups = new Map<string, ToolCall[]>()
@@ -17,7 +19,7 @@ export function summaryOf(work: Work, room = Infinity): string {
   const ordered = [...groups.values()].sort((a, b) => rank(a) - rank(b))
   if (!ordered.length) return work.calls[0] ? `Tried to ${lower(work.calls[0].label)}` : ''
   const clauses = ordered.slice(0, 2).map((group, index) => {
-    const past = group[0].past.replace(/([^.])\.$/, '$1')
+    const past = plain(group[0].past)
     const clause = group.length > 1 ? `${past} ${times(group.length)}` : past
     return index ? lower(clause) : clause
   })

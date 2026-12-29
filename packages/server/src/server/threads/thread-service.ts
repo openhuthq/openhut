@@ -816,7 +816,7 @@ export const threadService = {
     const note = `OpenHut restarted before ${name} finished. Ask again.${tools.length ? ` It had already run: ${tools.join(', ')}.` : ''}`
     const parts = resume ? message.parts : [...message.parts, { type: 'text', text: note }]
     const context = receipt && contextOf(thread, waiting)
-    const stored = z.safeParse(ChatMessage, { id: receipt ? nextId() : id, role: 'assistant', parts, metadata: { ...receipt, ...context && { failed: true, taskId: context.taskId, privateDraft: context.privateTask }, ...me !== lead && { agentId: me }, ...last && { answered: last.id }, ...answersOf({ waiting, receipt }), ...chat.row && chat.row.channel !== 'web' && { delivery: 'pending' } } }).data
+    const stored = z.safeParse(ChatMessage, { id: receipt ? nextId() : id, role: 'assistant', parts, metadata: { ...receipt, ...context && { failed: true, taskId: context.taskId, privateDraft: context.privateTask }, ...me !== lead && { agentId: me }, ...last && { answered: last.id }, ...resume && { carriesOn: true }, ...answersOf({ waiting, receipt }), ...chat.row && chat.row.channel !== 'web' && { delivery: 'pending' } } }).data
     if (stored) await write({ chat, message: stored })
     if (!resume) await threadService.tellMain(thread)
     if (!stored || !resume) return
@@ -1002,13 +1002,15 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     text = words
     const empty = !answer.parts.some((part) => part.type !== 'step-start')
     const approval = answer.parts.some(part => part.type === 'data-asks')
-    const fallback = receipt && (!words.trim() || SILENT.test(words))
-      ? mainTurns.fallback(waiting, { failed, approval }) : undefined
+    const quiet = receipt && (!words.trim() || SILENT.test(words))
+    const goesOn = receipt && quiet && !failed && !aborted && !approval
+      && (answer.parts.some((part) => part.type === 'data-runs') || await mainTurns.goesOn({ botId: bot.id, work: receipt.mainWork, history: said }))
+    const fallback = quiet && !goesOn ? mainTurns.fallback(waiting, { failed, approval }) : undefined
     if (fallback) {
       text = fallback
       answer.parts = [...answer.parts.filter(part => part.type !== 'text'), { type: 'text', text }]
     }
-    const silent = !fallback && ((empty && !aborted) || SILENT.test(text))
+    const silent = !fallback && (!!goesOn || (empty && !aborted) || SILENT.test(text))
     const hops = Math.max(0, ...waiting.map((each) => hopsOf(each.message))) + 1
     const by = byOf(waiting)
     const personId = personOf(waiting)

@@ -18,7 +18,7 @@ import { CardFoot, CardHead, ChatCard } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
 import { useBotTools, useConnections, useSetToolPermission } from '@/db/connections'
 import { connectionBrand } from '@/config/catalog'
-import { durationOf, hintOf, inputShown, kindOf, plainStep, splitLive, stackOf, workSummary, type StepKind } from '@/features/threads/steps'
+import { durationOf, hintOf, inputShown, kindOf, plainStep, splitLive, toolsOf, workSummary, type StepKind } from '@/features/threads/steps'
 
 export const PauseFollow = createContext<(() => void) | undefined>(undefined)
 
@@ -76,10 +76,8 @@ const STEP_FOCUS = 'focus-visible:bg-hover'
 const STEP_LINE = '-ml-1 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent py-[3px] pr-2 pl-1 text-left text-inherit hover:bg-tint phone:min-h-11 pointer-coarse:min-h-11'
 
 function Stack({ live, calls, max, className }: { live: boolean; calls: ToolCall[]; max: number; className: string }) {
-  const { hidden, squares } = stackOf(calls, max)
   return <span aria-hidden className={cn('flex shrink-0 items-center pl-0.5', className)}>
-    {hidden > 0 && <span className={cn(SQUARE, 'mr-1 -ml-0.5 px-1 text-xs font-semibold text-mute bg-[color-mix(in_oklab,var(--ink)_8%,var(--canvas))]')}>+{hidden}</span>}
-    {squares.map((square) => <Square key={square.key} call={square.call} count={square.count} className={cn('-ml-0.5', live && 'animate-pop')} />)}
+    {toolsOf(calls).slice(-max).map((call) => <Square key={call.connectionId ?? kindOf(call.tool)} call={call} className={cn('-ml-0.5', live && 'animate-pop')} />)}
   </span>
 }
 
@@ -97,12 +95,11 @@ const TONES: Record<StepKind | 'fail', string> = {
   fail: 'text-fail bg-canvas',
 }
 
-function Square({ call, count = 1, className }: { call: ToolCall; count?: number; className?: string }) {
+function Square({ call, className }: { call: ToolCall; className?: string }) {
   const connection = useConnections().data?.find((each) => each.id === call.connectionId)
   const tone = call.status === 'failed' || call.status === 'blocked' ? 'fail' : kindOf(call.tool)
-  return <span className={cn(SQUARE, TONES[tone], count > 1 && 'px-1.5', className)}>
+  return <span className={cn(SQUARE, TONES[tone], className)}>
     {connection ? <Glyph name={connectionBrand(connection)} size={13} /> : STEP_ICONS[kindOf(call.tool)]}
-    {count > 1 && <b className="text-xs font-semibold text-mute tabular-nums">{count}</b>}
   </span>
 }
 

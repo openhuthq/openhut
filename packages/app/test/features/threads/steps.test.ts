@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { workSummary, liveActivity, attachCalls, CUT_OFF, endedWork, durationOf, hintOf, inputShown, plainStep, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, headingOf, stackOf, runsOf } from '../../../src/features/threads/steps.ts'
+import { workSummary, liveActivity, attachCalls, CUT_OFF, endedWork, durationOf, hintOf, inputShown, plainStep, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, headingOf, toolsOf } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -127,28 +127,23 @@ test('the status line shows the latest thinking step, without Markdown marks', (
   assert.equal(headingOf('  \n'), undefined)
 })
 
-test('stacks tool calls: finished repeats share a square, older squares fold into a count', () => {
-  const call = (id: string, tool: string, status: ToolCall['status'] = 'done'): ToolCall => ({ id, tool, app: null, kind: 'read', label: tool, past: tool, ms: 0, status })
-  const searches = ['a', 'b', 'c'].map((id) => call(id, 'web_search'))
-  const merged = stackOf([...searches, call('d', 'read_file'), call('e', 'web_search', 'running')])
-  assert.deepEqual(merged.squares.map(({ key, count }) => [key, count]), [['a', 3], ['d', 1], ['e', 1]])
-  assert.equal(merged.hidden, 0)
-  const many = stackOf(['1', '2', '3', '4', '5', '6', '7'].map((id) => call(id, `tool_${id}`)))
-  assert.deepEqual(many.squares.map((square) => square.key), ['3', '4', '5', '6', '7'])
-  assert.equal(many.hidden, 2)
-  assert.deepEqual(stackOf([call('x', 'terminal', 'failed'), call('y', 'terminal', 'failed')]).squares.length, 2)
-  assert.deepEqual(runsOf([...searches, call('d', 'read_file'), call('f', 'web_search')]).map((run) => run.map((each) => each.id).join('')), ['abc', 'd', 'f'])
+test('a line of steps shows each app or kind of work once, as its last step ended', () => {
+  const call = (id: string, tool: string, more: Partial<ToolCall> = {}): ToolCall => ({ id, tool, app: null, kind: 'read', label: tool, past: tool, ms: 0, status: 'done', ...more })
+  const github = { connectionId: 'cn_github' }
+  const calls = [call('a', 'web_search'), call('b', 'terminal', { status: 'failed' }), call('c', 'github_read', github), call('d', 'terminal'), call('e', 'github_merge', github), call('f', 'web_search')]
+  assert.deepEqual(toolsOf(calls).map(({ id }) => id), ['f', 'd', 'e'])
 })
 
 test('a finished reply whose step was still running shows that step as failed and says it stopped before it finished', () => {
   const done: ToolCall = { id: 'a', tool: 'write_file', app: null, kind: 'other', label: 'Write a file', past: 'Wrote a file', ms: 1, status: 'done' }
   const cut: ToolCall = { ...done, id: 'b', tool: 'terminal', label: 'Run a command', past: 'Ran a command', status: 'running' }
-  const ended = endedWork({ ms: 9, calls: [done, cut] })
+  const ended = endedWork({ work: { ms: 9, calls: [done, cut] } })
   assert.deepEqual(ended.calls.map((call) => call.status), ['done', 'failed'])
   assert.equal(ended.error, CUT_OFF)
-  assert.equal(endedWork({ ms: 9, calls: [done, cut], error: 'Stopped.' }).error, 'Stopped.')
+  assert.equal(endedWork({ work: { ms: 9, calls: [done, cut], error: 'Stopped.' } }).error, 'Stopped.')
   const whole = { ms: 1, calls: [done] }
-  assert.equal(endedWork(whole), whole)
+  assert.equal(endedWork({ work: whole }), whole)
+  assert.deepEqual(endedWork({ work: { ms: 9, calls: [done, cut] }, carriesOn: true }), { ms: 9, calls: [done, { ...cut, status: 'done' }] }, 'after a restart the next reply carries on, so nothing failed')
 })
 
 test('only the same running step and actor share one activity line', () => {
@@ -182,7 +177,8 @@ test('a one-step line says a command ran in plain words, and keeps the bot\'s ow
   const raw = call('git log --oneline | head -5', { tool: 'terminal', label: 'Run git log' })
   assert.equal(workSummary({ calls: [raw], ms: 0 }).label, 'Ran a command')
   const said = call('Checking the last five changes', { tool: 'terminal', label: 'Checking the last five changes' })
-  assert.equal(plainStep(said), said)
+  assert.deepEqual(plainStep(said), said)
+  assert.equal(plainStep(call('Queried Postgres.')).past, 'Queried Postgres', 'the time follows it, so no full stop')
   const read = call('Queried Postgres')
-  assert.equal(plainStep(read), read)
+  assert.deepEqual(plainStep(read), read)
 })

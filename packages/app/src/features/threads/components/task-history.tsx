@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useBots } from '@/db/bots'
 import { usePersonName } from '@/db/people'
 import { useThread, type ThreadWithMessages } from '@/db/threads'
+import { shownTitle } from '@/features/threads/thread-row'
 import { Feedback } from '@/components/feedback'
 import { request, RequestError } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
@@ -43,7 +44,7 @@ export function TaskHistory({ bot, thread, doing, children }: { bot: Bot; thread
   const planned = !!progress?.steps.length && (doing === 'Working' || progress.steps.some((step) => step.text === doing))
   const told = !line?.reason && !runs.length && (thread.status === 'stopped' || thread.status === 'failed')
   return <>
-    {prompt && <div className="text-sm text-body wrap-anywhere"><Md text={withMentions({ text: prompt, bots, mentions: z.safeParse(Addressed, asked.metadata).data?.mentions })} className="said" extensions={USER_EXTENSIONS} components={USER_PARTS} /></div>}
+    {prompt && prompt !== shownTitle(thread.title) && <div className="text-sm text-body wrap-anywhere"><Md text={withMentions({ text: prompt, bots, mentions: z.safeParse(Addressed, asked.metadata).data?.mentions })} className="said" extensions={USER_EXTENSIONS} components={USER_PARTS} /></div>}
     <PlanCard main thread={now} />
     {children}
     {page.isError && <LoadError of={page} />}

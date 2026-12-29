@@ -153,7 +153,7 @@ test('Main processes persisted inputs on ' + store.kind, { timeout: 40000 }, asy
   const [, ...both] = await expectReplies(3)
   const [question, report] = both.sort((a, b) => Number(!!work(a)) - Number(!!work(b)))
   assert.equal(question.parts[0].text, 'Other request.')
-  assert.match(String(report.parts[0].text), /worker paused/)
+  assert.match(String(report.parts[0].text), /background work paused/)
   assert.ok(work(initial))
   assert.equal(work(report), work(initial))
   assert.equal(work(question), undefined)
@@ -245,4 +245,24 @@ test('a message is answered while a review of background work still runs, and th
   assert.deepEqual(await said(), ['Hello', 'Hello back.', 'The backup is done.'])
   assert.equal(new Set(sessions).size, 2, 'the two never write in one conversation at once')
   assert.equal(sessions[1], id)
+})
+
+test('a quiet review says nothing while the next command for the same work still runs', { timeout: 20000 }, async (t) => {
+  const id = 'ag_quietbot'
+  await db.insertInto('agent').values({ id, name: 'Quiet', owner_id: actor.id, instructions: '# Quiet', model: 'sonnet', net: 27, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  await startDurable()
+  t.after(() => stopDurable())
+  const loop = fakeLoop(async () => '[SILENT]')
+  t.after(() => loop.mock.restore())
+  const at = new Date()
+  const quiet = async () => (await db.selectFrom('message').select('body').where('thread_id', '=', id).orderBy('id').execute())
+    .map((row) => JSON.parse(row.body)).filter((message) => message.role === 'assistant').map((message) => message.parts.map((part: { text?: string }) => part.text).join(''))
+  const until = async (count: number) => { for (let n = 0; n < 200 && (await quiet()).length < count; n++) await pause(20) }
+  for (const jobId of ['job_first', 'job_second']) await main.receive({ kind: 'start', botId: id, jobId, at, description: 'Check', workId: 'wrk_1' })
+  await main.receive({ kind: 'job', botId: id, jobId: 'job_first', at, summary: 'First done' })
+  await until(1)
+  assert.deepEqual(await quiet(), [''])
+  await main.receive({ kind: 'job', botId: id, jobId: 'job_second', at, summary: 'Second done' })
+  await until(2)
+  assert.deepEqual(await quiet(), ['', 'The background work is done. Ask me how it went.'])
 })

@@ -92,7 +92,7 @@ test('a failed model call says why and what to do next', () => {
   for (const down of ['The upstream sent nothing for 60 seconds.', '502 {"error":{"message":"The upstream didn\'t answer (ECONNRESET)."}}', 'Connection error.']) assert.match(said(down), /^Claude isn't answering right now\. Try again/)
   assert.match(said('402 {"error":{"message":"Insufficient credits"}}', 'openrouter:x/y'), /^OpenRouter is out of credits\. Add some there/)
   assert.equal(said('400 {"error":{"message":"No model \\"x\\". Pick another."}}'), 'Rawi\'s model failed: No model "x".')
-  assert.equal(said(), 'Rawi\'s model failed: The bot couldn\'t answer: model_error.')
+  assert.equal(said(), 'Claude stopped before it answered. Ask again, or pick another model in Rawi\'s settings.')
 })
 
 test('a used-up plan says when it is back, in the team\'s time', (t) => {

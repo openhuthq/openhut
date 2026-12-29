@@ -50,6 +50,7 @@ export function setTheme(theme: Theme) {
 export function followTheme() {
   apply()
   matchMedia(DARK).addEventListener('change', apply)
+  addEventListener('storage', apply)
 }
 
 function subscribe(onChange: () => void) {

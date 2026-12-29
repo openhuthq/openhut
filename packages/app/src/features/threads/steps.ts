@@ -99,20 +99,11 @@ export function workSummary(work: Work, now?: ToolCall) {
   return { title, count, duration, trouble, label }
 }
 
-type Square = { key: string; call: ToolCall; count: number }
-
-export function runsOf(calls: ToolCall[]): ToolCall[][] {
-  return calls.reduce<ToolCall[][]>((runs, call) => {
-    const last = runs.at(-1)?.at(-1)
-    if (last && last.status === 'done' && call.status === 'done' && last.tool === call.tool && last.past === call.past) runs.at(-1)?.push(call)
-    else runs.push([call])
-    return runs
-  }, [])
-}
-
-export function stackOf(calls: ToolCall[], max = 5): { hidden: number; squares: Square[] } {
-  const squares = runsOf(calls).map((run) => ({ key: run[0].id, call: run[run.length - 1], count: run.length }))
-  return { hidden: squares.slice(0, -max).reduce((sum, square) => sum + square.count, 0), squares: squares.slice(-max) }
+// One icon for each app or kind of work, however often it was used.
+export function toolsOf(calls: ToolCall[]): ToolCall[] {
+  const tools = new Map<string, ToolCall>()
+  for (const call of calls) tools.set(call.connectionId ?? kindOf(call.tool), call)
+  return [...tools.values()]
 }
 
 export function withoutCards(work: Work): Work | undefined {
@@ -122,9 +113,10 @@ export function withoutCards(work: Work): Work | undefined {
 
 export const CUT_OFF = 'This reply stopped before it finished. Ask again.'
 
-export function endedWork(work: Work): Work {
+export function endedWork({ work, carriesOn }: { work: Work; carriesOn?: boolean }): Work {
   if (!work.calls.some((call) => call.status === 'running')) return work
-  return { ...work, error: work.error ?? CUT_OFF, calls: work.calls.map((call) => call.status === 'running' ? { ...call, status: 'failed' as const } : call) }
+  const calls = work.calls.map((call) => call.status === 'running' ? { ...call, status: carriesOn ? 'done' as const : 'failed' as const } : call)
+  return carriesOn ? { ...work, calls } : { ...work, calls, error: work.error ?? CUT_OFF }
 }
 
 export function legacyWork({ events, calls }: { events: ToolProgress[]; calls: ChatCall[] }): Work | undefined {
