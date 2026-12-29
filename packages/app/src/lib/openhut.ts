@@ -3,8 +3,9 @@ import { Bot, Grant } from '@openhut/common/bots/bot.ts'
 import { Me } from '@openhut/common/team/team.ts'
 import { toast as sonner } from 'sonner'
 import { isStale, noteBuild, STALE_MESSAGE } from '@/lib/build'
-import { withBase } from '@/lib/base'
+import { BASE, withBase } from '@/lib/base'
 import { cloudInit } from '@/lib/cloud-init'
+import { onOwnConnection } from '@/lib/own-connection'
 import { throughWake } from '@/lib/waking'
 
 type Where = { computer?: string; of?: string }
@@ -40,7 +41,8 @@ export async function requestBlob({ path, signal, headers }: Where & { path: str
 
 export const openhut = {
   fetch: async ({ path, init }: { path: string; init?: RequestInit }): Promise<Response> => {
-    const response = await throughWake({ send: () => fetch(withBase(path), init).catch(unreachable), signal: init?.signal })
+    const send = (to: string, how?: RequestInit) => throughWake({ send: () => fetch(withBase(to), how).catch(unreachable), signal: how?.signal })
+    const response = await send(path, BASE && init ? await onOwnConnection({ path, init, send }) : init)
     if (noteBuild(response.headers.get('x-openhut-build'))) sonner('OpenHut updated', { description: 'Save your drafts, then reload for the new version.', id: 'openhut-updated', duration: Infinity, dismissible: false, action: { label: 'Reload', onClick: () => location.reload() } })
     return response
   },

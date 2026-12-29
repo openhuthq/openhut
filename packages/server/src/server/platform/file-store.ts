@@ -39,11 +39,13 @@ export function dbStore(db: Kysely<Database>): FileStore {
 
 export type S3 = { endpoint: string; bucket: string; accessKeyId: string; secretAccessKey: string; region?: string }
 
+const S3_MS = 60_000
+
 export function s3Store(s3: S3): FileStore {
   const send = async (method: string, key: string, body?: Buffer): Promise<Response> => {
     const url = new URL(`${s3.endpoint.replace(/\/$/, '')}/${s3.bucket}/${checked(key).split('/').map(encodeURIComponent).join('/')}`)
     const headers = sign({ s3, method, url, payload: body ?? Buffer.alloc(0), headers: {}, now: new Date() })
-    const res = await fetch(url, { method, headers, body: body ? new Uint8Array(body) : undefined })
+    const res = await fetch(url, { method, headers, body: body ? new Uint8Array(body) : undefined, signal: AbortSignal.timeout(S3_MS) })
     if (!res.ok && res.status !== 404) throw new HttpError(502, `The file store answered ${res.status} to ${method} ${key}: ${(await res.text()).slice(0, 200)}`)
     return res
   }

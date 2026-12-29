@@ -1,10 +1,11 @@
 import * as z from 'zod/mini'
+import { CreatePass } from '@openhut/common/team/pass.ts'
 import { PASSWORD_MIN, CreateInvite, CreatePasswordReset, CreatePerson, FinishPasswordReset, UpdateMe, UpdatePerson, UpdateInstallSettings } from '@openhut/common/team/team.ts'
 import { clearLimits } from '../platform/rate-limit.ts'
 import { checkAddress, clearAddress, publicAddress, saveAddress } from '../platform/address.ts'
 import { deleted, IdParams, listOf } from '../platform/responses.ts'
 import { defineController, RateLimits, securityAccess } from '../platform/security-access.ts'
-import { endSession, isAdmin, sessionAccount, setSessionCookie } from './identity.ts'
+import { endSession, isAdmin, passFor, sessionAccount, setSessionCookie } from './identity.ts'
 import { routineService } from '../../plugins/inbox/routines.ts'
 import { installSettingsService } from './install-settings-service.ts'
 import { teamService } from './team-service.ts'
@@ -63,6 +64,10 @@ export const sessionController = defineController(async (app) => {
   })
 })
 
+export const passController = defineController(async (app) => {
+  app.post('/', CreatePassRequest, async (req) => ({ object: 'pass', pass: await passFor({ actor: req.actor, path: req.body.path }) }))
+})
+
 export const inviteController = defineController(async (app) => {
   app.post('/', CreateInviteRequest, async (req) => teamService.createInvite({ actor: req.actor, role: req.body.role, email: req.body.email }))
 
@@ -98,6 +103,7 @@ const TokenParams = z.object({ token: z.string().check(z.maxLength(200)) })
 const CreatePersonRequest = { config: { security: securityAccess.public(RateLimits.authJoin) }, schema: { body: CreatePerson } }
 const UpdateMeRequest = { config: { security: securityAccess.member() }, schema: { body: UpdateMe } }
 const UpdatePersonRequest = { config: { security: securityAccess.admin() }, schema: { params: IdParams, body: UpdatePerson } }
+const CreatePassRequest = { config: { security: securityAccess.member(RateLimits.passCreate) }, schema: { body: CreatePass } }
 const CreateInviteRequest = { config: { security: securityAccess.admin() }, schema: { body: CreateInvite } }
 const CreateResetRequest = { config: { security: securityAccess.public(RateLimits.authResetRequest) }, schema: { body: CreatePasswordReset } }
 const FinishResetRequest = { config: { security: securityAccess.public(RateLimits.authResetFinish) }, schema: { body: FinishPasswordReset } }

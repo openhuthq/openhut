@@ -22,7 +22,7 @@ import { push } from './push/index.ts'
 import { botService } from './bots/bot-service.ts'
 import { gatewayServer } from './gateway/gateway-server.ts'
 import { authController } from './team/auth-controller.ts'
-import { addressController, inviteController, meController, ownerResetController, passwordResetController, peopleController, installSettingsController, sessionController, setupController } from './team/team-controller.ts'
+import { addressController, inviteController, meController, ownerResetController, passController, passwordResetController, peopleController, installSettingsController, sessionController, setupController } from './team/team-controller.ts'
 import { rawEvents } from './team/raw-events.ts'
 import { usageController } from './team/usage-controller.ts'
 import { startDurable } from '../core/durable.ts'
@@ -63,6 +63,7 @@ await app.register(addressController, { prefix: '/api/address' })
 await app.register(backupController, { prefix: '/api/backups' })
 await app.register(peopleController, { prefix: '/api/members' })
 await app.register(sessionController, { prefix: '/api/sessions' })
+await app.register(passController, { prefix: '/api/passes' })
 await app.register(inviteController, { prefix: '/api/invites' })
 await app.register(passwordResetController, { prefix: '/api/password-resets' })
 await app.register(authController)

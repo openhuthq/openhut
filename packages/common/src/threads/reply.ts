@@ -19,11 +19,16 @@ export function replyOf<P extends Part>(parts: P[]): { notes: string[]; reply: P
 
 export const replyText = (parts: Part[]): string => replyOf(parts).reply.map(textIn).join('')
 
+export function plainLine(markdown: string): string {
+  return markdown.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^#+ |^\s*[*+] |`/gm, '')
+    .replace(/(\*{1,3}|~~)(\S(?:.*?\S)?)\1/g, '$2').replace(/\s+/g, ' ').trim()
+}
+
 const QUOTE_MAX = 500
 
 export function quoteOf(parts: Part[]): string {
   const file = parts.find((part) => part.type === 'file')
-  const text = replyText(parts).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^#+ |[*`~]/gm, '').replace(/\s+/g, ' ').trim()
+  const text = plainLine(replyText(parts))
   return text.slice(0, QUOTE_MAX) || (file && 'filename' in file && typeof file.filename === 'string' ? file.filename : 'An attachment')
 }
 

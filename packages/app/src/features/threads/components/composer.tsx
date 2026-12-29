@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { CornerDownLeftIcon, ArchiveIcon, Attachment01Icon, Cancel01Icon, Mic01Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { ReplyTo } from '@openhut/common/threads/thread.ts'
@@ -14,6 +14,7 @@ import { afterPageChange } from '@/components/push-list'
 import { TOUCH, useMedia } from '@/lib/media'
 import { sizeOf } from '@/lib/format'
 import { easeHeight, useEasedHeight } from '@/lib/motion'
+import { overlayOpen } from '@/lib/overlay'
 import { cn } from '@/lib/utils'
 import { useTyping } from '@/db/presence'
 import { PresenceFaces, TypingNow } from '@/features/threads/components/live'
@@ -35,6 +36,7 @@ const DOCK = 'composer-dock shrink-0 px-8 pb-5 @max-md:px-4 phone:px-3 phone:pb-
 const BOX = 'relative mx-auto flex max-w-[840px] flex-col justify-end gap-2 rounded-[10px] border border-mid focus-within:border-ink/24 bg-card px-3 pt-3 pb-2.5 transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2'
 
 const A_LINE_PX = 40
+const TYPED_IN = 'input, textarea, select, [contenteditable]'
 
 const logOf = (el: HTMLElement | null) => el?.closest('[data-thread-view]')?.querySelector<HTMLElement>('[aria-live]')
 
@@ -158,11 +160,29 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
     event.preventDefault()
     event.currentTarget.form?.requestSubmit()
   }
-  const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+  const paste = useEffectEvent((event: ClipboardEvent) => {
+    const current = box.current
+    const inBox = event.target === current
+    if (!current || !event.clipboardData || event.defaultPrevented || !ready) return
+    const elsewhere = document.activeElement !== document.body && !current.closest('[data-thread-view]')?.contains(document.activeElement)
+    if (!inBox && (covered || elsewhere || overlayOpen() || current.closest('[inert]') || (event.target instanceof Element && event.target.closest(TYPED_IN)))) return
     const pasted = filesIn(event.clipboardData)
-    if (!pasted.files.length && !pasted.folders.length) return
+    const text = event.clipboardData.getData('text/plain')
+    const files = pasted.files.length > 0 || pasted.folders.length > 0
+    if (inBox ? !files : !files && !text) return
     event.preventDefault()
-    attachments.add(pasted)
+    if (!inBox) current.focus()
+    if (files) attachments.add(pasted)
+    else insertAt({ box: current, text })
+  })
+  useEffect(() => {
+    addEventListener('paste', paste)
+    return () => removeEventListener('paste', paste)
+  }, [])
+  const focusBox = (event: MouseEvent<HTMLFormElement>) => {
+    if (event.target instanceof Element && event.target.closest(`button, a, img, ${TYPED_IN}`)) return
+    event.preventDefault()
+    box.current?.focus()
   }
   return <div className={DOCK}>
     {(attachments.problem || attachments.failed.length > 0) && <div className="mx-auto mb-2 max-h-[20dvh] max-w-[840px] overflow-y-auto px-2">
@@ -174,7 +194,7 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
       </div>)}
     </div>}
     {(!ready || state === 'not_answering') && !busy && !quiet && <NotReady bot={bot} />}
-    <form ref={form} className={BOX} onSubmit={submit}>
+    <form ref={form} className={BOX} onSubmit={submit} onMouseDown={focusBox}>
       {mentions.picker}
       <TypingNow threadId={threadId} />
       {replyTo && <ReplyChip to={replyTo} onRemove={() => { onDropReply(); box.current?.focus() }} />}
@@ -187,7 +207,7 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
         : waveform && <Listening levels={voice.levels} started={voice.started} />}
       <MentionLayer box={box} className={textBox} />
       <Textarea ref={box} variant="composer" name="text" rows={touch ? 1 : 2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(bot)} disabled={!ready} autoFocus={!touch && !covered}
-          className={cn(textBox, 'relative min-h-[48px] phone:min-h-0 w-full placeholder:truncate text-ellipsis text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]')} onKeyDown={enter} onPaste={paste} onBlur={(event) => { keepDraft({ threadId, text: event.currentTarget.value }); typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
+          className={cn(textBox, 'relative min-h-[48px] phone:min-h-0 w-full placeholder:truncate text-ellipsis text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]')} onKeyDown={enter} onBlur={(event) => { keepDraft({ threadId, text: event.currentTarget.value }); typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
           onInput={(event) => { if (covered || !event.nativeEvent.bubbles) return; const box = event.currentTarget; keepDraft({ threadId, text: box.value }); setWaits(undefined); setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
       </div>
       <div className="flex items-center gap-1">

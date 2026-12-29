@@ -4,6 +4,7 @@ import { record, VoiceTake } from './microphone'
 import { problemOf, spaced, wav, type Problem } from '@/features/threads/voice'
 
 const BARS = 200
+const TRANSCRIBE_MS = 70_000
 
 async function toWav(blob: Blob): Promise<Blob> {
   const decoded = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer())
@@ -11,7 +12,7 @@ async function toWav(blob: Blob): Promise<Blob> {
 }
 
 async function transcribe(audio: Blob, signal: AbortSignal): Promise<string> {
-  const response = await openhut.fetch({ path: '/api/transcriptions', init: { method: 'POST', signal, body: audio, headers: { 'content-type': 'audio/wav' } } })
+  const response = await openhut.fetch({ path: '/api/transcriptions', init: { method: 'POST', signal: AbortSignal.any([signal, AbortSignal.timeout(TRANSCRIBE_MS)]), body: audio, headers: { 'content-type': 'audio/wav' } } })
   const payload: unknown = await response.json().catch(() => null)
   if (response.ok) return textOf(payload)
   throw new DictationError(problemOf({ status: response.status, payload }))

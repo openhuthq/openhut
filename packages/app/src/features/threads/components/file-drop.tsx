@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore, type DragEvent } from 'react'
 import { Cancel01Icon, Csv02Icon, Doc02Icon, File01Icon, Image01Icon, MusicNote01Icon, Pdf02Icon, Ppt01Icon, SourceCodeIcon, Video01Icon, Xls02Icon, Zip02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
-import type { ChatFile } from '@openhut/common/threads/thread.ts'
+import { uploadWait, type ChatFile } from '@openhut/common/threads/thread.ts'
 import { Press } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { I } from '@/components/ui/icon'
@@ -9,8 +9,6 @@ import { deleteUpload, uploadFile } from '@/features/threads/api/threads'
 import { filesOf, keepFiles } from '@/lib/drafts'
 import { attachmentBatch, filesIn, RASTER } from '@/features/threads/files'
 import { cn } from '@/lib/utils'
-
-const UPLOAD_MS = 15 * 60_000
 
 type Attachment = { key: string; name: string; image: boolean; thumb?: string; file?: ChatFile; failure?: { source: File; reason: string } }
 type Added = { files: File[]; folders?: string[] }
@@ -43,7 +41,7 @@ export function useAttachments({ botId, threadId }: { botId: string; threadId: s
   const forget = (path: string) => void deleteUpload({ botId, threadId, path }).catch(() => undefined)
   const upload = (key: string, file: File) => {
     const waiting = () => listed().some((each) => each.key === key)
-    void uploadFile({ botId, threadId, file, signal: AbortSignal.timeout(UPLOAD_MS) }).then(
+    void uploadFile({ botId, threadId, file, signal: AbortSignal.timeout(uploadWait(file.size)) }).then(
       (saved) => {
         if (waiting()) return change(key, { file: saved })
         if (!listed().some((each) => each.file?.path === saved.path)) forget(saved.path)

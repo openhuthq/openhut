@@ -11,7 +11,7 @@ import { summarizeWebhook } from '@openhut/common/webhooks/summary.ts'
 import { WebhookCallMeta } from '@openhut/common/webhooks/webhook.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
 import { isCoder } from '@openhut/common/bots/coder.ts'
-import { STEP, quoteOf, replyText } from '@openhut/common/threads/reply.ts'
+import { STEP, plainLine, quoteOf, replyText } from '@openhut/common/threads/reply.ts'
 import { rangeOf } from '@openhut/common/range.ts'
 import type { Deleted } from '@openhut/common/api.ts'
 import { bot as autonomous } from '../../core/bot.ts'
@@ -1495,7 +1495,7 @@ async function mentionedPeople({ text, given = [] }: { text: string; given?: str
 function previewOf(said: Said[]): string {
   for (const { message } of said.toReversed()) {
     if (message.role === 'user' && isWake(message) || metaOf(message).silent || (metaOf(message).failed && message !== said.at(-1)?.message)) continue
-    const preview = textOf(message).split(/\n(?=\s*\|[^\n]+\|\s*\n\s*\|\s*:?-{3,})/, 1)[0]!.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^#+ |[*`~]/gm, '').replace(/\s+/g, ' ').trim().slice(0, 200)
+    const preview = plainLine(textOf(message).split(/\n(?=\s*\|[^\n]+\|\s*\n\s*\|\s*:?-{3,})/, 1)[0]!).slice(0, 200)
     if (preview) return preview
   }
   return ''

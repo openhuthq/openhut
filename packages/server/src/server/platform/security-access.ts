@@ -44,6 +44,7 @@ export const RateLimits = {
   authResetFinish: { bucket: 'reset-finish', max: 15, by: ['ip'] } as const,
   authJoin: { bucket: 'join', max: 20, by: ['ip', 'email'] } as const,
   inviteRead: { bucket: 'invite', max: 30, by: ['ip'] } as const,
+  passCreate: { bucket: 'pass', max: 120, windowMs: 60_000, by: ['actor'] } as const,
   phoneCodeCreate: { bucket: 'phone-create', max: 20, by: ['actor'] } as const,
   phoneCodeRedeem: { bucket: 'phone', max: 30, by: ['ip'], onLimit: 'mark' } as const,
   desktopCodeRedeem: { bucket: 'desktop', max: 20, by: ['ip'] } as const,

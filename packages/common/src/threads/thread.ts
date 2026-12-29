@@ -138,6 +138,7 @@ export type ToolProgress = z.infer<typeof ToolProgress>
 export { BOT_HOME, MAX_HOME_DEPTH, fileInHome } from './home.ts'
 export const UPLOADS = `${BOT_HOME}/uploads`
 export const MAX_FILE_BYTES = 100 << 20
+export const uploadWait = (bytes: number): number => Math.min(15 * 60_000, 30_000 + bytes / 20)
 export const PLAYABLE: Record<string, string> = { ...VIDEO_TYPES, mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', aac: 'audio/aac', flac: 'audio/flac' }
 export const MAX_FILES = 10
 
