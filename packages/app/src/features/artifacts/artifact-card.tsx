@@ -66,7 +66,7 @@ function LinkedCard({ botId, threadId, id }: { botId: string; threadId: string; 
 // A link to an artifact reads as its title in the sentence; its card shows under the message.
 export function ArtifactName({ id, href, fallback }: { id: string; href: string; fallback: ReactNode }) {
   const view = useQuery(artifactQuery(id)).data
-  return view ? <a href={href} className="text-ink underline decoration-mute-2 underline-offset-2">{view.title}</a> : fallback
+  return view ? <a href={href}>{view.title}</a> : fallback
 }
 
 function CardLink({ botId, threadId, card, ver }: { botId: string; threadId: string; card: ArtifactCard; ver?: number }) {

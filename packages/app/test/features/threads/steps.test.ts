@@ -109,6 +109,9 @@ test('a call\'s input folds away when it only repeats the hint beside its label'
   assert.equal(inputShown('{}'), undefined)
   assert.equal(hintOf('{}'), undefined)
   assert.equal(hintOf('{\n  "x": 1\n}'), undefined, 'JSON without a leading string shows no hint')
+  assert.equal(hintOf('{"owner":"acme","repo":"web","path":"src/app.ts"}'), 'src/app.ts')
+  assert.equal(hintOf('{"owner":"acme","repo":"web","pullNumber":12}'), '#12')
+  assert.equal(hintOf('{"owner":"acme","repo":"web","sha":"6eddeba"}'), 'web')
   const json = '{\n  "title": "Fix the Safari login redirect",\n  "state": "doing"\n}'
   assert.equal(hintOf(json), 'Fix the Safari login redirect')
   assert.equal(inputShown(json), json)

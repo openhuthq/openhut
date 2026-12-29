@@ -480,6 +480,8 @@ async function tell(row: Row): Promise<void> {
   const open = await db.selectFrom('ask').select('title').where('agent_id', '=', row.agent_id).where('status', '=', 'open').where('origin', '=', row.origin).where('wake_id', 'is not distinct from', row.wake_id).where('id', '!=', row.id).execute()
   const from = row.about ?? (origin.platform === APP_PLATFORM && origin.chat_id === row.agent_id ? await threadService.askedFor({ botId: row.agent_id, askId: row.id }) : undefined)
   const about = from && await threadService.askedIn({ botId: row.agent_id, about: from, answered: row.status !== 'open' })
+  const own = !from && row.status !== 'open' && !open.length && await threadService.threadOfOrigin({ botId: row.agent_id, origin })
+  if (own) await threadService.waitedFor({ botId: row.agent_id, id: own })
   if (row.wake_id && origin.platform === APP_PLATFORM && origin.chat_id === row.agent_id) {
     await main.receive({ kind: 'decision', botId: row.agent_id, askId: row.id, wakeId: row.wake_id, status: row.status,
       at: new Date(row.answered_at ?? row.created_at), text: noteOf({ row, open }), personId: row.member_id ?? undefined, person: byPerson(row) })

@@ -1,4 +1,5 @@
 import type { OpenTable } from '../table'
+import { linkedPage, linkedPages, withoutPageLines } from '@openhut/common/threads/page-links.ts'
 import { executionError } from '@openhut/common/threads/activity.ts'
 import { Children, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
 import * as z from 'zod/mini'
@@ -62,8 +63,6 @@ export const ChatAsks = createContext<AskSlots>({ Cards: () => null, Pending: ()
 
 export const ChatParts = createContext<{ keepTable?: (opened: OpenTable) => void; Artifact: ComponentType<{ botId: string; threadId: string; data: unknown }>; ArtifactName: ComponentType<{ id: string; href: string; fallback: ReactNode }> }>({ Artifact: () => null, ArtifactName: () => null })
 
-// A link to one of this app's artifacts (…/bots/<bot>/a/art_…, or /agents/ before the rename): it shows as the artifact's card.
-const ARTIFACT_LINK = /\/(?:bots|agents)\/[\w-]+\/a\/(art_[a-z0-9]+)/
 const idOf = (data: unknown): string | undefined => {
   const id = (data as { id?: unknown } | null)?.id
   return typeof id === 'string' ? id : undefined
@@ -74,8 +73,6 @@ function NotAsked({ botId, ids, artifact, children }: { botId: string; ids: stri
   const asked = useAsks(botId).data?.some((ask) => ids.includes(ask.id) && ask.input.artifactId === artifact)
   return ids.length && asked ? null : children
 }
-
-const linkedArtifacts = (text: string): string[] => [...new Set([...text.matchAll(new RegExp(ARTIFACT_LINK, 'g'))].map((match) => match[1]!))]
 
 function NotifiedRow({ notified }: { notified: Notified }) {
   return <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-mute">Posted in{notified.map(({ place, text }, index) => <span key={index} title={text} className="inline-flex min-w-0 items-center gap-1"><PlaceIcon platform={place.platform} size={14} /><span className="font-medium text-body">{placeName(place)}</span></span>)}</span>
@@ -170,7 +167,12 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
   const artifacts = message.parts.flatMap((part) => part.type === 'data-artifact' ? [part.data] : [])
   const posted = message.parts.flatMap((part) => part.type === 'data-notified' ? part.data : [])
   const carded = new Set(artifacts.map(idOf))
-  const linked = live ? [] : linkedArtifacts(blocks.map((block) => block.type === 'text' ? block.text : '').join('\n')).filter((id) => !carded.has(id)).map((id) => ({ id }))
+  const linked = live ? [] : linkedPages(blocks.map((block) => block.type === 'text' ? block.text : '').join('\n')).filter((id) => !carded.has(id)).map((id) => ({ id }))
+  const said = live ? blocks : blocks.flatMap((block) => {
+    if (block.type !== 'text') return block
+    const text = withoutPageLines(block.text)
+    return text ? { ...block, text } : []
+  })
   const typed = blocks.reduce((sum, block) => sum + (block.type === 'text' ? block.text.length : 0), 0)
   const [pausedAt, setPausedAt] = useState(-1)
   const paused = pausedAt === typed
@@ -210,7 +212,7 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
       {earlier.map(({ text, at }) => <ReplyText key={`text-${at}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), bots, mentions })} />)}
       {work && <WorkLine compact={inTask} bot={bot} work={work} activity={inline ? { indicator, from: moved.current.at, stop: beside } : undefined} live={live} />}
       {waiting && !inline && <span role="status" className="flex min-w-0 items-center gap-2">{indicator}{statusLine}</span>}
-      {blocks.map((block, index) => block.type === 'text'
+      {said.map((block, index) => block.type === 'text'
         ? <ReplyText key={`text-${block.at}`} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), bots, mentions })} />
         : hasSpec && <MessageCard key="card" spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards bot={bot} ids={ids} />}
@@ -317,7 +319,7 @@ function ChatLink({ href, children }: { href?: string; children?: ReactNode }) {
   if (path) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
   const outMedia = href?.startsWith('https://') ? mediaTypeOf(href) : ''
   if (href && playable(outMedia)) return <OutMedia href={href} mediaType={outMedia}>{children}</OutMedia>
-  const artifact = href?.match(ARTIFACT_LINK)?.[1]
+  const artifact = href && linkedPage(href)
   if (artifact) return <LinkedName id={artifact} href={href!} fallback={<OutLink href={href}>{children}</OutLink>} />
   return <OutLink href={href}>{children}</OutLink>
 }

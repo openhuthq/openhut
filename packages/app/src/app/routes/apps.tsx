@@ -138,7 +138,7 @@ function ConnectCard() {
       <span className="flex phone:hidden"><Glyph name="cloudflare" size={32} /></span>
       <div className="min-w-0 flex-1">
         <h2 className="m-0 text-base font-medium">Put your apps live</h2>
-        <p className="m-0 mt-0.5 text-sm text-mute">Connect Cloudflare once. Your team opens apps behind its own sign-in.</p>
+        <p className="m-0 mt-0.5 text-sm text-pretty text-mute">Connect once. Your team opens apps behind its own sign-in.</p>
       </div>
       <div className="shrink-0"><Button size="block" onClick={connectCloudflare}><span className="hidden phone:flex"><Glyph name="cloudflare" size={20} /></span>Connect Cloudflare</Button></div>
     </div>

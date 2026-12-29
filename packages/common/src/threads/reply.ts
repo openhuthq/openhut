@@ -17,10 +17,10 @@ export function replyOf<P extends Part>(parts: P[]): { notes: string[]; reply: P
   return { notes: parts.slice(0, at + 1).map(textIn).filter((text) => text.trim()), reply: parts.slice(at + 1) }
 }
 
-export const replyText = (parts: Part[]): string => replyOf(parts).reply.map(textIn).join('')
+export const replyText = (parts: Part[]): string => replyOf(parts).reply.map(textIn).filter(Boolean).join('\n\n')
 
 export function plainLine(markdown: string): string {
-  return markdown.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^#+ |^\s*[*+] |`/gm, '')
+  return markdown.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*```[\w-]*[ \t]*$|^#+ |^\s*[*+] |`/gm, '')
     .replace(/(\*{1,3}|~~)(\S(?:.*?\S)?)\1/g, '$2').replace(/\s+/g, ' ').trim()
 }
 

@@ -144,8 +144,17 @@ function capital(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+// A GitHub call starts with its owner, the same on every step: its file, number or repository says which one this is.
+function repoHint(input: string) {
+  if (!/^\s*\{\s*"owner":/.test(input)) return undefined
+  const number = /"(?:pullNumber|pull_number|issue_number)":\s*(\d+)/.exec(input)?.[1]
+  return /"path":\s*"([^"]+)"/.exec(input)?.[1] ?? (number && `#${number}`) ?? /"repo":\s*"([^"]+)"/.exec(input)?.[1]
+}
+
 export function hintOf(input: string) {
   if (input.trim() === '{}') return undefined
+  const repo = repoHint(input)
+  if (repo) return repo
   const value = /^\s*\{\s*"[^"]+":\s*"((?:[^"\\]|\\.)*)"/.exec(input)?.[1]
   if (value === undefined && /^\s*[{[]/.test(input)) return undefined
   return (value ?? input).split('\n').find((line) => line.trim())?.trim()

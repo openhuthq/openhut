@@ -3,6 +3,7 @@ import type { ExtraProps } from 'react-markdown'
 import type { ThemedToken } from 'shiki/core'
 import { CopyButton } from '@/components/copy-button'
 import { useLook, type Look } from '@/lib/theme'
+import { cn } from '@/lib/utils'
 
 type Lit = { code: string; look: Look; lines: ThemedToken[][] }
 
@@ -40,11 +41,10 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
     return () => { current = false }
   }, [code, lang, look])
   const ready = lit && lit.look === look && code.startsWith(lit.code) ? lit : undefined
-  return <div className="code-block">
-    <div className="code-head">
-      <span>{PLAIN.includes(lang) ? '' : lang}</span>
-      <CopyButton text={code} label="Copy" variant="ghost" className="text-mute" />
-    </div>
+  const copy = <CopyButton text={code} label="Copy" variant="ghost" className="text-mute" />
+  const named = lang && !PLAIN.includes(lang)
+  return <div className={cn('code-block', !named && 'flex flex-row-reverse items-start [&>pre]:min-w-0 [&>pre]:flex-1')}>
+    {named ? <div className="code-head"><span>{lang}</span>{copy}</div> : <span className="m-1 shrink-0">{copy}</span>}
     <pre><code>{ready
       ? <>{ready.lines.map((line, index) => <Fragment key={index}>{index > 0 && '\n'}{line.map((token, at) => <span key={at} style={{ color: token.color }}>{token.content}</span>)}</Fragment>)}{code.slice(ready.code.length)}</>
       : code}</code></pre>

@@ -35,7 +35,7 @@ const ops = await botService.create({ actor: mo, name: 'Ops', shared: true })
 const diary = await botService.create({ actor: mo, name: 'Diary' })
 await refresh()
 const CARD = { title: 'Accept the offer?', text: 'It pays 100.', actions: [{ label: 'Yes', reply: 'Accept it.' }] }
-const send = async ({ botId, origin }: { botId: string; origin: object }) => /ask_[a-z0-9]+/.exec(await asks.create({ botId, kind: 'send_card', input: CARD, description: 'Needed for the job', origin }))?.[0] ?? ''
+const send = async ({ botId, origin, title = CARD.title }: { botId: string; origin: object; title?: string }) => /ask_[a-z0-9]+/.exec(await asks.create({ botId, kind: 'send_card', input: { ...CARD, title }, description: 'Needed for the job', origin }))?.[0] ?? ''
 
 async function told({ by, botId = ops.id, origin = (session) => ({ platform: 'api_server', chat_id: session }) }: { by: (typeof mo)[]; botId?: string; origin?: (session: string) => object }): Promise<{ id: string; threadId: string }> {
   const threadId = await threadService.open({ botId, title: 'Talk', origin: { platform: 'app', label: 'OpenHut' } })
@@ -148,6 +148,19 @@ test('the answer to a card goes to the job that asked: only the person asked is 
   assert.deepEqual([after?.waiting, after?.progress?.state, after?.progress?.steps], [false, 'done', [{ text: 'Send it', done: true }]])
   assert.equal(await db.selectFrom('thread').select('id').where('id', '=', ops.id).where('progress_state', 'is not', null).executeTakeFirst(), undefined, 'the chat itself got no progress')
   assert.equal(((await threadService.messages(ops.id)).at(-1)?.message.metadata as { taskId?: string }).taskId, job)
+})
+
+test('a thread that asked from its own chat stops waiting once its last question is answered', async () => {
+  const thread = await threadService.open({ botId: ops.id, title: 'Refund for order 4471', origin: { platform: 'webhook', label: 'Stripe' } })
+  const origin = { platform: 'api_server', chat_id: thread }
+  const cards = [await send({ botId: ops.id, origin }), await send({ botId: ops.id, origin, title: 'Email the customer?' })]
+  await db.updateTable('thread').set({ progress_state: 'needs_you', waiting_on: 'Approve the refund' }).where('id', '=', thread).execute()
+  const states: (string | null)[] = []
+  for (const id of cards) {
+    await asks.approve({ actor: mo, id, answer: { reply: 'Accept it.' } })
+    states.push((await db.selectFrom('thread').select('progress_state').where('id', '=', thread).executeTakeFirstOrThrow()).progress_state)
+  }
+  assert.deepEqual(states, ['needs_you', 'working'])
 })
 
 test('a card from before cards knew their job still goes to the job whose reply shows it', async () => {

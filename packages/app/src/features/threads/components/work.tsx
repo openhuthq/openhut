@@ -102,7 +102,7 @@ function Square({ call, count = 1, className }: { call: ToolCall; count?: number
   const tone = call.status === 'failed' || call.status === 'blocked' ? 'fail' : kindOf(call.tool)
   return <span className={cn(SQUARE, TONES[tone], count > 1 && 'px-1.5', className)}>
     {connection ? <Glyph name={connectionBrand(connection)} size={13} /> : STEP_ICONS[kindOf(call.tool)]}
-    {count > 1 && <b className="text-xs font-semibold tabular-nums">{count}</b>}
+    {count > 1 && <b className="text-xs font-semibold text-mute tabular-nums">{count}</b>}
   </span>
 }
 

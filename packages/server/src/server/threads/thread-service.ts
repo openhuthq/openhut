@@ -263,10 +263,14 @@ export const threadService = {
     const job = await db.selectFrom('thread').select(['id', 'root_id']).where('agent_id', '=', botId).where((eb) => eb.or([eb('id', '=', about), eb('root_id', '=', about)])).executeTakeFirst()
     if (!job) return about
     const root = job.root_id ?? about
-    const settled = answered && await db.updateTable('thread').set({ progress_state: 'working', waiting_on: null, progress_at: new Date() }).where('id', '=', job.id).where('progress_state', '=', 'needs_you')
-      .where((eb) => eb.not(eb.exists(eb.selectFrom('ask').select('ask.id').where('ask.status', '=', 'open').where('ask.about', 'in', [job.id, root])))).returning('id').executeTakeFirst()
-    if (settled) emit({ name: 'thread.updated', target: { type: 'thread', id: job.id, agentId: botId } })
+    const open = answered && await db.selectFrom('ask').select('id').where('status', '=', 'open').where('about', 'in', [job.id, root]).executeTakeFirst()
+    if (answered && !open) await threadService.waitedFor({ botId, id: job.id })
     return root
+  },
+
+  async waitedFor({ botId, id }: { botId: string; id: string }): Promise<void> {
+    const settled = await db.updateTable('thread').set({ progress_state: 'working', waiting_on: null, progress_at: new Date() }).where('id', '=', id).where('progress_state', '=', 'needs_you').returning('id').executeTakeFirst()
+    if (settled) emit({ name: 'thread.updated', target: { type: 'thread', id, agentId: botId } })
   },
 
   async waitingChanged(askId: string): Promise<void> {
