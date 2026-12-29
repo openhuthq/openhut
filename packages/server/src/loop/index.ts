@@ -220,7 +220,7 @@ export function eventsOf({ live, entries, seen, shown, tools }: { live: LiveStat
   }
   const partial = live?.generation?.message as { content?: Block[] } | undefined
   if (partial?.content && !finished) say(partial.content)
-  if (live?.generation?.retry) events.push({ type: 'status', text: `The model failed; trying again (${live.generation.retry.error.slice(0, 120)})` })
+  if (live?.generation?.retry) events.push({ type: 'status', text: 'Trying the model again' })
   for (const slot of live?.tools ?? []) {
     const status = slot.status === 'done' ? 'completed' : 'in_progress'
     if ([status, 'failed'].includes(tools.get(slot.callId) ?? '')) continue

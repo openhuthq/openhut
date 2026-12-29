@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { chmod, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { freemem, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SeatSignIn } from '@openhut/common/admin/admin.ts'
 import { config } from '../platform/config.ts'
@@ -18,7 +18,7 @@ const ENTER_AFTER_MS = 500
 const LINK = /\x1b\]8;[^;]*;(https:\/\/claude\.(?:com|ai)\/[^\x1b\x07\s]*oauth\/authorize\?[^\x1b\x07\s]+)/
 const TOKEN = /sk-ant-oat01-[\w-]{20,}/
 const FAILED = /OAuth error[^\n]*|wasn't accepted[^\n]*/i
-const MAX_OPEN = 3
+const SPARE_BYTES = 1.5 * 1024 ** 3
 const MAC_PTY = 'log_user 1; set timeout -1; fconfigure stdin -blocking 0 -translation binary; spawn -noecho sh -c $env(OPENHUT_RUN); fileevent stdin readable { set d [read stdin]; if {[eof stdin]} { exit 0 }; send -- $d }; expect eof'
 const open = new Map<string, OpenSignIn>()
 
@@ -29,7 +29,7 @@ export const seatSignIn = {
     const run = `stty cols 4000 rows 60; exec '${bin}' setup-token`
     const env = { PATH: config.path, HOME: dir, CLAUDE_CONFIG_DIR: dir, BROWSER: '/bin/true', TERM: 'xterm-256color', DISABLE_AUTOUPDATER: '1' }
     const proc = terminal({ dir, env, run })
-    for (const id of [...open.keys()].slice(0, Math.max(0, open.size - MAX_OPEN + 1))) close(id)
+    for (const id of [...open.keys()].slice(0, Math.max(0, open.size - roomFor() + 1))) close(id)
     const signIn: OpenSignIn = { id: newToken('seat'), proc, dir, out: '', state: '' }
     proc.stdout.on('data', (chunk: Buffer) => { signIn.out += chunk.toString('utf8') })
     proc.stderr.on('data', (chunk: Buffer) => { signIn.out += chunk.toString('utf8') })
@@ -68,6 +68,9 @@ export const seatSignIn = {
     throw new HttpError(400, refusal(said), { param: 'code' })
   },
 }
+
+// Every open sign-in is a running Claude, about 250 MB. On Cloud all teams share them, and one too many ends the oldest.
+export const roomFor = (free = freemem()): number => free > SPARE_BYTES ? 20 : 3
 
 export async function claudeHost(download = config.claudeHostDownload, dir = join(config.dataDir, 'bin')): Promise<string> {
   if (!download) return config.claudeHostBin

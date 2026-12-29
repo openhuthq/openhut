@@ -5,6 +5,7 @@ import { db } from '../../server/platform/db.ts'
 import { emit, log } from '../../server/platform/events.ts'
 import { HttpError, messageOf } from '../../server/platform/http-error.ts'
 import type { Caller } from '../../server/team/identity.ts'
+import { sleep } from '../../server/bots/sleep.ts'
 import { botService, mayEdit, type BotFacts } from '../../server/bots/bot-service.ts'
 
 const SEPARATOR = '~'
@@ -19,9 +20,10 @@ type Row = { agent_id: string; path: string; body: string; built_in: boolean; ed
 export const skillService = {
   async list({ actor, botId }: { actor: Caller; botId: string }): Promise<Skill[]> {
     await botService.requireVisible({ actor, id: botId })
-    // A sleeping computer takes seconds to answer. What's saved shows at once, and a change found there refreshes the list.
-    skillService.sync(botId).catch((err: unknown) => log.warn({ event: 'skills.sync_failed', agent: botId, error: messageOf(err) }))
-    return (await rowsOf(botId)).map((row) => skillOf({ row, body: null }))
+    const rows = await rowsOf(botId)
+    // What's saved shows at once, and a change found on the computer refreshes the list. Looking never wakes a sleeping computer.
+    if (!rows.length || await sleep.isAwake(botId)) skillService.sync(botId).catch((err: unknown) => log.warn({ event: 'skills.sync_failed', agent: botId, error: messageOf(err) }))
+    return rows.map((row) => skillOf({ row, body: null }))
       .sort((a, b) => Number(a.builtIn) - Number(b.builtIn) || a.name.localeCompare(b.name))
   },
 

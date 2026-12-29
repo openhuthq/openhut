@@ -165,19 +165,6 @@ export function inputShown(input: string) {
   return text && text !== '{}' && text !== hintOf(input) ? input : undefined
 }
 
-export function withoutRetry(error: string): string {
-  return error.replace(/\s*Retry, or (\w)/, (_, first: string) => ` ${first.toUpperCase()}`).replace(/\s*Retry\.$/, '')
-}
-
-export function stillFailing(error: string): string {
-  return error.replace(/ isn’t answering\b/, ' still isn’t answering').replace(/ couldn’t answer\b/, ' still couldn’t answer')
-}
-
-export function errorParts(error: string): { head: string; hint: string } {
-  const at = error.search(/(?<=[.!?])\s+(Retry|Start)\b/)
-  return at < 0 ? { head: error, hint: '' } : { head: error.slice(0, at), hint: error.slice(at).trim() }
-}
-
 // The model's latest thinking step, as the status line shows it: its last line, without Markdown marks.
 export function headingOf(text: string): string | undefined {
   const line = text.split('\n').map((each) => each.replace(/[*#_`]/g, '').trim()).filter(Boolean).at(-1)

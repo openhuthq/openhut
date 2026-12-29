@@ -23,6 +23,8 @@ const notify = (agentId: string, id: string) => emit({ name: 'thread.updated', t
 const nap = durable<{ agentId: string }>('agent-sleep', 'latest', async ({ agentId }) => { await sleep.check(agentId) })
 
 export const sleep = {
+  isAwake: async (botId: string): Promise<boolean> => (await db.selectFrom('agent').select('awake').where('id', '=', botId).executeTakeFirst())?.awake === true,
+
   starting: (botId: string, threadId: string) => starting.get(botId)?.has(threadId) === true,
 
   // Renewed by the background checker, bounded even if a job is lost.

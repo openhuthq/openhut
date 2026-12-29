@@ -331,7 +331,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const lastId = thread.messages.at(-1)?.id
   const [archiving, setArchiving] = useState(false)
   const archive = thread.id === bot.id && bot.canEdit && lastId && <><ArchiveChat
-    disabled={busy || !!stopping || !!kept.length || !!thread.activeWork || attachments.uploading || archiveChat.isPending}
+    disabled={busy || !!stopping || !!kept.length || !!thread.activeWork || !!thread.commands || attachments.uploading || archiveChat.isPending}
     onArchive={() => setArchiving(true)} />
     <ConfirmDialog safe open={archiving} onOpenChange={setArchiving} question="Archive this chat?" detail="A fresh chat starts here for everyone. This one is saved, and the new chat links to it until someone writes there." action="Archive" onConfirm={async () => {
       const saved = await archiveChat.mutateAsync(lastId).catch((error: Error) => { throw new Error(plainError(error.message)) })

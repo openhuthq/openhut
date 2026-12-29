@@ -23,7 +23,7 @@ const files: Record<string, string> = {
 }
 mock.method(agentd, 'ps', async () => ({ states: {} }))
 mock.method(agentd, 'apply', async ({ id }: { id: string }) => ({ applied: id, change: 'none' as const }))
-mock.method(agentd, 'skills', async () => ({ skills: Object.entries(files).map(([path, head]) => ({ path, head })), bundled: 'arxiv:abc\n' }))
+const asked = mock.method(agentd, 'skills', async () => ({ skills: Object.entries(files).map(([path, head]) => ({ path, head })), bundled: 'arxiv:abc\n' }))
 const skillOf = (path: string) => path.slice('skills/'.length, -'/SKILL.md'.length)
 mock.method(agentd, 'read', async ({ path }: { path: string }) => (files[skillOf(path)] === undefined ? null : Buffer.from(files[skillOf(path)])))
 let offline = false
@@ -47,6 +47,16 @@ test('skills found on the computer reach the list and tell open screens once; le
     { id: 'ag_skilltst~late-invoices', name: 'late-invoices', description: 'Chase late invoices.', builtIn: false, body: null },
     { id: 'ag_skilltst~research~arxiv', name: 'arxiv', description: 'Search arXiv.', builtIn: true, body: null },
   ])
+})
+
+test('looking at the skills of a bot whose computer sleeps shows the saved ones and leaves it asleep', async () => {
+  const calls = asked.mock.callCount()
+  await db.updateTable('agent').set({ awake: false }).where('id', '=', 'ag_skilltst').execute()
+  assert.equal((await skillService.list({ actor: member, botId: 'ag_skilltst' })).length, 2)
+  assert.equal(asked.mock.callCount(), calls)
+  await db.updateTable('agent').set({ awake: true }).where('id', '=', 'ag_skilltst').execute()
+  await skillService.list({ actor: member, botId: 'ag_skilltst' })
+  assert.equal(asked.mock.callCount(), calls + 1)
 })
 
 test('opening a skill returns its text; an unknown or malformed id is a 404', async () => {

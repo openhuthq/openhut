@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eventsOf, reasonOf, submit, unstick } from '../../src/loop/index.ts'
 import { modelFailure } from '../../src/server/threads/relay.ts'
+import { settings } from '../../src/server/platform/settings.ts'
+import { seatLimits } from '../../src/server/admin/seat-limits.ts'
 
 test('a streamed reply becomes deltas, tool calls and finished tools, each once', () => {
   const seen = new Set<number>()
@@ -81,11 +83,25 @@ test('an input left queued behind an aborted run starts a run once the conversat
   assert.deepEqual(sent, ['continue'])
 })
 
-test('a failed model call tells the person why', () => {
-  const said = (detail?: string) => modelFailure({ name: 'Rawi', message: reasonOf({ reason: 'model_error', detail }) })
-  assert.equal(said('429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed your account\'s rate limit. Please try again later."},"request_id":"req_1"}'), 'Rawi\'s model is rate limited right now. Try again in a few minutes.')
-  assert.match(said('401 {"type":"error","error":{"type":"authentication_error","message":"Invalid bearer token"}}'), /seat isn't signed in/)
-  assert.equal(said('529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'), 'Rawi\'s model failed: Overloaded')
+test('a failed model call says why and what to do next', () => {
+  const said = (detail?: string, model = 'claude:sonnet') => modelFailure({ bot: { name: 'Rawi', model }, message: reasonOf({ reason: 'model_error', detail }), now: Date.parse('2026-12-29T09:00:00Z') })
+  const limited = '429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed your account\'s rate limit. Please try again later."},"request_id":"req_1"}'
+  assert.equal(said(limited), 'Claude can\'t take more requests right now. Try again in a few minutes, or pick another model in Rawi\'s settings.')
+  assert.match(said('401 {"type":"error","error":{"type":"authentication_error","message":"Invalid bearer token"}}', 'codex:gpt-6-sol'), /^ChatGPT isn't connected any more\. .*Settings › AI Providers\.$/)
+  assert.match(said('529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'), /^Claude can't take more requests right now/)
+  assert.match(said('402 {"error":{"message":"Insufficient credits"}}', 'openrouter:x/y'), /^OpenRouter is out of credits\. Add some there/)
   assert.equal(said('400 {"error":{"message":"No model \\"x\\". Pick another."}}'), 'Rawi\'s model failed: No model "x".')
   assert.equal(said(), 'Rawi\'s model failed: The bot couldn\'t answer: model_error.')
+})
+
+test('a used-up plan says when it is back, in the team\'s time', (t) => {
+  t.mock.method(settings, 'timeZone', () => 'Asia/Amman')
+  const windows = [{ kind: 'five_hour' as const, percent: 100, resetsAt: '2026-12-29T13:40:00.000Z' }, { kind: 'seven_day' as const, percent: 60, resetsAt: '2027-01-02T00:00:00.000Z' }]
+  const latest = t.mock.method(seatLimits, 'latest', () => windows)
+  const now = Date.parse('2026-12-29T09:00:00Z')
+  const claude = () => modelFailure({ bot: { name: 'Rawi', model: 'claude:sonnet' }, message: '429 rate limit', now })
+  assert.equal(claude(), 'Your Claude plan is used up until 4:40 PM. To go on now, pick another model in Rawi\'s settings.')
+  latest.mock.mockImplementation(() => windows.map((window) => ({ ...window, percent: 100 })))
+  assert.match(claude(), /until Saturday, January 2 at 3:00 AM\./)
+  assert.match(modelFailure({ bot: { name: 'Rawi', model: 'codex:gpt-6-sol' }, message: 'You have hit your ChatGPT usage limit (plus plan). Try again in ~90 min.', now }), /^Your ChatGPT plan is used up until 1:30 PM\./)
 })

@@ -6,7 +6,7 @@ import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
-import { claudeHost, refusal, seatToken, signInLink, stateOf } from '../../../src/server/admin/seat-sign-in.ts'
+import { claudeHost, refusal, roomFor, seatToken, signInLink, stateOf } from '../../../src/server/admin/seat-sign-in.ts'
 
 const URL = 'https://claude.com/cai/oauth/authorize?code=true&client_id=9d1c250a-e61b-44d9-88ed-5944d1962f5e&response_type=code&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Foauth%2Fcode%2Fcallback&scope=user%3Ainference&code_challenge=abc&code_challenge_method=S256&state=xyz'
 
@@ -27,6 +27,11 @@ test('a refused code says why in plain words', () => {
   assert.match(refusal("That code wasn't accepted. Press Enter to retry."), /^Claude didn't accept that code\./)
   assert.equal(refusal('OAuth error: This organization is disabled. Press Enter to retry.'), 'Claude said: This organization is disabled. Start again to get a new code.')
   assert.match(refusal(''), /^Claude didn't answer\./)
+})
+
+test('twenty people can sign in at once, and three when the machine is short of memory', () => {
+  assert.equal(roomFor(4 * 1024 ** 3), 20)
+  assert.equal(roomFor(1024 ** 3), 3)
 })
 
 test('a pasted code names its sign-in by the state after the #', () => {

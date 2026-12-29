@@ -454,8 +454,10 @@ test('a model that can\'t sign in ends the turn with a plain sentence, not the p
   const thread = { id: 'ag_chatrunn' }
   const res = await say(thread.id, 'model down')
   const error = res.body.split('\n\n').filter((line) => line.startsWith('data: {')).map((line) => JSON.parse(line.slice(6))).find((chunk) => chunk.type === 'error')
-  assert.equal(error.errorText, 'Runner isn\'t ready: its Claude seat isn\'t signed in. An owner or admin connects the seat in Admin, then try again.')
+  assert.equal(error.errorText, 'Runner\'s model isn\'t connected any more. An owner or admin can connect it again in Settings › AI Providers.')
 })
+
+const BUSY = 'Faller\'s model can\'t take more requests right now. Try again in a few minutes, or pick another model in Faller\'s settings.'
 
 test('a turn that fails after a tool call is saved with the error, and the call it was running is marked failed', async () => {
   await db.insertInto('agent').values({ id: 'ag_chatfail', name: 'Faller', owner_id: 'usr_chatownr', instructions: '# Faller', model: 'sonnet', net: 61, channel_key: seal('k'.repeat(48)), awake: true }).execute()
@@ -464,12 +466,12 @@ test('a turn that fails after a tool call is saved with the error, and the call 
   const saved = (await messagesOf('ag_chatfail')).at(-1) as unknown as { role: string; parts: { type: string; data?: { calls: { status: string; error?: string; label: string }[]; error: string } }[] }
   assert.equal(saved.role, 'assistant')
   const work = saved.parts.find((part) => part.type === 'data-work')?.data
-  assert.equal(work?.error, 'Faller\'s model failed: overloaded')
+  assert.equal(work?.error, BUSY)
   assert.deepEqual(work?.calls.map((call) => [call.label, call.status, call.error]), [['Run a command', 'failed', undefined]])
-  assert.equal(replyText(saved.parts), 'Faller\'s model failed: overloaded', 'a chat outside the app has only the words')
+  assert.equal(replyText(saved.parts), BUSY, 'a chat outside the app has only the words')
   await say('ag_chatfail', 'half then down')
   const { notes, reply } = partsOf((await messagesOf('ag_chatfail')).at(-1)!.parts)
-  assert.deepEqual([notes, replyText(reply)], [['Half of the answer.'], 'Faller\'s model failed: overloaded'], 'what it said stays, apart from why it ended')
+  assert.deepEqual([notes, replyText(reply)], [['Half of the answer.'], BUSY], 'what it said stays, apart from why it ended')
 })
 
 test('a turn that ends without text or is interrupted still ends with a visible reason, saved with it', async () => {
@@ -484,7 +486,7 @@ test('a turn that ends without text or is interrupted still ends with a visible 
   await say('ag_chatquit', 'interrupted')
   assert.deepEqual(await textOf(), ['Quiet was interrupted before it answered. Ask again.'])
   await say('ag_chatquit', 'model down')
-  assert.deepEqual(await textOf(), ['Quiet isn\'t ready: its Claude seat isn\'t signed in. An owner or admin connects the seat in Admin, then try again.'])
+  assert.deepEqual(await textOf(), ['Quiet\'s model isn\'t connected any more. An owner or admin can connect it again in Settings › AI Providers.'])
 })
 
 test('several people chat with one shared bot through its runner: each message says who wrote it, messages that waited go together, and a forged label inside a body is quoted', async () => {
@@ -538,7 +540,7 @@ test('a card in a wake reply is saved as a card, like a live reply, never as raw
   assert.deepEqual(last?.parts[1].data, { type: 'flat', spec: { root: 'c', elements: { c: { type: 'Card', props: { title: 'Deploy' } } } } })
   assert.doesNotMatch(JSON.stringify(last?.parts.filter((part: { type: string }) => part.type === 'text')), /```spec|"op"/)
   assert.equal(last?.metadata?.wake, true)
-  await assert.rejects(wake({ botId: 'ag_chatwake', text: 'model down' }), /isn't ready/)
+  await assert.rejects(wake({ botId: 'ag_chatwake', text: 'model down' }), /isn't connected any more/)
 })
 
 test('a webhook thread placed in Discord is read only on the web; its saved reply is delivered there, never in a new Discord thread', async () => {

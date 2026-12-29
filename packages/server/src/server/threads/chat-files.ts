@@ -10,6 +10,7 @@ import { fileStore } from '../platform/file-store.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
 import { orgScope } from '../platform/org-scope.ts'
 import { removal } from '../bots/removal.ts'
+import { sleep } from '../bots/sleep.ts'
 
 const OLD_OUTPUT_LIMIT = 8 << 20
 const MAX_COPIES = 100
@@ -51,7 +52,7 @@ export const chatFiles = {
     const row = name ? await uploadRow({ botId, name }) : await keptRow({ botId, threadId, inside })
     const saved = row ? await bytesOf({ botId, row }) : null
     if (saved && row) {
-      if (!name && Math.ceil(saved.length / 3) * 4 === OLD_OUTPUT_LIMIT && await awake(botId)) {
+      if (!name && Math.ceil(saved.length / 3) * 4 === OLD_OUTPUT_LIMIT && await sleep.isAwake(botId)) {
         const body = await restoreTail({ botId, inside, name: row.name, saved }).catch((err: unknown) => {
           log.warn({ event: 'thread.file_not_restored', agent: botId, error: messageOf(err) })
           return saved
@@ -60,7 +61,7 @@ export const chatFiles = {
       }
       return { body: saved }
     }
-    if (!await awake(botId)) return { asleep: true }
+    if (!await sleep.isAwake(botId)) return { asleep: true }
     const body = await bot.content.read(botId, { kind: 'file', name: inside })
     return body ? { body } : null
   },
@@ -73,8 +74,6 @@ export const chatFiles = {
     const kept = await db.selectFrom('chat_file').select(['path', size]).where('agent_id', '=', botId).where('kind', '=', 'file').where('path', 'in', insides).orderBy(here(threadId)).orderBy('created_at').execute()
     return new Map([...sent.map((row) => [`uploads/${row.name}`, Number(row.size)] as const), ...kept.map((row) => [row.path ?? '', Number(row.size)] as const)])
   },
-
-  awake,
 
   async remove({ botId, names }: { botId: string; names: string[] }): Promise<string[]> {
     if (!names.length) return []
@@ -117,7 +116,7 @@ export const chatFiles = {
 
   async keep({ botId, threadId, messageId, text }: { botId: string; threadId: string; messageId: string; text: string }): Promise<number> {
     const insides = namedIn(text).filter((inside) => !uploadOf({ kind: 'file', name: inside }))
-    if (!insides.length || !await awake(botId)) return 0
+    if (!insides.length || !await sleep.isAwake(botId)) return 0
     const until = Date.now() + KEEP_MS
     const found = await within({ ms: KEEP_MS, work: bot.content.stat(botId, insides.map((name) => ({ kind: 'file' as const, name }))) })
     let total = 0
@@ -157,10 +156,6 @@ async function restoreTail({ botId, inside, name, saved }: { botId: string; insi
   const flight = restore().finally(() => restoring.delete(key))
   restoring.set(key, flight)
   return flight
-}
-
-async function awake(botId: string): Promise<boolean> {
-  return (await db.selectFrom('agent').select('awake').where('id', '=', botId).executeTakeFirst())?.awake === true
 }
 
 function uploadRow({ botId, name }: { botId: string; name: string }) {

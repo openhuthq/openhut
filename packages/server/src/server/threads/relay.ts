@@ -3,9 +3,12 @@ import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } f
 import * as z from 'zod/mini'
 import { ChatMessage, fileInHome, MAX_FILES, ToolProgress, UPLOADS, uploadName, Work, type ChatCall } from '@openhut/common/threads/thread.ts'
 import { STEP } from '@openhut/common/threads/reply.ts'
+import { PROVIDERS } from '@openhut/common/models/provider.ts'
 import { bot as autonomous } from '../../core/bot.ts'
 import { log } from '../platform/events.ts'
 import { HttpError } from '../platform/http-error.ts'
+import { settings } from '../platform/settings.ts'
+import { seatLimits } from '../admin/seat-limits.ts'
 import { providers } from '../../plugins/models/providers/index.ts'
 import { type LiveTurnHandle } from './live.ts'
 import { statusChunk } from './turns.ts'
@@ -113,7 +116,7 @@ export async function relay({ agent: bot, session, message, writer, signal, work
   const events = autonomous.chat({ agent: bot, session, message: asked, system: CHAT_NOTE, webSearch: true, signal: AbortSignal.any([signal, timeout]), id: message.id, from, onTokens })
   let since = Date.now()
   for await (const event of timedOut({ events, timeout, name: bot.name })) {
-    if (event.type === 'error') throw new Error(modelFailure({ name: bot.name, message: event.message }))
+    if (event.type === 'error') throw new Error(modelFailure({ bot, message: event.message }))
     if (event.type === 'done') ({ finish, ended } = event)
     if (event.type === 'status') say(event.text)
     if (event.type === 'taken') onTaken?.(event.id)
@@ -168,13 +171,33 @@ export const tooLong = (name: string): string => `${name} worked on this for ${T
 
 export const dropped = (name: string): string => `The connection to ${name} dropped before it answered. Ask again.`
 
-export function modelFailure({ name, message }: { name: string; message: string }): string {
+export function modelFailure({ bot: { name, model }, message, now = Date.now() }: { bot: { name: string; model: string }; message: string; now?: number }): string {
   log.warn({ event: 'agent.chat_failed', agent: name, error: message.slice(0, 500) })
-  if (/\b401\b|not logged in|sign-in|setup-token/i.test(message)) return `${name} isn't ready: its Claude seat isn't signed in. An owner or admin connects the seat in Admin, then try again.`
-  if (/\b429\b|rate limit/i.test(message)) return `${name}'s model is rate limited right now. Try again in a few minutes.`
-  if (/^(request )?aborted\.?$|timed? ?out/i.test(message.trim())) return `${name}'s model took too long to answer. Ask again.`
-  if (/\b402\b|out of credits|insufficient credits/i.test(message)) return `${name}'s model is out of credits.`
+  const provider = PROVIDERS.find(({ id }) => id === model.split(':')[0])
+  const it = provider?.short ?? `${name}'s model`
+  const other = `pick another model in ${name}'s settings`
+  if (/\b401\b|not logged in|sign-in|setup-token/i.test(message)) return `${it} isn't connected any more. An owner or admin can connect it again in Settings › AI Providers.`
+  if (/\b402\b|out of credits|insufficient[ _](credits|quota)/i.test(message)) return `${it} is out of credits. Add some there, or ${other}.`
+  const resets = planResets({ provider: provider?.id, message, now })
+  if (resets) return `Your ${it} plan is used up until ${whenOf({ at: resets, now })}. To go on now, ${other}.`
+  if (/\b(429|529)\b|rate limit|usage limit|overloaded/i.test(message)) return `${it} can't take more requests right now. Try again in a few minutes, or ${other}.`
+  if (/^(request )?aborted\.?$|timed? ?out/i.test(message.trim())) return `${it} took too long to answer. Ask again.`
   return `${name}'s model failed: ${shortReason(message)}`
+}
+
+function planResets({ provider, message, now }: { provider?: string; message: string; now: number }): number | undefined {
+  const minutes = /usage limit.*try again in ~(\d+) min/is.exec(message)?.[1]
+  if (minutes) return now + Number(minutes) * 60_000
+  if (provider !== 'claude' || !/\b429\b|rate limit/i.test(message)) return undefined
+  const full = seatLimits.latest().flatMap(({ percent, resetsAt }) => percent >= 100 && resetsAt ? [Date.parse(resetsAt)] : []).filter((at) => at > now)
+  return full.length ? Math.max(...full) : undefined
+}
+
+function whenOf({ at, now }: { at: number; now: number }): string {
+  const zone = { timeZone: settings.timeZone() }
+  const day = new Intl.DateTimeFormat('en-US', { ...zone, weekday: 'long', month: 'long', day: 'numeric' })
+  const time = new Intl.DateTimeFormat('en-US', { ...zone, hour: 'numeric', minute: '2-digit' }).format(at)
+  return day.format(at) === day.format(now) ? time : `${day.format(at)} at ${time}`
 }
 
 export function shortReason(message: string): string {

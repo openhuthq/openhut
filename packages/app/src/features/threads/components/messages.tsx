@@ -1,4 +1,5 @@
 import type { OpenTable } from '../table'
+import { failureParts } from '@openhut/common/threads/failure.ts'
 import { linkedPage, linkedPages, withoutPageLines } from '@openhut/common/threads/page-links.ts'
 import { executionError } from '@openhut/common/threads/activity.ts'
 import { Children, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
@@ -31,7 +32,7 @@ import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
 import { fileLines, fileNames, hasInlineVideo, homeFile, linkHomeFiles, mediaTypeOf, playable } from '@/features/threads/files'
-import { liveActivity, orbOf, splitLive, CUT_OFF, endedWork, errorParts, headingOf, legacyWork, stillFailing, withoutCards, withoutRetry } from '@/features/threads/steps'
+import { liveActivity, orbOf, splitLive, CUT_OFF, endedWork, headingOf, legacyWork, withoutCards } from '@/features/threads/steps'
 import { RetryButton, StopButton, WorkLine } from '@/features/threads/components/work'
 import { Orb } from '@/features/threads/components/orb'
 import { MessageCard } from '@/features/threads/components/card'
@@ -93,19 +94,16 @@ export const Message = memo(function Message({ bot, thread, continued, message, 
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === bot.id ? undefined : bots?.find((each) => each.id === author)
   const startedAt = thread.turns.find((turn) => turn.agentId === author)?.startedAt
-  const again = (thread.ends.find((end) => end.agentId === author)?.failedInARow ?? 0) >= 2
   const fileThreadId = (message.metadata as { fileThreadId?: unknown } | undefined)?.fileThreadId
-  const reply = <BotReply elsewhere={elsewhere} unread={unread} continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={(thread.id !== bot.id && !thread.savedChat) || !!other} threadId={thread.id} startedAt={startedAt} again={again} message={message} done={done} live={live} task={task} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
+  const reply = <BotReply elsewhere={elsewhere} unread={unread} continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={(thread.id !== bot.id && !thread.savedChat) || !!other} threadId={thread.id} startedAt={startedAt} message={message} done={done} live={live} task={task} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
   return typeof fileThreadId === 'string' ? <ChatFiles value={{ agentId: bot.id, threadId: fileThreadId }}>{reply}</ChatFiles> : reply
 })
 
 function ErrorLines({ botId, error, onRetry }: { botId: string; error: string; onRetry?: () => unknown }) {
-  const { head, hint } = errorParts(error)
-  const rest = withoutRetry(hint).trim()
-  const shown = rest && `, ${rest.charAt(0).toLowerCase()}${rest.slice(1)}`
+  const to = { providers: '/settings/models', bot: botPath({ botId, dialog: 'setup', detail: 'general' }) }
   return <span role="alert" className="flex min-h-5 items-start gap-2 text-sm text-body">
     <I icon={AlertCircleIcon} size={15} className="mt-[3px] shrink-0 text-fail" />
-    <span className="min-w-0 wrap-anywhere">{shown ? head.replace(/[.!]$/, '') : head}{shown && <span className="text-mute">{shown.split(/(Setup)/).map((part, index) => part === 'Setup' ? <a key={index} href={`${botPath({ botId, dialog: 'setup', detail: 'general' })}`} className="text-hue-blue no-underline">Setup</a> : part)}</span>}</span>
+    <span className="min-w-0 wrap-anywhere">{failureParts(error).map((part, index) => part.to ? <a key={index} href={to[part.to]} className="text-hue-blue no-underline">{part.text}</a> : part.text)}</span>
     {onRetry && <span className="-my-1 shrink-0"><RetryButton onRetry={onRetry} /></span>}
   </span>
 }
@@ -121,7 +119,7 @@ export function StoppedLine({ onRetry, main, unread, by }: { main?: boolean; unr
 
 const ByCoder = z.object({ coder: z.enum(CODERS), working: z.optional(z.boolean()) })
 
-export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named = false, threadId: liveThread, startedAt, again = false, step: given, message, done = false, live: turning, task, failure, onRetry, onStop }: { elsewhere?: string; unread?: boolean; task?: SourcedThread; bot: Bot; continued?: boolean; inTask?: boolean; named?: boolean; threadId?: string; startedAt?: string; again?: boolean; step?: string; message: BotMessage; done?: boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
+export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named = false, threadId: liveThread, startedAt, step: given, message, done = false, live: turning, task, failure, onRetry, onStop }: { elsewhere?: string; unread?: boolean; task?: SourcedThread; bot: Bot; continued?: boolean; inTask?: boolean; named?: boolean; threadId?: string; startedAt?: string; step?: string; message: BotMessage; done?: boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
   const coder = z.safeParse(ByCoder, message.metadata).data
   const live = turning || coder?.working === true
   const name = coder ? CODER_LOOK[coder.coder].name : bot.name
@@ -144,7 +142,6 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
   const stored = workOf(message)
   const work = stored && withoutCards(live ? stored : endedWork(stored))
   const error = failure ?? endOf({ message, work })
-  const shownError = error !== undefined && error !== 'Stopped.' && again ? stillFailing(error) : error ?? ''
   const { spec, hasSpec } = useJsonRenderMessage(message.parts)
   const paths = live ? [] : homePathsIn(blocks.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n'))
   const found = useHomeFiles({ botId, threadId, paths })
@@ -221,7 +218,7 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
       {message.parts.flatMap((part, index) => part.type === 'data-checks' ? part.data.filter((report) => report.runs.length).map((report, at) => <CheckCard key={`${index}-check-${at}`} report={report} />) : [])}
       {posted.length > 0 && <NotifiedRow notified={posted} />}
       {!live && error === 'Stopped.' && <StoppedLine main by={stoppedBy} onRetry={onRetry} />}
-      {!live && !!error && error !== 'Stopped.' && <ErrorLines botId={bot.id} error={inTask ? executionError(shownError) : shownError} onRetry={onRetry} />}
+      {!live && !!error && error !== 'Stopped.' && <ErrorLines botId={bot.id} error={inTask ? executionError(error) : error} onRetry={onRetry} />}
       {!live && z.safeParse(Notes, message.metadata).data?.notes.map((note) => <a key={note.path} href={note.path} className="flex items-center gap-1.5 text-caption text-mute no-underline hover:text-ink"><I icon={SparklesIcon} size={13} />{note.text}</a>)}
       {!live && <LearnedLines botId={bot.id} learned={z.safeParse(Learned, message.metadata).data?.learned} />}
     </div></CopyMenu>

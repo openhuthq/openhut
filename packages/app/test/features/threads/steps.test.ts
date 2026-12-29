@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
-import { workSummary, liveActivity, attachCalls, CUT_OFF, endedWork, durationOf, hintOf, inputShown, plainStep, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, stillFailing, withoutRetry, errorParts, headingOf, stackOf, runsOf } from '../../../src/features/threads/steps.ts'
+import { workSummary, liveActivity, attachCalls, CUT_OFF, endedWork, durationOf, hintOf, inputShown, plainStep, kindOf, orbOf, legacyWork, splitLive, withoutCards, stepsOf, summaryOf, troubleOf, headingOf, stackOf, runsOf } from '../../../src/features/threads/steps.ts'
 
 test('pairs Hermes start and finish events, merges repeats and names call_tool by its app tool', () => {
   const steps = stepsOf([
@@ -119,23 +119,6 @@ test('a call\'s input folds away when it only repeats the hint beside its label'
 
 test('a web, browser or search step shows the searching orb, anything else the working orb', () => {
   assert.deepEqual(['web_search', 'browser_navigate', 'mcp__openhut__list_tools', 'terminal', 'write_file'].map(orbOf), ['searching', 'searching', 'searching', 'working', 'working'])
-})
-
-test('an error row without a Retry button keeps the next step and drops Retry', () => {
-  assert.equal(withoutRetry('Release Report isn’t answering. Retry, or check it in Setup.'), 'Release Report isn’t answering. Check it in Setup.')
-  assert.equal(withoutRetry('Ops couldn’t answer. Retry.'), 'Ops couldn’t answer.')
-  assert.equal(withoutRetry('Stopped.'), 'Stopped.')
-})
-
-test('a retry that fails again says still', () => {
-  assert.equal(stillFailing('Ops isn’t answering. Retry, or check it in Setup.'), 'Ops still isn’t answering. Retry, or check it in Setup.')
-  assert.equal(stillFailing('Ops couldn’t answer. Retry, or check it in Setup.'), 'Ops still couldn’t answer. Retry, or check it in Setup.')
-})
-
-test('an error splits into its one-line head and the Retry hint under it', () => {
-  assert.deepEqual(errorParts('Release Report still isn’t answering. Retry, or check it in Setup.'), { head: 'Release Report still isn’t answering.', hint: 'Retry, or check it in Setup.' })
-  assert.deepEqual(errorParts('Ops couldn’t answer. Retry.'), { head: 'Ops couldn’t answer.', hint: 'Retry.' })
-  assert.deepEqual(errorParts('Something broke.'), { head: 'Something broke.', hint: '' })
 })
 
 test('the status line shows the latest thinking step, without Markdown marks', () => {

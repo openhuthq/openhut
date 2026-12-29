@@ -656,7 +656,7 @@ export const threadService = {
     if (!wanted.length) return []
     const kept = await chatFiles.sizes({ botId: id, threadId, insides: [...new Set(wanted.map((each) => each.inside))] })
     const rest = [...new Set(wanted.filter((each) => !kept.has(each.inside)).map((each) => each.inside))]
-    const files = rest.length && await chatFiles.awake(id) ? await autonomous.content.stat(id, rest.map((name) => ({ kind: 'file', name }))) : []
+    const files = rest.length && await sleep.isAwake(id) ? await autonomous.content.stat(id, rest.map((name) => ({ kind: 'file', name }))) : []
     const sizes = new Map([...files.map((file) => [file.ref.name, file.size] as const), ...kept])
     return wanted.flatMap(({ path, inside }) => {
       const size = sizes.get(inside)
