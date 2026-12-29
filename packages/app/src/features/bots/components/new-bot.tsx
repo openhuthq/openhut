@@ -1,6 +1,9 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import { AiMagicIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { DEFAULT_EFFORT, type Effort, type ProviderId } from '@openhut/common/models/provider.ts'
+import { HEADS } from '@openhut/common/brand/avatars.js'
+import { lookOf } from '@/components/bot-face'
+import { lookFor } from '@/lib/face'
 import { Button } from '@/components/ui/button'
 import { useIsAdmin, useMe } from '@/db/people'
 import { PhoneHeader } from '@/components/push-list'
@@ -44,7 +47,13 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
   const [signing, setSigning] = useState(false)
   const opened = useOpen()
   const setup = stepOf(opened)
-  const bots = useBots().data
+  const loadedBots = useBots().data
+  // The bots there were before this one, so its face and name hold still once it joins them.
+  const [bots, setBots] = useState(loadedBots)
+  if (!bots && loadedBots) setBots(loadedBots)
+  const [heads] = useState(() => HEADS.map(({ id }) => id).sort(() => Math.random() - 0.5))
+  const used = new Set(bots?.map((bot) => lookOf(bot).head))
+  const face = lookFor('new', heads.find((id) => !used.has(id)) ?? heads[0])
   const admin = useIsAdmin()
   const model = picked === undefined ? firstModel(providers) : picked
   // Keep the pre-setup choice, including None, across late provider refreshes.
@@ -70,7 +79,7 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
     </div>
     <div className="contents phone:flex phone:min-h-0 phone:flex-1 phone:flex-col phone:items-center phone:gap-4 phone:overflow-y-auto phone:overscroll-contain phone:pb-4 phone:px-4 phone:[&>*]:shrink-0">
       <ModelSetup value={selection}><Steps step={setup} signing={signing} prepare={none && admin} onSigned={() => setSigning(false)} /></ModelSetup>
-      <FacePicker initial={null} compact>{(head) => {
+      <FacePicker initial={JSON.stringify(face)} compact>{(head) => {
         const suggestion = suggestedBotName(head, bots ?? [])
         return <Input name="name" required maxLength={40} value={editedName ?? suggestion} placeholder={suggestion} aria-label="Name"
           onChange={(event) => { setName(event.currentTarget.value); checkName(event.currentTarget) }} autoFocus={!touch && !phone} onFocus={(event) => { if (!editedName) event.currentTarget.select() }} autoComplete="off" spellCheck={false} enterKeyHint="go"

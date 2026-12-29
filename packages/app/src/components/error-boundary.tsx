@@ -1,5 +1,5 @@
 import { PhoneNav } from '@/components/phone-nav'
-import { Component, lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react'
+import { Component, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Failed } from '@/components/error-note'
 import { InWindow } from '@/components/window'
 import { cn } from '@/lib/utils'
@@ -46,17 +46,20 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-export function lazyRetry<P extends object>(load: () => Promise<ComponentType<P>>, fallback?: ReactNode): ComponentType<P> {
-  let here: ComponentType<P> | undefined
-  const attempt = () => load().catch(() => wait(400).then(load)).then((component) => ({ default: here = component }))
-  let Lazy = lazy(attempt)
-  preloads.push(attempt)
-  return function Loaded(props: P) {
-    const [, setTries] = useState(0)
-    // React shows a screen that waited no sooner than 300 ms after the last one, even when its code is here. So one that is here never waits.
-    const [Here] = useState(() => here)
-    const onBack = (props as { onClose?: () => void }).onClose
-    return <ErrorBoundary fallback={fallback} onBack={onBack} onRetry={() => { Lazy = lazy(attempt); setTries((tries) => tries + 1) }}>{Here ? <Here {...props} /> : <Lazy {...props} />}</ErrorBoundary>
+// React.lazy keeps a screen that had to wait back for 300 ms more, even once its code is here, so this shows it at once.
+export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>, { pending = null, failed }: { pending?: ReactNode; failed?: ReactNode } = {}): ComponentType<P> {
+  let Here: ComponentType<P> | undefined
+  const arrive = () => load().catch(() => wait(400).then(load)).then((component) => { Here = component })
+  preloads.push(arrive)
+  function Body(props: P) {
+    const [error, setError] = useState<Error>()
+    const [, setShown] = useState(!!Here)
+    useEffect(() => { if (!Here) arrive().then(() => setShown(true), setError) }, [])
+    if (error) throw error
+    return Here ? <Here {...props} /> : pending
+  }
+  return function View(props: P) {
+    return <ErrorBoundary fallback={failed} onBack={(props as { onClose?: () => void }).onClose}><Body {...props} /></ErrorBoundary>
   }
 }
 
@@ -72,16 +75,6 @@ function TabFallback({ title }: { title: string }) {
   </section>
 }
 
-export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
-  const Loaded = lazyRetry(load)
-  return function View(props: P) {
-    return <Suspense fallback={null}><Loaded {...props} /></Suspense>
-  }
-}
-
 export function lazyTab<P extends object>({ load, title }: { load: () => Promise<ComponentType<P>>; title: string }): ComponentType<P> {
-  const Loaded = lazyRetry(load)
-  return function View(props: P) {
-    return <Suspense fallback={<TabFallback title={title} />}><Loaded {...props} /></Suspense>
-  }
+  return lazyView(load, { pending: <TabFallback title={title} /> })
 }

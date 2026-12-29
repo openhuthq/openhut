@@ -364,14 +364,6 @@ function RowMenu({ bot, href, children }: { bot: Bot; href: string; children: Re
   </>
 }
 
-export function companyName(website: string | null | undefined): string {
-  if (!website) return 'OpenHut'
-  const host = website.replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/:?#]/)[0]
-  const label = host.split('.')[0] ?? ''
-  return label ? label[0].toUpperCase() + label.slice(1) : 'OpenHut'
-}
-
-
 export function You() {
   usePeople()
   useProviders()

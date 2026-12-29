@@ -28,7 +28,7 @@ export function sameHut({ url, here, base }: { url: string; here: string; base: 
 export function hutPage({ url, here, base }: { url: string; here: string; base: string }): boolean {
   if (!URL.canParse(url, here)) return false
   const at = new URL(url, here)
-  return at.origin === new URL(here).origin && !!stripBase({ path: at.pathname, base })?.match(/^\/(bots|agents)\//)
+  return at.origin === new URL(here).origin && !!stripBase({ path: at.pathname, base })?.match(/^\/((bots|agents|apps|inbox|connections|settings)(\/|$)|$)/)
 }
 
 // Phone: a link leaving this hut, or asking for a new window, opens in the in-app browser sheet, not Safari.

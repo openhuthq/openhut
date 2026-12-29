@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { I } from '@/components/ui/icon'
 import { Face, lookOf } from '@/components/bot-face'
-import { lookFor } from '@/lib/face'
+import { lookFor, type Look } from '@/lib/face'
 import { COLORS, HEADS } from '@openhut/common/brand/avatars.js'
 import { Creature } from '@/components/creature'
 import { cn } from '@/lib/utils'
@@ -18,10 +18,11 @@ const tileClass = (on: boolean) => cn('grid size-10 place-items-center rounded-l
 
 const shown = (face: string) => ({ id: '', instructions: '', face })
 
-export function FacePicker({ initial, compact = false, children, onFaceChange }: { onFaceChange?: (face: string) => void; initial: string | null; compact?: boolean; children?: (head: string) => ReactNode }) {
-  const [look, setLook] = useState(() => initial ? lookOf(shown(initial)) : lookFor('new', HEADS[Math.floor(Math.random() * HEADS.length)].id))
+export function FacePicker({ initial, compact = false, children, onFaceChange }: { onFaceChange?: (face: string) => void; initial: string; compact?: boolean; children?: (head: string) => ReactNode }) {
+  const [picked, setLook] = useState<Look>()
+  const look = picked ?? lookOf(shown(initial))
   const phone = useMedia(PHONE)
-  const [original, setOriginal] = useState<typeof look>()
+  const [original, setOriginal] = useState<Look>()
   const cancel = () => {
     if (original) setLook(original)
     setOriginal(undefined)
@@ -69,7 +70,7 @@ export function FacePicker({ initial, compact = false, children, onFaceChange }:
           {tiles}
         </PopoverContent>
       </Popover>}
-      <Button variant="float" size="icon-sm" round aria-label="Shuffle" title="Shuffle" className="absolute -right-2 -bottom-2" onClick={shuffle}><I icon={DiceFaces03Icon} size={14} /></Button>
+      <Button variant="float" size="icon-sm" round aria-label="Shuffle" title="Shuffle" className="absolute -right-2 -bottom-2 phone:-right-5 phone:-bottom-4" onClick={shuffle}><I icon={DiceFaces03Icon} size={14} /></Button>
     </span>
     {children?.(look.head)}
   </>

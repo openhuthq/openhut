@@ -27,10 +27,12 @@ test('the organization switcher marks the organization whose path the page is un
   assert.equal(sameHut({ url: 'not a url', here, base: '/acme' }), false)
 })
 
-test('hutPage is true only for a bot page on this hut, so shared pages still open in a new tab', () => {
+test('hutPage is true only for a page inside this hut, so shared pages still open in a new tab', () => {
   const here = 'https://cloud.openhut.dev/acme/bots/ag_1'
   assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/bots/ag_1/a/art_1', here, base: '/acme' }), true)
   assert.equal(hutPage({ url: '/acme/bots/ag_2', here, base: '/acme' }), true)
+  assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/apps?open=team-apps&id=app_1', here, base: '/acme' }), true)
+  assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/inbox', here, base: '/acme' }), true)
   assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/share/tok', here, base: '/acme' }), false)
   assert.equal(hutPage({ url: 'https://cloud.openhut.dev/other/bots/ag_1', here, base: '/acme' }), false)
   assert.equal(hutPage({ url: 'https://github.com/bots/x', here, base: '/acme' }), false)

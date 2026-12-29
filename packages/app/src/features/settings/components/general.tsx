@@ -217,7 +217,7 @@ function WebsiteRow() {
   const update = useUpdateInstallSettings()
   const website = (admin ? settings.data?.website : me?.website) ?? ''
   if (!admin) return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={website.replace(/^https?:\/\//, '') || 'Not set'} />
-  return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={'Its logo shows at the top of the sidebar'} wide>
+  return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note="Its logo goes on your apps’ sign-in page" wide>
     <SaveField error={update.error} pending={update.isPending || !settings.data} reset={update.reset} key={website} name="website" label="Website" value={website.replace(/^https?:\/\//, '')} placeholder={settings.data ? 'example.com' : ''} onSave={(value) => update.mutate({ website: value })} />
   </Row>
 }

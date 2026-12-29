@@ -20,6 +20,8 @@ async function loadPage(path: string): Promise<void> {
 // A chat's first open waits for its messages, so the ones at the top of the list load once the page is quiet, one by one.
 export function loadWhenQuiet(paths: string[]): () => void {
   const quiet = new AbortController()
+  // The phone app has its own chats and shows only one page of this one.
+  if ('ReactNativeWebView' in window) return () => {}
   setTimeout(async () => { for (const path of paths) if (!quiet.signal.aborted) await loadPage(path) }, QUIET_MS)
   return () => quiet.abort()
 }

@@ -66,8 +66,8 @@ function Library({ templates, shared, category, onCategory, body, onOpen, onScra
     <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4 phone:pt-2 phone:-mb-(--safe-bottom) phone:pb-[calc(16px+var(--safe-bottom))]">
       {(category === 'Team' || category === 'All') && <LoadError of={shared} line="Couldn’t load your team’s templates." />}
       {phone && <Rows>
-        {category === 'All' && <Row icon={<span className="-m-1.5 grid size-10 place-items-center rounded-full border border-dashed border-mid text-body"><I icon={PlusSignIcon} size={20} /></span>} title={BLANK.title} note={BLANK.note} onClick={onScratch} />}
-        {picked.map((template) => <Row key={template.id} icon={<span className="-m-1.5 grid"><Face bot={shown(template)} size={40} /></span>} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}
+        {category === 'All' && <Row icon={<span className="-m-1 grid size-8 place-items-center rounded-full border border-dashed border-mid text-body"><I icon={PlusSignIcon} size={18} /></span>} title={BLANK.title} note={BLANK.note} onClick={onScratch} />}
+        {picked.map((template) => <Row key={template.id} icon={<span className="-m-1 grid"><Face bot={shown(template)} size={32} /></span>} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}
       </Rows>}
       {!phone && big.length > 0 && <div className="mb-3"><Grid><Scratch onClick={onScratch} />{big.map((template) => <Card key={template.id} template={template} onOpen={onOpen} big />)}</Grid></div>}
       {!phone && <Grid>{rest.map((template) => <Card key={template.id} template={template} onOpen={onOpen} by={template.team?.sharedBy} />)}</Grid>}

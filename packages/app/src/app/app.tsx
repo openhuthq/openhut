@@ -1,5 +1,5 @@
-import { lazyRetry, lazyView } from '@/components/error-boundary'
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { lazyView } from '@/components/error-boundary'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { notice } from '@/lib/toast'
 import { hasParentEntry, linkToken, needsNoModel, routeOf } from '@/app/routes'
 import { Gate } from '@/app/gate'
@@ -15,7 +15,7 @@ import { AllowAppPage, InvitePage, ResetPage, SetupPage, SignInPage, TwoFactorPa
 import { ChatMarkdown } from '@/features/threads'
 
 const Welcome = lazyView(() => import('@/app/routes/welcome').then((module) => module.Welcome))
-const SettingsView = lazyRetry(() => import('@/app/routes/settings').then((module) => module.SettingsView))
+const SettingsView = lazyView(() => import('@/app/routes/settings').then((module) => module.SettingsView))
 
 type Background = { path: string; route: ShellRoute }
 
@@ -53,7 +53,7 @@ function SignedIn({ path }: { path: string }) {
   let settings: string | undefined
   if (route.page === 'settings') settings = route.tab
   else if (route.page === 'connections') settings = 'connections'
-  const settingsView = settings !== undefined && <Suspense fallback={null}><SettingsView tab={settings} onClose={close} /></Suspense>
+  const settingsView = settings !== undefined && <SettingsView tab={settings} onClose={close} />
   if (me.error instanceof RequestError && me.error.status === 401) return <SignedOut path={path} />
   if (resuming) return null
   if (me.data?.needsModel && path !== '/welcome' && !needsNoModel(route)) return <Redirect to="/welcome" />
