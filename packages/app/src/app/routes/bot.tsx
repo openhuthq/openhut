@@ -166,6 +166,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   </>
   return <>
     <SyncFace bot={bot.data} />
+    {modal && <title>{`${data.name} · OpenHut`}</title>}
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={phone && !artifactPane.mounted ? undefined : setRow} className="relative flex min-w-0 flex-1">
     <div className={cn('group/chat flex min-w-0 flex-1 overflow-hidden', enlarged ? 'invisible absolute inset-0' : 'relative')}>
       {chat(botId)}

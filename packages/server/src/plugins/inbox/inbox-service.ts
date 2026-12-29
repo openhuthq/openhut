@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import { sql, type Selectable } from 'kysely'
 import type { Deleted } from '@openhut/common/api.ts'
-import type { WebhookCall } from '@openhut/common/webhooks/summary.ts'
+import { summarizeWebhook, type WebhookCall } from '@openhut/common/webhooks/summary.ts'
 import type { Webhook, WebhookCallMeta, WebhookCard, WebhookThreads } from '@openhut/common/webhooks/webhook.ts'
 import { botService } from '../../server/bots/bot-service.ts'
 import { stableAddress } from '../../server/platform/address.ts'
@@ -193,7 +193,7 @@ function callText({ source, item }: { source: SourceRow; item: ItemRow }): strin
 async function tell({ source, item }: { source: SourceRow; item: ItemRow }): Promise<void> {
   const payload = payloadOf(latestOf(item))
   const card = await cardOf({ source: source.card, payload })
-  const threadId = item.thread_id ?? await threadOf({ source, item, title: card?.title ?? source.name })
+  const threadId = item.thread_id ?? await threadOf({ source, item, title: card?.title ?? source.name, text: card ? undefined : summarizeWebhook(payload).title })
   const at = new Date(item.created_at)
   const text = callText({ source, item })
   const call: WebhookCallMeta = { webhookId: source.id, ...card && { card }, ...item.seen > 1 && { seen: item.seen } }
@@ -221,15 +221,15 @@ export function withSeen({ metadata, at, seen }: { metadata: Record<string, unkn
   return { ...metadata, call: { ...call, ...calls && { calls }, ...newest && { seen } } }
 }
 
-async function threadOf({ source, item, title }: { source: SourceRow; item: ItemRow; title: string }): Promise<string> {
+async function threadOf({ source, item, ...said }: { source: SourceRow; item: ItemRow; title: string; text?: string }): Promise<string> {
   const groupKey = item.group_key
-  if (groupKey === null) return threadService.open({ botId: source.agent_id, key: 'delivery:' + item.id, title, origin: { platform: 'webhook', label: source.name } })
+  if (groupKey === null) return threadService.open({ botId: source.agent_id, key: 'delivery:' + item.id, ...said, origin: { platform: 'webhook', label: source.name } })
   const held = await db.selectFrom('webhook_thread').innerJoin('thread', 'thread.id', 'webhook_thread.thread_id').select('thread.id')
     .where('webhook_thread.webhook_id', '=', source.id).where('webhook_thread.group_key', '=', groupKey).executeTakeFirst()
   if (held) return held.id
   // The unique thread key arbitrates concurrent first deliveries before
   // either request can create a second root in Main.
-  const id = await threadService.open({ botId: source.agent_id, key: `webhook:${source.id}:${sha(groupKey)}`, title, origin: { platform: 'webhook', label: source.name } })
+  const id = await threadService.open({ botId: source.agent_id, key: `webhook:${source.id}:${sha(groupKey)}`, ...said, origin: { platform: 'webhook', label: source.name } })
   await db.insertInto('webhook_thread').values({ webhook_id: source.id, group_key: groupKey, thread_id: id }).onConflict((conflict) => conflict.columns(['webhook_id', 'group_key']).doUpdateSet({ thread_id: id })).execute()
   return id
 }

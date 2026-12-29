@@ -79,14 +79,14 @@ export async function tellPublished({ id, chat }: { id: string; chat: string }) 
   if (app.deployment === 'domain') notice({ title: `${app.title} is publishing`, note: 'Cloudflare is setting up its address. The bot’s chat shows when it’s live.', action: { label: 'Open chat', onClick: () => navigate(chat) } })
 }
 
-export const connectCloudflare = () => navigate('/apps?open=team-apps&setup=1', true)
+export const connectCloudflare = () => navigate('/apps?open=team-apps&setup=1')
 
 export function ManageApp({ app, variant }: { app: TeamApp; variant: ButtonVariants['variant'] }) {
   const admin = useIsAdmin()
   const { url, update } = appState(app, useTeamApps().data?.base)
   const path = usePath()
   if (!admin) return url && !update ? null : <span className="px-1.5 text-caption text-mute">An admin publishes it</span>
-  return <Button size="sm" variant={variant} onClick={() => navigate(manageApp(path, app.id), true)}>
+  return <Button size="sm" variant={variant} onClick={() => navigate(manageApp(path, app.id))}>
     <span>{app.deployment === 'domain' ? 'Publishing…' : app.deployment === 'failed' ? 'Try again' : url && !update ? 'Share' : 'Publish…'}</span>
   </Button>
 }

@@ -24,7 +24,7 @@ const TITLE_KEYS = ['title', 'name', 'subject', 'summary', 'message']
 export function summarizeWebhook(payload: unknown): WebhookSummary {
   const body = objectOf(payload)
   if (!body) return { title: 'Message from another app', fields: typeof payload === 'string' && payload.trim() ? [{ label: 'Body', value: clip(payload.trim()) }] : [] }
-  return digitalOcean(body) ?? gitHub(body) ?? generic(body)
+  return digitalOcean(body) ?? gitHub(body) ?? stripe(body) ?? generic(body)
 }
 
 function digitalOcean(body: Record<string, unknown>): WebhookSummary | undefined {
@@ -78,6 +78,31 @@ function gitHubTitle({ body, item, name, action }: { body: Record<string, unknow
   const ref = text(body.ref)
   if (ref && Array.isArray(body.commits)) return `Pushed ${body.commits.length} ${body.commits.length === 1 ? 'commit' : 'commits'} to ${ref.replace(/^refs\/heads\//, '')}`
   return `${name} ${action ?? 'event'}`
+}
+
+function stripe(body: Record<string, unknown>): WebhookSummary | undefined {
+  const type = text(body.type)
+  const item = objectOf(objectOf(body.data)?.object)
+  if (body.object !== 'event' || !type || !item) return undefined
+  const fields = [
+    field('Amount', money({ amount: item.amount ?? item.amount_due ?? item.amount_total, currency: text(item.currency) })),
+    field('Customer', text(item.customer_email) ?? text(item.receipt_email) ?? text(objectOf(item.billing_details)?.email) ?? text(item.email) ?? text(item.customer_name)),
+    field('Reason', text(item.failure_message) ?? text(objectOf(item.last_payment_error)?.message)),
+  ]
+  const id = text(body.id)
+  return {
+    title: words(type),
+    ...type.endsWith('failed') && { severity: 'warning' as const },
+    fields: fields.flatMap((each) => each ?? []),
+    ...id && { link: { label: 'Open in Stripe', url: `https://dashboard.stripe.com/${body.livemode ? '' : 'test/'}events/${encodeURIComponent(id)}` } },
+    event: type,
+  }
+}
+
+function money({ amount, currency }: { amount: unknown; currency?: string }): string | undefined {
+  if (typeof amount !== 'number' || !currency || !/^[a-z]{3}$/i.test(currency)) return undefined
+  const format = new Intl.NumberFormat('en', { style: 'currency', currency })
+  return format.format(amount / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2))
 }
 
 function generic(body: Record<string, unknown>): WebhookSummary {

@@ -373,3 +373,12 @@ test('a webhook\'s calls and answers stay in the app: no Discord thread per call
   assert.equal(sent.mock.callCount(), 0)
   sent.mock.restore()
 })
+
+test('the chat says which webhook called and what happened, before the bot has made a card', async () => {
+  const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Stripe payouts' })
+  await doPost({ hook, body: JSON.stringify({ id: 'evt_1', object: 'event', type: 'payout.failed', data: { object: { amount: 4900, currency: 'usd' } } }) })
+  await settle()
+  const said = await threadService.messages('ag_hookpuls')
+  const root = said.map((each) => each.message).findLast((each) => each.role === 'user')
+  assert.deepEqual(root && { parts: root.parts, via: (root.metadata as { via?: string }).via }, { parts: [{ type: 'text', text: 'Payout failed' }], via: 'Webhook · Stripe payouts' })
+})

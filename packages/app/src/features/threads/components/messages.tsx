@@ -91,7 +91,7 @@ export function Day({ iso }: { iso: string }) {
 export const Message = memo(function Message({ bot, thread, continued, message, done = false, seen, later, entering = false, live, task, step, failure, onRetry, onStop, elsewhere, unread }: { elsewhere?: string; unread?: boolean; bot: Bot; thread: SourcedThread; continued?: boolean; message: BotMessage; done?: boolean; seen: boolean; later?: string; entering?: boolean; live: boolean; task?: SourcedThread; step?: string; failure?: string; onRetry?: (message: BotMessage) => unknown; onStop?: (botId: string) => void }) {
   const bots = useBots().data
   const webhook = webhookOf(message.metadata)
-  if (webhook && !callOf(message.metadata) && message.role === 'user') return <WebhookMessage webhook={webhook} at={isSaved(message.id) ? sentAt(message.id) : Date.now()} />
+  if (webhook && !callOf(message.metadata)?.card && message.role === 'user') return <WebhookMessage webhook={webhook} at={isSaved(message.id) ? sentAt(message.id) : Date.now()} />
   if (message.role === 'user') return <UserMessage message={message} seen={seen ? thread.id : undefined} later={later} entering={entering} />
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === bot.id ? undefined : bots?.find((each) => each.id === author)

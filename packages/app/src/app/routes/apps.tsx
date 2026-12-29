@@ -156,7 +156,7 @@ function AppTile({ app, admin, base, onDelete, onUnpublish }: { app: TeamApp; ad
   const who = by && (by.bot ? `${by.name} looks after this app` : `${by.name} owns this app`)
   const running = !update && url
   const link = { href: running || `/apps/${app.id}`, ...(running && { target: '_blank', rel: 'noopener noreferrer' }) }
-  const manage = () => navigate(manageApp('/apps', app.id), true)
+  const manage = () => navigate(manageApp('/apps', app.id))
   const failed = app.deployment === 'failed'
   const review = admin && update && !app.deployment
   const dot = <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', url ? 'bg-hue-green' : 'bg-mute-2', (review || app.deployment) && 'bg-hue-amber', failed && 'bg-hue-red')} />

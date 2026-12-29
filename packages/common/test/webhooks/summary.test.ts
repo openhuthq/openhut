@@ -33,6 +33,19 @@ test('a GitHub push says how many commits went where', () => {
   assert.equal(summary.link?.url, 'https://github.com/acme/api/compare/a...b')
 })
 
+test('a Stripe event says what happened, how much, to whom and why', () => {
+  const event = (object: unknown, rest = {}) => ({ id: 'evt_1', object: 'event', type: 'payout.failed', livemode: true, data: { object }, ...rest })
+  assert.deepEqual(summarizeWebhook(event({ amount: 420_050, currency: 'usd', failure_message: 'The bank account is closed.' })), {
+    title: 'Payout failed', severity: 'warning',
+    fields: [{ label: 'Amount', value: '$4,200.50' }, { label: 'Reason', value: 'The bank account is closed.' }],
+    link: { label: 'Open in Stripe', url: 'https://dashboard.stripe.com/events/evt_1' }, event: 'payout.failed',
+  })
+  const paid = summarizeWebhook(event({ amount_total: 500, currency: 'jpy', customer_email: 'ana@acme.example' }, { type: 'checkout.session.completed', livemode: false }))
+  assert.equal(paid.title, 'Checkout session completed')
+  assert.deepEqual(paid.fields.map((each) => each.value), ['¥500', 'ana@acme.example'])
+  assert.equal(paid.link?.url, 'https://dashboard.stripe.com/test/events/evt_1')
+})
+
 test('anything else shows its event name and its first three plain fields, skipping objects and unsafe links', () => {
   const summary = summarizeWebhook({ event: 'order.paid', order: { id: 1 }, amount: 42, currency: 'EUR', paid: true, customer: 'Ana', url: 'javascript:alert(1)', level: 'warning' })
   assert.deepEqual(summary, {

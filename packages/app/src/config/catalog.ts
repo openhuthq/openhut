@@ -121,6 +121,12 @@ export function connectionRows({ items, connections }: { items: Integration[]; c
   return byName(rows, (row) => row.title)
 }
 
+// Composio and Custom MCP reach most services that have no row of their own.
+export function searchConnections<T>({ rows, query, words, kind }: { rows: T[]; query: string; words: (row: T) => string; kind: (row: T) => string }): { found: T[]; missed: boolean } {
+  const found = rows.filter((row) => words(row).toLowerCase().includes(query.trim().toLowerCase()))
+  return found.length ? { found, missed: false } : { found: rows.filter((row) => ['composio', 'mcp'].includes(kind(row))), missed: true }
+}
+
 export function byName<T>(list: T[], name: (each: T) => string): T[] {
   return [...list].sort((a, b) => name(a).localeCompare(name(b), undefined, { sensitivity: 'base' }))
 }

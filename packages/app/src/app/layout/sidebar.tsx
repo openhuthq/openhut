@@ -26,7 +26,7 @@ import { useProviders } from '@/db/models'
 import { useCloud } from '@/lib/cloud'
 import { personName } from '@/lib/format'
 import { moreBelow } from '@/lib/more-below'
-import { navigate, openOver, usePath } from '@/lib/router'
+import { navigate, open, usePath } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { notice } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -138,7 +138,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
     <div className={cn('flex h-full flex-col phone:w-full', SIDEBAR_WIDTH)}>
     <div className="flex h-[60px] shrink-0 items-start gap-2 pt-4 pr-4 pl-14 phone:mb-2 phone:h-11 phone:items-center phone:px-4 phone:pt-0">
       <h1 className="m-0 hidden text-base font-semibold text-ink phone:block">Bots</h1>
-      <Tooltip label="New bot"><Button variant={phone ? 'float' : 'ghost'} size="icon" className="ml-auto" aria-label="New bot" onClick={all.length ? () => openOver('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip>
+      <Tooltip label="New bot"><Button variant={phone ? 'float' : 'ghost'} size="icon" className="ml-auto" aria-label="New bot" onClick={all.length ? () => open('templates') : onNew}><I icon={PlusSignIcon} size={17} /></Button></Tooltip>
     </div>
     <div className="max-h-[25%] overflow-y-auto">
       {all.map(({ agent: bot }) => {
@@ -146,7 +146,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
         if (!note) return null
         return <div key={bot.id} className="flex items-start gap-1 px-4 pb-2">
           {'error' in note ? <Feedback error message={note.error} /> :
-            <Feedback message={<>Shared {bot.name}. <Button variant="link" onClick={() => { report(bot.id); openOver(`templates:${note.template}`) }}>View template</Button></>} />}
+            <Feedback message={<>Shared {bot.name}. <Button variant="link" onClick={() => { report(bot.id); open(`templates:${note.template}`) }}>View template</Button></>} />}
           <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={() => report(bot.id)}><I icon={Cancel01Icon} size={14} /></Button>
         </div>
       })}

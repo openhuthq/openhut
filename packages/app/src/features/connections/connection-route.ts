@@ -4,8 +4,9 @@ import { withoutBase } from '../../lib/base.ts'
 
 export function openConnection(id: string) {
   const params = new URLSearchParams(location.search)
+  const over = params.has('open')
   params.set('open', `connect:${id}`)
-  navigate(`${withoutBase(location.pathname)}?${params}`, !matchMedia(PHONE).matches)
+  navigate(`${withoutBase(location.pathname)}?${params}`, !matchMedia(PHONE).matches && over)
 }
 
 export function closeConnection() {

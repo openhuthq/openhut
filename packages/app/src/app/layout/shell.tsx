@@ -22,7 +22,7 @@ import { useThreads } from '@/db/threads'
 import { sidebarOrder } from '@/app/layout/sidebar-order'
 import { byCreation, previewOf } from '@/app/layout/bot-progress'
 import { PHONE, useMedia } from '@/lib/media'
-import { leave, navigate, open, openOver, Redirect, useOpen, usePath } from '@/lib/router'
+import { leave, navigate, open, Redirect, useOpen, usePath } from '@/lib/router'
 import { modKey } from '@/lib/keys'
 import { cn } from '@/lib/utils'
 import { ErrorBoundary, lazyView } from '@/components/error-boundary'
@@ -141,7 +141,7 @@ function FirstBot() {
       <BotTrio />
       <h1 className="m-0 mt-8 text-2xl font-semibold">{joined ? 'No bots are shared with you yet' : 'Create your first bot'}</h1>
       <p className="m-0 mt-2 max-w-80 text-base text-balance text-mute">{joined ? `Ask ${owner?.name || owner?.email || 'an admin'} to share one with you, or make your own.` : 'Start with a template or tell your bot what you want it to do.'}</p>
-      <div className="mt-6"><Button size="block" onClick={() => openOver('templates')}><I icon={PlusSignIcon} size={16} />New bot</Button></div>
+      <div className="mt-6"><Button size="block" onClick={() => open('templates')}><I icon={PlusSignIcon} size={16} />New bot</Button></div>
       <Button variant="quiet" href="/apps" className="mt-4">Deploy an app instead</Button>
     </main>
   </div>

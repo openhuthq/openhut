@@ -10,7 +10,17 @@ export const movedPath = (path: string): string => path
   .replace(/^(\/settings|\/bots\/[^/?#]+(?:\/setup)?)\/apps(?=[/?#]|$)/, '$1/connections')
   .replace(/([?&]open=)(?:(add-)app|apps)(?=%3A|[:&#]|$)/i, (_, open: string, add?: string) => add ? `${open}add-connection` : `${open}connections`)
 
+// history.back() lands later, so what comes after closing a window waits for it.
+let closing = false
+const landed = (run: () => void) => addEventListener('popstate', run, { once: true })
+function back() {
+  closing = true
+  landed(() => { closing = false })
+  history.back()
+}
+
 export function navigate(next: string, replace = false) {
+  if (closing) return landed(() => navigate(next, replace))
   const to = movedPath(next)
   const at = withBase(to)
   if (isStale()) return location.assign(at)
@@ -21,8 +31,9 @@ export function navigate(next: string, replace = false) {
 }
 
 export function leave(fallback: string) {
+  if (closing) return landed(() => leave(fallback))
   const from = (history.state as { from?: unknown } | null)?.from
-  if (typeof from === 'string') history.back()
+  if (typeof from === 'string') back()
   else navigate(fallback)
 }
 
@@ -43,14 +54,22 @@ export function useOpen() {
   return new URLSearchParams(useSearch()).get('open')
 }
 
+const opened = (search: string) => /[?&]open=/.test(search)
+
+// Opens a window over this page, or swaps the one that is open. The browser's Back closes it, and closing it leaves nothing behind.
 export function open(name?: string) {
-  const to = withOpen(name)
-  if (!name && location.search.includes('open=') && (history.state as { from?: unknown } | null)?.from === to) history.back()
-  else navigate(to, true)
+  if (closing) return landed(() => open(name))
+  const from = (history.state as { from?: unknown } | null)?.from
+  const under = typeof from === 'string' && !opened(from) && from.split('?')[0] === withoutBase(location.pathname)
+  if (name || !opened(location.search) || !under) return navigate(withOpen(name), !name || opened(location.search))
+  back()
 }
 
-// The browser's Back closes a window opened this way instead of leaving the page under it.
-export const openOver = (name: string) => navigate(withOpen(name))
+export function underneath(run: () => void) {
+  open()
+  if (closing) landed(run)
+  else run()
+}
 
 function withOpen(name?: string): string {
   const path = withoutBase(location.pathname)
@@ -89,7 +108,7 @@ function follow(event: MouseEvent) {
   const to = inAppPath({ href: link.getAttribute('href') ?? '', target: link.target, download: link.hasAttribute('download'), here: location.href, base: BASE })
   if (!to) return
   event.preventDefault()
-  navigate(to)
+  navigate(to, opened(to) && opened(location.search) && to.split('?')[0] === withoutBase(location.pathname))
 }
 
 function rebase(event: Event) {

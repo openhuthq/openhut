@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Tablet01Icon } from '@hugeicons/core-free-icons'
+import { clockOf } from '@openhut/common/routines/schedule.ts'
 import type { Phone } from '@openhut/common/team/phone.ts'
 import { Button } from '@/components/ui/button'
 import { ConfirmButton } from '@/components/confirm-button'
@@ -10,7 +11,7 @@ import { I } from '@/components/ui/icon'
 import { Step } from '@/components/window'
 import { DEVICE_HUE, DEVICE_ICONS } from '@/components/custom/device'
 import { QrCode } from '@/components/qr-code'
-import { dayOf, timeOf } from '@/lib/when'
+import { dayOf } from '@/lib/when'
 import { useMakeCode, usePhones, useSignOutPhone } from '@/features/settings/api/phones'
 
 export function PhoneSettings() {
@@ -52,7 +53,7 @@ function PhoneRow({ phone }: { phone: Phone }) {
   const signOut = useSignOutPhone()
   const at = new Date(phone.signedInAt)
   return <Row icon={<I icon={phone.device === 'iPad' ? Tablet01Icon : DEVICE_ICONS.iphone} size={20} className={DEVICE_HUE} />} title={phone.device}
-    note={<>Signed in {relative(dayOf({ at, now: new Date() }))} at {timeOf(at)}<Feedback error={signOut.error} message="This device may still be signed in. Check the list and try again." /></>}>
+    note={<>Signed in {relative(dayOf({ at, now: new Date() }))} at {clockOf(at)}<Feedback error={signOut.error} message="This device may still be signed in. Check the list and try again." /></>}>
     <ConfirmButton size="sm" variant="destructive-ghost" label={`Sign out ${phone.device}`} question={`Sign out this ${phone.device}?`} detail="You’ll need a new code to sign in again." action="Sign out" disabled={signOut.isPending} onConfirm={() => signOut.mutate({ id: phone.id })}>Sign out</ConfirmButton>
   </Row>
 }

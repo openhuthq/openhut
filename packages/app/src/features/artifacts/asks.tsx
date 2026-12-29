@@ -107,7 +107,11 @@ function Peek({ app, className = 'border-b' }: { app: TeamApp; className?: strin
   </a>
 }
 
-const AppMark: AskIcon = () => <I icon={AppStoreIcon} size={18} />
+const AppMark: AskIcon = ({ ask }) => {
+  const app = useTeamApps().data?.apps.find(({ id }) => id === ask.input.appId)
+  const inbox = useContext(HoldAnswer)
+  return app ? <AppIcon app={app} className={inbox ? 'size-4.5 rounded text-xs' : 'size-8 rounded-lg text-sm'} /> : <I icon={AppStoreIcon} size={18} />
+}
 
 export const icons = { publish_app: AppMark, unpublish_app: AppMark, delete_app: AppMark }
 export const cards = { publish_app: PublishAsk }

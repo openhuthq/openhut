@@ -1,3 +1,5 @@
+import { clockOf } from '@openhut/common/routines/schedule.ts'
+
 export const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
 
 export function ago(iso: string, now = Date.now()) {
@@ -13,7 +15,7 @@ export function ago(iso: string, now = Date.now()) {
 
 export const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 
-export const longDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+export const longDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 
 export function personName(email: string): string {
   const first = (email.split('@')[0] ?? '').split(/[._+-]/)[0] ?? ''
@@ -31,13 +33,12 @@ export function sizeOf(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`
 }
 
-const resetTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
-const resetDay = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+const resetDay = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
 
 export function resetLabel(iso: string, now = new Date()) {
   const at = new Date(iso)
-  const day = at.toDateString() === now.toDateString() ? 'today' : resetDay.format(at).replace(',', '')
-  return `Resets ${day}, ${resetTime.format(at)}`
+  const day = at.toDateString() === now.toDateString() ? 'today' : resetDay.format(at)
+  return `Resets ${day} at ${clockOf(at)}`
 }
 
 export function dollars(value: number): string {

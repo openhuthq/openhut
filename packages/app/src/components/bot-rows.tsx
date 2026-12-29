@@ -5,7 +5,7 @@ import { Status } from '@/components/status'
 import { I } from '@/components/ui/icon'
 import type { Webhook } from '@/db/webhooks'
 import { ago } from '@/lib/format'
-import { nextOf } from '@/lib/when'
+import { comingUp } from '@/lib/when'
 
 const opens = <I icon={ArrowRight01Icon} size={14} className="hidden text-mute phone:block" />
 
@@ -27,6 +27,5 @@ export function WebhookRows({ webhooks, onOpen }: { webhooks: Webhook[]; onOpen:
 function whenNext({ routine, now }: { routine: Routine; now: Date }) {
   if (routine.stopped) return 'Stopped'
   if (routine.last?.status === 'open') return 'Running now'
-  if (!routine.nextRunAt) return 'Done'
-  return nextOf({ at: new Date(routine.nextRunAt), now })
+  return comingUp({ routine, now })
 }

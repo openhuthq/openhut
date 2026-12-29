@@ -561,7 +561,7 @@ function ChatFrame({ covered = false, bot, thread, working, composer, float, too
     <div ref={scrollRef} className={cn(!loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-9 @max-md:px-4 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-4')} aria-live="polite" onWheel={({ deltaY }) => { if (deltaY < 0) stopScroll() }} onScroll={({ currentTarget }) => {
         if (phone) pinned.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 2
       }}>
-      <div ref={contentRef} className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-5 phone:gap-4">{source && <SourceLine source={source} title={thread.title} at={thread.createdAt} />}<PauseFollow value={stopScroll}>{children}</PauseFollow></div>
+      <div ref={contentRef} className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-5 phone:gap-4">{source && !(source.kind === 'Webhook' && source.name === thread.title) && <SourceLine source={source} title={thread.title} at={thread.createdAt} />}<PauseFollow value={stopScroll}>{children}</PauseFollow></div>
     </div>
     <div className="relative h-0 px-8 phone:px-3"><div className="relative mx-auto max-w-[840px]">
       <Button variant="float" size="icon" round aria-label="Scroll to the latest message" aria-hidden={!away} tabIndex={away ? 0 : -1} title="Scroll to bottom" className={cn('absolute -top-12 left-1/2 -translate-x-1/2 transition-[opacity,scale] duration-150', !away && 'pointer-events-none scale-90 opacity-0')}

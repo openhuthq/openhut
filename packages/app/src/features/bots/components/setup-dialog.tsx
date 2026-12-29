@@ -49,7 +49,7 @@ import { useWebhooks } from '@/db/webhooks'
 import { Feedback } from '@/components/feedback'
 import { ModelSetup, useModelSetup } from '@/lib/model-setup'
 import { stepOf } from '@/lib/models'
-import { navigate, open, useOpen } from '@/lib/router'
+import { navigate, open, underneath, useOpen } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { PHONE, useMedia } from '@/lib/media'
 import { useLast } from '@/lib/motion'
@@ -75,7 +75,7 @@ export function SetupDialog({ bot, tab, onClose, children, skill }: { skill?: Sk
   const step = stepOf(useOpen())
   const setup = useModelSetup(step)
   const inlineProvider = !!step && step !== 'claude'
-  const go = (detail?: string) => navigate(botPath({ botId: bot.id, dialog: 'setup', ...detail && { detail } }), true)
+  const go = (detail?: string) => underneath(() => navigate(botPath({ botId: bot.id, dialog: 'setup', ...detail && { detail } }), true))
   if (phone) return <ModelSetup value={setup}><Dialog size="full" label={`Setup · ${bot.name}`} onClose={onClose} onEscape={inlineProvider ? () => open() : undefined} className="flex flex-col overflow-hidden"><SheetClose value={onClose}>
     <DialogTitle className="sr-only">{`Setup · ${bot.name}`}</DialogTitle>
     <div inert={inlineProvider} className="relative flex min-h-0 flex-1 flex-col overflow-clip">
@@ -88,7 +88,7 @@ export function SetupDialog({ bot, tab, onClose, children, skill }: { skill?: Sk
     <nav role="tablist" aria-orientation="vertical" aria-label="Setup" className={cn('no-scrollbar flex w-[220px] shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-hair bg-sidebar px-3 py-6', 'phone:mx-4 phone:mt-1 phone:w-auto phone:shrink-0 phone:flex-row phone:gap-5 phone:overflow-x-auto phone:border-b phone:border-hair phone:bg-transparent phone:p-0 phone:pr-8 phone:[mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] phone:[&>[role=tab],&>a]:shrink-0 phone:[&>[role=tab],&>a]:rounded-none phone:[&>[role=tab],&>a]:!bg-transparent phone:[&>[role=tab],&>a]:px-0 phone:[&>[role=tab],&>a]:py-3 phone:[&>[role=tab],&>a]:whitespace-nowrap phone:[&>[role=tab],&>a]:text-base phone:[&>[role=tab],&>a]:text-mute phone:[&>[aria-current=page],&>[aria-selected=true]]:text-ink phone:[&>[aria-current=page],&>[aria-selected=true]]:shadow-[inset_0_-2px_0_var(--ink)] phone:[&_svg]:hidden')}>
       <DialogTitle className="sr-only">{`Setup · ${bot.name}`}</DialogTitle>
       {SETUP_TABS.map(({ slug, name, icon, hue }) => <ListRow picked={slug === current.slug} key={slug} role="tab" aria-selected={slug === current.slug}
-        onClick={() => navigate(botPath({ botId: bot.id, dialog: 'setup', detail: slug }), true)}
+        onClick={() => go(slug)}
         className="focus-visible:underline">
         <I icon={icon} size={20} className={hue} />{name}
       </ListRow>)}

@@ -27,7 +27,7 @@ export function BotUsagePanel({ bot }: { bot: Bot }) {
           <Fact label="New input" value={amount(tokens && count.format(tokens.input))} />
           <Fact label="Output" value={amount(tokens && count.format(tokens.output))} />
           <Fact label="Read again from cache" value={amount(tokens && count.format(tokens.cached))} />
-          <Fact label="Same use at API prices" value={amount(row && (row.aiCost === null ? 'No list price yet' : dollars(row.aiCost)))} />
+          {row?.aiCost !== null && <Fact label="Same use at API prices" value={amount(row && dollars(row.aiCost))} />}
         </>}
       </Rows>
       {tokens && <ListNote>OpenHut never bills for AI. Your provider’s rates or plan apply.</ListNote>}
@@ -35,7 +35,7 @@ export function BotUsagePanel({ bot }: { bot: Bot }) {
     <Section title="Compute">
       <Rows>
         <Fact label="Runs on" value={bot.computer?.name ?? home} />
-        <Fact label="Compute time" value={amount(row && (row.runtimeSeconds === null ? 'Unavailable' : runtime(row.runtimeSeconds)))} />
+        {row?.runtimeSeconds !== null && <Fact label="Compute time" value={amount(row && runtime(row.runtimeSeconds))} />}
         {row && usage.data?.credits && <Fact label="Cloud credits used" value={dollars(row.used)} />}
         {row && usage.data?.credits && Math.abs(row.lifetime - row.used) >= 0.000001 && <Fact label="All-time Cloud cost" value={dollars(row.lifetime)} />}
       </Rows>

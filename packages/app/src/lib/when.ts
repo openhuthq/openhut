@@ -1,8 +1,7 @@
-const DAY_MS = 86_400_000
+import type { Routine } from '@openhut/common/routines/routine.ts'
+import { clockOf, scheduleOf } from '@openhut/common/routines/schedule.ts'
 
-export function timeOf(at: Date): string {
-  return `${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`
-}
+const DAY_MS = 86_400_000
 
 export function dayOf({ at, now }: { at: Date; now: Date }): string {
   const days = Math.round((startOf(at) - startOf(now)) / DAY_MS)
@@ -14,7 +13,13 @@ export function dayOf({ at, now }: { at: Date; now: Date }): string {
 }
 
 export function nextOf({ at, now }: { at: Date; now: Date }): string {
-  return `${dayOf({ at, now })} at ${timeOf(at)}`
+  return `${dayOf({ at, now })} at ${clockOf(at)}`
+}
+
+export function comingUp({ routine: { cron, nextRunAt }, now }: { routine: Pick<Routine, 'cron' | 'nextRunAt'>; now: Date }): string {
+  if (!nextRunAt) return 'Done'
+  const next = nextOf({ at: new Date(nextRunAt), now })
+  return cron ? `${scheduleOf(cron).replace(/ at .*/, '')} · next ${next.replace(/^T(?=o)/, 't')}` : next
 }
 
 export function dateOf(at: Date, now = new Date()): string {
@@ -22,7 +27,7 @@ export function dateOf(at: Date, now = new Date()): string {
 }
 
 export function onceOf(at: Date): string {
-  return `${at.toLocaleDateString('en-US', { weekday: 'long' })}, ${dateOf(at)} at ${timeOf(at)}`
+  return `${at.toLocaleDateString('en-US', { weekday: 'long' })}, ${dateOf(at)} at ${clockOf(at)}`
 }
 
 function startOf(date: Date): number {

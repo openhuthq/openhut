@@ -1,6 +1,10 @@
 const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
 const NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
+export function clockOf(at: Date): string {
+  return at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
+
 export function scheduleOf(cron: string): string {
   const [minute = '', hour = '', day = '', month = '', weekday = ''] = cron.trim().split(/\s+/)
   const every = (part: string) => /^\*\/(\d+)$/.exec(part)?.[1]
@@ -9,7 +13,7 @@ export function scheduleOf(cron: string): string {
   if (minute === '0' && every(hour) && daily) return `Every ${Number(every(hour))} hours`
   if (/^\d+$/.test(minute) && hour === '*' && daily) return minute === '0' ? 'Every hour' : `Every hour at :${minute.padStart(2, '0')}`
   if (!/^\d+$/.test(minute) || !/^\d+(,\d+)*$/.test(hour) || month !== '*') return 'Repeats'
-  const time = listOf(hour.split(',').map((each) => `${Number(each)}:${minute.padStart(2, '0')}`))
+  const time = listOf(hour.split(',').map((each) => clockOf(new Date(2000, 0, 1, Number(each), Number(minute)))))
   if (daily) return `Every day at ${time}`
   const days = weekday.toLowerCase().replace(/[a-z]{3}/g, (name) => String(NAMES.indexOf(name))).replaceAll('7', '0')
   if (day === '*' && days === '1-5') return `Weekdays at ${time}`

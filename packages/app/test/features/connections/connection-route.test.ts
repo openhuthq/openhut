@@ -38,9 +38,12 @@ test('X on a direct link stays in the app even with no previous entry', () => {
   assert.deepEqual(calls, ['replace /bots/research'])
 })
 
-test('desktop opens in place and keeps the rest of the address', () => {
+test('on a desktop the browser\'s Back closes it too, and it takes the place of a window that is already open', () => {
   const calls = browser(false)
   openConnection('ask_1')
   closeConnection()
-  assert.deepEqual(calls, ['replace /bots/research?thread=survey&open=connect%3Aask_1', 'replace /bots/research?thread=survey'])
+  assert.deepEqual(calls, ['push /bots/research?thread=survey&open=connect%3Aask_1', 'back'])
+  location.search = '?open=setup'
+  openConnection('ask_1')
+  assert.equal(calls.at(-1), 'replace /bots/research?open=connect%3Aask_1')
 })

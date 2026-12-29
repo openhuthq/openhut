@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { PlusSignIcon } from '@hugeicons/core-free-icons'
 import { AccessFailures } from './access-failures'
-import { ConnectionSearch } from './add-connection'
+import { ConnectionSearch, Missed } from './add-connection'
 import { PHONE, useMedia } from '@/lib/media'
 import { accountNote } from '../presentation.ts'
 import { Button } from '@/components/ui/button'
@@ -9,7 +9,7 @@ import { ErrorNote, LoadError } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
 import { Glyph } from '@/components/glyph'
 import { useConnections } from '@/db/connections'
-import { connectionRows, INTEGRATIONS, integration, type ConnectionItem, type Integration } from '@/config/catalog'
+import { connectionRows, INTEGRATIONS, integration, searchConnections, type ConnectionItem, type Integration } from '@/config/catalog'
 import { ConnectSheet, useQuickConnect } from '@/features/connections/components/connect-sheets'
 import { ConnectionSheet } from '@/features/connections/components/manage-sheets'
 import { useMe } from '@/db/people'
@@ -40,17 +40,25 @@ export function ConnectionsSettings() {
   const returned = new URLSearchParams(useSearch()).get('error') ?? undefined
   const [query, setQuery] = useState('')
   if (!connections.data) return connections.error ? <LoadError of={connections} /> : <div className="flex flex-col gap-4"><ConnectionSearch value="" onChange={() => undefined} /><SettingsSkeleton rows={Array(phone ? 12 : 8).fill({ title: 'Connection name', ...!phone && { note: 'What this connection is for', action: 'button' } })} /></div>
-  const rows = connectionRows({ items: INTEGRATIONS, connections: connections.data }).filter(({ title, note }) => `${title} ${note ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const { found: rows, missed } = searchConnections({ rows: connectionRows({ items: INTEGRATIONS, connections: connections.data }), query, words: ({ title, note }) => `${title} ${note}`, kind: ({ item, connection }) => item?.name ?? connection?.kind ?? '' })
+  const enter = () => {
+    const [row] = rows
+    if (!query.trim() || missed || !row) return
+    if (row.item && !phone && quick.direct(row.item)) quick.connect(row.item)
+    else navigate(hrefOf(row))
+  }
   return <div className="flex flex-col gap-4">
     <ErrorNote message={returned} />
     <AccessFailures />
-    <ConnectionSearch value={query} onChange={setQuery} />
-    {phone ? <PhoneConnections rows={rows} /> : <Rows>{rows.map((row) => <Row key={row.key} icon={<Glyph name={row.brand} size={20} />} title={row.title} note={row.item && !row.connection ? quick.noteOf(row.item) : row.note} href={row.href ?? (row.item && `/connections/new/${row.item.name}`)}>
+    <ConnectionSearch value={query} onChange={setQuery} onEnter={enter} />
+    {missed && <Missed query={query} />}
+    {phone ? <PhoneConnections rows={rows} /> : <Rows>{rows.map((row) => <Row key={row.key} icon={<Glyph name={row.brand} size={20} />} title={row.title} note={row.item && !row.connection ? quick.noteOf(row.item) : row.note} href={hrefOf(row)}>
       {row.connection ? <StatusBadge status={row.connection.status} /> : row.item && <ConnectAction item={row.item} quick={quick} />}
     </Row>)}</Rows>}
-    {!rows.length && <p className="m-0 py-6 text-center text-base text-mute">No connection matches “{query.trim()}”.</p>}
   </div>
 }
+
+const hrefOf = (row: ConnectionItem) => row.href ?? `/connections/new/${row.item?.name}`
 
 function PhoneConnections({ rows }: { rows: ConnectionItem[] }) {
   const connected = rows.filter(({ connection }) => connection)
@@ -63,7 +71,7 @@ function PhoneConnections({ rows }: { rows: ConnectionItem[] }) {
 
 function PhoneConnection({ row }: { row: ConnectionItem }) {
   const note = row.connection && accountNote(row)
-  const href = row.href ?? (row.item && `/connections/new/${row.item.name}`)
+  const href = hrefOf(row)
   return <a href={href} data-connection-path={href} className="grid min-h-13 grid-cols-[24px_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-4 py-3 wrap-anywhere [&>svg]:mt-0.5 text-ink no-underline active:bg-hover">
       <Glyph name={row.brand} size={20} />
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

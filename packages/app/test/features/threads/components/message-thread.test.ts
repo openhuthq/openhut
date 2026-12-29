@@ -43,7 +43,7 @@ test('one line under a message: Working only while something runs, Details where
     const routine = reply({ mainWork: 'ru_rt_1_x', routine: 'rt_1' })
     assert.equal(label(routine), '|Routine|Said|')
     db.setQueryData(['routines', 'ops'], [{ id: 'rt_1', agentId: 'ops', name: 'Weekly review', cron: '0 9 * * 1' }])
-    assert.equal(label(routine), '|Weekly review · Mondays at 9:00|Said|')
+    assert.equal(label(routine), '|Weekly review · Mondays at 9:00 AM|Said|')
     db.clear()
 
     const { WorkingOn } = await vite.ssrLoadModule('/src/features/threads/components/thread-head.tsx')

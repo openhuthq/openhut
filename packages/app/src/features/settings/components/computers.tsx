@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { CloudIcon, UnfoldMoreIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Computer } from '@openhut/common/computers.ts'
+import { clockOf } from '@openhut/common/routines/schedule.ts'
 import { Face, FaceStack } from '@/components/bot-face'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { CopyButton } from '@/components/copy-button'
@@ -26,7 +27,6 @@ import { useCloudUrl } from '@/db/setup'
 import { open, useOpen } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
-const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 const NAMES = new Intl.ListFormat('en-US', { type: 'conjunction' })
 const COMMAND_MS = 10 * 60_000
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
@@ -114,7 +114,7 @@ function today(at: string): boolean {
 }
 
 function when(at: string): string {
-  return today(at) ? `at ${clock.format(new Date(at))}` : `on ${shortDate.format(new Date(at))}`
+  return today(at) ? `at ${clockOf(new Date(at))}` : `on ${shortDate.format(new Date(at))}`
 }
 
 function ConnectDialog() {

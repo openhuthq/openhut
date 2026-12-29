@@ -5,7 +5,7 @@ import { afterPageChange } from '@/components/push-list'
 import { CancelCircleIcon, CircleIcon, Loading02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Routine } from '@openhut/common/routines/routine.ts'
-import { scheduleOf } from '@openhut/common/routines/schedule.ts'
+import { clockOf, scheduleOf } from '@openhut/common/routines/schedule.ts'
 import { Button } from '@/components/ui/button'
 import { SettingsSkeleton } from '@/components/rows'
 import { Dialog, DialogTitle } from '@/components/ui/dialog'
@@ -21,7 +21,7 @@ import { Face } from '@/components/bot-face'
 import { useRunRoutine, useStopRoutine, useUpdateRoutine, useRoutines } from '@/db/routines'
 import { useMe } from '@/db/people'
 import { Switch } from '@/components/ui/switch'
-import { dateOf, dayOf, nextOf, onceOf, timeOf } from '@/lib/when'
+import { comingUp, dateOf, dayOf, onceOf } from '@/lib/when'
 import { navigate, open as showOverlay, usePath } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { PHONE, useMedia } from '@/lib/media'
@@ -143,7 +143,7 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
           </span>}
         </div>
         <div className="flex flex-col">
-          <p className="m-0 text-caption text-body">{[routine.stopped ?? whenOf({ routine, zone }), !routine.stopped && !running && routine.nextRunAt && routine.cron && `next ${nextOf({ at: new Date(routine.nextRunAt), now })}`, !editable && ends].filter(Boolean).join(' · ')}</p>
+          <p className="m-0 text-caption text-body">{[routine.stopped ?? whenOf({ routine, zone }), !routine.stopped && !running && routine.nextRunAt && routine.cron && comingUp({ routine, now }).split(' · ')[1], !editable && ends].filter(Boolean).join(' · ')}</p>
           {editable && <EndDate bot={bot} routine={routine} ends={ends} />}
         </div>
       </div>
@@ -152,7 +152,7 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
         <p className="m-0 max-w-[60ch] text-sm whitespace-pre-wrap text-ink">{routine.plan}</p>
       </div>
       {routine.last && <div className="ml-10 grid gap-1">
-        <span className="text-xs text-mute">Last time · {dayOf({ at: new Date(routine.last.at), now })}, {timeOf(new Date(routine.last.at))}</span>
+        <span className="text-xs text-mute">Last time · {dayOf({ at: new Date(routine.last.at), now })}, {clockOf(new Date(routine.last.at))}</span>
         <p className="m-0 flex max-w-[60ch] gap-1.5 text-sm whitespace-pre-wrap text-ink">
           {routine.last.status === 'failed' && <I icon={CancelCircleIcon} size={15} className="mt-[3px] shrink-0 text-fail" />}
           {saidOf(routine.last)}
@@ -180,7 +180,7 @@ function lineOf({ routine, now }: { routine: Routine; now: Date }): string {
   if (routine.stopped) return routine.stopped
   if (routine.last?.status === 'open') return 'Running now'
   if (routine.last?.status === 'failed') return 'Last run failed'
-  return routine.nextRunAt ? nextOf({ at: new Date(routine.nextRunAt), now }) : 'Done'
+  return comingUp({ routine, now })
 }
 
 function whenOf({ routine, zone }: { routine: Routine; zone?: string }): string {

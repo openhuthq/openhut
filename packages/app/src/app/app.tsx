@@ -7,7 +7,7 @@ import { Shell, type ShellRoute } from '@/app/layout/shell'
 import { useMe } from '@/db/people'
 import { useSetup } from '@/db/setup'
 import { BASE } from '@/lib/base'
-import { navigate, Redirect, usePath } from '@/lib/router'
+import { navigate, Redirect, underneath, usePath } from '@/lib/router'
 import { pendingApp } from '@/lib/pending-app'
 import { RequestError } from '@/lib/api-client'
 import { SharePage } from '@/features/artifacts'
@@ -45,10 +45,10 @@ function SignedIn({ path }: { path: string }) {
   const resuming = useMemo(() => me.data && path === '/' ? pendingApp.take() : undefined, [me.data, path])
   useEffect(() => { if (resuming) location.replace(resuming) }, [resuming])
   useEffect(() => { if (me.data) pendingApp.arrived() }, [me.data])
-  const close = () => {
+  const close = () => underneath(() => {
     if (hasParentEntry(history.state?.from, background.current.path)) history.back()
     else navigate(background.current.path, true)
-  }
+  })
   // One SettingsView for /settings/* and /connections, so moving to Connections swaps content instead of closing and reopening.
   let settings: string | undefined
   if (route.page === 'settings') settings = route.tab

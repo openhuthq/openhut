@@ -1,6 +1,6 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
-import { fromOtherPage } from '@/app/routes'
+import { fromOtherPage, hasParentEntry } from '@/app/routes'
 import { SIDEBAR_WIDTH } from '@/app/layout/sidebar-row'
 import { Button } from '@/components/ui/button'
 import { PHONE, useMedia } from '@/lib/media'
@@ -12,7 +12,7 @@ import { useInstallSettings } from '@/db/install-settings'
 import { Section, SettingsSkeleton } from '@/components/rows'
 import { I } from '@/components/ui/icon'
 import { AppWindow } from '@/components/window'
-import { navigate, open, Redirect, useOpen, usePath } from '@/lib/router'
+import { navigate, open, Redirect, underneath, useOpen, usePath } from '@/lib/router'
 import { LoadError } from '@/components/error-note'
 import { cn } from '@/lib/utils'
 import { ConnectionsSettings, ConnectionsSheet, GitHubDialogs, GitHubRow } from '@/features/connections'
@@ -67,12 +67,18 @@ export function SettingsView({ tab: asked, onClose }: { tab: string; onClose: ()
   const nav = !phone && <SettingsSidebar tabs={tabs} tab={tab} onClose={onClose} />
   const step = tab === 'models' ? stepOf(opened) : undefined
   const connection = section === 'connections' && Boolean(sheet)
+  const up = () => {
+    if (opened) return open()
+    const page = `/settings/${tab}`
+    if (location.search ? hasParentEntry(history.state?.from, page) : fromOtherPage()) history.back()
+    else navigate(location.search ? page : '/settings', true)
+  }
   if (phone && !current) return <AppWindow label="Settings" onClose={onClose}>
     <PushList scrollKey="settings" label="Settings" head="Settings" items={tabs} group={(item) => item.group === 'You' ? 'You' : 'Organization'} onPick={(slug) => navigate(`/settings/${slug}`)} />
   </AppWindow>
   if (phone && current && section === 'settings') return <AppWindow label="Settings" back={current.name} onClose={step ? () => open() : onClose}>
     {step ? <ModelsStep key={step} id={step} /> : <div data-page className="flex min-h-0 flex-1 flex-col">
-      <PhoneHeader back label="Settings" title={current.name} action={ACTIONS[tab]} onClose={() => !location.search && fromOtherPage() ? history.back() : navigate(location.search ? `/settings/${tab}` : '/settings', true)} />
+      <PhoneHeader back label="Settings" title={current.name} action={ACTIONS[tab]} onClose={up} />
       <div key={tab} className="no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-6">
         <div className="flex grow flex-col gap-6"><Tab phone tab={tab} opened={opened} /></div>
       </div>
@@ -106,7 +112,7 @@ function SettingsSidebar({ tabs, tab, onClose }: { tabs: ReturnType<typeof tabsF
   const follow = (event: MouseEvent, href: string) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    navigate(href, true)
+    underneath(() => navigate(href, true))
   }
   return <nav aria-label="Settings" className={cn('flex shrink-0 flex-col px-3 py-4 max-[840px]:w-[180px]', SIDEBAR_WIDTH)}>
     <Button variant="quiet" size="sm" onClick={onClose} className="mb-2 self-start">

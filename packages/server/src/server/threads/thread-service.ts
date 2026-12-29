@@ -7,6 +7,7 @@ import type { CheckReport } from '@openhut/common/threads/delegation.ts'
 import type { CardSpec } from '@openhut/common/cards/card.ts'
 import * as z from 'zod/mini'
 import { BOT_HOME, ChatMessage, TURN, type ReadTurn, fileInHome, PLAYABLE, THREAD_TITLE_MAX, UPLOADS, uploadName, Work, type BotEnd, type ChatFile, type HomeFile, type ReplyTarget, type ReplyTo, type SendChat, type Thread, type ThreadOrigin, type ThreadSource, type ThreadStatus, type ThreadWithMessages, type UploadFile } from '@openhut/common/threads/thread.ts'
+import { summarizeWebhook } from '@openhut/common/webhooks/summary.ts'
 import { WebhookCallMeta } from '@openhut/common/webhooks/webhook.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
 import { isCoder } from '@openhut/common/bots/coder.ts'
@@ -150,7 +151,7 @@ export const threadService = {
       if (silent || notice || (wake && message.role === 'user' && !routine && !event)) return []
       const meta = metaOf(message)
       const call = z.safeParse(WebhookCallMeta, meta.call).data
-      const text = call ? [call.card?.title || 'Message from another app', call.card?.status, call.card?.details, call.seen && call.seen > 1 ? call.seen + ' deliveries' : ''].filter(Boolean).join(' · ')
+      const text = call ? [call.card?.title || summarizeWebhook(meta.payload).title, call.card?.status, call.card?.details, call.seen && call.seen > 1 ? call.seen + ' deliveries' : ''].filter(Boolean).join(' · ')
         : routine && message.role === 'user' ? 'Scheduled check' : replyText(withoutPlumbing(message).parts).trim()
       const author = typeof meta.author === 'string' ? meta.author : message.role === 'assistant' ? chat.agent.name : 'You'
       return text ? [{ id: row.id, at: new Date(timeOf(row.id)).toISOString(), author, text: text.slice(0, 2000) }] : []
@@ -359,7 +360,7 @@ export const threadService = {
   async open({ botId, key, title, origin, place, text, author }: { botId: string; key?: string; title: string; origin: ThreadOrigin; place?: ThreadPlace; text?: string; author?: string }): Promise<string> {
     const held = key ? await db.selectFrom('thread').select('id').where('key', '=', key).executeTakeFirst() : undefined
     if (held) return held.id
-    const via = origin.platform === 'app' && author ? undefined : threadService.viaOf({ ...origin, title })
+    const via = origin.platform === 'app' && author ? undefined : threadService.viaOf({ ...origin, title: text?.trim() || title })
     return hang({ chat: await chatOf(botId), root: { id: nextId(), role: 'user', parts: [{ type: 'text', text: text?.trim() || title }], metadata: { ...author && { author }, ...via && { via } } }, key, title, origin, place })
   },
 

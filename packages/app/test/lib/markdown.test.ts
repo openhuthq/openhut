@@ -4,6 +4,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { renderDocument } from '@tanstack/markdown/html'
+import { parseMarkdown } from '@tanstack/markdown/parser'
 import { bullets, media, settled } from '../../src/lib/markdown.ts'
 
 const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm] }, settled(text)))
@@ -43,4 +45,10 @@ test('a MEDIA line for a home file becomes an image, anything else stays text', 
   assert.equal(media('  MEDIA: ~/shots/after.jpg  '), '![](~/shots/after.jpg)')
   assert.equal(media('MEDIA:/etc/passwd.png'), 'MEDIA:/etc/passwd.png')
   assert.equal(media('See MEDIA:/opt/data/home/a.png inline'), 'See MEDIA:/opt/data/home/a.png inline')
+})
+
+test('stars with spaces around them stay stars, as in a schedule or a sum', () => {
+  const chat = (text: string) => renderDocument(parseMarkdown(text))
+  assert.equal(chat('0 9 * * 1-5'), '<p>0 9 * * 1-5</p>')
+  assert.equal(chat('2 * 3 * 4 is *not* 9'), '<p>2 * 3 * 4 is <em>not</em> 9</p>')
 })
