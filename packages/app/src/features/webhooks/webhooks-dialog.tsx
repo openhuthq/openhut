@@ -44,7 +44,7 @@ export function WebhooksDialog({ bot, selected, onClose }: { selected?: string; 
       const form = event.currentTarget
       create.mutate({ name: formValues(event)('name') }, { onSuccess: () => form.reset() })
     }}>
-      <Input name="name" aria-label="Webhook name" placeholder="What calls it, like DigitalOcean alerts" maxLength={60} required className="flex-1" />
+      <Input name="name" aria-label="Webhook name" placeholder="What calls it, like DigitalOcean alerts" maxLength={60} required pattern=".*\S.*" title="Give it a name." autoComplete="off" className="flex-1" />
       <Button type="submit" disabled={create.isPending}>{create.isPending ? 'Adding…' : 'Add'}</Button>
     </form>
     {create.error && <ErrorNote className="mx-4 mb-4 w-auto" message={create.error.message} />}
@@ -76,7 +76,7 @@ function AddWebhook({ bot, onClose, onAdded }: { bot: Bot; onClose: () => void; 
   const label = create.isPending ? 'Adding…' : 'Add'
   return <DialogCard title="Add webhook" phoneAction={<Button form={formId} type="submit" variant="action" disabled={create.isPending}>{label}</Button>} onClose={onClose} className="w-[480px]">
     <form id={formId} className="grid gap-4" onSubmit={(event) => create.mutate({ name: formValues(event)('name') }, { onSuccess: ({ id }) => onAdded(id) })}>
-      <label className="grid gap-2 text-sm text-ink">Name<Input name="name" placeholder="What calls it, like DigitalOcean alerts" maxLength={60} required autoComplete="off" /></label>
+      <label className="grid gap-2 text-sm text-ink">Name<Input name="name" placeholder="What calls it, like DigitalOcean alerts" maxLength={60} required pattern=".*\S.*" title="Give it a name." autoComplete="off" /></label>
       <ErrorNote message={create.error?.message} />
       {!phone && <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={create.isPending}>{label}</Button></div>}
     </form>

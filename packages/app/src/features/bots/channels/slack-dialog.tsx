@@ -1,5 +1,5 @@
 import { useEffect, useState, type ClipboardEvent } from 'react'
-import { LinkSquare02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, LinkSquare02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Channel } from '@openhut/common/channels/channel.ts'
 import { slackCreateUrl, slackManifest } from './slack-manifest'
@@ -14,7 +14,7 @@ import { useConversations, useCreateChannel } from '@/features/bots/api/channels
 import { lookOf } from '@/components/bot-face'
 import { avatarPng } from '@/components/creature'
 import { SlackChannels } from '@/features/bots/channels/slack-channels'
-import { formError } from '@/lib/api-client'
+import { fieldError, formError } from '@/lib/api-client'
 import { BASE } from '@/lib/base'
 import { useSetup } from '@/db/setup'
 import { Hint } from '@/components/rows'
@@ -36,6 +36,7 @@ export function SlackDialog({ bot, channel, onClose }: { bot: Bot; channel: Chan
     if (channel || !createChannel.isIdle || !tokens.signingSecret || !tokens.botToken) return
     createChannel.mutate({ kind: 'slack', agentId: bot.id, signingSecret: tokens.signingSecret, botToken: tokens.botToken })
   }, [bot.id, channel, createChannel, tokens])
+  const refused = TOKENS.find((each) => fieldError(createChannel.error, each.key))?.key
   const take = (raw: string) => {
     const token = raw.trim()
     const kind = TOKENS.find((each) => each.match.test(token))
@@ -46,7 +47,7 @@ export function SlackDialog({ bot, channel, onClose }: { bot: Bot; channel: Chan
   }
   const foot = live || channel
     ? <Button variant={live ? 'default' : 'secondary'} onClick={onClose}>{live ? 'Done' : 'Close'}</Button>
-    : createChannel.isPending ? <Busy label="Checking with Slack…" /> : <Button data-cancel variant="secondary" onClick={onClose}>Cancel</Button>
+    : createChannel.isPending ? <Busy label="Checking with Slack…" /> : <><Button data-cancel variant="secondary" onClick={onClose}>Cancel</Button>{createChannel.isError && !refused && <Button onClick={() => createChannel.reset()}>Try again</Button>}</>
   return <SetupSheet brand="slack" title={channel ? `${bot.name} on Slack` : `Connect ${bot.name} to Slack`} blurb={live ? `${channel.account ?? 'Its app'} is live.` : `${bot.name} gets its own Slack app.`} eta={channel ? undefined : '3 minutes'}
     safe="Only people in its channels can talk to it." error={formError(createChannel.error, [])} foot={foot} onClose={onClose}>
     <Step n={1} title="Create the app" state={channel || opened ? 'done' : 'now'}>
@@ -58,6 +59,7 @@ export function SlackDialog({ bot, channel, onClose }: { bot: Bot; channel: Chan
         <Hint>Slack opens with {bot.name}’s name and settings filled in. Pick your workspace, then <b>Create</b>.</Hint>
         <Button variant="quiet" className="w-fit" onClick={() => setOpened(true)}>I already made it</Button>
       </>}
+      {!channel && opened && <Button variant="quiet" className="w-fit" onClick={() => setOpened(false)}>Open Slack again</Button>}
     </Step>
     <Step n={2} title="Paste the token and secret" state={channel ? 'done' : opened ? 'now' : 'next'} tag={channel?.account ?? undefined}>
       {!channel && opened && <>
@@ -66,7 +68,9 @@ export function SlackDialog({ bot, channel, onClose }: { bot: Bot; channel: Chan
             onChange={(event) => take(event.target.value)} onPaste={(event: ClipboardEvent<HTMLInputElement>) => { event.preventDefault(); take(event.clipboardData.getData('text')) }} /></label>
         {wrong && <FieldError>That isn’t a Slack bot token or signing secret. Bot tokens start with xoxb-. The signing secret is 32 letters and numbers.</FieldError>}
         <div className="flex flex-col gap-1.5">{TOKENS.map((each) => <div key={each.key} className="flex items-center gap-2 text-caption">
-          {tokens[each.key] ? <I icon={Tick02Icon} size={14} className="text-pass" /> : <span className="size-3.5 rounded-[4px] border-[1.5px] border-mute-2" />}
+          {refused === each.key && <I icon={Cancel01Icon} size={14} className="text-fail" />}
+          {refused !== each.key && tokens[each.key] && <I icon={Tick02Icon} size={14} className="text-pass" />}
+          {!tokens[each.key] && <span className="size-3.5 rounded-[4px] border-[1.5px] border-mute-2" />}
           <span className="shrink-0 whitespace-nowrap">{each.label}</span>
           <span className="ml-auto truncate pl-3 font-mono text-xs text-mute">{tokens[each.key] ? each.shown(tokens[each.key] ?? '') : each.where}</span>
         </div>)}</div>

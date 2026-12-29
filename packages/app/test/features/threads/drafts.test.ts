@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { draftOf, keepDraft, keepPicked, pickedOf } from '../../../src/features/threads/drafts.ts'
+import { draftOf, filesOf, keepDraft, keepFiles, keepPicked, pickedOf } from '../../../src/features/threads/drafts.ts'
 
 test('what you typed stays with its chat, and goes when you clear it', () => {
   keepDraft({ threadId: 'ops', text: 'Make it blue' })
@@ -16,4 +16,12 @@ test('the message you picked to reply to is kept with its chat until it is sent 
   assert.equal(pickedOf('ops'), undefined)
   keepPicked({ threadId: 'sales' })
   assert.equal(pickedOf('sales'), undefined)
+})
+
+test('uploaded files wait with their chat until they are sent or removed', () => {
+  const file = { object: 'file' as const, name: 'notes.txt', path: '/opt/data/home/uploads/notes.txt', size: 5, mediaType: 'text/plain' }
+  keepFiles({ threadId: 'ops', files: [file] })
+  assert.deepEqual([filesOf('ops'), filesOf('sales')], [[file], []])
+  keepFiles({ threadId: 'ops', files: [] })
+  assert.deepEqual(filesOf('ops'), [])
 })

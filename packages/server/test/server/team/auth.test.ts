@@ -165,13 +165,20 @@ test('one email gets at most 5 codes', async () => {
   assert.equal((await sendCode('stranger@example.com')).status, 429)
 })
 
-test('an admin turns a member’s 2FA off; the owner reset turns the owner’s off too', async () => {
+test('inviting an email that is already on the team says so and sends nothing', async () => {
+  const before = mails.length
+  await assert.rejects(teamService.createInvite({ actor: { id: 'usr_authown1', email: 'own@example.com', role: 'owner' }, role: 'member', email: 'mem@example.com' }), /mem@example\.com is already on the team/)
+  assert.equal(mails.length, before)
+})
+
+test('an admin turns a member’s 2FA off, never the owner’s; the owner reset turns the owner’s off too', async () => {
   const { cookies } = await signIn('mem@example.com')
   const enabled = await call({ url: '/api/auth/two-factor/enable', body: { password: PASSWORD }, cookies })
   const on = await call({ url: '/api/auth/two-factor/verify-totp', body: { code: totp(String(enabled.body.totpURI)) }, cookies })
   assert.equal((await call({ method: 'DELETE', url: '/api/members/usr_authown1/two-factor', cookies: on.cookies })).status, 403)
   const own = await call({ url: '/api/auth/two-factor/verify-backup-code', body: { code: backup[1] }, cookies: (await signIn('own@example.com')).cookies })
   const reset = await call({ method: 'DELETE', url: '/api/members/usr_authmem1/two-factor', cookies: own.cookies })
+  await assert.rejects(teamService.resetTwoFactor({ actor: { id: 'usr_authmem1', email: 'mem@example.com', role: 'admin' }, id: 'usr_authown1' }), /Only the owner can turn off/)
   assert.equal(reset.status, 200)
   assert.equal((await signIn('mem@example.com')).body.twoFactorRedirect, undefined)
 

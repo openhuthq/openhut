@@ -44,6 +44,8 @@ export function keyed({ id, origin, listModels, starters }: { id: ProviderId; or
   }
 }
 
+const NO_LIST = 'That address has no model list. Use the one before /chat/completions, like https://api.x.ai/v1.'
+
 export async function getJson({ id, url, key, account }: { id: ProviderId; url: string; key: string; account?: string }): Promise<unknown> {
   const { name, short } = providerInfo(id)
   const headers: Record<string, string> = { authorization: `Bearer ${key}`, accept: 'application/json' }
@@ -56,8 +58,9 @@ export async function getJson({ id, url, key, account }: { id: ProviderId; url: 
       throw new HttpError(502, `${name} didn't answer. Check your connection and try again.`)
     })
   if (res.status === 401 || res.status === 403) throw new HttpError(400, `${short} refused that key. Check it and try again.`, { param: 'apiKey' })
+  if (id === 'compatible' && res.status === 404) throw new HttpError(400, NO_LIST, { param: 'baseUrl' })
   if (!res.ok) throw new HttpError(502, `${name} couldn't list its models. Try again in a minute.`)
-  return res.json().catch(() => { throw new HttpError(502, `${name} sent a model list OpenHut can't read. Try again in a minute.`) })
+  return res.json().catch(() => { if (id === 'compatible') throw new HttpError(400, NO_LIST, { param: 'baseUrl' }); throw new HttpError(502, `${name} sent a model list OpenHut can't read. Try again in a minute.`) })
 }
 
 export function parse<S extends z.ZodMiniType>({ id, schema, body }: { id: ProviderId; schema: S; body: unknown }): z.output<S> {

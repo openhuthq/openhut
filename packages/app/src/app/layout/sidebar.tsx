@@ -28,6 +28,7 @@ import { personName } from '@/lib/format'
 import { moreBelow } from '@/lib/more-below'
 import { navigate, open, usePath } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
+import { notice } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { poseOf } from '@/lib/face'
 import { useBotsLive, type LiveBotBoard } from '@/db/presence'
@@ -103,25 +104,29 @@ function useCalmOrder(target: Contact[], box: HTMLElement | null) {
   return [...target].sort((a, b) => (at.get(a.agent.id) ?? Infinity) - (at.get(b.agent.id) ?? Infinity))
 }
 
-export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry }: {
+export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry, retrying }: {
   retry?: () => void
+  retrying?: boolean
   shortcuts: { current: string[] }; contacts: Contact[] | undefined; activeId: string | undefined; collapsed: boolean; onNew: () => void
 }) {
   const [notes, setNotes] = useState<Record<string, RowNote | undefined>>({})
   const report = (id: string, note?: RowNote) => setNotes((rows) => ({ ...rows, [id]: note }))
   const boards = useBotsLive()
   const all = contacts ?? []
+  const stale = contacts ? 'This list may be out of date.' : 'Couldn’t load the list.'
   const edges = useEdges()
   const fade = cn(edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px,#000_calc(100%-48px),transparent)]', edges.top && !edges.bottom && 'mask-[linear-gradient(to_bottom,transparent,#000_16px)]', !edges.top && edges.bottom && 'mask-[linear-gradient(to_bottom,#000_calc(100%-48px),transparent)]')
   const ordered = useCalmOrder(activityOrder({ contacts: all, boards }), edges.box)
   const pins = ordered.filter(isPinned)
   const loose = ordered.filter((contact) => !isPinned(contact))
   useLayoutEffect(() => { shortcuts.current = ordered.map(({ href }) => href) })
+  const warning = retry && <div role="alert" className="shrink-0 px-7 py-2 text-caption text-mute phone:px-4">{stale} <Button variant="link" disabled={retrying} onClick={retry}>{retrying ? 'Trying…' : 'Try again'}</Button></div>
   const phone = useMedia(PHONE)
   useScrollMemory({ key: 'sidebar', element: edges.box })
   if (collapsed) return <aside aria-label="Bots" className="relative flex w-20 shrink-0 flex-col items-center overflow-hidden bg-sidebar pt-14 pb-4">
     <nav ref={edges.ref} aria-label="Bots" className={cn('no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto p-4 pt-2', fade)}>
-      {retry && <Button variant="link" onClick={retry}>Retry</Button>}
+      {retry && <Button variant="link" title={stale} aria-label={`${stale} Try again`} disabled={retrying} onClick={retry}>{retrying ? 'Trying…' : 'Retry'}</Button>}
+      {!contacts && !retry && <div role="status" aria-label="Loading bots" className="flex flex-col gap-1">{[0, 1, 2, 3].map((row) => <span key={row} className="grid size-12 place-items-center"><span className="size-8 rounded-full bg-soft" /></span>)}</div>}
       {ordered.map((contact) => <RailBot key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
     </nav>
     <footer className="flex flex-col items-center gap-2">
@@ -151,7 +156,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
       <nav ref={edges.ref} aria-label="Bots" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-3 phone:px-3 pointer-coarse:overscroll-y-contain pointer-coarse:select-none', fade)}>
         {/* A short list still needs a scroll range for native edge bounce. */}
         <div className="flex shrink-0 flex-col gap-1 pointer-coarse:min-h-[calc(100%+1px)]">
-          {retry && <div role="alert" className="px-3 py-2 text-sm">Couldn’t load the list. <Button variant="link" onClick={retry}>Try again</Button></div>}
+          {!contacts && warning}
           {!contacts && !retry && <div role="status" aria-label="Loading bots" className="flex flex-col gap-1">
             <div className="flex justify-center pt-[13px] pb-4"><span className="flex h-24 items-start pt-3"><span className="size-14 rounded-full bg-soft" /></span></div>
             {[0, 1, 2].map((row) => <div key={row} className="flex min-h-[50px] items-center gap-3 px-3 py-2 phone:min-h-[68px] phone:gap-3.5 phone:py-3">
@@ -164,6 +169,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
           {loose.map((contact) => <BotRow key={contact.agent.id} size={phone ? 40 : 32} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
         </div>
       </nav>
+      {contacts && warning}
       {edges.next && <Button variant="secondary" size="sm" className="mx-auto mt-2" onClick={() => edges.next?.scrollIntoView({ block: 'center', behavior: instantMotion() ? 'instant' : 'smooth' })}><Dot tone="unread" size={8} />More unreads</Button>}
     </div>
     </RowFeedback>
@@ -177,11 +183,12 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
 
 function RailBot({ contact, board, active }: { contact: Contact; board: LiveBotBoard | undefined; active: boolean }) {
   const { agent: bot } = contact
-  const { line, pose, busy, unread } = stateOf({ contact, board })
+  const { line, pose, busy, unread: news } = stateOf({ contact, board })
+  const dot = news && !active
   return <HoverCard offset={8} card={<RailCard face={<Face bot={bot} state={pose} size={24} snug still />} name={bot.name} access={accessOf(bot)} line={line} />}>
-    <a data-bot-row data-avatar-hover href={contact.href} aria-label={pose === 'idle' ? bot.name : bot.name + ' · ' + statusLabels[pose]} aria-current={active ? 'page' : undefined}
+    <a data-bot-row data-avatar-hover href={contact.href} aria-label={[bot.name, statusLabels[pose], dot && 'Unread'].filter(Boolean).join(' · ')} aria-current={active ? 'page' : undefined} data-unread={dot || undefined}
       className={cn('relative grid size-12 shrink-0 place-items-center rounded-lg hover:bg-hover focus-visible:bg-hover', active && 'bg-picked hover:bg-picked')}><SidebarFace bot={bot} pose={pose} busy={busy} size={32} />
-      {unread && !active && <UnreadDot className="absolute right-1 bottom-1 ring-2 ring-sidebar" />}
+      {dot && <UnreadDot className="absolute right-1 bottom-1 ring-2 ring-sidebar" />}
     </a>
   </HoverCard>
 }
@@ -368,6 +375,7 @@ export function You() {
   const me = useMe().data
   const name = me?.user.name || personName(email)
   const signOut = useSignOut()
+  const leave = () => signOut.mutate(undefined, { onError: () => notice({ title: 'Couldn’t sign you out', note: 'You’re still signed in. Check your connection, then try again.', failure: true }) })
   return <DropdownMenu>
     <DropdownMenuTrigger render={<Press aria-label={`You: ${name}`} title={name} className="relative grid size-9 shrink-0 place-items-center rounded-lg p-0 hover:opacity-85 data-popup-open:opacity-85 phone:size-11" />}>
       <PersonFace name={name} email={email} size={32} className="rounded-lg" />
@@ -376,7 +384,7 @@ export function You() {
       <div className="flex items-center gap-2 px-2 pt-1.5 pb-2"><span className="grid w-4 shrink-0 place-items-center"><PersonFace name={name} email={email} size={20} /></span><span className="grid min-w-0"><span className="truncate text-sm text-ink">{name}</span><span className="truncate text-xs text-mute">{email}</span></span></div>
       <DropdownMenuSeparator />
       <OrganizationsMenu />
-      <DropdownMenuItem disabled={signOut.isPending} onClick={() => signOut.mutate(undefined)}><I icon={Logout01Icon} size={16} />Sign out</DropdownMenuItem>
+      <DropdownMenuItem disabled={signOut.isPending} onClick={leave}><I icon={Logout01Icon} size={16} />Sign out</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
 }

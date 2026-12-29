@@ -40,7 +40,7 @@ function KeyRow({ bot, secret }: { bot: Bot; secret: BotSecret }) {
     {replacing && <form className="flex gap-2 pr-2.5 pb-3 pl-[46px] phone:flex-wrap phone:justify-end phone:px-4" onSubmit={(event) => replace.mutate({ id: secret.id, value: formValues(event)('value') }, { onSuccess: () => setReplacing(false) })}>
       <Input type="password" name="value" aria-label={`New ${secret.name} key`} placeholder="Paste the new key" autoComplete="off" spellCheck={false} required maxLength={4000} autoFocus={!phone} className="flex-1 phone:basis-full" />
       <Button variant="ghost" onClick={() => { replace.reset(); setReplacing(false) }}>Cancel</Button>
-      <Button type="submit" disabled={replace.isPending}>Save</Button>
+      <Button type="submit" disabled={replace.isPending}>{replace.isPending ? 'Saving…' : 'Save'}</Button>
     </form>}
     <Feedback className="px-2.5 pb-3 phone:px-4" error={replacing && replace.error} message="Couldn’t replace this value. Check the new value and try again." />
   </div>

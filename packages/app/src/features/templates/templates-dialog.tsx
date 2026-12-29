@@ -12,10 +12,12 @@ import { Glyph } from '@/components/glyph'
 import { isBrand } from '@/config/brand-icons'
 import { CONNECTION_TITLES } from '@openhut/common/connections/connection.ts'
 import { personName } from '@/lib/format'
-import { Row, Rows } from '@/components/rows'
+import { Hint, Row, Rows } from '@/components/rows'
+import { LoadError } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
 import { PhoneHeader } from '@/components/push-list'
 import { PHONE, useMedia } from '@/lib/media'
+import { withBase } from '@/lib/base'
 import { open } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
@@ -27,14 +29,18 @@ const BLANK = { title: 'Blank bot', note: 'Start from scratch and name it.' }
 const shown = (template: Template) => ({ id: template.id, instructions: '', face: template.face })
 
 export function TemplatesDialog({ opened, onClose, onScratch }: { opened: string; onClose: () => void; onScratch: () => void }) {
-  const team = (useTeamTemplates().data ?? []).map(fromTeam)
-  const detail = [...TEMPLATES, ...team].find((template) => template.id === opened.split(':')[1])
+  const shared = useTeamTemplates()
+  const team = (shared.data ?? []).map(fromTeam)
+  const id = opened.split(':')[1]
+  const detail = [...TEMPLATES, ...team].find((template) => template.id === id)
   const [category, setCategory] = useState<Category>('All')
   const body = useRef<HTMLDivElement>(null)
   const show = (id?: string) => { open(id ? `templates:${id}` : 'templates'); body.current?.scrollTo({ top: 0 }) }
   return <Dialog size="full" label="New bot" onClose={onClose} onEscape={detail ? () => show() : undefined} className="h-[min(740px,calc(100vh-64px))] w-[min(920px,calc(100vw-32px))] flex-col">
     <Header detail={detail} onBack={() => show()} onClose={onClose} />
-    {detail ? <Detail key={detail.id} template={detail} body={body} onBack={() => show()} /> : <Library templates={[...TEMPLATES, ...team]} category={category} onCategory={setCategory} body={body} onOpen={show} onScratch={onScratch} />}
+    {id && !detail && shared.data && <Hint className="shrink-0 px-4 pt-3">That template isn’t here any more. Pick another one.</Hint>}
+    {detail && <Detail key={detail.id} template={detail} body={body} onBack={() => show()} />}
+    {!detail && (!id || !shared.isPending) && <Library templates={[...TEMPLATES, ...team]} shared={shared} category={category} onCategory={setCategory} body={body} onOpen={show} onScratch={onScratch} />}
   </Dialog>
 }
 
@@ -46,7 +52,7 @@ function Header({ detail, onBack, onClose }: { detail?: Template; onBack: () => 
     trailing={<DesktopNav onClick={onClose} />} />
 }
 
-function Library({ templates, category, onCategory, body, onOpen, onScratch }: { templates: Template[]; category: Category; onCategory: (category: Category) => void; body: React.RefObject<HTMLDivElement | null>; onOpen: (id: string) => void; onScratch: () => void }) {
+function Library({ templates, shared, category, onCategory, body, onOpen, onScratch }: { templates: Template[]; shared: ReturnType<typeof useTeamTemplates>; category: Category; onCategory: (category: Category) => void; body: React.RefObject<HTMLDivElement | null>; onOpen: (id: string) => void; onScratch: () => void }) {
   const picked = inCategory({ templates, category })
   const phone = useMedia(PHONE)
   const big = category === 'All' ? picked.filter((template) => template.featured) : []
@@ -58,6 +64,7 @@ function Library({ templates, category, onCategory, body, onOpen, onScratch }: {
       </ToggleGroup>
     </div>
     <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4 phone:pt-2 phone:-mb-(--safe-bottom) phone:pb-[calc(16px+var(--safe-bottom))]">
+      {(category === 'Team' || category === 'All') && <LoadError of={shared} line="Couldn’t load your team’s templates." />}
       {phone && <Rows>
         {category === 'All' && <Row icon={<span className="-m-1.5 grid size-10 place-items-center rounded-full border border-dashed border-mid text-body"><I icon={PlusSignIcon} size={20} /></span>} title={BLANK.title} note={BLANK.note} onClick={onScratch} />}
         {picked.map((template) => <Row key={template.id} icon={<span className="-m-1.5 grid"><Face bot={shown(template)} size={40} /></span>} title={template.name} note={template.summary} onClick={() => onOpen(template.id)} />)}
@@ -107,7 +114,7 @@ function PhoneActions({ template, link }: { template: Template; link: string }) 
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize })
   const { copy, feedback } = useCopy()
   return <div className="mt-4 flex flex-col gap-4">
-    <Button size="block" disabled={create.isPending} onClick={() => make(false)}>Create</Button>
+    <Button size="block" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
     <Rows>
       <Row icon={<I icon={UserGroupIcon} size={20} className="text-hue-blue" />} title="Create for the team" disabled={create.isPending} onClick={() => make(true)} />
       <Row icon={<I icon={PencilEdit02Icon} size={20} className="text-hue-blue" />} title="Customize first" disabled={create.isPending} onClick={() => make(false, true)} />
@@ -123,7 +130,7 @@ function CreateButton({ template }: { template: Template }) {
   const make = (shared: boolean, customize = false) => create.mutate({ template, shared, customize })
   return <>
     <span className="inline-flex">
-      <Button className="rounded-r-none" disabled={create.isPending} onClick={() => make(false)}>Create</Button>
+      <Button className="rounded-r-none" disabled={create.isPending} onClick={() => make(false)}>{create.isPending ? 'Creating…' : 'Create'}</Button>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button size="icon" aria-label={`More ways to create ${template.name}`} disabled={create.isPending}
           className="rounded-l-none" />}><I icon={ArrowDown01Icon} size={14} /></DropdownMenuTrigger>
@@ -141,7 +148,7 @@ function CreateButton({ template }: { template: Template }) {
 
 function Detail({ template, body, onBack }: { template: Template; body: React.RefObject<HTMLDivElement | null>; onBack: () => void }) {
   const phone = useMedia(PHONE)
-  const link = `${location.origin}${location.pathname}?open=${encodeURIComponent(`templates:${template.id}`)}`
+  const link = `${location.origin}${withBase('/inbox')}?open=${encodeURIComponent(`templates:${template.id}`)}`
   return <>
     <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-8 phone:px-4 phone:-mb-(--safe-bottom) phone:pb-(--safe-bottom)">
       <div className="mx-auto flex w-full max-w-[720px] flex-col py-8 phone:pb-4 animate-fade phone:pt-0">

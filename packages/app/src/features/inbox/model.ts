@@ -38,6 +38,14 @@ export function replyOf({ reply, draft, edited }: { reply: string; draft: string
   return edited ? `${reply}\n\n${draft}` : reply
 }
 
+export function placesDraft(card: Pick<Card, 'actions'>): boolean {
+  return card.actions.some(({ reply }) => reply.includes(DRAFT))
+}
+
+export function lacksDraft({ reply, draft }: { reply: string; draft: string }): boolean {
+  return reply.includes(DRAFT) && !draft.trim()
+}
+
 export function shortReply({ reply, label }: Pick<Card['actions'][number], 'reply' | 'label'>): string {
   return reply.replace(/:?\s*\{draft\}/g, '').trim() || label
 }

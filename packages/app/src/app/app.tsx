@@ -1,5 +1,5 @@
 import { lazyRetry, lazyView } from '@/components/error-boundary'
-import { Suspense, useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { notice } from '@/lib/toast'
 import { hasParentEntry, linkToken, needsNoModel, routeOf } from '@/app/routes'
 import { Gate } from '@/app/gate'
@@ -59,7 +59,16 @@ function SignedIn({ path }: { path: string }) {
   return <Gate me={me} ready={!setup.isPending || setup.failureCount > 0}>
     {path === '/welcome' ? <Welcome /> : <Shell route={shellRoute} />}
     {settingsView}
+    {route.page === 'missing' && <Missing to={background.current.path} />}
   </Gate>
+}
+
+function Missing({ to }: { to: string }) {
+  useLayoutEffect(() => {
+    navigate(to, true)
+    setTimeout(() => notice({ failure: true, title: 'That page doesn’t exist', note: 'The link may be wrong or out of date.' }), TOASTER_READY_MS)
+  }, [to])
+  return null
 }
 
 const TOASTER_READY_MS = 300

@@ -40,6 +40,9 @@ export function usePopup(size: DialogSize, className?: string, fitVisible = fals
   const ref = useCallback((node: HTMLDivElement | null) => {
     popup.current = node
     setElement(node)
+    // A dialog this one replaces gives focus back to its opener after our autoFocus field took it.
+    const field = document.activeElement
+    if (field instanceof HTMLElement && node?.contains(field)) queueMicrotask(() => field.focus({ preventScroll: true }))
   }, [])
 
   // The keyboard can pan and shrink only the visual viewport.

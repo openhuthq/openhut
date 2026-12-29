@@ -107,6 +107,7 @@ export const teamService = {
     if (email) requireDomain(email)
     const server = email ? mailServer() : undefined
     if (email && !server) throw new HttpError(409, 'This install can\'t send email. Copy the invite link instead.', { param: 'email' })
+    if (email && await peopleQuery().where('a.email', '=', email).where('m.removed_at', 'is', null).executeTakeFirst()) throw new HttpError(409, `${email} is already on the team.`, { param: 'email' })
     const token = newToken('ohi')
     const id = newId('inv')
     const expiresAt = new Date(Date.now() + INVITE_DAYS * DAY_MS)
@@ -123,6 +124,7 @@ export const teamService = {
     requireAdmin(actor)
     const member = await peopleQuery().where('m.id', '=', id).where('m.removed_at', 'is', null).executeTakeFirst()
     if (!member) throw new HttpError(404, 'That person isn\'t on the team.')
+    if (member.role === 'owner' && actor.id !== id) throw new HttpError(403, 'Only the owner can turn off their own two-factor.')
     await turnOffTwoFactor(member.account_id)
     emit({ name: 'person.two_factor_reset', actor, target: { type: 'person', id } })
     return personOf({ ...member, two_factor_enabled: false })

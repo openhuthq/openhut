@@ -1,4 +1,4 @@
-export type Problem = 'blocked' | 'no-mic' | 'no-key' | 'no-credits' | 'rejected-key' | 'rate-limit' | 'failed' | 'empty'
+export type Problem = 'insecure' | 'blocked' | 'no-mic' | 'no-key' | 'no-credits' | 'rejected-key' | 'rate-limit' | 'failed' | 'empty'
 
 export function wav(pcm: Float32Array): Blob {
   const view = new DataView(new ArrayBuffer(44 + pcm.length * 2))

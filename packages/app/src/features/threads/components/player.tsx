@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { I } from '@/components/ui/icon'
 import { PHONE, useMedia } from '@/lib/media'
+import { notice } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
@@ -32,7 +33,7 @@ export function AudioPlayer({ src, name, onOpen, onError, className }: { src: st
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [length, setLength] = useState(0)
-  const toggle = () => playing ? audio.current?.pause() : void audio.current?.play().catch(() => undefined)
+  const toggle = () => playing ? audio.current?.pause() : void audio.current?.play().catch(() => notice({ title: 'Couldn’t play this file', note: 'Download it to play it in another app.', failure: true }))
   return <span className={cn('flex h-16 w-full max-w-[560px] items-center gap-3 rounded-xl border border-hair bg-card px-4 font-sans', className)}>
     <audio ref={audio} src={src} preload="metadata" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)} onDurationChange={(event) => setLength(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)} onError={onError} />
     <Button size="icon" aria-label={`${playing ? 'Pause' : 'Play'} ${name}`} onClick={toggle} round><I icon={playing ? PauseIcon : PlayIcon} size={16} /></Button>

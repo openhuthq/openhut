@@ -88,9 +88,9 @@ test('publish needs an entry, keeps to the limits, and a stale ver saves nothing
   const since = new Date()
   const made = await artifactService.publish({ botId: 'ag_artone', threadId: 'th_a', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }, { path: 'chart.js', text: 'draw()' }] })
   assert.deepEqual({ title: made.title, ver: made.ver, entry: made.entry, kind: made.kind, access: made.access }, { title: 'Order sync failures', ver: 1, entry: 'index.html', kind: 'page', access: 'private' })
-  assert.equal(artifactService.card({ botId: 'ag_artone', threadId: 'th_b', since }), undefined)
-  assert.deepEqual(artifactService.card({ botId: 'ag_artone', threadId: 'th_a', since }), { type: 'data-artifact', data: { id: made.id, title: made.title, kind: 'page', access: 'private', size: Buffer.byteLength(page) } })
-  assert.equal(artifactService.card({ botId: 'ag_artone', threadId: 'th_a', since }), undefined)
+  assert.deepEqual(artifactService.cards({ botId: 'ag_artone', threadId: 'th_b', since }), [])
+  assert.deepEqual(artifactService.cards({ botId: 'ag_artone', threadId: 'th_a', since }), [{ type: 'data-artifact', data: { id: made.id, title: made.title, kind: 'page', access: 'private', size: Buffer.byteLength(page), ver: 1 } }])
+  assert.deepEqual(artifactService.cards({ botId: 'ag_artone', threadId: 'th_a', since }), [])
   const next = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: made.id, ver: 1, files: [{ path: 'chart.js', text: 'drawMore()' }] })
   assert.equal(next.ver, 2)
   await assert.rejects(artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: made.id, ver: 1, files: [{ path: 'chart.js', text: 'lost' }] }), /Changed since you read it \(now v2\)/)
@@ -184,16 +184,23 @@ test('a folder path opens its index.html before the entry, and an odd signature 
   assert.equal((await app.inject({ url: `/a/${site.id}/${exp}.${encodeURIComponent('é'.repeat(mac!.length))}/index.html` })).statusCode, 404)
 })
 
+test('a reply that publishes two files shows a card for each', async () => {
+  const since = new Date()
+  const publish = (path: string) => artifactService.publish({ botId: 'ag_artone', threadId: 'th_two', createdBy: 'usr_artown', files: [{ path, text: '# Notes' }] })
+  const made = [await publish('one.md'), await publish('two.md')]
+  assert.deepEqual(artifactService.cards({ botId: 'ag_artone', threadId: 'th_two', since }).map((card) => card.data.id), made.map((each) => each.id))
+})
+
 test('a bot publishes a PDF of several MB, and the card waits in the app thread it came from', async () => {
   const client = await botTools('ag_artone')
   const since = new Date()
   const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(3 * 1024 * 1024, 32)]).toString('base64')
   const text = (await client.callTool({ name: 'publish_artifact', arguments: { description: 'Publish the contract', files: [{ path: 'contract.pdf', base64: pdf }], origin: { platform: 'api_server', chat_id: 'th_gw.2' } } })).content[0]!.text
   assert.match(text, /^Published "contract.pdf"/)
-  assert.equal(artifactService.card({ botId: 'ag_artone', threadId: 'th_other', since }), undefined)
-  assert.equal(artifactService.card({ botId: 'ag_artone', threadId: 'th_gw', since })?.data.kind, 'pdf')
+  assert.deepEqual(artifactService.cards({ botId: 'ag_artone', threadId: 'th_other', since }), [])
+  assert.equal(artifactService.cards({ botId: 'ag_artone', threadId: 'th_gw', since })[0]?.data.kind, 'pdf')
   await client.callTool({ name: 'publish_artifact', arguments: { description: 'Publish a note', files: [{ path: 'n.md', text: '# n' }], origin: { platform: 'slack', chat_id: 'C1' } } })
-  assert.equal(artifactService.card({ botId: 'ag_artone', threadId: 'C1', since }), undefined)
+  assert.deepEqual(artifactService.cards({ botId: 'ag_artone', threadId: 'C1', since }), [])
 })
 
 test('empty updates and sharing alone do not create a version', async () => {

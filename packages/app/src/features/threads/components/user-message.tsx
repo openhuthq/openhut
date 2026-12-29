@@ -15,6 +15,7 @@ import { filesNamedIn, mediaTypeOf, RASTER } from '@/features/threads/files'
 import { cn } from '@/lib/utils'
 import { Md } from '@/components/markdown'
 import { SeenBy } from '@/features/threads/components/live'
+import { PauseFollow } from '@/features/threads/components/work'
 import { Quoted, ReplyButton } from '@/features/threads/components/reply'
 import { CallText } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
@@ -89,6 +90,7 @@ function Folded({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const [long, setLong] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  const pause = useContext(PauseFollow)
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
@@ -101,6 +103,7 @@ function Folded({ children }: { children: ReactNode }) {
   const toggle = ({ currentTarget: button }: MouseEvent<HTMLButtonElement>) => {
     const from = box.current?.offsetHeight ?? 0
     const top = button.getBoundingClientRect().top
+    if (!open) pause?.()
     flushSync(() => setOpen(!open))
     if (!open) return box.current && easeHeight({ el: box.current, from })
     // Folding takes away what is above the button, so keep the button under the pointer.

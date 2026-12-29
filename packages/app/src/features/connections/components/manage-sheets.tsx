@@ -138,11 +138,12 @@ function ManageSheet({ connection, bots, fresh }: { connection: Connection; bots
   }
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (fresh && field) reconnect.mutate({ [field.name]: String(new FormData(event.currentTarget).get(field.name) ?? '') }, { onSuccess: () => setKeying(false) })
+    if (fresh && field) reconnect.mutate({ [field.name]: String(new FormData(event.currentTarget).get(field.name) ?? '').trim() }, { onSuccess: () => setKeying(false) })
   }
   const authorized = authorize.data?.connectionId === connection.id
   const incomplete = authorize.error || (authorize.isSuccess && !authorized) || (!field && reconnect.error)
-  const confirmed = !problem && (authorized || (!field && reconnect.isSuccess))
+  const confirmed = !problem && !keying && (authorized || reconnect.isSuccess)
+  const reason = authorize.error?.message ?? reconnect.error?.message ?? (authorize.isIdle ? returned : undefined) ?? 'The sign-in didn’t finish. Try again.'
   const label = authorize.isPending ? 'Finish in your browser…' : 'Reconnect'
   const phone = useMedia(PHONE)
   const note = phone ? accountNote({ title: connection.name, note: kindNote(connection) }) : kindNote({ ...connection, account: connection.account.split(' · ')[0] })
@@ -156,7 +157,7 @@ function ManageSheet({ connection, bots, fresh }: { connection: Connection; bots
       <ConfirmButton variant="destructive-ghost" disabled={!fresh || !connection.canDelete} question={`Delete ${connection.name}?`} detail="Every bot stops being able to use it." action="Delete" failure="Couldn’t delete this connection. Check your connections and try again." onConfirm={() => remove.mutateAsync().then(close)}>Delete</ConfirmButton>
       <Button data-cancel variant="secondary" onClick={close}>Done</Button>
     </>}>
-    <Feedback error={incomplete || (returned && authorize.isIdle && reconnect.isIdle)} message="Couldn’t reconnect. Check the account and try again." />
+    <Feedback error={incomplete || (returned && authorize.isIdle && reconnect.isIdle)} message={reason} />
     {confirmed && <Feedback message="Reconnected" />}
     {keying && field && <form onSubmit={save} className="flex animate-grow flex-col gap-2">
       <Field label={problem ? `${problem.title}. ${field.label}` : field.label} error={fieldError(reconnect.error, field.name)}>

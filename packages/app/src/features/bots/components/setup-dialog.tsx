@@ -51,6 +51,7 @@ import { stepOf } from '@/lib/models'
 import { navigate, open, useOpen } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { PHONE, useMedia } from '@/lib/media'
+import { useLast } from '@/lib/motion'
 
 const SETUP_TABS = [
   { slug: 'general', name: 'General', icon: Settings02Icon, hue: 'text-hue-slate' },
@@ -144,7 +145,7 @@ function GeneralPane({ bot }: { bot: Bot }) {
         <Press aria-label="Edit name and face" disabled={!bot.canEdit} onClick={() => open('customize')} className="shrink-0 rounded-full"><Face bot={bot} size={52} /></Press>
         <span className="flex min-w-0 flex-1 flex-col items-start">
           <Press disabled={!bot.canEdit} onClick={() => open('customize')} className="max-w-full truncate text-base font-medium text-ink phone:h-11 phone:w-full">{bot.name}</Press>
-          <Press disabled={!bot.canEdit} onClick={() => open('does')} className="max-w-full truncate text-sm text-mute hover:text-ink phone:h-11 phone:w-full">{bot.about || 'Add what it does'}</Press>
+          {(bot.canEdit || bot.about) && <Press onClick={() => open('does')} className="max-w-full truncate text-sm text-mute hover:text-ink phone:h-11 phone:w-full">{bot.about || 'Add what it does'}</Press>}
         </span>
         <span className="flex shrink-0 items-center gap-0.5 phone:flex-col">
           {bot.canEdit && <Button size="icon" variant="ghost" aria-pressed={bot.featured} aria-label={bot.featured ? 'Unpin from the top of the sidebar' : 'Pin to the top of the sidebar'} title={bot.featured ? 'Pinned to the top of the sidebar' : 'Pin to the top of the sidebar'} onClick={() => pin.mutate({ featured: !bot.featured })}>
@@ -163,7 +164,7 @@ function GeneralPane({ bot }: { bot: Bot }) {
         <PushRow bot={bot} />
         <ComputerRow bot={bot} />
         <Row icon={<I icon={SparklesIcon} size={20} className="text-hue-red" />} title="Soul" note="Who it is and how it sounds">
-          {bot.canEdit && <Button size="sm" variant="ghost" onClick={() => open('does:soul')}>Edit</Button>}
+          <Button size="sm" variant="ghost" aria-label={bot.canEdit ? 'Edit soul' : 'View soul'} onClick={() => open('does:soul')}>{bot.canEdit ? 'Edit' : 'View'}</Button>
         </Row>
       </Group>
       <Group title="Capabilities" note={`Turn on what ${bot.name} may use besides running code.`}>
@@ -262,7 +263,7 @@ function DeleteBot({ bot }: { bot: Bot }) {
   const [confirming, setConfirming] = useState(false)
   return <>
     <Button size="icon" variant="destructive-ghost" aria-label={`Delete ${bot.name}`} title="Delete" onClick={() => setConfirming(true)}><I icon={Delete02Icon} size={16} /></Button>
-    <ConfirmDialog open={confirming} onOpenChange={setConfirming} question={`Delete ${bot.name}?`} detail="Its chats and skills go with it." action="Delete" onConfirm={() => deleteBot.mutate()} />
+    <ConfirmDialog open={confirming} onOpenChange={setConfirming} question={`Delete ${bot.name}?`} detail="Its chats, skills, routines and webhooks go with it." action="Delete" onConfirm={() => deleteBot.mutate()} />
   </>
 }
 
@@ -301,6 +302,9 @@ function ChannelsPane({ bot }: { bot: Bot }) {
   const deleteChannel = useDeleteChannel()
   const [leaving, setLeaving] = useState<ChannelKind>()
   const gone = channels.data?.find((each) => each.kind === leaving)
+  const asked = useLast(gone)
+  const live = asked?.status === 'connected'
+  const kindName = asked ? KINDS[asked.kind] : ''
   return <>
     <Head title="Channels" subtitle={`Where people talk to ${bot.name}`} />
     <PaneBody>
@@ -312,10 +316,12 @@ function ChannelsPane({ bot }: { bot: Bot }) {
         return <Row key={kind} icon={<Glyph name={kind} size={20} />} title={KINDS[kind]} note={channel ? <ChannelNote channel={channel} /> : 'Not connected'}>
           <Button size="sm" variant="ghost" aria-label={connected ? `Manage ${KINDS[kind]}` : undefined} disabled={!bot.canEdit} onClick={() => open(kind)}>{channel ? connected ? 'Manage' : 'Finish' : 'Connect'}</Button>
           {connected && <Switch checked aria-label={`Disconnect ${KINDS[kind]}`} disabled={!bot.canEdit} onCheckedChange={() => setLeaving(kind)} />}
+          {channel && !connected && bot.canEdit && <Button size="icon-sm" variant="destructive-ghost" aria-label={`Remove ${KINDS[kind]} setup`} title="Remove setup" onClick={() => setLeaving(kind)}><I icon={Delete02Icon} size={16} /></Button>}
         </Row>
       })}</Rows>}
     </PaneBody>
-    <ConfirmDialog open={!!gone} onOpenChange={(on) => !on && setLeaving(undefined)} question={`Disconnect ${leaving ? KINDS[leaving] : ''}?`} detail={`${bot.name} stops answering there. Connecting again takes new tokens.`} action="Disconnect"
+    <ConfirmDialog open={!!gone} onOpenChange={(on) => !on && setLeaving(undefined)} question={live ? `Disconnect ${kindName}?` : `Remove ${kindName} setup?`}
+      detail={live ? `${bot.name} stops answering there. Connecting again takes new tokens.` : 'You can start again with a new token.'} action={live ? 'Disconnect' : 'Remove'}
       onConfirm={() => { if (gone) deleteChannel.mutate(gone) }} />
   </>
 }

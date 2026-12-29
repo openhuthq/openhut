@@ -41,9 +41,10 @@ function beforeOf(ask: Ask): { name?: string; instructions?: string; soul?: stri
 }
 
 function verbOf({ status, renamed, instructions, soul }: { status: Ask['status']; renamed: boolean; instructions: boolean; soul: boolean }): string {
-  const words = status === 'done' ? ['renamed itself', 'updated its instructions', 'changed its soul'] : ['rename itself', 'update its instructions', 'change its soul']
+  const did = status === 'done' || status === 'undone'
+  const words = did ? ['renamed itself', 'updated its instructions', 'changed its soul'] : ['rename itself', 'update its instructions', 'change its soul']
   const change = words.filter((_, index) => [renamed, instructions, soul][index]).join(' and ')
-  if (status === 'done') return change
+  if (did) return change
   return `${status === 'open' ? 'wants' : 'wanted'} to ${change}`
 }
 
@@ -57,19 +58,23 @@ const SelfChange: AskView = ({ bot, ask }) => {
   const soul = typeof ask.input.soul === 'string' ? ask.input.soul : undefined
   const oldName = open ? bot.name : before.name
   const pick = (verb: 'approvals' | 'declines' | 'undos') => answer.mutate({ id: ask.id, verb, body: {} })
-  const diff = soul !== undefined ? changedLines({ before: soulOf(open ? bot.soul : before.soul), after: soulOf(soul) }) : instructions === undefined ? undefined : changedLines({ before: open ? bot.instructions : before.instructions ?? '', after: instructions })
-  const count = diff ? diff.removed + diff.added : 0
+  const diffs = [
+    ...instructions === undefined ? [] : [changedLines({ before: open ? bot.instructions : before.instructions ?? '', after: instructions })],
+    ...soul === undefined ? [] : [changedLines({ before: soulOf(open ? bot.soul : before.soul), after: soulOf(soul) })],
+  ].filter(({ removed, added }) => removed + added > 0)
   return <RequestCard bot={bot} change={ask}
     title={<><b>{bot.name}</b> {verbOf({ status: ask.status, renamed: name !== undefined, instructions: instructions !== undefined, soul: soul !== undefined })}</>}
     error={answer.error?.message}
     outcome={ask.status === 'undone' ? 'Undone, back to how it was' : undefined}
     after={ask.status === 'done' && <>
-      {count > 0 && <Button size="xs" variant="quiet" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Changes'}</Button>}
+      {(diffs.length > 0 || name !== undefined) && <Button size="xs" variant="quiet" aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Changes'}</Button>}
       {bot.canEdit && <Button size="xs" variant="quiet" className="-mr-1.5" disabled={answer.isPending} onClick={() => pick('undos')}>Undo</Button>}
     </>}
     actions={<Approve disabled={answer.isPending} onClick={() => pick('approvals')} />}>
-    {name !== undefined && (open || shown) && <NameChange from={oldName} to={name} />}
-    {diff && count > 0 && (open || shown) && <Diff lines={diff.lines} unchanged={diff.unchanged} />}
+    {(open || shown) && <>
+      {name !== undefined && <NameChange from={oldName} to={name} />}
+      {diffs.map(({ lines, unchanged }, index) => <Diff key={index} lines={lines} unchanged={unchanged} />)}
+    </>}
   </RequestCard>
 }
 

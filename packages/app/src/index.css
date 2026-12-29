@@ -207,7 +207,7 @@
   & :is(blockquote, table, .table-scroll, pre, .code-block, img) { margin: 16px 0 }
   &.compact :is(blockquote, table, .table-scroll, pre, .code-block, img) { margin: 10px 0 }
   & strong { font-weight: 600 }
-  & :is(ul, ol) { padding-left: 24px }
+  & :is(ul, ol) { padding-inline-start: 24px }
   & li + li { margin-top: 4px }
   & li > :is(ul, ol) { margin: 4px 0 0 }
   & li > p { margin: 0 }
@@ -215,15 +215,15 @@
   & li::marker { color: var(--mute); font-variant-numeric: tabular-nums }
   /* Numbers start where bullets do, instead of hanging further left. */
   & ol > li { list-style: none; position: relative }
-  & ol > li::before { content: counter(list-item) "."; position: absolute; left: -18px; color: var(--mute); font-variant-numeric: tabular-nums }
+  & ol > li::before { content: counter(list-item) "."; position: absolute; inset-inline-start: -18px; color: var(--mute); font-variant-numeric: tabular-nums }
   /* Streamdown prefixes GFM classes. Match our own marker, including loose list paragraphs. */
   & li:has(> .task-box, > p:first-child > .task-box) {
     position: relative;
-    padding-left: 24px;
-    &:is(ul > li) { list-style: none; margin-left: -24px }
+    padding-inline-start: 24px;
+    &:is(ul > li) { list-style: none; margin-inline-start: -24px }
   }
   & .task-box {
-    position: absolute; left: 0; top: .5lh; transform: translateY(-50%);
+    position: absolute; inset-inline-start: 0; top: .5lh; transform: translateY(-50%);
     display: grid; place-items: center; width: 15px; height: 15px;
     border: 1.5px solid var(--mute); border-radius: 4px; color: var(--card);
   }
@@ -242,7 +242,7 @@
   @media (hover: hover) and (pointer: fine) { & a:hover { text-decoration-color: currentColor } }
   & a.link-chip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -3px; max-width: 100%; padding: 0 8px 0 6px; border-radius: 6px; background: var(--soft); font-size: .875em; line-height: 1.6; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   @media (hover: hover) and (pointer: fine) { & a.link-chip:hover { background: var(--mid) } }
-  & blockquote { border-left: 2px solid color-mix(in oklch, var(--ink) 16%, transparent); padding-left: 14px; color: var(--mute) }
+  & blockquote { border-inline-start: 2px solid color-mix(in oklch, var(--ink) 16%, transparent); padding-inline-start: 14px; color: var(--mute) }
   & hr { border: 0; border-top: 1px solid var(--hair); margin: 24px 0 }
   & img { display: block; max-width: 100%; border-radius: 8px }
   & code { font-family: var(--mono); font-size: .875em; background: var(--soft); padding: 1px 5px; border-radius: 6px }

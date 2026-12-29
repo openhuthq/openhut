@@ -96,7 +96,7 @@ export function ProfileSettings() {
   const name = me?.user.name || personName(email)
   return <><Rows>
     <Row icon={<PersonFace name={name} email={email} size={24} />} title="Name" note={email} wide>
-      <SaveField failed={update.isError} pending={update.isPending} reset={update.reset} key={name} name="name" label="Name" value={me?.user.name ?? ''} placeholder="Your name" onSave={(value) => update.mutate({ name: value })} />
+      <SaveField error={update.error} blank="Enter your name." pending={update.isPending} reset={update.reset} key={name} name="name" label="Name" value={me?.user.name ?? ''} placeholder="Your name" onSave={(value) => update.mutate({ name: value })} />
     </Row>
     <ThemeRow />
   </Rows>
@@ -115,33 +115,47 @@ function TeamNameRow() {
   const icon = <I icon={Building03Icon} size={20} className="text-hue-slate" />
   if (!admin) return <Row icon={icon} title="Name" note={name || 'Not set'} />
   return <Row icon={icon} title="Name" note={settings.data?.usageData ? 'Shown to your team and shared with openhut.dev' : 'Shown to everyone on the team'} wide>
-    <SaveField failed={update.isError} pending={update.isPending || !settings.data} reset={update.reset} key={name} name="name" label="Team name" value={name} placeholder={settings.data ? 'Acme' : ''} onSave={(value) => update.mutate({ name: value })} />
+    <SaveField error={update.error} pending={update.isPending || !settings.data} reset={update.reset} key={name} name="name" label="Team name" value={name} placeholder={settings.data ? 'Acme' : ''} onSave={(value) => update.mutate({ name: value })} />
   </Row>
 }
 
 const FIELD = 'h-8 w-[260px] rounded-lg border border-input bg-transparent px-2.5 focus-visible:border-mute-2 phone:h-11 phone:w-auto phone:min-w-0 phone:flex-1'
 
-function SaveField({ name, label, value, placeholder, onSave, failed, pending, reset }: {
+function SaveField({ name, label, value, placeholder, onSave, error, blank, pending, reset }: {
   name: string; label: string; value: string; placeholder: string; onSave: (value: string) => void
-  failed: boolean; pending: boolean; reset: () => void
+  error: Error | null; blank?: string; pending: boolean; reset: () => void
 }) {
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
+  const [empty, setEmpty] = useState(false)
+  const problem = empty ? blank : error?.message
+  const failed = !!problem
   const save = () => {
     const next = input.current?.value.trim()
-    if (next === value) reset()
+    setEmpty(!!blank && !next)
+    if (next === value || (blank && !next)) reset()
     else if (!pending && next !== undefined) onSave(next)
+  }
+  const revert = () => {
+    if (input.current) input.current.value = value
+    setEmpty(false)
+    reset()
   }
   return <span className="flex w-[260px] flex-col gap-1">
     <Input ref={input} name={name} aria-label={label} aria-invalid={failed} aria-describedby={failed ? id : undefined} defaultValue={value} readOnly={pending}
       placeholder={placeholder} maxLength={80} autoComplete="off" enterKeyHint="done" className={cn(FIELD, 'phone:flex-none phone:scroll-mb-3 phone:text-[16px]')}
       onBlur={() => { if (!failed) save() }}
-      onKeyDown={(event) => { if (event.key === 'Enter') { if (failed) save(); event.currentTarget.blur() } }} />
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') { if (failed) save(); event.currentTarget.blur() }
+        if (event.key !== 'Escape' || event.currentTarget.value === value) return
+        event.stopPropagation()
+        revert()
+      }} />
     {failed && <>
-      <Feedback id={id} error message={`${label} wasn’t saved. Check it and try again.`} />
+      <Feedback id={id} error message={problem} />
       <span className="flex gap-2">
         <Button size="sm" onClick={save}>Save</Button>
-        <Button size="sm" variant="ghost" onClick={() => { if (input.current) input.current.value = value; reset(); input.current?.focus() }}>Revert</Button>
+        <Button size="sm" variant="ghost" onClick={() => { revert(); input.current?.focus() }}>Revert</Button>
       </span>
     </>}
   </span>
@@ -173,7 +187,7 @@ function DictationRow() {
   if (!voice) return query.error ? <LoadError of={query} /> : <SettingsSkeleton rows={[{ icon, title: 'Dictation', note: touch ? 'Tap the mic to dictate a message' : 'Use the mic or press ⌥Space', action: admin ? 'field' : undefined }]} />
   const current = voice.choices.find((choice) => choice.id === voice.provider)
   const none = voice.choices.length === 0
-  const note = none ? <>Needs ChatGPT, OpenRouter or OpenAI. <a href="/settings/models" className="text-mute underline">Connect one in AI Providers</a></> : current ? (touch ? 'Tap the mic to dictate a message' : 'Use the mic or press ⌥Space') : 'Off for everyone'
+  const note = none ? <>Needs ChatGPT, OpenRouter or OpenAI. {admin ? <a href="/settings/models" className="text-mute underline">Connect one in AI Providers</a> : 'Ask an admin to connect one.'}</> : current ? (touch ? 'Tap the mic to dictate a message' : 'Use the mic or press ⌥Space') : 'Off for everyone'
   return <Row icon={icon} title="Dictation" note={<>{note}<Feedback error={setVoice.error} message={setVoice.variables === null ? 'Couldn’t turn off dictation. Try again.' : 'Couldn’t change dictation. Choose a provider again.'} /></>} wide={admin && !none}>
     {!none && (admin ? <SettingsPicker label="Dictation provider" value={current?.name ?? 'Off'} disabled={setVoice.isPending}
       icon={current ? <Glyph name={current.id} size={16} /> : <I icon={MicOff01Icon} className="text-mute" />}
@@ -193,6 +207,6 @@ function WebsiteRow() {
   const website = (admin ? settings.data?.website : me?.website) ?? ''
   if (!admin) return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={website.replace(/^https?:\/\//, '') || 'Not set'} />
   return <Row icon={<I icon={Globe02Icon} size={20} className="text-hue-blue" />} title="Website" note={'Its logo shows at the top of the sidebar'} wide>
-    <SaveField failed={update.isError} pending={update.isPending || !settings.data} reset={update.reset} key={website} name="website" label="Website" value={website.replace(/^https?:\/\//, '')} placeholder={settings.data ? 'example.com' : ''} onSave={(value) => update.mutate({ website: value })} />
+    <SaveField error={update.error} pending={update.isPending || !settings.data} reset={update.reset} key={website} name="website" label="Website" value={website.replace(/^https?:\/\//, '')} placeholder={settings.data ? 'example.com' : ''} onSave={(value) => update.mutate({ website: value })} />
   </Row>
 }

@@ -20,6 +20,7 @@ import { FileChip, FileTile, type Attachments } from '@/features/threads/compone
 import { ReplyChip } from '@/features/threads/components/reply'
 import { useMentions } from '@/features/threads/components/mention-picker'
 import { MentionLayer } from '@/features/threads/components/mention-layer'
+import { filesIn } from '@/features/threads/files'
 import { plainText } from '@/features/threads/members'
 import { draftOf, keepDraft } from '@/features/threads/drafts'
 import type { From } from '@/features/threads/outgoing'
@@ -33,6 +34,8 @@ const DOCK = 'composer-dock shrink-0 px-8 pb-5 @max-md:px-4 phone:px-3 phone:pb-
 const BOX = 'relative mx-auto flex max-w-[840px] flex-col justify-end gap-2 rounded-[10px] border border-mid focus-within:border-ink/24 bg-card px-3 pt-3 pb-2.5 transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2'
 
 const A_LINE_PX = 40
+
+const logOf = (el: HTMLElement | null) => el?.closest('[data-thread-view]')?.querySelector<HTMLElement>('[aria-live]')
 
 export function ComposerSkeleton() {
   return <div className={DOCK}><div className={cn(BOX, 'h-[114.5px]')} /></div>
@@ -67,6 +70,8 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
   const state = botState(bot)
   const ready = !BLOCKED.includes(state)
   const nothing = empty && !attachments.items.length
+  const failed = attachments.failed.length > 0
+  const [waits, setWaits] = useState<From>()
   const typing = useTyping(threadId)
   useLayoutEffect(() => { if (covered) typing.stop() }, [covered, typing.stop])
   const dictation = useDictation().on
@@ -82,7 +87,14 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
     insertAt({ box: current, text })
   } })
   const listening = voice.phase !== 'idle'
-  const form = useEasedHeight<HTMLFormElement>(`${attachments.items.length > attachments.failed.length} ${replyTo?.id ?? ''}`)
+  const shape = `${attachments.items.length > attachments.failed.length} ${replyTo?.id ?? ''}`
+  const form = useEasedHeight<HTMLFormElement>(shape)
+  const place = useRef({ shape, top: 0 })
+  if (place.current.shape !== shape) place.current = { shape, top: logOf(form.current)?.scrollTop ?? 0 }
+  useLayoutEffect(() => {
+    const log = logOf(form.current)
+    if (log && place.current.top) log.scrollTop = place.current.top
+  }, [shape])
   const opening = voice.phase === 'opening'
   const transcribing = voice.phase === 'transcribing'
   const recording = voice.phase === 'recording'
@@ -91,12 +103,15 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
   const grow = (box: HTMLTextAreaElement) => {
     const held = box.form
     const from = held?.offsetHeight ?? 0
+    const log = logOf(box)
+    const top = log?.scrollTop ?? 0
     if (held) held.style.height = `${from}px`
     box.style.height = 'auto'
     box.style.height = `${Math.min(box.scrollHeight, 240)}px`
     if (!held) return
     held.style.height = ''
     if (Math.abs(held.offsetHeight - from) > A_LINE_PX) easeHeight({ el: held, from })
+    if (log) log.scrollTop = top
   }
   const mentions = useMentions({ members: members.length ? members : [bot.id], onPicked: (box) => { setEmpty(false); grow(box) } })
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -105,11 +120,18 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
     if (box instanceof HTMLTextAreaElement) sendDraft({ box, from: 'typed' })
   }
   function sendDraft({ box, from }: { box: HTMLTextAreaElement; from: From }) {
-    if (covered || !ready || attachments.uploading) return
+    if (covered || !ready || failed) return
     if (!box.value.trim() && !attachments.items.length) return
+    setWaits(attachments.uploading ? from : undefined)
+    if (attachments.uploading) return
     onSend({ text: plainText(box.value), people: mentions.tagged(box.value), from })
     clearSent(box)
   }
+  useEffect(() => {
+    if (!waits || (attachments.uploading && !failed)) return
+    if (box.current && !failed) sendDraft({ box: box.current, from: waits })
+    else setWaits(undefined)
+  }, [attachments.uploading, failed])
   const enter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (dictation && isDictateKey(event)) { event.preventDefault(); return voice.toggle() }
     if (mentions.keys(event)) return
@@ -118,15 +140,16 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
     event.currentTarget.form?.requestSubmit()
   }
   const paste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    if (!event.clipboardData.files.length) return
+    const pasted = filesIn(event.clipboardData)
+    if (!pasted.files.length && !pasted.folders.length) return
     event.preventDefault()
-    attachments.add(Array.from(event.clipboardData.files))
+    attachments.add(pasted)
   }
   return <div className={DOCK}>
     {(attachments.problem || attachments.failed.length > 0) && <div className="mx-auto mb-2 max-h-[20dvh] max-w-[840px] overflow-y-auto px-2">
-      <Feedback error message={[attachments.problem, attachments.failed.length && 'Some files didn’t upload. Retry or remove them.'].filter(Boolean).join(' ')} />
+      <Feedback error message={[attachments.problem, attachments.failed.length && (attachments.failed.length > 1 ? 'Some files didn’t upload. Retry or remove them.' : 'A file didn’t upload. Retry or remove it.')].filter(Boolean).join(' ')} />
       {attachments.failed.map((item) => <div key={item.key} className="flex items-center gap-2 text-sm">
-        <span title={item.name} className="min-w-0 flex-1 truncate">{item.name}{item.failure?.timedOut && ' · Timed out'}</span>
+        <span className="min-w-0 flex-1 wrap-anywhere">{item.name}<span className="text-mute"> · {item.failure?.reason}</span></span>
         <Button variant="link" size="sm" aria-label={`Retry ${item.name}`} onClick={() => attachments.retry(item.key)}>Retry</Button>
         <Button variant="ghost" size="sm" aria-label={`Remove ${item.name}`} onClick={() => attachments.remove(item.key)}>Remove</Button>
       </div>)}
@@ -136,17 +159,17 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
       {mentions.picker}
       <TypingNow threadId={threadId} />
       {replyTo && <ReplyChip to={replyTo} onRemove={() => { onDropReply(); box.current?.focus() }} />}
-      {attachments.items.length > attachments.failed.length && <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">{attachments.items.filter((item) => !item.failure).map((each) => each.thumb
-        ? <FileTile key={each.key} name={each.name} thumb={each.thumb} busy={!each.file} onRemove={() => attachments.remove(each.key)} />
+      {attachments.items.length > attachments.failed.length && <div className="-mx-1 flex items-end gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">{attachments.items.filter((item) => !item.failure).map((each) => each.thumb
+        ? <FileTile key={each.key} name={each.name} thumb={each.thumb} detail={each.file && sizeOf(each.file.size)} busy={!each.file} onRemove={() => attachments.remove(each.key)} />
         : <FileChip key={each.key} name={each.name} image={each.image} detail={each.file ? sizeOf(each.file.size) : 'Uploading…'} busy={!each.file} className="w-[220px] shrink-0" onRemove={() => attachments.remove(each.key)} />)}</div>}
-      <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = '' }} />
+      <Input ref={picker} type="file" multiple hidden onChange={(event) => { attachments.add({ files: Array.from(event.currentTarget.files ?? []) }); event.currentTarget.value = '' }} />
       <div className={cn('relative flex', waveform && 'invisible')}>
       {opening ? <span role="status" aria-label="Starting microphone" className="visible absolute inset-x-1.5 top-0.5 truncate text-sm/6 text-mute">Starting mic…</span>
         : waveform && <Listening levels={voice.levels} started={voice.started} />}
       <MentionLayer box={box} className={textBox} />
       <Textarea ref={box} variant="composer" name="text" rows={touch ? 1 : 2} aria-label="Message" placeholder={ready && placeholder ? placeholder : placeholderOf(bot)} disabled={!ready} autoFocus={!touch && !covered}
           className={cn(textBox, 'relative min-h-[48px] phone:min-h-0 w-full placeholder:truncate text-ellipsis text-transparent caret-ink selection:bg-ink/20 selection:text-transparent [scrollbar-gutter:stable]')} onKeyDown={enter} onPaste={paste} onBlur={(event) => { keepDraft({ threadId, text: event.currentTarget.value }); typing.stop(); mentions.close() }} onClick={(event) => mentions.watch(event.currentTarget)}
-          onInput={(event) => { if (covered || !event.nativeEvent.bubbles) return; const box = event.currentTarget; keepDraft({ threadId, text: box.value }); setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
+          onInput={(event) => { if (covered || !event.nativeEvent.bubbles) return; const box = event.currentTarget; keepDraft({ threadId, text: box.value }); setWaits(undefined); setEmpty(!box.value.trim()); if (box.value.trim()) typing.ping(); else typing.stop(); grow(box); mentions.watch(box) }} />
       </div>
       <div className="flex items-center gap-1">
         <Button size="icon" variant="ghost" aria-label="Attach files" title="Attach files" disabled={!ready} onClick={() => picker.current?.click()}><I icon={Attachment01Icon} size={16} /></Button>
@@ -156,8 +179,9 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
           {dictation && !listening && <Tooltip label="Dictate ⌥Space"><Button size="icon" variant="ghost" aria-label="Dictate" disabled={!ready} onPointerDown={() => { typed.current = document.activeElement === box.current }} onClick={() => void voice.start()}><I icon={Mic01Icon} size={16} /></Button></Tooltip>}
           {transcribing ? <span className="shimmer text-caption" role="status">Transcribing…</span>
           : listening ? <Button size="icon" disabled={opening} aria-label="Done" onClick={() => voice.finish()}><I icon={Tick02Icon} className="text-primary-foreground" /></Button>
-          : busy && nothing ? <Tooltip label="Stop"><Button variant="destructive" size="icon-tight" aria-label="Stop" onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = 'stop' }} onClick={() => { if (!pressHolds({ pressed: pressed.current, role: 'stop', changedAt: changed.current, now: Date.now() })) return; onStop() }}><span className="size-3 rounded-[3px] bg-current" /></Button></Tooltip>
-          : <span className="inline-flex" title={attachments.uploading ? 'Waiting for the upload…' : busy ? `Send now. ${bot.name} reads it next` : 'Send (Enter). Shift+Enter for a new line'}><Button type="submit" size="icon-tight" onMouseDown={(event) => event.preventDefault()} aria-label="Send" disabled={!ready || nothing || attachments.uploading}><I icon={CornerDownLeftIcon} className="text-primary-foreground" /></Button></span>}</span>
+          : <>{waits && <span className="shimmer text-caption" role="status">Sends after the upload</span>}
+            {busy && <Tooltip label="Stop"><Button variant="destructive" size="icon-tight" aria-label="Stop" onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = 'stop' }} onClick={() => { if (!pressHolds({ pressed: pressed.current, role: 'stop', changedAt: changed.current, now: Date.now() })) return; onStop() }}><span className="size-3 rounded-[3px] bg-current" /></Button></Tooltip>}
+            {!(busy && nothing) && <span className="inline-flex" title={failed ? 'Retry or remove the file that didn’t upload' : attachments.uploading ? 'Sends after the upload' : busy ? `Send now. ${bot.name} reads it next` : 'Send (Enter). Shift+Enter for a new line'}><Button type="submit" size="icon-tight" onMouseDown={(event) => event.preventDefault()} aria-label="Send" disabled={!ready || nothing || failed || !!waits}><I icon={CornerDownLeftIcon} className="text-primary-foreground" /></Button></span>}</>}</span>
       </div>
     </form>
     {voice.problem && <VoiceProblem problem={voice.problem} onRetry={voice.canRetry ? voice.retry : undefined} />}
@@ -174,6 +198,7 @@ function Listening({ levels, started }: { levels: number[]; started: number }) {
 }
 
 const PROBLEMS: Record<Problem, ReactNode> = {
+  'insecure': 'Browsers only allow the microphone on an https address. An admin can set one in Settings › Admin.',
   'blocked': 'Microphone blocked. Allow it in the browser’s site settings.',
   'no-mic': 'No microphone found. Plug one in and try again.',
   'no-key': <>Dictation needs an OpenRouter key. <a href="/settings/models">Add one in AI Providers</a></>,

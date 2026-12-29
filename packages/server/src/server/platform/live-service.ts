@@ -13,9 +13,9 @@ import { orgScope } from './org-scope.ts'
 import { HttpError, messageOf } from './http-error.ts'
 import { roster } from '../team/people.ts'
 
-const PUSHED = new Set(['credits', 'run', 'computer', 'agent', 'thread', 'channel', 'connection', 'grant', 'skill', 'memory', 'provider', 'admin', 'routine', 'ask', 'person', 'invite', 'webhook', 'template', 'team_app', 'artifact'])
-const ADMIN_EVENTS = new Set(['invite', 'admin', 'computer', 'provider', 'settings'])
-const BOT_EVENTS = new Set(['agent', 'thread', 'ask', 'channel', 'grant', 'skill', 'routine', 'webhook', 'run', 'artifact'])
+const PUSHED = new Set(['credits', 'run', 'computer', 'agent', 'thread', 'channel', 'connection', 'grant', 'skill', 'memory', 'provider', 'admin', 'routine', 'ask', 'person', 'invite', 'webhook', 'template', 'team_app', 'artifact', 'agent_key', 'settings', 'github_app'])
+const ADMIN_EVENTS = new Set(['invite', 'admin', 'computer', 'provider', 'settings', 'github_app'])
+const BOT_EVENTS = new Set(['agent', 'thread', 'ask', 'channel', 'grant', 'skill', 'routine', 'webhook', 'run', 'artifact', 'agent_key'])
 const MAX_BUFFERED = 1 << 20
 const MAX_REASON = 120
 const CANT_SEE = 'That chat doesn\'t exist, or you can\'t see it.'

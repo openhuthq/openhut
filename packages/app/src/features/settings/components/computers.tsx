@@ -13,7 +13,7 @@ import { I } from '@/components/ui/icon'
 import { DialogCard } from '@/components/window'
 import { PageAction } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuTrigger, Choice, MenuCard } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger, Choice, MenuCard } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { DEVICE_ICONS } from '@/lib/computers'
 import { formValues } from '@/lib/form'
@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils'
 
 const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 const NAMES = new Intl.ListFormat('en-US', { type: 'conjunction' })
+const COMMAND_MS = 10 * 60_000
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten']
 
 export function ConnectButton() {
@@ -90,7 +91,7 @@ function ComputerLine({ computer, admin, bots }: { computer: Computer; admin: bo
         <MenuCard label={`Manage ${computer.name}`} row>
           <Choice name="Choose bots" onClick={pick} />
           <Choice name="Rename" onClick={() => open(`rename:${computer.id}`)} />
-          <Choice name="Remove" onClick={() => setRemoving(true)} />
+          <DropdownMenuItem variant="destructive" onClick={() => setRemoving(true)}>Remove</DropdownMenuItem>
         </MenuCard>
       </DropdownMenu>}
     </ComputerRow>
@@ -124,14 +125,21 @@ function ConnectDialog() {
   const joined = computers?.find(({ id }) => !before.has(id))?.id
   useEffect(() => { if (joined) open(`agents:${joined}`) }, [joined])
   const line = link.data?.command
+  const [spent, setSpent] = useState(false)
+  useEffect(() => {
+    if (!link.data) return
+    setSpent(false)
+    const timer = setTimeout(() => setSpent(true), COMMAND_MS - (Date.now() - link.dataUpdatedAt))
+    return () => clearTimeout(timer)
+  }, [link.data, link.dataUpdatedAt])
   if (link.error) return <DialogCard title="Connect a computer" onClose={() => open()} className="w-[480px]"><LoadError of={link} /></DialogCard>
   return <DialogCard title="Connect a computer" onClose={() => open()} className="w-[480px]">
     <p className="m-0 text-sm text-body">Run this on a Linux computer. Bots there {cloud && 'use no compute credits, and '}can’t see your files or your private network.</p>
     <div className="grid gap-2">
       <code className="block rounded-lg bg-hover p-3 text-xs wrap-anywhere">{line ?? 'Getting your command…'}</code>
-      {line && <div className="flex items-center justify-between gap-3"><CopyButton text={line} label="Copy" /><span className="text-caption text-mute">Works once, for 10 minutes</span></div>}
+      {line && <div className="flex items-center justify-between gap-3">{spent ? <Button variant="secondary" size="sm" disabled={link.isFetching} onClick={() => void link.refetch()}>New command</Button> : <CopyButton text={line} label="Copy" />}<span className="text-caption text-mute">{spent ? 'This command expired' : 'Works once, for 10 minutes'}</span></div>}
     </div>
-    <p role="status" className="m-0 flex items-center gap-2 border-t border-hair pt-4 text-caption text-mute"><Dot tone="wait" />Waiting for your computer…</p>
+    {!spent && <p role="status" className="m-0 flex items-center gap-2 border-t border-hair pt-4 text-caption text-mute"><Dot tone="wait" />Waiting for your computer…</p>}
   </DialogCard>
 }
 

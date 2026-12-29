@@ -63,7 +63,7 @@ export const artifacts = definePlugin({
     guide: ARTIFACTS_PROMPT,
     files: { 'DESIGN.md': readFileSync(new URL('./DESIGN.md', import.meta.url), 'utf8') },
   },
-  afterTurn: async (input) => artifactService.card(input),
+  afterTurn: async (input) => artifactService.cards(input),
   start: () => void orgScope.each(() => artifactService.moveBodies()).catch((err: unknown) => log.warn({ event: 'artifact.files_not_moved', error: messageOf(err) })),
   tools: {
     publish_artifact: defineTool({

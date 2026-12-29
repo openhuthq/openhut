@@ -9,7 +9,7 @@ import type { SpecDataPart } from '@json-render/core'
 import { useJsonRenderMessage } from '@json-render/react'
 import { AlertCircleIcon, ArrowTurnBackwardIcon, Copy01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { advance, forget, stageOf, type Stage } from '@/features/threads/stage'
+import { advance, forget, LIVE_WORD, stageOf, type Stage } from '@/features/threads/stage'
 import { ChatCall, homePathsIn, ToolProgress, WAITING, Work, type ChatMessage, type PartKind, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { I } from '@/components/ui/icon'
@@ -21,6 +21,7 @@ import { Tooltip } from '@/components/ui/tooltip'
 import { useAsks } from '@/db/asks'
 import type { PendingProps } from '@/lib/asks'
 import { useBots } from '@/db/bots'
+import { useMe } from '@/db/people'
 import { botPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
 import { useHomeFiles } from '@/features/threads/api/threads'
@@ -41,7 +42,7 @@ import { CODER_LOOK, CODERS } from '@openhut/common/bots/bot.ts'
 import { CoderMark } from '@/components/coder-mark'
 import { CheckReport, StartedRun } from '@openhut/common/threads/delegation.ts'
 import { CheckCard } from '@/features/threads/components/check-card'
-import { Code, EXTENSIONS, Md, OutLink, Rendered, TaskBox, tree } from '@/components/markdown'
+import { Code, EXTENSIONS, Md, OutLink, Rendered, SIDES, TaskBox, tree } from '@/components/markdown'
 import { usePresence } from '@/db/presence'
 import { WorkingFace, WorkStatus } from '@/features/threads/components/live'
 import { webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
@@ -116,7 +117,9 @@ const STAGE_GRACE_MS = 1500
 const STATUS_LINE = 'flex h-[22px] min-w-0 flex-1 items-center gap-2 text-sm text-ink'
 
 export function StoppedLine({ onRetry, main, unread, by }: { main?: boolean; unread?: boolean; by?: unknown; onRetry?: () => unknown }) {
-  return <span role="status" className={cn('flex h-6 items-center text-sm text-mute', !main && 'pl-[38px]')}><span className="flex min-w-0 items-center gap-2">{unread ? 'Not answered' : stoppedText(by)}{onRetry && <RetryButton onRetry={onRetry} />}</span></span>
+  const me = useMe().data?.user.name
+  const stopped = by && by === me ? 'You stopped this reply.' : stoppedText(by)
+  return <span role="status" className={cn('flex h-6 items-center text-sm text-mute', !main && 'pl-[38px]')}><span className="flex min-w-0 items-center gap-2">{unread ? 'Not answered' : stopped}{onRetry && <RetryButton onRetry={onRetry} />}</span></span>
 }
 
 const ByCoder = z.object({ coder: z.enum(CODERS), working: z.optional(z.boolean()) })
@@ -184,10 +187,13 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
     step: shownStep, thought, presence: liveThread ? presence : undefined, botId: bot.id,
     running: waiting && !stopping && shownStep !== WAITING ? running : undefined,
   })
+  const word = useRef('')
+  if (!waiting) word.current = ''
+  else if (word.current !== LIVE_WORD.replying || description !== LIVE_WORD.thinking) word.current = description
   const details = waiting && task && <Details task={task} />
   const beside = (details || stop) && <>{details}{stop && <StopButton name={name} onStop={stop} />}</>
   const doing = shownStep === WAITING ? <span className="shimmer truncate">Waiting</span>
-    : <WorkStatus description={description} from={moved.current.at} busy={!!(shownStep || running)} />
+    : <WorkStatus description={word.current || description} from={moved.current.at} busy={!!(shownStep || running)} />
   const statusLine = <span className={STATUS_LINE}>{doing}{beside}</span>
   // Keep a pause in the gap below the reply. Even an invisible flex child
   // changes the measured row height and pulls a pinned chat down on finish.
@@ -246,7 +252,7 @@ function LearnedLines({ botId, learned }: { botId: string; learned?: z.infer<typ
 }
 
 const Strong = ({ children }: { children?: ReactNode }) => <strong>{children}</strong>
-export const REPLY_PARTS = { a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: ChatTable, img: ChatImage, strong: Strong }
+export const REPLY_PARTS = { ...SIDES, a: ChatLink, code: FileCode, pre: Code, input: TaskBox, table: ChatTable, img: ChatImage, strong: Strong }
 export const USER_PARTS = { a: ChatLink, code: FileCode, table: ChatTable }
 export const USER_EXTENSIONS = [...EXTENSIONS, tree({ name: 'file-names', change: fileNames() })]
 
@@ -258,8 +264,8 @@ const ReplyText = memo(function ReplyText({ text, found, live }: { text: string;
   // Match Streamdown's inner wrapper so the same first/last block margins
   // apply to code fences, tables, and quotes after the stream finishes.
   // Keep the same video element when the final text replaces a streaming reply.
-  if (!live || hasInlineVideo(text)) return <div className="msg-t text-sm"><div><Rendered text={text} extensions={extensions} components={REPLY_PARTS} /></div></div>
-  return <div className="msg-t text-sm"><Streamdown prefix="sd" isAnimating animated={{ animation: 'fadeIn', duration: 100, stagger: 0 }} remarkPlugins={plugins} rehypePlugins={NO_HTML} components={REPLY_PARTS}>{text}</Streamdown></div>
+  if (!live || hasInlineVideo(text)) return <div dir="auto" className="msg-t text-sm"><div><Rendered text={text} extensions={extensions} components={REPLY_PARTS} /></div></div>
+  return <div dir="auto" className="msg-t text-sm"><Streamdown prefix="sd" isAnimating animated={{ animation: 'fadeIn', duration: 100, stagger: 0 }} remarkPlugins={plugins} rehypePlugins={NO_HTML} components={REPLY_PARTS}>{text}</Streamdown></div>
 })
 
 export function CopyMenu({ text, message, children }: { text: string; message?: BotMessage; children: ReactElement }) {

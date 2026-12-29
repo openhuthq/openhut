@@ -32,18 +32,18 @@ export function SentFile({ name, path, mediaType }: { name: string; path: string
   }
   const raster = RASTER.includes(mediaType)
   const thumb = useThumb({ botId, threadId, path, mediaType })
-  const size = useFileSize({ botId, threadId, path: (raster && !thumb.isError) || plays ? '' : path })
+  const size = useFileSize({ botId, threadId, path: (raster && !thumb.isError && broken !== path) || plays ? '' : path })
   if (plays) return <MediaPlayer src={withBase(`${threadPath(threadId)}/files?${new URLSearchParams({ path })}`)} mediaType={media} name={name} onOpen={show} onError={() => setBroken(path)} />
   if (raster && thumb.isPending) return <span role="img" aria-label={`Loading ${name}`} className="thumb block aspect-[4/3] h-60 max-w-[70vw] rounded-lg border-[0.5px] border-hair bg-soft motion-safe:animate-pulse" />
   return <>
-    {thumb.data ? <Thumb src={thumb.data} name={name} onOpen={show} /> :
-      <FileChip name={name} image={mediaType.startsWith('image/')} detail={size === undefined ? undefined : sizeOf(size)} onOpen={show} />}
+    {thumb.data && broken !== path ? <Thumb src={thumb.data} name={name} onOpen={show} onError={() => setBroken(path)} /> :
+      <FileChip name={name} image={mediaType.startsWith('image/')} detail={size === undefined ? undefined : sizeOf(size)} busy={download.isPending} press={opensInPane(path) ? 'Open' : 'Download'} onOpen={show} />}
     <Feedback error={download.error} message="Couldn’t download the file. Open it again to retry." />
   </>
 }
 
-function Thumb({ src, name, onOpen }: { src: string; name: string; onOpen: () => void }) {
-  return <Press aria-label={`Open ${name}`} onClick={onOpen} className="thumb block h-60 w-fit max-w-full cursor-pointer overflow-hidden rounded-lg border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} className="!m-0 block h-full w-auto max-w-[min(420px,70vw)] !rounded-none object-cover" /></Press>
+function Thumb({ src, name, onOpen, onError }: { src: string; name: string; onOpen: () => void; onError: () => void }) {
+  return <Press aria-label={`Open ${name}`} onClick={onOpen} className="thumb block h-60 w-fit max-w-full cursor-pointer overflow-hidden rounded-lg border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} onError={onError} className="!m-0 block h-full w-auto max-w-[min(420px,70vw)] !rounded-none object-cover" /></Press>
 }
 
 export function FileCode({ children, className }: { children?: ReactNode; className?: string }) {

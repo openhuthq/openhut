@@ -1,5 +1,5 @@
 import { afterPageChange } from '@/components/push-list'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Delete02Icon, SparklesIcon } from '@hugeicons/core-free-icons'
@@ -27,6 +27,8 @@ import { Feedback } from '@/components/feedback'
 type View = 'rendered' | 'source'
 type Drafts = Record<string, string>
 
+let unsaved: Drafts = {}
+
 const VIEWS: [View, string][] = [['rendered', 'Formatted'], ['source', 'Plain text']]
 const PROSE = 'msg-t [&_:is(h1,h2,h3,h4)]:mt-5 [&_:is(h1,h2,h3,h4)]:mb-2 [&_:is(h1,h2,h3,h4)]:leading-snug [&_h1]:text-[17px] [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_:is(h3,h4)]:text-[14px] [&_:is(h3,h4)]:font-semibold'
 
@@ -51,7 +53,8 @@ export function SkillsBrowser({ bot, head, selection }: { selection?: SkillSelec
       row?.scrollIntoView({ block: 'nearest' })
     })
   }, [id])
-  const [drafts, setDrafts] = useState<Drafts>({})
+  const [drafts, setDrafts] = useState(unsaved)
+  useEffect(() => { unsaved = drafts }, [drafts])
   const all = skills.data ?? []
   const setDraft = (skillId: string, body: string | undefined) => setDrafts(({ [skillId]: _, ...rest }) => body === undefined ? rest : { ...rest, [skillId]: body })
   const back = () => select(undefined)
@@ -123,7 +126,7 @@ function SkillDetail({ bot, skillId, draft, setDraft, onDeleted }: { bot: Bot; s
       <span className="text-xs text-mute">{body.length.toLocaleString('en')} / {SKILL_MAX_LENGTH.toLocaleString('en')} characters</span>
       <span className="ml-auto flex gap-2">
         {changed && <Button variant="secondary" onClick={() => { updateSkill.reset(); setDraft(undefined) }}>Discard</Button>}
-        <Button disabled={!changed || updateSkill.isPending} onClick={() => updateSkill.mutate(body, { onSuccess: () => setDraft(undefined) })}>Save</Button>
+        <Button disabled={!changed || updateSkill.isPending} onClick={() => updateSkill.mutate(body, { onSuccess: () => setDraft(undefined) })}>{updateSkill.isPending ? 'Saving…' : 'Save'}</Button>
       </span>
     </div>}
   </div>

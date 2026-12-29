@@ -8,7 +8,7 @@ import { CardBody, CardHead, ChatCard, FieldRow, Fields } from '@/components/cha
 import { ErrorNote } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
 import { mayAnswer, outcomeOf, waitingFor, type AskIcon } from '@/lib/asks'
-import { HoldAnswer } from '@/db/asks'
+import { HoldAnswer, useAnswer } from '@/db/asks'
 import { usePersonName } from '@/db/people'
 import { Button, Press } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -29,33 +29,36 @@ export function useEntry({ id, createdAt }: Pick<Ask, 'id' | 'createdAt'>): bool
   return enters
 }
 
-export function RequestCard({ bot, change, title = askTitle(change), description = change.description, error, actions, after, words, outcome = outcomeOf(change), children }: {
-  bot: Bot; change: Ask; title?: ReactNode; description?: ReactNode; error?: string; actions?: ReactNode; after?: ReactNode; words?: Words | false; outcome?: string; children?: ReactNode
+export function RequestCard({ bot, change, title = askTitle(change), description = change.description, error, actions, after, words, no, outcome = outcomeOf(change), children }: {
+  bot: Bot; change: Ask; title?: ReactNode; description?: ReactNode; error?: string; actions?: ReactNode; after?: ReactNode; words?: Words | false; no?: string; outcome?: string; children?: ReactNode
 }) {
   const Icon = useContext(ChatAskIcon)
   const nameOf = usePersonName()
   const why = typeof description === 'string' ? <Md text={description} className="said" /> : description
   const hold = useContext(HoldAnswer)
-  const box = useEasedHeight<HTMLDivElement>(!!outcome)
+  const declining = useAnswer(bot.id)
+  const decline = (note?: string) => declining.mutate({ id: change.id, verb: 'declines', body: { note }, said: note ?? no })
+  const problem = error ?? declining.error?.message
+  const body = outcome && !after ? null : children
+  const box = useEasedHeight<HTMLDivElement>(`${!!outcome} ${!!problem} ${!!body}`)
   const enters = useEntry(change)
   const [waited] = useState(change.status === 'open')
   if (hold) return <div className="flex min-w-0 flex-col gap-3 text-base">
     {why && <span className={cn('flex min-w-0 items-start gap-2', words ? 'text-body' : 'text-mute')}>{Icon && <span className="grid h-lh shrink-0 place-items-center"><Icon ask={change} /></span>}<span className="min-w-0 [overflow-wrap:anywhere]">{why}</span></span>}
     {children}
-    <ErrorNote message={error} />
-    <div><AskActions bot={bot} ask={change} words={words}>{actions}</AskActions></div>
+    <div><AskActions bot={bot} ask={change} words={words} no={no} onDecline={decline}>{actions}</AskActions></div>
+    <ErrorNote className="p-0" message={problem} />
   </div>
-  const body = outcome && !after ? null : children
   const asked = words && !outcome && why
   return <ChatCard ref={box} data-ask className={enters ? 'animate-grow' : undefined}>
     <CardHead icon={change.kind !== 'send_card' && Icon && <Icon ask={change} />} title={typeof title === 'string' ? <Md text={title} inline /> : title}
       status={outcome ? <Outcome ask={change} text={outcome} fresh={waited} /> : !asked && why && <span className="text-caption">{why}</span>} aside={outcome && after} />
-    {(asked || body || error) && <CardBody>
+    {(asked || body) && <CardBody>
       {asked && <div className="text-ink [overflow-wrap:anywhere]">{why}</div>}
       {body}
-      <ErrorNote message={error} />
     </CardBody>}
-    {!outcome && <div className="px-4 pb-4">{mayAnswer({ bot, ask: change }) ? <AskActions bot={bot} ask={change} words={words}>{actions}</AskActions> : <span className="text-caption text-mute">{waitingFor({ bot, ask: change, nameOf })}</span>}</div>}
+    {!outcome && <div className="px-4 pb-4">{mayAnswer({ bot, ask: change }) ? <AskActions bot={bot} ask={change} words={words} no={no} onDecline={decline}>{actions}</AskActions> : <span className="text-caption text-mute">{waitingFor({ bot, ask: change, nameOf })}</span>}</div>}
+    <CardBody><ErrorNote className="p-0" message={problem} /></CardBody>
   </ChatCard>
 }
 

@@ -1,17 +1,18 @@
 import { PlusSignIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { I } from '@/components/ui/icon'
-import { orgUrl, useCloud } from '@/lib/cloud'
+import { CloudError, orgUrl, useCloud } from '@/lib/cloud'
 import { useCloudUrl } from '@/db/setup'
 import { BASE, sameHut } from '@/lib/base'
 
 export function OrganizationsMenu() {
   const cloudUrl = useCloudUrl()
-  const { data: cloud, isPending } = useCloud()
-  if (!cloudUrl || (!cloud && !isPending)) return null
+  const { data: cloud, error, refetch } = useCloud()
+  if (!cloudUrl || (error instanceof CloudError && error.status === 401)) return null
   return <>
     <DropdownMenuLabel>Organizations</DropdownMenuLabel>
-    {!cloud && <div role="status" aria-label="Loading organizations" className="flex min-h-8 items-center gap-2 px-2 phone:min-h-11"><span className="size-4 rounded-[4px] bg-soft" /><span className="h-3 w-24 rounded bg-soft" /></div>}
+    {!cloud && error && <DropdownMenuItem closeOnClick={false} onClick={() => void refetch()}>Couldn’t load the list. Try again</DropdownMenuItem>}
+    {!cloud && !error && <div role="status" aria-label="Loading organizations" className="flex min-h-8 items-center gap-2 px-2 phone:min-h-11"><span className="size-4 rounded-[4px] bg-soft" /><span className="h-3 w-24 rounded bg-soft" /></div>}
     {cloud?.orgs.map((org) => {
       const url = orgUrl({ cloudUrl, slug: org.slug })
       const here = sameHut({ url, here: location.href, base: BASE })

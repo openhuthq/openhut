@@ -9,11 +9,11 @@ export function suggestedBotName(head: string, bots: { name: string }[]): string
   return name
 }
 
-function nameProblem(name: string): string {
-  return name.match(HIDDEN_CHARACTERS) ? 'This name has hidden characters. Retype it to save.' : ''
+export function nameProblem(name: string): string {
+  if (name.match(HIDDEN_CHARACTERS)) return 'This name has hidden characters. Retype it to save.'
+  return name && !/[\p{L}\p{N}]/u.test(name) ? 'Use at least one letter or number.' : ''
 }
 
 export function checkName(input: HTMLInputElement): void {
   input.setCustomValidity(nameProblem(input.value))
-  if (!input.validity.valid) input.reportValidity()
 }

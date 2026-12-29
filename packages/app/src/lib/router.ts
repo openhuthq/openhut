@@ -15,7 +15,7 @@ export function navigate(next: string, replace = false) {
   const at = withBase(to)
   if (isStale()) return location.assign(at)
   const path = withoutBase(location.pathname)
-  if (replace) history.replaceState(history.state, '', at)
+  if (replace || at === location.pathname + location.search + location.hash) history.replaceState(history.state, '', at)
   else history.pushState({ from: path + location.search }, '', at)
   dispatchEvent(new Event(MOVED))
 }

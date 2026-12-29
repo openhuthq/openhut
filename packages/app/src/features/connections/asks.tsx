@@ -98,7 +98,7 @@ const KeyAsk: AskView = ({ bot, ask }) => {
   const { answer, finish } = useConnectionAnswer(bot.id)
   const ready = ask.kind === 'add_app_key' || z.safeParse(AddSecret, ask.input).success
   const submit = (value: string) => {
-    const choice = { id: ask.id, verb: 'approvals', body: { answer: { value } } } as const
+    const choice = { id: ask.id, verb: 'approvals', body: { answer: { value } }, said: 'Save key' } as const
     if (!hold) return finish(choice)
     hold(choice)
     closeConnection()

@@ -8,7 +8,11 @@ type Save = Pick<Change, 'connectionId' | 'kind'> & { agents: Bot[]; apply: (bot
 export function useAccessChanges() {
   const client = useQueryClient()
   const { data = [] } = useQuery<Change[]>({ queryKey: ACCESS_CHANGES_KEY, enabled: false })
-  return { changes: data, save: (options: Save) => saveChanges({ client, ...options }) }
+  return {
+    changes: data,
+    save: (options: Save) => saveChanges({ client, ...options }),
+    forget: (connectionId: string) => client.setQueryData<Change[]>(ACCESS_CHANGES_KEY, (changes = []) => changes.filter((change) => change.pending || change.connectionId !== connectionId)),
+  }
 }
 
 export async function saveChanges({ client, connectionId, agents: bots, kind, apply }: Save & { client: QueryClient }) {

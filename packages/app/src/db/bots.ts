@@ -7,7 +7,7 @@ import { client } from '@/db/client'
 import { connections, grants } from '@/db/connections'
 import { defineStore } from '@/db/store'
 import { request } from '@/lib/api-client'
-import { BASE } from '@/lib/base'
+import { BASE, withoutBase } from '@/lib/base'
 import { openhut } from '@/lib/openhut'
 import { BOT_KEY, botKey } from '@/lib/query-keys'
 import { navigate } from '@/lib/router'
@@ -91,7 +91,7 @@ export function useDeleteBot(botId: string) {
   return bots.useChange({
     to: () => ({ id: botId, patch: null }),
     send: () => {
-      navigate('/')
+      if (withoutBase(location.pathname).split('/')[2] === encodeURIComponent(botId)) navigate('/', true)
       return request({ schema: DELETED_BOT, of: botId, path: pathOf(botId), method: 'DELETE' }).then(() => null)
     },
     after: () => {

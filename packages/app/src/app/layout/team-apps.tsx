@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { mutationOptions, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient, type MutationState, type QueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { Tick02Icon } from '@hugeicons/core-free-icons'
@@ -28,7 +28,10 @@ import { formValues } from '@/lib/form'
 import { request, RequestError } from '@/lib/api-client'
 import { navigate, usePath, useSearch } from '@/lib/router'
 import { notice } from '@/lib/toast'
+import { useEasedHeight } from '@/lib/motion'
 import { cn } from '@/lib/utils'
+import { routeOf } from '@/app/routes'
+import { artifactPath } from '@/config/paths'
 import { app, useTeamApps, type TeamApp } from '@/db/team-apps'
 
 const review = z.object({
@@ -58,6 +61,7 @@ const signIn = z.object({ ways: z.array(z.string()) })
 const progress = z.object({ publishing: z.boolean(), published: z.nullable(z.string()) })
 const root = '/api/team-apps'
 const CHANGED = 'This app changed. Load the latest version.'
+const ADDRESS = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const AND = new Intl.ListFormat('en-US', { type: 'conjunction' })
 const link = (id: string) => '/apps' + (id ? '?open=team-apps&id=' + encodeURIComponent(id) : '')
 const said = (error: Error) => error instanceof RequestError ? error.message : 'OpenHut didn’t answer. Check your connection and try again.'
@@ -101,6 +105,7 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
   const id = admin ? query.get('id') ?? '' : ''
   const [setup, setSetup] = useState(query.get('setup') === '1')
   const [reading, setReading] = useState(false)
+  const [picked, setPicked] = useState<string[]>()
   const sending = useIsMutating({ mutationKey: ['publish', id] }) > 0
   const client = useQueryClient()
   const list = useTeamApps()
@@ -113,6 +118,11 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
     queryFn: () => request({ schema: review, path: root + '/' + encodeURIComponent(id) }),
   })
   const connecting = admin && (setup || query.has('ticket') || query.has('canceled'))
+  if (!admin && query.has('id')) return <Dialog size="confirm" onClose={onClose} className="flex flex-col overflow-hidden">
+    <Head title="Publish" onClose={onClose} />
+    <p className="mx-5 mt-0 mb-2 text-sm text-mute">Only an admin can publish this app. Send them the link.</p>
+    <Foot><Button size="block" className="w-auto flex-1" variant="secondary" onClick={onClose}>Close</Button></Foot>
+  </Dialog>
   if (!id && !connecting) return null
   if (connecting && (list.data || (query.has('ticket') && !list.error))) {
     return (
@@ -135,13 +145,15 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
   const app = draft.data && !list.isPending && { slug: '', icon: null, ...listed, ...draft.data }
   const wanted = connecting ? list : draft
   const failed = wanted.errorUpdateCount > 0
+  const lost = !connecting && draft.error instanceof RequestError && [400, 404].includes(draft.error.status)
   return (
     <Dialog size="confirm" dismissable={!sending && !reading} onClose={onClose} onEscape={onClose} className="flex flex-col overflow-hidden">
       <div className="mx-auto mt-2 hidden h-1 w-9 shrink-0 rounded-full bg-mid phone:block" />
       <span role="status" className="sr-only">{app || failed ? '' : 'Loading'}</span>
-      {app ? <Publish key={app.release} app={app} onClose={onClose} onRead={setReading} reconnect={() => setSetup(true)} /> : <>
+      {app ? <Publish key={app.release} app={app} picked={picked} setPicked={setPicked} onClose={onClose} onRead={setReading} reconnect={() => setSetup(true)} /> : <>
         <Head app={listed} title={connecting ? 'Cloudflare' : undefined} onClose={onClose} />
-        {wanted.error && <ErrorNote className="mx-5 mb-2 w-auto px-0" message={said(wanted.error)} />}
+        {lost && <p className="mx-5 mt-0 mb-2 text-sm text-mute">This app was deleted, or the link is wrong.</p>}
+        {wanted.error && !lost && <ErrorNote className="mx-5 mb-2 w-auto px-0" message={said(wanted.error)} />}
         {failed && !wanted.error && <p className="mx-5 mt-0 mb-2 py-2.5 text-sm text-mute">Trying again…</p>}
         {!failed && <div className="grid animate-late gap-4 px-5 pt-1 pb-2">
           {listed?.live && listed.live !== listed.version && <Skeleton className="h-10.5" />}
@@ -152,7 +164,7 @@ export function TeamApps({ onClose }: { onClose: () => void }) {
         <Foot>
           {failed ? <>
             <Button size="block" className="w-auto flex-1" variant="secondary" onClick={onClose}>Close</Button>
-            <Button size="block" className="w-auto flex-1" disabled={wanted.isFetching} focusableWhenDisabled onClick={() => void wanted.refetch()}>Try again</Button>
+            {!lost && <Button size="block" className="w-auto flex-1" disabled={wanted.isFetching} focusableWhenDisabled onClick={() => void wanted.refetch()}>Try again</Button>}
           </> : <Skeleton className="h-10 flex-1 animate-late rounded-lg phone:h-11" />}
         </Foot>
       </>}
@@ -186,21 +198,24 @@ function Foot({ children }: { children: ReactNode }) {
   return <div className="flex shrink-0 items-center gap-2 px-5 pt-3 pb-5">{children}</div>
 }
 
-function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () => void; onRead: (open: boolean) => void; reconnect: () => void }) {
+function Publish({ app, picked, setPicked, onClose, onRead, reconnect }: { app: Draft; picked?: string[]; setPicked: (emails: string[]) => void; onClose: () => void; onRead: (open: boolean) => void; reconnect: () => void }) {
   const email = useOwner()
   const path = usePath()
   const who = useWho()
   const client = useQueryClient()
-  const [picked, setPicked] = useState<string[]>()
+  const [typed, setTyped] = useState('')
+  const [left, setLeft] = useState('')
   const watch = ['publish', app.id, app.release]
   const [editing, edit] = useState<string>()
   const original = app.host?.split('.')[0]
   const address = editing === original ? undefined : editing
+  const addressed = editing === undefined || ADDRESS.test(editing)
   const destination = address && app.host ? address + app.host.slice(app.host.indexOf('.')) : app.host
   const change = useMutation(publishing({ client, app, address }))
   const last = useMutationState<MutationState<z.infer<typeof result>, Error, string[] | null>>({ filters: { mutationKey: watch }, select: (each) => each.state }).at(-1)
   const cache = client.getMutationCache()
-  useEffect(() => () => cache.findAll({ mutationKey: ['publish', app.id], status: 'error' }).forEach((old) => cache.remove(old)), [cache, app.id])
+  const forget = useCallback(() => cache.findAll({ mutationKey: ['publish', app.id], status: 'error' }).forEach((old) => cache.remove(old)), [cache, app.id])
+  useEffect(() => forget, [forget])
   const sending = last?.status === 'pending'
   const send = (viewers: string[] | null) => { if (!client.isMutating({ mutationKey: watch })) change.mutate(viewers) }
   const saved = app.viewers.filter((v) => app.members.includes(v))
@@ -221,13 +236,22 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
   const current = app.live === app.version
   const moving = current && !!(address || (app.publishingHost && app.publishingHost !== app.host))
   const submit = current ? 'Save access' : 'Publish'
+  const stopped = app.failed ? `Version ${app.version} didn’t publish. ${app.why ?? 'Try again.'}` : undefined
+  const failed = !sending && (last?.error || watching) ? failure({ app, error: last?.error, viewers: last?.variables }) : !sending && stopped
+  const error = left && left === typed.trim() ? `${left} isn’t added yet. Pick a name from the list, or clear it.` : failed
+  const ended = online ? 'online' : done && 'done'
+  const box = useEasedHeight<HTMLDivElement>(`${busy || ended} ${!!error}`)
+  const publish = () => {
+    setLeft(typed.trim())
+    if (!typed.trim()) send(viewers)
+  }
   if (busy || online) {
     const host = app.publishingHost ?? destination
     const doing = current ? 'Saving access…' : 'Publishing…'
     const finished = current ? 'Access saved.' : 'Published.'
     const working = moving ? 'Changing address…' : doing
     const success = moving ? 'Address changed.' : finished
-    return <>
+    return <div ref={box} className="flex min-h-0 flex-col">
       <Head app={app} title={app.title} onClose={onClose} subtitle={host && <p className="m-0 mt-1 flex items-start gap-1 text-caption text-mute">
         <span className="grid h-lh shrink-0 place-items-center">{ICONS.lock}</span>
         <span className="min-w-0 wrap-anywhere"><Host host={host} /></span>
@@ -248,18 +272,18 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
           <Button size="block" className="w-auto flex-1" href={'https://' + host} target="_blank" rel="noopener noreferrer">Open app</Button>
         </> : <Button size="block" onClick={onClose}>Done</Button>}
       </Foot>}
-    </>
+    </div>
   }
-  if (done) return <>
+  if (done) return <div ref={box} className="flex min-h-0 flex-col">
     <Head app={app} title={app.title + ' is offline'} onClose={onClose} />
     <p className="m-0 px-5 pb-2 text-sm text-mute">Its saved data stays. When you publish it again, choose who can open it.</p>
     <Foot><Button size="block" autoFocus onClick={onClose}>Done</Button></Foot>
-  </>
-  const stopped = app.failed ? `Version ${app.version} didn’t publish. ${app.why ?? 'Try again.'}` : undefined
-  const error = !sending && (last?.error || watching) ? failure({ app, error: last?.error, viewers: last?.variables }) : !sending && stopped
+  </div>
   const draftOpen = path === '/apps/' + app.id || path.endsWith('/a/' + app.artifact)
+  const chat = routeOf(path)
+  const draftPath = chat.page === 'bot' && chat.botId === app.bot ? artifactPath({ botId: app.bot, threadId: chat.threadId ?? app.bot, artifactId: app.artifact }) : '/apps/' + app.id
   return (
-    <>
+    <div ref={box} className="flex min-h-0 flex-col">
       <Head app={app} onClose={onClose} />
       <div className="min-h-0 overflow-y-auto">
         <div className="grid gap-4 px-5 pt-1 pb-2 text-sm">
@@ -278,13 +302,13 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
               </div>
               <div className="flex min-w-0 items-center gap-1">
                 <Input id="app-address" autoFocus autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={63} value={editing} disabled={sending}
-                  onChange={(event) => edit(event.target.value.toLowerCase())} aria-describedby="app-address-note" />
+                  aria-invalid={!addressed || undefined} onChange={(event) => { forget(); edit(event.target.value.toLowerCase()) }} aria-describedby="app-address-note" />
                 <span className="max-w-3/5 shrink-0 text-caption text-mute wrap-anywhere">{app.host.slice(app.host.indexOf('.'))}</span>
               </div>
-              <p id="app-address-note" className="m-0 text-caption text-mute">{app.live ? 'The old link will keep working for the same people.' : 'Use letters, numbers and single hyphens.'}</p>
+              <p id="app-address-note" className={cn('m-0 text-caption', addressed ? 'text-mute' : 'text-fail')}>{app.live && addressed ? 'The old link will keep working for the same people.' : 'Use letters, numbers and single hyphens.'}</p>
             </div>}
             {!app.members.length ? <p className="m-0 text-mute">Apps open only for verified emails, and your team has none yet. Sign out, then sign in with an email code or Google.</p>
-              : <Viewers members={app.members} value={viewers} onChange={setPicked} disabled={sending} />}
+              : <Viewers members={app.members} value={viewers} onChange={setPicked} typed={typed} onTyped={setTyped} disabled={sending} />}
           </>}
           {app.server !== null && app.host && <ServerCode id={app.id} title={app.title} keys={app.keys} disabled={sending} />}
           <Code {...app.code} files={app.files} pushed={app.pushed} reconnect={app.code.reconnect ? reconnect : undefined} />
@@ -302,12 +326,12 @@ function Publish({ app, onClose, onRead, reconnect }: { app: Draft; onClose: () 
       </div>}
       <Foot>
         {current && app.host && <Button size="block" className="w-auto flex-1" variant="secondary" href={'https://' + app.host} target="_blank" rel="noopener noreferrer">Open app</Button>}
-        {!current && !draftOpen && <Button size="block" className="w-auto flex-1" variant="secondary" onClick={() => { onClose(); navigate('/apps/' + app.id) }}>Try draft</Button>}
+        {!current && !draftOpen && <Button size="block" className="w-auto flex-1" variant="secondary" onClick={() => { onClose(); navigate(draftPath) }}>Open draft</Button>}
         {!app.host && <Button size="block" className="w-auto flex-[2]" onClick={reconnect}>Connect Cloudflare</Button>}
         {app.host && error === CHANGED && <Button size="block" className="w-auto flex-[2]" onClick={() => void client.resetQueries({ queryKey: ['team-app', app.id] })}>Load latest</Button>}
-        {app.host && error !== CHANGED && <Button size="block" className="w-auto flex-[2]" variant="default" disabled={!viewers.length || viewers.length > 50 || sending || editing === ''} onClick={() => send(viewers)}>{moving ? 'Change address' : submit}</Button>}
+        {app.host && error !== CHANGED && <Button size="block" className="w-auto flex-[2]" variant="default" disabled={!viewers.length || viewers.length > 50 || sending || !addressed} onClick={publish}>{moving ? 'Change address' : submit}</Button>}
       </Foot>
-    </>
+    </div>
   )
 }
 
@@ -397,18 +421,20 @@ function useWho() {
   }
 }
 
-function Viewers({ members, value, onChange, disabled }: { members: string[]; value: string[]; onChange: (emails: string[]) => void; disabled: boolean }) {
+function Viewers({ members, value, onChange, typed, onTyped, disabled }: { members: string[]; value: string[]; onChange: (emails: string[]) => void; typed: string; onTyped: (text: string) => void; disabled: boolean }) {
   const phone = useMedia(PHONE)
   const ways = useQuery({ queryKey: ['app-sign-in'], retry: false, queryFn: () => request({ schema: signIn, path: root + '/sign-in' }) }).data?.ways
   const how = ways?.length ? ', with ' + new Intl.ListFormat('en', { type: 'disjunction' }).format(ways) : ''
   const name = useNames()
-  const only = value.length < 50 ? 'Only these people can sign in' + how + '.' : 'Up to 50 people.'
+  const all = members.length > 1 && members.every((email) => value.includes(email)) ? ' People who join the team later aren’t added.' : ''
+  const only = value.length < 50 ? 'Only these people can sign in' + how + '.' + all : 'Up to 50 people.'
   return <div className="grid min-w-0 gap-2">
     <div className="flex min-h-7 items-center justify-between">
       <span className="font-medium">Share with</span>
       {members.length <= 50 && members.some((email) => !value.includes(email)) && <Button variant="ghost" size="sm" className="-mr-2.5 phone:-mr-3" disabled={disabled} onClick={() => onChange(members)}>Add everyone</Button>}
     </div>
-    <Combobox multiple autoHighlight items={members} value={value} disabled={disabled}
+    <Combobox multiple autoHighlight items={members} value={value} disabled={disabled} inputValue={typed}
+      onInputValueChange={(text, details) => { if (details.reason === 'input-change' || details.reason === 'item-press' || details.isItemPress) onTyped(text) }}
       onValueChange={(emails, details) => {
         if (details.reason !== 'escape-key') return onChange(emails)
         details.cancel()
@@ -423,7 +449,7 @@ function Viewers({ members, value, onChange, disabled }: { members: string[]; va
         <ComboboxChipsInput className="h-8 phone:text-base" placeholder="Add people" aria-label="Add people" />
       </ComboboxChips>
       <ComboboxContent side={phone ? 'top' : 'bottom'} className="phone:max-h-[min(var(--available-height),11rem)]">
-        <ComboboxEmpty><div className="p-2 text-mute">No other verified teammate matches</div></ComboboxEmpty>
+        <ComboboxEmpty><div className="p-2 text-mute">Nobody on your team matches. Invite them in Settings › People first.</div></ComboboxEmpty>
         <ComboboxList>{(email: string) => <ComboboxItem key={email} value={email} className="h-auto py-1.5 phone:h-auto phone:min-h-11" disabled={value.length >= 50 && !value.includes(email)}>
           <PersonFace name={name(email)} email={email} size={28} />
           <span className="grid min-w-0 flex-1"><span className="truncate">{name(email)}</span><span className="truncate text-caption text-mute">{email}</span></span>

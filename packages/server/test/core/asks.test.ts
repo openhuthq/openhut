@@ -201,6 +201,14 @@ test('asks list newest first, and ones made at the same moment keep one order', 
   assert.deepEqual(ids, [...ids].sort().reverse())
 })
 
+test('an open ask stays in its chat however many were answered after it', async () => {
+  const old = { agent_id: 'ag_chgagent', kind: 'move_routine', input: '{}', why: 'Runs at night.', origin: JSON.stringify(app), expires_at: new Date(Date.now() + 3600_000) }
+  await db.insertInto('ask').values({ ...old, id: 'ask_waiting1', title: 'Move the nightly scan', status: 'open', created_at: new Date('2026-11-01T10:00:00Z') }).execute()
+  await db.insertInto('ask').values(Array.from({ length: 50 }, (_, index) => ({ ...old, id: `ask_done${index}`, title: 'Done', status: 'done' as const, created_at: new Date('2026-12-01T10:00:00Z') }))).execute()
+  assert.ok((await asks.list({ actor: owner, botId: 'ag_chgagent' })).some((each) => each.id === 'ask_waiting1'))
+  await db.deleteFrom('ask').where('kind', '=', 'move_routine').execute()
+})
+
 test('a bot changes its own instructions at once, with no approval, no restart and no held wake; the owner can undo it and a member can\'t', async () => {
   const start = await db.selectFrom('agent').select(['name', 'instructions', 'soul']).where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()
   activity.started('ag_chgagent')

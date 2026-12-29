@@ -179,7 +179,7 @@ export async function requestPublish({ bot, artifact, version, newer = false, he
     .where('entry', '=', 'index.html')
     .executeTakeFirst()
   if (!source) throw new HttpError(404, 'Use your own current private index.html draft.')
-  const existing = await db.selectFrom('team_app').select(['id', 'title', 'release', 'resources']).where(held ? 'id' : 'artifact', '=', held?.id ?? artifact).executeTakeFirst()
+  const existing = await db.selectFrom('team_app').select(['id', 'title', 'version', 'release', 'resources']).where(held ? 'id' : 'artifact', '=', held?.id ?? artifact).executeTakeFirst()
   if (existing && !held && deployment(existing) === 'domain') throw new HttpError(409, 'The version before this one is still going live. Ask again once list_team_apps says it’s live.')
   const { code }: Deployment = JSON.parse(held?.resources ?? existing?.resources ?? '{}')
   const meta = JSON.parse(await artifactService.read({ botId: bot, artifact, ver: version }))
@@ -187,7 +187,7 @@ export async function requestPublish({ bot, artifact, version, newer = false, he
   if (serverIn(files) === undefined && !code?.folder && (meta.files.length !== 1 || meta.files[0].size > APP_MB * 1024 * 1024)) throw new HttpError(400, `Use a single self-contained HTML file up to ${APP_MB} MB.`)
   if (!held && plain(source.title) !== existing?.title && plain(source.title).length > APP_NAME) throw new HttpError(400, `That name is too long to read under an icon. Give the page a title of 1 to 3 words, at most ${APP_NAME} characters, then ask again.`)
   const html = await artifactService.read({ botId: bot, artifact, ver: version, path: source.entry })
-  const data = { version, html, title: plain(source.title), release: newToken('rev'), ...(held && { artifact, resources: held.resources }) }
+  const data = { version, html, title: plain(source.title), release: existing && !held && existing.version === version && !deployment(existing) ? existing.release : newToken('rev'), ...(held && { artifact, resources: held.resources }) }
   const id = existing?.id ?? newId('app')
   if (existing) {
     const changed = await db
@@ -251,7 +251,10 @@ export async function botApps(bot: string) {
   }))
 }
 
-function deployment({ release, resources }: { release: string; resources: string }) {
+const SENDING = 'live'
+
+function deployment({ release, resources, lease, locked_until }: { release: string; resources: string; lease?: string | null; locked_until?: Date | null }) {
+  if (lease?.startsWith(SENDING) && locked_until && locked_until > new Date()) return 'domain' as const
   const { pending, failed }: Deployment = JSON.parse(resources)
   if (pending?.release === release) return pending.until > Date.now() ? 'domain' as const : 'failed' as const
   if (failed === release) return 'failed' as const
@@ -262,13 +265,13 @@ export async function listApps(actor: Caller) {
   const base = row ? (JSON.parse(unseal(row.config)) as Saved).base : null
   const owners = await teammates()
   const shown = <T extends { artifact: string | null; owner: string | null }>({ artifact, owner, ...app }: T) => ({ ...app, ...(artifact && { artifact }), owner: (owner && owners.get(owner)) || null })
-  const query = db.selectFrom('team_app').select(['id', 'bot', 'owner', 'artifact', 'title', ADDRESS, 'version', 'live', 'release', 'resources', ICON]).orderBy('title')
+  const query = db.selectFrom('team_app').select(['id', 'bot', 'owner', 'artifact', 'title', ADDRESS, 'version', 'live', 'release', 'resources', 'lease', 'locked_until', ICON]).orderBy('title')
   if (!isAdmin(actor)) {
     const viewer = actor.id
     const person = await people().where('member.id', '=', viewer).executeTakeFirst()
     const rows = await query.select('viewers').execute()
-    const apps = rows.flatMap(({ viewers, resources, release, ...app }) => {
-      if (app.owner === viewer) return [shown({ ...app, deployment: deployment({ resources, release }) })]
+    const apps = rows.flatMap(({ viewers, resources, release, lease, locked_until, ...app }) => {
+      if (app.owner === viewer) return [shown({ ...app, deployment: deployment({ resources, release, lease, locked_until }) })]
       const { members, publishedTitle }: Deployment = JSON.parse(resources)
       const index = members?.indexOf(viewer) ?? -1
       if (!base || !person || index < 0 || viewers[index] !== person.email || !app.live) return []
@@ -276,7 +279,7 @@ export async function listApps(actor: Caller) {
     })
     return { base: apps.length ? base : null, apps }
   }
-  return { base, apps: (await query.execute()).map(({ resources, ...app }) => shown({ ...app, deployment: deployment({ resources, release: app.release }) })) }
+  return { base, apps: (await query.execute()).map(({ resources, lease, locked_until, ...app }) => shown({ ...app, deployment: deployment({ resources, release: app.release, lease, locked_until }) })) }
 }
 
 export async function review(id: string) {
@@ -389,8 +392,8 @@ export async function resumePublish(id: string) {
 
 const unlocked = (eb: ExpressionBuilder<Database, 'team_app'>) => eb.or([eb('lease', 'is', null), eb('locked_until', '<', new Date())])
 
-async function claim({ id, release, exclusive }: { id: string; release?: string; exclusive?: boolean }) {
-  const lease = newToken(release ? 'lock' : 'git')
+async function claim({ id, release, exclusive, lock = release ? 'lock' : 'git' }: { id: string; release?: string; exclusive?: boolean; lock?: string }) {
+  const lease = newToken(lock)
   const app = await db
     .updateTable('team_app')
     .set({ lease, locked_until: sql<Date>`now() + interval '10 minutes'` })
@@ -533,9 +536,10 @@ export async function refreshCode() {
 
 export async function publish(actor: string, id: string, release: string, host: string, viewers: string[] | null, resume?: Pending, address?: string) {
   const config = await provider()
-  const claimed = await claim({ id, release })
+  const claimed = await claim({ id, release, lock: viewers ? SENDING : undefined })
   if (!claimed) throw new HttpError(409, 'This app changed, or someone else is publishing it. Reopen the app and try again.')
   const { app, resources, update, save, free } = claimed
+  if (viewers) emit({ name: 'app.publishing', target: { type: 'team_app', id } })
   const held = { ...claimed, config }
   let attempted = false
   try {

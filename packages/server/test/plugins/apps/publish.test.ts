@@ -98,6 +98,8 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
     databases = 0,
     protectedHost = false,
     denySignIn = '',
+    phases: (string | undefined)[] = [],
+    phase = async (): Promise<string | undefined> => undefined,
     denyUpload = false,
     icon = 200,
     refreshes = 0,
@@ -168,6 +170,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
       if (denyUpload) return Response.json({ success: false, errors: [{ code: 10013 }] }, { status: 500 })
       const form = init?.body as FormData
       uploads.push(await (form.get('index.js') as Blob).text())
+      phases.push(await phase())
       return api({})
     }
     if (path === '/workers/domains') {
@@ -222,7 +225,10 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
     return JSON.parse(result.content[0].text)
   }
   assert.deepEqual(await lookup(), [{ id, title: 'Expenses', draftVersion: 1, liveVersion: null, url: null }])
+  phase = async () => (await call('/')).json().apps.find((item: { id: string }) => item.id === id)?.deployment
   const v1 = await read()
+  assert.equal(await submit(1), id)
+  assert.equal((await read()).release, v1.release, 'asking again for the same version leaves an open Publish window working')
   const path = '/' + id + '/publish'
   assert.equal((await call(path, v1, 'sam')).statusCode, 403)
   assert.equal((await call(path, { ...v1, viewers: ['outsider@example.com'] })).statusCode, 403)
@@ -234,7 +240,6 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   denyDns = false
   assert.deepEqual((await call(path, v1)).json(), { publishing: true })
   assert.equal((await call('/' + id)).json().publishing, true)
-  const phase = async () => (await call('/')).json().apps.find((item: { id: string }) => item.id === id).deployment
   assert.equal(await phase(), 'domain')
   assert.equal((await call(path, v1)).statusCode, 409)
   await resumePublish(id)
@@ -266,6 +271,7 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   const stale = await read()
   await make({ artifact, ver: 1, files: [{ path: 'index.html', text: '<h1>New version</h1>' }] })
   assert.equal((await call(path, stale)).statusCode, 409)
+  assert.deepEqual(new Set(phases), new Set(['domain']), 'the list says it’s publishing while the upload runs')
   assert.equal(await submit(2), id)
   assert.deepEqual(await lookup(), [{ id, title: 'Expenses', draftVersion: 2, liveVersion: 1, url: 'https://' + host }])
   assert.deepEqual(await shared(), invited)

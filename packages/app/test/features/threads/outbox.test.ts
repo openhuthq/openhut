@@ -68,3 +68,8 @@ test('the next message goes as soon as the first one shows in the chat', async (
   await tick()
   assert.deepEqual(ids(), ['q1', 'q3', 'q2'])
 })
+
+test('one unreadable message never hides the others that wait', () => {
+  const kept = { 'unsent.q1': '{broken', 'unsent.q2': JSON.stringify({ thread: 'ops', message: { id: 'q2' }, state: 'sending' }) }
+  assert.deepEqual(box({ online: false, kept }).read().map((row) => [row.message.id, row.state]), [['q2', 'waiting']])
+})

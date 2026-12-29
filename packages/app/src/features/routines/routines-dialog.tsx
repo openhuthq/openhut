@@ -2,7 +2,7 @@ import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { PhoneNav } from '@/components/phone-nav'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { afterPageChange } from '@/components/push-list'
-import { ArrowRight01Icon, CancelCircleIcon, CircleIcon, Loading02Icon } from '@hugeicons/core-free-icons'
+import { CancelCircleIcon, CircleIcon, Loading02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Routine } from '@openhut/common/routines/routine.ts'
 import { scheduleOf } from '@openhut/common/routines/schedule.ts'
@@ -15,9 +15,10 @@ import { EmptyState } from '@/components/empty-state'
 import { LoadError } from '@/components/error-note'
 import { I } from '@/components/ui/icon'
 import { DialogCard } from '@/components/window'
-import { botPath, threadRoute } from '@/config/paths'
+import { botPath } from '@/config/paths'
 import { Face } from '@/components/bot-face'
 import { useRunRoutine, useStopRoutine, useUpdateRoutine, useRoutines } from '@/db/routines'
+import { useMe } from '@/db/people'
 import { Switch } from '@/components/ui/switch'
 import { dateOf, dayOf, nextOf, onceOf, timeOf } from '@/lib/when'
 import { navigate, open as showOverlay, usePath } from '@/lib/router'
@@ -126,6 +127,7 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
   const stop = useStopRoutine(bot.id)
   const run = useRunRoutine(bot.id)
   const running = run.isPending || routine.last?.status === 'open'
+  const zone = useMe().data?.timeZone
   const removed = onRemoved ?? (() => navigate(botPath({ botId: bot.id, dialog: 'routines' }), true))
   const action = routine.stopped ? 'Clear' : 'Stop'
   const editable = bot.canEdit && !routine.stopped && !!routine.cron
@@ -140,7 +142,7 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
           </span>}
         </div>
         <div className="flex flex-col">
-          <p className="m-0 text-caption text-body">{[routine.stopped ?? whenOf(routine), !editable && ends].filter(Boolean).join(' · ')}</p>
+          <p className="m-0 text-caption text-body">{[routine.stopped ?? whenOf({ routine, zone }), !routine.stopped && !running && routine.nextRunAt && routine.cron && `next ${nextOf({ at: new Date(routine.nextRunAt), now })}`, !editable && ends].filter(Boolean).join(' · ')}</p>
           {editable && <EndDate bot={bot} routine={routine} ends={ends} />}
         </div>
       </div>
@@ -154,9 +156,6 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
           {routine.last.status === 'failed' && <I icon={CancelCircleIcon} size={15} className="mt-[3px] shrink-0 text-fail" />}
           {saidOf(routine.last)}
         </p>
-        {routine.threadId && <a href={threadRoute({ botId: bot.id, threadId: routine.threadId })} className="inline-flex w-fit items-center gap-1 py-1 text-sm font-medium text-hue-blue phone:min-h-11">
-          Details <I icon={ArrowRight01Icon} size={15} />
-        </a>}
       </div>}
     </div>
     <Feedback error={run.error} message="Couldn’t confirm the run. Check the last run before trying again." />
@@ -180,11 +179,11 @@ function lineOf({ routine, now }: { routine: Routine; now: Date }): string {
   if (routine.stopped) return routine.stopped
   if (routine.last?.status === 'open') return 'Running now'
   if (routine.last?.status === 'failed') return 'Last run failed'
-  return routine.nextRunAt ? nextOf({ at: new Date(routine.nextRunAt), now }) : 'Running now'
+  return routine.nextRunAt ? nextOf({ at: new Date(routine.nextRunAt), now }) : 'Done'
 }
 
-function whenOf(routine: Routine): string {
-  if (routine.cron) return scheduleOf(routine.cron)
+function whenOf({ routine, zone }: { routine: Routine; zone?: string }): string {
+  if (routine.cron) return `${scheduleOf(routine.cron)}${zone && zone !== Intl.DateTimeFormat().resolvedOptions().timeZone ? `, ${zone.split('/').at(-1)?.replaceAll('_', ' ')} time` : ''}`
   return routine.at ? onceOf(new Date(routine.at)) : ''
 }
 

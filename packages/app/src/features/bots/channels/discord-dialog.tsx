@@ -31,7 +31,7 @@ export function DiscordDialog({ bot, channel, onClose }: { bot: Bot; channel: Ch
   const foot = !channel
     ? createChannel.isPending ? <Busy label="Checking with Discord…" /> : <><Button data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" form="discord-main">Next</Button></>
     : updateChannel.isPending ? <Busy label="Connecting…" />
-    : changed && chosen.length ? <><Button data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save}>{live ? 'Save' : 'Connect'}</Button></>
+    : changed ? <><Button data-cancel variant="secondary" onClick={onClose}>Cancel</Button><Button disabled={!chosen.length} onClick={save}>{live ? 'Save' : 'Connect'}</Button></>
     : <Button variant={live ? 'default' : 'secondary'} onClick={onClose}>{live ? 'Done' : 'Close'}</Button>
   return <SetupSheet brand="discord" title={live ? `${bot.name} on Discord` : `Connect ${bot.name} to Discord`} blurb={live ? `${channel.account ?? 'Its bot'} answers in ${channel.allowed.length === 1 ? 'one channel' : `${channel.allowed.length} channels`} when someone mentions it.` : `${bot.name} gets its own Discord bot.`}
     eta={channel ? undefined : '2 minutes'} safe="Only people in its channels can talk to it." error={formError(createChannel.error ?? updateChannel.error ?? syncProfile.error, ['botToken', 'allowed'])} foot={foot} onClose={onClose}>
@@ -66,6 +66,7 @@ export function DiscordDialog({ bot, channel, onClose }: { bot: Bot; channel: Ch
         onOpenChange={(open) => { if (open) void conversations.refetch() }}
         note={(each) => servers.length > 1 && <span className="text-xs text-mute">{each.group}</span>}
         blocked={(each) => each.joined ? undefined : 'No access'} />}
+      {live && !chosen.length && <Hint>Keep at least one channel. To stop {bot.name} answering, turn Discord off in Channels.</Hint>}
       {joined && <Hint>Private channels need {channel?.account ?? 'its bot'} added in Discord first.</Hint>}
     </Step>
   </SetupSheet>

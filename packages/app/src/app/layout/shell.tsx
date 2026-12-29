@@ -22,7 +22,8 @@ import { useThreads } from '@/db/threads'
 import { sidebarOrder } from '@/app/layout/sidebar-order'
 import { byCreation, previewOf } from '@/app/layout/bot-progress'
 import { PHONE, useMedia } from '@/lib/media'
-import { navigate, open, Redirect, useOpen, usePath } from '@/lib/router'
+import { leave, navigate, open, Redirect, useOpen, usePath } from '@/lib/router'
+import { modKey } from '@/lib/keys'
 import { cn } from '@/lib/utils'
 import { ErrorBoundary, lazyView } from '@/components/error-boundary'
 import { ASK_KINDS } from '@/app/asks'
@@ -33,7 +34,7 @@ import { TemplatesDialog } from '@/features/templates'
 
 const TeamApps = lazyView(() => import('./team-apps').then(module => module.TeamApps))
 
-export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'bot' } | { page: 'inbox' } | { page: 'apps' } | { page: 'missing' }>
+export type ShellRoute = Extract<Route, { page: 'home' } | { page: 'bot' } | { page: 'inbox' } | { page: 'apps' }>
 
 export function Shell({ route }: { route: ShellRoute }) {
   const bots = useBots()
@@ -58,7 +59,7 @@ export function Shell({ route }: { route: ShellRoute }) {
   const activeId = route.page === 'bot' ? route.botId : undefined
   const threadId = route.page === 'bot' ? route.threadId : undefined
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (!(event.metaKey || event.ctrlKey)) return
+    if (!(event.metaKey || event.ctrlKey) || document.querySelector('[role=dialog], [role=alertdialog]')) return
     if (event.key === '\\') { event.preventDefault(); toggleSidebar(true) }
     const nth = /^[1-9]$/.test(event.key) ? order.current[Number(event.key) - 1] : undefined
     if (nth) { event.preventDefault(); navigate(nth) }
@@ -92,27 +93,26 @@ export function Shell({ route }: { route: ShellRoute }) {
   if (route.page === 'home' && bots.data?.length === 0) return <PhoneBack value={back}>
     <NetworkBanner />
     <FirstBot />
-    {route.adding && <NewBotDialog onClose={() => navigate('/')} modelSteps={NewBotSteps} />}
+    {route.adding && <NewBotDialog onClose={() => leave('/')} modelSteps={NewBotSteps} />}
     {dialogs}
   </PhoneBack>
-  return <div data-collapsed={hidden || undefined} className="group/shell relative flex h-dvh overflow-hidden bg-sidebar pt-[calc(env(safe-area-inset-top)+var(--titlebar,0px))] pb-[env(safe-area-inset-bottom)] text-left phone:bg-canvas phone:pr-[env(safe-area-inset-right)] phone:pl-[env(safe-area-inset-left)]">
+  return <div data-collapsed={hidden || undefined} className="group/shell relative flex h-dvh overflow-hidden bg-sidebar pt-[calc(env(safe-area-inset-top)+var(--titlebar,0px))] pb-[env(safe-area-inset-bottom)] text-start phone:bg-canvas phone:pr-[env(safe-area-inset-right)] phone:pl-[env(safe-area-inset-left)]">
     <NetworkBanner />
-    <Tooltip side={hidden ? 'right' : 'bottom'} label={hidden ? 'Show sidebar ⌘\\' : 'Hide sidebar ⌘\\'}>
+    <Tooltip side={hidden ? 'right' : 'bottom'} label={`${hidden ? 'Show' : 'Hide'} sidebar ${modKey}\\`}>
       <Button size="icon" variant="ghost" aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'} aria-expanded={!hidden}
         onClick={(event) => toggleSidebar(event.detail > 0)}
         className={cn('sidebar-toggle phone:hidden absolute top-[calc(env(safe-area-inset-top)+var(--titlebar,0px)+16px)] z-30', hidden ? 'left-6' : 'left-4')}>
         <I icon={SidebarLeftIcon} size={18} />
       </Button>
     </Tooltip>
-    {(!phone || route.page === 'home') && <ErrorBoundary><Sidebar shortcuts={order} contacts={bots.data && (threads.data || threads.error) ? contacts : undefined} retry={retryRoster} activeId={activeId} collapsed={hidden} onNew={newBot} /></ErrorBoundary>}
+    {(!phone || route.page === 'home') && <ErrorBoundary><Sidebar shortcuts={order} contacts={bots.data && (threads.data || threads.error) ? contacts : undefined} retry={retryRoster} retrying={bots.isFetching || threads.isFetching} activeId={activeId} collapsed={hidden} onNew={newBot} /></ErrorBoundary>}
     <PhoneBack value={back}>
     <div data-page className="shell-content relative flex min-w-0 flex-1 overflow-hidden min-[641px]:my-3 min-[641px]:mr-3 min-[641px]:rounded-xl min-[641px]:border min-[641px]:border-hair desktop:m-0 desktop:-mt-(--titlebar) desktop:rounded-none desktop:border-0 desktop:border-l">
     <ErrorBoundary page key={activeId ?? route.page}>
       {route.page === 'bot' && <BotView key={route.botId} botId={route.botId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />}
       {route.page === 'home' && contacts[0] && <Home first={contacts[0]} ready={!!threads.data || threads.isError} adding={route.adding} />}
-      {route.page === 'inbox' && <Inbox kinds={ASK_KINDS} Body={OneAsk} />}
+      {route.page === 'inbox' && <><title>Inbox · OpenHut</title><Inbox kinds={ASK_KINDS} Body={OneAsk} /></>}
       {route.page === 'apps' && <AppsPage appId={route.appId} />}
-      {route.page === 'missing' && <Redirect to="/" />}
     </ErrorBoundary>
     </div>
     </PhoneBack>
@@ -123,9 +123,9 @@ export function Shell({ route }: { route: ShellRoute }) {
 function Home({ first, ready, adding }: { first: Contact; ready: boolean; adding: boolean }) {
   const phone = useMedia(PHONE)
   if (routeOf(usePath()).page !== 'home') return null
-  if (phone) return adding ? <NewBotDialog onClose={() => navigate('/')} modelSteps={NewBotSteps} /> : null
+  if (phone) return adding ? <NewBotDialog onClose={() => leave('/')} modelSteps={NewBotSteps} /> : null
   if (adding) return <Redirect to={botPath({ botId: first.agent.id, dialog: 'new' })} />
-  return ready ? <Redirect to={first.href} /> : null
+  return ready ? <Redirect to={first.href + location.search} /> : null
 }
 
 function FirstBot() {

@@ -42,7 +42,7 @@ test('apps open at their live or draft address and offer only the actions each p
     assert.equal(admin.match(/Version 2 is ready · Publish/g)?.length, 1)
     assert.match(admin, /aria-label="Version 2 is ready\. Publish Refund desk"/)
     assert.match(admin, />Draft<.*>Not deployed</)
-    assert.match(admin, /<a id="app_empty"(?![^>]*href)[^>]*>/)
+    assert.match(admin, /<a id="app_empty"[^>]*href="\/apps\/app_empty"/, 'an app that isn’t deployed opens a page that says so')
     assert.equal(admin.match(/More options for/g)?.length, 4, 'admins can delete live, draft and undeployed apps')
     assert.doesNotMatch(admin, /group-hover\/tile|opacity-0/)
     const member = render('member')
@@ -61,7 +61,7 @@ test('apps open at their live or draft address and offer only the actions each p
     client.setQueryData(['team-apps'], { base: null, apps: [{ ...app, id: 'app_launch', title: 'Launch check', slug: 'launch', bot: 'ag_growth', version: 0, live: null }] })
     const waiting = render('admin')
     assert.match(waiting, /Put your apps live.*Connect Cloudflare<\/button>.*Not deployed/, 'an admin is asked to connect until Cloudflare is')
-    assert.doesNotMatch(waiting, /<a id="app_launch"[^>]*href=/)
+    assert.match(waiting, /<a id="app_launch"[^>]*href="\/apps\/app_launch"/)
     assert.match(waiting, /More options for Launch check/)
     assert.doesNotMatch(render('member'), /Connect Cloudflare/)
     client.setQueryData(['team-apps'], { base: 'internal.example.test', apps: [

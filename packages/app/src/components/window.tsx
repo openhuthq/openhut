@@ -47,6 +47,7 @@ export function AppWindow({ label, back = 'Back', nav, onClose, onEscape, childr
   const phone = useMedia(PHONE)
   const sidebar = !phone && !!nav
   const content = <section aria-label={label} className={cn('relative flex min-h-0 min-w-0 flex-1 flex-col text-sm phone:overflow-clip', sidebar && 'mx-auto w-full max-w-[820px] pt-5 max-[840px]:pt-0')}>
+    <title>{`${label} · OpenHut`}</title>
     {!phone && !sidebar && <WindowClose onClose={onClose} />}
     {children}
   </section>

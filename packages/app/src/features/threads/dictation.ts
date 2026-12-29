@@ -66,8 +66,9 @@ export function useDictate({ threadId, covered, onText }: { covered: boolean; th
         const blob = await session.done
         if (!active()) return
         setPhase('transcribing')
-        audio = await toWav(blob)
+        audio = await toWav(blob).catch(() => undefined)
         if (!active()) return
+        if (!audio) return setProblem({ problem: 'empty' })
       } else {
         setPhase('transcribing')
       }
@@ -79,7 +80,9 @@ export function useDictate({ threadId, covered, onText }: { covered: boolean; th
     } catch (error) {
       if (!active()) return
       if (opening) {
-        setProblem({ problem: error instanceof DOMException && error.name === 'NotFoundError' ? 'no-mic' : 'blocked' })
+        const missing = error instanceof DOMException && error.name === 'NotFoundError'
+        const opened = missing ? 'no-mic' : 'blocked'
+        setProblem({ problem: isSecureContext ? opened : 'insecure' })
         return
       }
       const problem = error instanceof DictationError ? error.problem : 'failed'

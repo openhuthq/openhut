@@ -69,7 +69,7 @@ function PostgresSheet({ item, close, returned }: FlowProps) {
   return <ConnectionSetup {...sheetOf(item)} onClose={close} error={formError(create.error, ['dsn', 'name']) ?? returned}
     onSubmit={(event) => {
       const field = formValues(event)
-      const dsn = mode === 'dsn' ? field('dsn') : `postgres://${encodeURIComponent(field('user'))}:${encodeURIComponent(field('password'))}@${field('host')}:${field('port') || '5432'}/${encodeURIComponent(field('database'))}`
+      const dsn = mode === 'dsn' ? field('dsn').trim() : `postgres://${encodeURIComponent(field('user').trim())}:${encodeURIComponent(field('password'))}@${field('host').trim()}:${field('port').trim() || '5432'}/${encodeURIComponent(field('database').trim())}`
       create.mutate({ kind: 'postgres', name: field('name').trim(), dsn })
     }}
     foot={FOOT(close, create.isPending, 'Test and connect')}>
@@ -101,7 +101,7 @@ function ClickHouseSheet({ item, close, returned }: FlowProps) {
   return <ConnectionSetup {...sheetOf(item)} onClose={close} error={formError(create.error, ['dsn', 'name']) ?? returned}
     onSubmit={(event) => {
       const field = formValues(event)
-      create.mutate({ kind: 'clickhouse', name: field('name').trim(), dsn: mode === 'dsn' ? field('dsn') : clickhouseDsn(field) })
+      create.mutate({ kind: 'clickhouse', name: field('name').trim(), dsn: mode === 'dsn' ? field('dsn').trim() : clickhouseDsn(field) })
     }}
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
@@ -151,7 +151,7 @@ function ConvexSheet({ item, close, returned }: FlowProps) {
   return <ConnectionSetup {...sheetOf(item)} onClose={close} error={formError(create.error, ['deployKey', 'name']) ?? returned}
     onSubmit={(event) => {
       const field = formValues(event)
-      create.mutate({ kind: 'convex', name: field('name').trim(), deployKey: field('deployKey') })
+      create.mutate({ kind: 'convex', name: field('name').trim(), deployKey: field('deployKey').trim() })
     }}
     foot={FOOT(close, create.isPending, 'Test and connect')}>
     {name(fieldError(create.error, 'name'))}
@@ -174,7 +174,7 @@ function McpSheet({ item, close, returned }: FlowProps) {
       if (auth === 'oauth') return authorize.mutate({ kind: 'mcp', ...server, tab: openSignInTab() })
       setNoValue(auth === 'header' && !field('headerValue').trim())
       if (auth === 'header' && !field('headerValue').trim()) return
-      create.mutate({ kind: 'mcp', ...server, header: auth === 'header' ? `${field('headerName')}: ${field('headerValue')}` : undefined })
+      create.mutate({ kind: 'mcp', ...server, header: auth === 'header' ? `${field('headerName').trim()}: ${field('headerValue').trim()}` : undefined })
     }}
     foot={FOOT(close, create.isPending || authorize.isPending, 'Connect')}>
     {name(fieldError(error, 'name'))}
@@ -260,7 +260,11 @@ export function useQuickConnect() {
   const incomplete = authorize.isSuccess && !authorize.data?.connectionId
   const error = (authorize.error ?? create.error)?.message ?? (incomplete ? 'The sign-in didn’t finish. Try again.' : undefined)
   const failed = create.error ? 'excalidraw' : authorize.variables?.kind
-  const noteOf = (item: Integration) => error && failed === item.name ? <span role="alert" className="text-fail">{error}</span> : item.short
+  const waiting = create.isPending ? 'excalidraw' : authorize.isPending && authorize.variables?.kind
+  const noteOf = (item: Integration) => {
+    if (waiting === item.name) return <span role="status">{create.isPending ? 'Connecting…' : 'Finish signing in in the other tab. Close it to stop.'}</span>
+    return error && failed === item.name ? <span role="alert" className="text-fail">{error}</span> : item.short
+  }
   return { direct, connect, noteOf, pending: authorize.isPending || create.isPending, error }
 }
 

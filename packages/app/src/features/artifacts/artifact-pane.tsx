@@ -30,7 +30,7 @@ import { ago, personName, sizeOf } from '@/lib/format'
 import { useOpen } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
-import { ACCESS_WORD, ArtifactView, keptSrc, titleParts, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
+import { ACCESS_WORD, ArtifactView, keptSrc, personNamed, titleParts, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
 import { ACCESS_ICON, artifactKey, artifactQuery, KindTile } from '@/features/artifacts/artifact-card'
 import { withBase } from '@/lib/base'
 
@@ -63,7 +63,7 @@ export function ArtifactPane({ bot, artifactId, sheet, still, enlarged, onEnlarg
   const chatCovered = !!useOpen() || sheet || enlarged
   if (app) return <div className="@container flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
     {chatCovered && <title>{`${app.title} · OpenHut`}</title>}
-    <PaneHead sheet={sheet} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} title={<AppTitle app={app} />}><AppTools app={app}>{latest && data && <VersionMenu view={latest} shown={data.ver} onPick={setPicked} />}</AppTools></PaneHead>
+    <PaneHead sheet={sheet} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} title={<AppTitle app={app} />}><AppTools app={app} old={old && (() => setPicked(undefined))}>{latest && data && <VersionMenu view={latest} live={app.live} shown={data.ver} onPick={setPicked} />}</AppTools></PaneHead>
     <p className={phone ? 'm-0 border-b border-hair px-4 pb-2 text-center' : 'sr-only'}><AppNote app={app} /></p>
     <div className={cn('min-h-0 flex-1', still && 'pointer-events-none')}>{data ? <AppFrame view={data} /> : <PageLoading of={view} />}</div>
   </div>
@@ -129,7 +129,7 @@ export function Viewer({ view }: { view: Pick<ArtifactView, 'id' | 'kind' | 'src
   switch (view.kind) {
     case 'page': return <iframe key={src} ref={page} title={view.title} src={src} sandbox={SANDBOX} referrerPolicy="no-referrer" className={FRAME} />
     case 'pdf': return <iframe key={src} title={view.title} src={src} referrerPolicy="no-referrer" className={FRAME} />
-    case 'image': return <div className="grid size-full place-items-center overflow-auto p-4"><img src={src} alt={view.title} className="max-h-full max-w-full rounded-lg object-contain" /></div>
+    case 'image': return <Picture key={src} src={src} title={view.title} />
     case 'md': return <Notes src={src} />
     case 'file': return <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center">
       <KindTile kind="file" title={view.title} large />
@@ -142,6 +142,14 @@ export function Viewer({ view }: { view: Pick<ArtifactView, 'id' | 'kind' | 'src
   }
 }
 
+function Picture({ src, title }: { src: string; title: string }) {
+  const [error, setError] = useState<Error | null>(null)
+  return <div className="grid size-full place-items-center overflow-auto p-4">
+    {error ? <LoadError of={{ error, isFetching: false, refetch: () => setError(null) }} />
+      : <img src={src} alt={title} onError={() => setError(new Error('This picture didn’t load. Try again.'))} className="max-h-full max-w-full rounded-lg object-contain" />}
+  </div>
+}
+
 function Notes({ src }: { src: string }) {
   const ChatMarkdown = useContext(NotesMarkdown)
   const text = useQuery({ queryKey: ['artifact-text', src], queryFn: async () => {
@@ -150,16 +158,16 @@ function Notes({ src }: { src: string }) {
     return response.text()
   } })
   return <div className="size-full overflow-auto px-7 py-6 phone:px-4 phone:pt-1">
-    {text.data !== undefined ? <div className="mx-auto max-w-[720px]"><ChatMarkdown text={text.data} /></div> : <LoadError of={text} />}
+    {text.data !== undefined ? <div className="mx-auto max-w-[720px]"><ChatMarkdown text={text.data} /></div> : <PageLoading of={text} />}
   </div>
 }
 
-function VersionMenu({ view, shown, onPick }: { view: ArtifactView; shown: number; onPick: (ver: number | undefined) => void }) {
+function VersionMenu({ view, live, shown, onPick }: { view: ArtifactView; live?: number | null; shown: number; onPick: (ver: number | undefined) => void }) {
   if (!view.versions || view.versions.length < 2) return null
   return <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />} aria-label="Versions">v{shown}{shown !== view.ver && ` of ${view.ver}`}<I icon={ArrowDown01Icon} size={12} /></DropdownMenuTrigger>
     <MenuCard label="Versions" className="w-72 max-w-72">
-      {view.versions.map((version) => <Choice key={version.ver} name={`v${version.ver} · ${version.note || version.title}`} detail={version.ver === view.ver ? 'Latest' : ago(version.createdAt)} selected={version.ver === shown} onClick={() => onPick(version.ver === view.ver ? undefined : version.ver)} />)}
+      {view.versions.map((version) => <Choice key={version.ver} name={`v${version.ver} · ${version.note || version.title}`} detail={[version.ver === view.ver ? 'Latest' : ago(version.createdAt), ...version.ver === live ? ['Live'] : []].join(' · ')} selected={version.ver === shown} onClick={() => onPick(version.ver === view.ver ? undefined : version.ver)} />)}
     </MenuCard>
   </DropdownMenu>
 }
@@ -181,7 +189,8 @@ function MoreMenu({ view, onDelete, onCopy }: { view: ArtifactView; onDelete: ()
 
 function SharePopover({ bot, view, icon }: { bot: Bot; view: ArtifactView; icon?: boolean }) {
   const client = useQueryClient()
-  const people = usePeople().data ?? []
+  const team = usePeople().data
+  const people = team ?? []
   const [missing, setMissing] = useState<string>()
   const path = `/api/artifacts/${encodeURIComponent(view.id)}`
   const save = (next: ArtifactView) => client.setQueryData(artifactKey(view.id), next)
@@ -192,11 +201,11 @@ function SharePopover({ bot, view, icon }: { bot: Bot; view: ArtifactView; icon?
     const field = event.currentTarget.elements.namedItem('person')
     if (!(field instanceof HTMLInputElement)) return
     const typed = field.value.trim()
-    if (!typed) return
-    const email = typed.includes('@') ? typed : people.find((person) => person.name.toLowerCase().startsWith(typed.toLowerCase()))?.email
-    if (!email) return setMissing('No one in your team by that name. Try their email.')
+    if (!typed || update.isPending) return
+    const found = personNamed({ typed, people })
+    if ('problem' in found) return setMissing(found.problem)
     setMissing(undefined)
-    update.mutate({ add: [email] }, { onSuccess: () => { field.value = '' } })
+    update.mutate({ add: [found.email] }, { onSuccess: () => { if (field.value.trim() === typed) field.value = '' } })
   }
   const nameOf = (email: string) => people.find((person) => person.email === email)?.name ?? personName(email)
   const shown = view.shareUrl && `${location.host}${withBase(view.shareUrl)}`
@@ -206,18 +215,18 @@ function SharePopover({ bot, view, icon }: { bot: Bot; view: ArtifactView; icon?
   const content = <>
     <span className="text-xs text-mute">People with access</span>
     <form onSubmit={add} className="flex flex-col gap-1">
-      <Input name="person" aria-label="Add people by name or email" placeholder="Add people by name or email" autoComplete="off" className="border-0 bg-sidebar px-2.5 text-caption phone:h-11" disabled={update.isPending} />
+      <Input name="person" aria-label="Add people by name or email" placeholder="Add people by name or email" autoComplete="off" className="border-0 bg-sidebar px-2.5 text-caption phone:h-11" />
       {missing && <span role="alert" className="text-xs text-fail">{missing}</span>}
     </form>
     <div className="flex min-h-9 items-center gap-2.5">
       <Face bot={bot} size={28} />
-      <span className="flex min-w-0 flex-1 flex-col leading-[1.3]"><span className="truncate">Everyone who can use {bot.name}</span><small className="text-xs text-mute">From the bot’s access</small></span>
+      <span className="flex min-w-0 flex-1 flex-col leading-[1.3]"><span className="wrap-anywhere">Everyone who can use {bot.name}</span><small className="text-xs text-mute">From the bot’s access</small></span>
       <span className="text-xs text-mute">Owners</span>
     </div>
     {view.people.map((email) => <div key={email} className="flex min-h-9 items-center gap-2.5">
       <PersonFace name={nameOf(email)} email={email} size={28} />
       <span className="flex min-w-0 flex-1 flex-col leading-[1.3]"><span className="truncate">{nameOf(email)}</span><small className="truncate text-xs text-mute">{email}</small></span>
-      <span className="text-xs text-mute">Can view</span>
+      <span className="shrink-0 text-xs text-mute">{team && !team.some((person) => person.email.toLowerCase() === email) ? 'Not in your team' : 'Can view'}</span>
       <Button variant="ghost" size="icon-sm" aria-label={`Remove ${email}`} title="Remove" disabled={update.isPending} onClick={() => update.mutate({ remove: [email] })}><I icon={Cancel01Icon} size={14} /></Button>
     </div>)}
     <div role="separator" className="my-0.5 h-px bg-hair" />
@@ -226,7 +235,7 @@ function SharePopover({ bot, view, icon }: { bot: Bot; view: ArtifactView; icon?
       {(['private', 'team', 'link'] as const).map((access) => <ToggleGroupItem key={access} value={access} className="h-[30px] justify-center rounded-lg px-1 text-center text-caption leading-tight whitespace-normal phone:h-11">{ACCESS_WORD[access]}</ToggleGroupItem>)}
     </ToggleGroup>
     <span className="text-caption text-mute">{NOTE[view.access]}</span>
-    <Feedback error={update.error} message="Couldn’t save access. Check who can open this file and try again." />
+    <Feedback error={update.error} message={update.error?.message} />
     <Feedback error={reset.error} message="Couldn’t confirm the reset. Refresh and check the link before sharing." />
     {view.shareUrl && <>
       <div className="flex items-center gap-1.5">
@@ -234,6 +243,7 @@ function SharePopover({ bot, view, icon }: { bot: Bot; view: ArtifactView; icon?
         <CopyButton text={`${location.origin}${withBase(view.shareUrl)}`} label="Copy" size="default" />
       </div>
       <Button variant="link" className="self-start" disabled={reset.isPending || update.isPending} onClick={() => reset.mutate()}>Reset link</Button>
+      <Feedback message={reset.isSuccess && 'This is a new link. The old one no longer works.'} />
     </>}
   </>
   if (phone) return <>
@@ -263,9 +273,9 @@ function PageLoading({ of }: { of: { error: Error | null; isFetching: boolean; r
   return <div className="grid size-full place-items-center">{of.error ? <LoadError of={of} /> : <Spinner className="animate-late" />}</div>
 }
 
-function AppTools({ app, children }: { app: TeamApp; children: ReactNode }) {
+function AppTools({ app, old, children }: { app: TeamApp; old?: () => void; children: ReactNode }) {
   const { url } = useAppCard(app)
-  return <span className="flex items-center gap-1.5">{children}<span className="contents @max-[560px]:hidden"><LiveLink url={url} /></span><ManageApp app={app} variant={url && app.live === app.version ? 'secondary' : 'default'} /></span>
+  return <span className="flex items-center gap-1.5">{children}<span className="contents @max-[560px]:hidden"><LiveLink url={url} /></span>{old ? <Button size="sm" variant="secondary" onClick={old}>Show latest</Button> : <ManageApp app={app} variant={url && app.live === app.version ? 'secondary' : 'default'} />}</span>
 }
 
 type Running = { id: string; frame: HTMLIFrameElement; shown?: ShownSrc }

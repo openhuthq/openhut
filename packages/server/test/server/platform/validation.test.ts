@@ -30,3 +30,9 @@ test('a bad field is a 400 that names it', async () => {
   assert.equal(error.status, 400)
   assert.equal(error.param, 'model')
 })
+
+test('text that is too long or missing is said the way a form would', async () => {
+  const long = await errorFor({ schema: UpdateBot, body: { name: 'a'.repeat(200) } })
+  assert.match(long.message, /^Name can have up to \d+ characters\.$/)
+  assert.equal(long.param, 'name')
+})

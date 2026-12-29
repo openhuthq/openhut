@@ -50,7 +50,7 @@ export function FilePane({ botId, botName, asleep, threadId, path, sheet, still,
       if (thumb) return { kind: 'image' as const, url: thumb }
       const blob = await requestBlob({ of: botId, path: url, signal })
       if (image) return { kind: 'image' as const, url: URL.createObjectURL(new Blob([blob], { type: image })) }
-      return { kind: 'text' as const, text: blob.size > MAX_TEXT ? `${await blob.slice(0, MAX_TEXT).text()}\n…` : await blob.text() }
+      return { kind: 'text' as const, text: await blob.slice(0, MAX_TEXT).text(), cut: blob.size > MAX_TEXT }
     },
     enabled: !media,
     staleTime: 30_000,
@@ -82,6 +82,7 @@ export function FilePane({ botId, botName, asleep, threadId, path, sheet, still,
       {!media && file.isPending && <LoadingState icon={File01Icon} line={`Loading ${name}…`} />}
       {file.error && !waking && <LoadingState failed icon={File01Icon} line={`Couldn’t load ${name}`} sub={file.error.message} onRetry={() => void file.refetch()} />}
       {data?.kind === 'image' && <div className="grid min-h-full place-items-center p-6"><img src={data.url} alt={name} className="block max-h-full max-w-full rounded-lg object-contain" /></div>}
+      {data?.kind === 'text' && data.cut && <p role="status" className="m-0 border-b border-hair px-4 py-2.5 text-caption text-mute">Only the start of this file is shown. Download it to see the rest.</p>}
       {data?.kind === 'text' && <TextView ext={ext} text={data.text} />}
     </div>
   </div>

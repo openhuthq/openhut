@@ -11,7 +11,6 @@ export const Routine = z.object({
   id: z.string(),
   object: z.literal('routine'),
   agentId: z.string(),
-  threadId: z.optional(z.string()),
   name: z.string(),
   plan: z.string(),
   at: z.nullable(Timestamp),

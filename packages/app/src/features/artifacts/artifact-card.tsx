@@ -2,15 +2,18 @@ import { useState, type MouseEvent, type ReactNode } from 'react'
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BrowserIcon, Download04Icon, File01Icon, File02Icon, GridTableIcon, Image01Icon, Link01Icon, SquareLock02Icon, TextAlignLeftIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
-import { useAppForPage } from '@/db/team-apps'
-import { CardHead, ChatCard } from '@/components/chat-card'
+import * as z from 'zod/mini'
+import { useTeamApps } from '@/db/team-apps'
+import { CardBody, CardFoot, CardHead, ChatCard } from '@/components/chat-card'
+import { ErrorNote } from '@/components/error-note'
 import { TeamAppCard } from '@/components/team-app-card'
 import { I } from '@/components/ui/icon'
-import { Press } from '@/components/ui/button'
+import { Button, Press } from '@/components/ui/button'
 import { artifactPath } from '@/config/paths'
 import { request, RequestError } from '@/lib/api-client'
 import { PHONE } from '@/lib/media'
 import { Feedback } from '@/components/feedback'
+import { useEasedHeight } from '@/lib/motion'
 import { usePath } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { ArtifactCard, ArtifactView, metaOf, titleParts, type ArtifactAccess, type ArtifactKind } from '@/features/artifacts/artifact'
@@ -45,9 +48,11 @@ export function KindTile({ kind, title, small, large }: { kind: ArtifactKind; ti
   return <span className={cn('grid shrink-0 place-items-center bg-soft', small && 'size-[22px] rounded-md', large && 'size-10 rounded-lg', !small && !large && 'size-8 rounded-lg', KIND[kind].tone)}><I icon={icon} size={small ? 13 : 18} /></span>
 }
 
+const Saved = z.object({ ver: z.optional(z.number()) })
+
 export function ArtifactCardLink({ botId, threadId, data }: { botId: string; threadId: string; data: unknown }) {
   const parsed = ArtifactCard.safeParse(data)
-  if (parsed.success) return <CardLink botId={botId} threadId={threadId} card={parsed.data} />
+  if (parsed.success) return <CardLink botId={botId} threadId={threadId} card={parsed.data} ver={z.safeParse(Saved, data).data?.ver} />
   const id = (data as { id?: unknown } | null)?.id
   return typeof id === 'string' ? <LinkedCard botId={botId} threadId={threadId} id={id} /> : null
 }
@@ -64,16 +69,26 @@ export function ArtifactName({ id, href, fallback }: { id: string; href: string;
   return view ? <a href={href} className="text-ink underline decoration-mute-2 underline-offset-2">{view.title}</a> : fallback
 }
 
-function CardLink({ botId, threadId, card }: { botId: string; threadId: string; card: ArtifactCard }) {
+function CardLink({ botId, threadId, card, ver }: { botId: string; threadId: string; card: ArtifactCard; ver?: number }) {
   const client = useQueryClient()
   const [failure, setFailure] = useState<string>()
-  const known = useQuery({ ...artifactQuery(card.id), enabled: false }).data
+  const apps = useTeamApps(card.kind === 'page')
+  const app = card.kind === 'page' ? apps.data?.apps.find((each) => each.artifact === card.id) : undefined
+  const { data: known, error: missing } = useQuery({ ...artifactQuery(card.id), enabled: !app && !(card.kind === 'page' && apps.isPending) })
+  const gone = missing instanceof RequestError && missing.status === 404
   const shown = { ...card, title: known?.title ?? card.title, access: known?.access ?? card.access }
   const { start, end } = titleParts(shown.title)
   const href = artifactPath({ botId, threadId, artifactId: card.id })
   const open = usePath() === href
-  const app = useAppForPage(card.kind === 'page' ? card.id : undefined)
-  if (app) return <TeamAppCard app={app} />
+  const old = !!app && !!ver && ver < app.version
+  const box = useEasedHeight<HTMLDivElement>(`${!!app} ${old}`)
+  if (app && !old) return <TeamAppCard ref={box} app={app} />
+  if (gone) return <ChatCard><CardHead icon={<KindTile kind={shown.kind} title={shown.title} />} title={shown.title} status="Deleted" /></ChatCard>
+  if (card.kind === 'page' && apps.isLoadingError) return <ChatCard>
+    <CardHead icon={<KindTile kind={shown.kind} title={shown.title} />} title={shown.title} status={metaOf(shown)} />
+    <CardBody><ErrorNote className="p-0" message="Couldn’t check if this page is live." /></CardBody>
+    <CardFoot><Button size="sm" disabled={apps.isFetching} onClick={() => void apps.refetch()}>{apps.isFetching ? 'Trying…' : 'Try again'}</Button><Button size="sm" variant="secondary" href={href}>Open</Button></CardFoot>
+  </ChatCard>
   const fetchSrc = () => client.fetchQuery(artifactQuery(card.id)).then((view) => withBase(view.src))
   const download = async () => {
     setFailure(undefined)
@@ -99,9 +114,9 @@ function CardLink({ botId, threadId, card }: { botId: string; threadId: string; 
     newTab()
   }
   const body = <CardHead icon={<KindTile kind={shown.kind} title={shown.title} />} title={<>{start}{end && <span className="inline-block max-w-full">{end}</span>}</>}
-    status={<>{metaOf(shown)}<Feedback error message={failure} /></>} opens={card.kind !== 'file'} aside={card.kind === 'file' && <I icon={Download04Icon} size={16} className="text-mute" />} />
+    status={<>{old ? `Version ${ver} · Opens the newest` : metaOf(shown)}<Feedback error message={failure} /></>} opens={card.kind !== 'file'} aside={card.kind === 'file' && <I icon={Download04Icon} size={16} className="text-mute" />} />
   if (card.kind === 'file') return <ChatCard className={CARD} render={<Press onClick={() => void download()} aria-label={`Download ${shown.title}`} />}>{body}</ChatCard>
-  return <ChatCard className={CARD} render={<a href={href} onClick={click} aria-current={open || undefined} aria-label={`Open ${shown.title}`}>{body}</a>} />
+  return <ChatCard ref={box} className={CARD} render={<a href={href} onClick={click} aria-current={open || undefined} aria-label={`Open ${shown.title}`}>{body}</a>} />
 }
 
 const CARD = 'cursor-pointer text-left no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] aria-current:bg-tint'

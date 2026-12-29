@@ -54,15 +54,21 @@ export function PanelButton({ bot }: { bot: Bot }) {
   </a></Tooltip>
 }
 
-export function WorkingOn({ bot, work }: { bot: Bot; work: ReturnType<typeof botActivity> }) {
+type Activity = ReturnType<typeof botActivity>
+
+export function WorkingOn({ bot, work }: { bot: Bot; work: Omit<Activity, 'items'> & { items: (Activity['items'][number] & { ask?: string })[] } }) {
   const { show } = useContext(Replying)
   const me = useOwner()
   const nameOf = usePersonName()
   if (!work.label) return null
-  return <Peek title={work.label} trigger={<Button variant="quiet" size="xs" className="shrink-0 animate-fade phone:min-h-11">{work.label}</Button>}>{(close) => work.items.map(({ id, title, detail, root, askedBy }) => {
+  return <Peek title={work.label} trigger={<Button variant="quiet" size="xs" className="shrink-0 animate-fade phone:min-h-11">{work.label}</Button>}>{(close) => work.items.map(({ id, title, detail, root, askedBy, ask }) => {
     const asked = askedBy && `Asked by ${askedBy === me ? 'you' : nameOf(askedBy)}`
-    return <ListRow key={id} onClick={() => {
+    return <ListRow key={ask ?? id} onClick={() => {
       close()
+      if (ask) {
+        navigate(`${botPath({ botId: bot.id })}?ask=${ask}`, true)
+        return requestAnimationFrame(() => show())
+      }
       if (!(root || id === bot.id) || !show(root ?? undefined)) navigate(threadRoute({ botId: bot.id, threadId: id }))
     }}>
       <span className="flex min-w-0 flex-1 flex-col py-1">

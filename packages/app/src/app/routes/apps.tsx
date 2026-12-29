@@ -150,7 +150,7 @@ function AppTile({ app, admin, base, onDelete }: { app: TeamApp; admin: boolean;
   const canDelete = admin && !!app.release
   const who = by && (by.bot ? `${by.name} looks after this app` : `${by.name} owns this app`)
   const running = !update && url
-  const link = { href: deployed ? running || `/apps/${app.id}` : undefined, ...(running && { target: '_blank', rel: 'noopener noreferrer' }) }
+  const link = { href: running || `/apps/${app.id}`, ...(running && { target: '_blank', rel: 'noopener noreferrer' }) }
   const manage = () => navigate(manageApp('/apps', app.id), true)
   const failed = app.deployment === 'failed'
   const review = admin && update && !app.deployment
@@ -180,7 +180,7 @@ function AppTile({ app, admin, base, onDelete }: { app: TeamApp; admin: boolean;
       <DropdownMenuContent aria-label={app.title} align="end">
         {edit && <DropdownMenuItem onClick={() => editApp(app)}><I icon={PencilEdit02Icon} />Edit</DropdownMenuItem>}
         {assign && <DropdownMenuSubmenu label={assign} icon={<I icon={Robot02Icon} />}><BotChoices app={app} /></DropdownMenuSubmenu>}
-        {access && <DropdownMenuItem onClick={manage}><I icon={running ? SquareLock02Icon : CloudUploadIcon} />{running ? 'Share' : 'Publish'}</DropdownMenuItem>}
+        {access && <DropdownMenuItem onClick={manage}><I icon={running ? SquareLock02Icon : CloudUploadIcon} />{running ? 'Share' : 'Publish…'}</DropdownMenuItem>}
         {url && update && <DropdownMenuItem onClick={() => window.open(url, '_blank', 'noopener')}><I icon={ArrowUpRight01Icon} />Open live app</DropdownMenuItem>}
         {canDelete && (edit || assign || access) && <DropdownMenuSeparator />}
         {canDelete && <DropdownMenuItem variant="destructive" onClick={() => onDelete(app)}><I icon={Delete02Icon} />Delete…</DropdownMenuItem>}
@@ -193,10 +193,10 @@ function OpenApp({ app, artifactId, bot, url }: { app: TeamApp; artifactId: stri
   const phone = useMedia(PHONE)
   const assign = useAssignLabel(app)
   const [picked, setPicked] = useState(false)
-  const live = url && <Button variant="quiet" href={url} target="_blank" rel="noopener noreferrer">Open live app<I icon={ArrowUpRight01Icon} size={12} /></Button>
+  const live = url && <Button variant="quiet" href={url} target="_blank" rel="noopener noreferrer" aria-label="Open live app"><span className="@max-[640px]:hidden">Open live app</span><I icon={ArrowUpRight01Icon} size={12} /></Button>
   return <section aria-label={app.title} className="@container flex min-w-0 flex-1 flex-col bg-canvas select-none">
     <title>{`${app.title} · OpenHut`}</title>
-    <AppBar title={<><AppTitle app={app} as="h1" />{!phone && live && <span className="@max-[640px]:hidden">{live}</span>}</>}
+    <AppBar title={<><AppTitle app={app} as="h1" />{!phone && live}</>}
       actions={<>
         {bot && <Button variant="ghost" size="sm" autoFocus={picked || !!history.state?.asked} onClick={() => editApp(app)} aria-label={`Edit with ${bot.name}`}><Face bot={bot} size={18} state="idle" still /><span className="underline-offset-4 in-focus-visible:underline">Edit</span></Button>}
         {!app.bot && assign && <DropdownMenu>

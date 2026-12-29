@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useState, useSyncExternalStore, type DragEvent } from 'react'
 import { Cancel01Icon, Csv02Icon, Doc02Icon, File01Icon, Image01Icon, MusicNote01Icon, Pdf02Icon, Ppt01Icon, SourceCodeIcon, Video01Icon, Xls02Icon, Zip02Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 import type { ChatFile } from '@openhut/common/threads/thread.ts'
@@ -6,75 +6,80 @@ import { Press } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { I } from '@/components/ui/icon'
 import { deleteUpload, uploadFile } from '@/features/threads/api/threads'
-import { attachmentBatch, RASTER } from '@/features/threads/files'
+import { filesOf, keepFiles } from '@/features/threads/drafts'
+import { attachmentBatch, filesIn, RASTER } from '@/features/threads/files'
 import { cn } from '@/lib/utils'
 
 const UPLOAD_MS = 15 * 60_000
 
-type Attachment = { key: string; name: string; image: boolean; thumb?: string; file?: ChatFile; failure?: { source: File; timedOut: boolean } }
+type Attachment = { key: string; name: string; image: boolean; thumb?: string; file?: ChatFile; failure?: { source: File; reason: string } }
+type Added = { files: File[]; folders?: string[] }
+
+const lists = new Map<string, Attachment[]>()
+const watchers = new Set<() => void>()
+const watch = (tell: () => void) => {
+  watchers.add(tell)
+  return () => { watchers.delete(tell) }
+}
+
+function listOf(threadId: string): Attachment[] {
+  const known = lists.get(threadId) ?? filesOf(threadId).map((file) => ({ key: file.path, name: file.name, image: file.mediaType.startsWith('image/'), file }))
+  lists.set(threadId, known)
+  return known
+}
 
 export function useAttachments({ botId, threadId }: { botId: string; threadId: string }) {
-  const [items, setItems] = useState<Attachment[]>([])
+  const listed = () => listOf(threadId)
+  const items = useSyncExternalStore(watch, listed)
   const [problem, setProblem] = useState('')
-  const taken = useRef(new Set<string>())
-  const current = useRef(items)
-  current.current = items
-  const forget = (path: string) => void deleteUpload({ botId, threadId, path }).catch(() => undefined)
-  const drop = (key: string) => {
-    taken.current.delete(key)
-    const item = current.current.find((each) => each.key === key)
-    if (item?.thumb) URL.revokeObjectURL(item.thumb)
-    setItems((list) => list.filter((each) => each.key !== key))
-    return item
+  const put = (next: Attachment[]) => {
+    lists.set(threadId, next)
+    keepFiles({ threadId, files: next.flatMap(({ file }) => file ?? []) })
+    for (const tell of watchers) tell()
   }
+  const change = (key: string, patch: Partial<Attachment>) => put(listed().map((each) => each.key === key ? { ...each, ...patch } : each))
+  const forget = (path: string) => void deleteUpload({ botId, threadId, path }).catch(() => undefined)
   const upload = (key: string, file: File) => {
+    const waiting = () => listed().some((each) => each.key === key)
     void uploadFile({ botId, threadId, file, signal: AbortSignal.timeout(UPLOAD_MS) }).then(
       (saved) => {
-        if (!taken.current.has(key)) return current.current.some((each) => each.file?.path === saved.path) ? undefined : forget(saved.path)
-        setItems((list) => list.map((each) => each.key === key ? { ...each, file: saved } : each))
+        if (waiting()) return change(key, { file: saved })
+        if (!listed().some((each) => each.file?.path === saved.path)) forget(saved.path)
       },
       (error: unknown) => {
-        if (!taken.current.has(key)) return
-        const failure = { source: file, timedOut: error instanceof Error && error.name === 'TimeoutError' }
-        setItems((list) => list.map((each) => each.key === key ? { ...each, failure } : each))
+        const timedOut = error instanceof Error && error.name === 'TimeoutError'
+        if (waiting()) change(key, { failure: { source: file, reason: timedOut || !(error instanceof Error) ? 'The upload took too long.' : error.message } })
       },
     )
   }
   const retry = (key: string) => {
-    const source = current.current.find((item) => item.key === key)?.failure?.source
+    const source = listed().find((item) => item.key === key)?.failure?.source
     if (!source) return
-    setItems((list) => list.map((each) => each.key === key ? { ...each, failure: undefined } : each))
+    change(key, { failure: undefined })
     upload(key, source)
   }
-  const add = (files: File[]) => {
-    const batch = attachmentBatch({ files, taken: taken.current.size })
+  const add = ({ files, folders }: Added) => {
+    const batch = attachmentBatch({ files, folders, taken: listed().length })
     setProblem(batch.problem)
     for (const file of batch.accepted) {
       const key = crypto.randomUUID()
       const raster = RASTER.includes(file.type)
-      taken.current.add(key)
-      setItems((list) => [...list, { key, name: file.name, image: file.type.startsWith('image/'), thumb: raster ? URL.createObjectURL(file) : undefined }])
+      put([...listed(), { key, name: file.name, image: file.type.startsWith('image/'), thumb: raster ? URL.createObjectURL(file) : undefined }])
       upload(key, file)
     }
   }
   const remove = (key: string) => {
-    const item = drop(key)
-    if (item?.file && !current.current.some((each) => each.key !== key && each.file?.path === item.file?.path)) forget(item.file.path)
+    const item = listed().find((each) => each.key === key)
+    if (item?.thumb) URL.revokeObjectURL(item.thumb)
+    setProblem('')
+    put(listed().filter((each) => each.key !== key))
+    if (item?.file && !listed().some((each) => each.file?.path === item.file?.path)) forget(item.file.path)
   }
   const clear = () => {
-    for (const item of current.current) if (item.thumb) URL.revokeObjectURL(item.thumb)
-    taken.current.clear()
-    current.current = []
+    for (const item of listed()) if (item.thumb) URL.revokeObjectURL(item.thumb)
     setProblem('')
-    setItems([])
+    put([])
   }
-  useEffect(() => () => {
-    taken.current.clear()
-    for (const item of current.current) {
-      if (item.file) forget(item.file.path)
-      if (item.thumb) URL.revokeObjectURL(item.thumb)
-    }
-  }, [])
   const failed = items.filter((item) => item.failure)
   return { items, add, problem, failed, retry, uploading: items.some((each) => !each.file), remove, clear }
 }
@@ -123,20 +128,22 @@ function typeOf(name: string): FileType {
 }
 
 // As Grok Bot shows attachments: a wide card with a bordered icon tile, the name and its size.
-export function FileChip({ name, image, detail, busy, onOpen, onRemove, className }: { name: string; image: boolean; detail?: string; busy?: boolean; onOpen?: () => void; onRemove?: () => void; className?: string }) {
+export function FileChip({ name, image, detail, busy, press = 'Open', onOpen, onRemove, className }: { name: string; image: boolean; detail?: string; busy?: boolean; press?: 'Open' | 'Download'; onOpen?: () => void; onRemove?: () => void; className?: string }) {
   const type = image && typeOf(name) === TYPES.other ? TYPES.image! : typeOf(name)
   const body = <>
     <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg bg-soft', type.tone)}>{busy ? <Spinner className="size-3.5" /> : <I icon={type.icon} size={18} />}</span>
     <span className="flex min-w-0 flex-col gap-0.5 text-left leading-tight"><span className="truncate text-sm text-ink">{name}</span><span className="truncate text-xs text-mute">{detail ?? kindOf(name)}</span></span>
   </>
   const card = cn('flex h-14 w-[280px] max-w-full items-center gap-3 rounded-xl border border-hair bg-card px-3 font-sans font-normal', className)
-  if (onOpen) return <Press className={cn(card, 'cursor-pointer justify-start hover:bg-hover')} title={`Open ${name}`} onClick={onOpen}>{body}</Press>
+  if (onOpen) return <Press className={cn(card, 'cursor-pointer justify-start hover:bg-hover focus-visible:no-underline')} title={`${press} ${name}`} aria-busy={busy} onClick={onOpen}>{body}</Press>
   return <span className={cn(card, 'group relative', onRemove && 'pr-8 phone:pr-12')} title={name}>{body}{onRemove && <Remove name={name} onRemove={onRemove} />}</span>
 }
 
-export function FileTile({ name, thumb, busy, onRemove }: { name: string; thumb: string; busy?: boolean; onRemove?: () => void }) {
+export function FileTile({ name, thumb, detail, busy, onRemove }: { name: string; thumb: string; detail?: string; busy?: boolean; onRemove?: () => void }) {
+  const [broken, setBroken] = useState(false)
+  if (broken) return <FileChip name={name} image detail={detail} busy={busy} className="w-[220px] shrink-0" onRemove={onRemove} />
   return <span className="group relative mt-2 mr-2 size-14 shrink-0" title={name}>
-    <img src={thumb} alt={name} className="size-full rounded-lg border border-hair bg-soft object-cover" />
+    <img src={thumb} alt={name} onError={() => setBroken(true)} className="size-full rounded-lg border border-hair bg-soft object-cover" />
     {busy && <span className="absolute inset-0 grid place-items-center rounded-lg bg-black/25 text-white"><Spinner className="size-[18px]" /></span>}
     {onRemove && <span className="absolute -top-3.5 -right-3.5 size-8 phone:-top-5 phone:-right-5 phone:size-12"><Remove name={name} onRemove={onRemove} /></span>}
   </span>
@@ -146,15 +153,24 @@ function Remove({ name, onRemove }: { name: string; onRemove: () => void }) {
   return <Press className="absolute top-1.5 right-1.5 grid size-5 cursor-pointer place-items-center phone:top-0.5 phone:right-0.5 phone:size-11 focus-visible:brightness-75" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove}><span className="grid size-5 place-items-center rounded-full bg-ink text-card"><I icon={Cancel01Icon} size={10} /></span></Press>
 }
 
-export function fileDrop(onFiles?: (files: File[]) => void) {
+export function fileDrop(onFiles?: (added: Added) => void) {
+  const hasFiles = ({ dataTransfer }: DragEvent) => dataTransfer.types.includes('Files')
+  const show = ({ currentTarget }: DragEvent<HTMLElement>, on: boolean) => currentTarget.toggleAttribute('data-dropping', on)
   return {
-    onDragOver: (event: DragEvent) => {
-      if (onFiles && event.dataTransfer.types.includes('Files')) event.preventDefault()
-    },
-    onDrop: (event: DragEvent) => {
-      if (!onFiles || !event.dataTransfer.files.length) return
+    onDragOver: (event: DragEvent<HTMLElement>) => {
+      if (!hasFiles(event)) return
       event.preventDefault()
-      onFiles(Array.from(event.dataTransfer.files))
+      if (onFiles) show(event, true)
+      else event.dataTransfer.dropEffect = 'none'
+    },
+    onDragLeave: (event: DragEvent<HTMLElement>) => {
+      if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) show(event, false)
+    },
+    onDrop: (event: DragEvent<HTMLElement>) => {
+      show(event, false)
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      onFiles?.(filesIn(event.dataTransfer))
     },
   }
 }

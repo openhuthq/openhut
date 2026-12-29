@@ -9,6 +9,7 @@ import { SourcedThread } from '@/lib/places'
 import { fileSizeKey, homeFilesKey, threadKey, thumbKey, webhookSetupKey } from '@/lib/query-keys'
 
 const HOME_FILES = List(HomeFile)
+const THREADS = List(SourcedThread)
 
 export function useRetryReply({ botId, threadId }: { botId: string; threadId: string }) {
   const client = useQueryClient()
@@ -16,6 +17,14 @@ export function useRetryReply({ botId, threadId }: { botId: string; threadId: st
     mutationFn: (messageId: string) => request({ schema: THREAD_WITH_MESSAGES, of: botId, path: `${threadPath(threadId)}/retries`, method: 'POST', body: { messageId } }),
     onSettled: () => client.invalidateQueries({ queryKey: threadKey(threadId) }),
   })
+}
+
+export function useLastChat(botId: string) {
+  return useQuery({
+    queryKey: [...threadKey(botId), 'archived'],
+    queryFn: async () => (await request({ schema: THREADS, of: botId, path: `/api/threads?${new URLSearchParams({ agentId: botId, archived: 'true' })}` })).data
+      .filter((each) => each.savedChat).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''))[0] ?? null,
+  }).data
 }
 
 export function stopThread({ botId, threadId, only }: { botId: string; threadId: string; only?: string }) {

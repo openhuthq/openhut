@@ -44,7 +44,7 @@ import { Feedback } from '@/components/feedback'
 import { plainError } from '@/lib/toast'
 import type { SourcedThread } from '@/lib/places'
 import { cn } from '@/lib/utils'
-import { useAsks } from '@/db/asks'
+import { isLater, useAsks } from '@/db/asks'
 import { mayAnswer } from '@/lib/asks'
 import { ConfirmDialog } from '@/components/confirm-button'
 import { draftOf, keepDraft, keepPicked, pickedOf, type Picked } from '@/features/threads/drafts'
@@ -59,9 +59,9 @@ import { webhookOf } from '@/features/threads/components/webhook-message'
 import { MessageThread } from '@/features/threads/components/message-thread'
 import { Replying } from '@/features/threads/components/reply'
 import { TaskHistory } from './task-history'
-import { StoppedLine, ChatAsks, ChatFiles, Day, Message, cardPlaces, changesOf, isEmpty, spoke, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
+import { StoppedLine, ChatAsks, ChatFiles, Day, Message, cardPlaces, changesOf, isEmpty, spoke, textOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
 import { Composer, ComposerSkeleton, ArchiveChat } from '@/features/threads/components/composer'
-import { useAttachments, fileDrop } from '@/features/threads/components/file-drop'
+import { useAttachments, fileDrop, type Attachments } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
 import { answeredLater, asCoder, authorOf, coderOf, continuesReply, dayStarts, detailsBy, endedTasks, isSaved, neverStarted, sameAsker, sentAt, messageRef, senderOf, threadRows } from '@/features/threads/rows'
 import { pendingStep, shouldResume, unsavedReply } from '@/features/threads/wake'
@@ -140,7 +140,14 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const running = (coderReply?.metadata as { working?: boolean } | undefined)?.working === true
   const kept = useUnsent().filter((each) => each.thread === thread.id)
   const sending = kept.filter((each) => each.state === 'sending' && !each.later)
-  const busy = !stopping && (streaming || !idle || running || retrying > 0 || retryReply.isPending || sending.length > 0)
+  const [starting, setStarting] = useState('')
+  useEffect(() => {
+    if (!idle) return setStarting('')
+    const timer = setTimeout(() => setStarting(''), START_MS)
+    return () => clearTimeout(timer)
+  }, [idle, starting])
+  const unanswered = thread.messages.at(-1)
+  const busy = !stopping && (streaming || !idle || running || retrying > 0 || retryReply.isPending || sending.length > 0 || (!!unanswered && messageRef(unanswered) === starting))
   const refresh = () => client.invalidateQueries({ queryKey: threadKey(thread.id) })
   const user = useMe().data?.user
   const me = user?.email ?? ''
@@ -196,8 +203,14 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const starter = useRef('')
   const fill = (text: string) => {
     const typed = draftOf(thread.id)
-    starter.current = typed && typed !== starter.current ? `${typed}\n${text}` : text
-    keepDraft({ threadId: thread.id, text: starter.current })
+    const own = starter.current && typed.endsWith(starter.current) ? typed.slice(0, -starter.current.length) : typed && `${typed}\n`
+    starter.current = text
+    keepDraft({ threadId: thread.id, text: own + text })
+    setFilled((count) => count + 1)
+  }
+  const edit = (message: BotMessage) => {
+    unsent.forget([message.id])
+    keepDraft({ threadId: thread.id, text: [textOf(message), draftOf(thread.id)].filter(Boolean).join('\n') })
     setFilled((count) => count + 1)
   }
   const asksHere = useAsks(bot.id).data ?? []
@@ -225,13 +238,15 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     if (coder) void refresh()
     else touchThread(thread)
     setSent((count) => count + 1)
-    const files = attachments.items.flatMap(({ file }) => file ? [{ type: 'file' as const, mediaType: file.mediaType, filename: file.name, url: file.path }] : [])
-    attachments.clear()
+    const files = from === 'card' ? [] : attachments.items.flatMap(({ file }) => file ? [{ type: 'file' as const, mediaType: file.mediaType, filename: file.name, url: file.path }] : [])
+    if (from !== 'card') attachments.clear()
+    const id = `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+    if (!busy) setStarting(id)
     unsent.send({
       thread: thread.id, later: busy, typedAfter,
       people: people.length ? people : undefined,
       replyTo: replyTo && { kind: replyTo.kind, id: replyTo.id },
-      message: { id: `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`, role: 'user', parts: [{ type: 'text', text }, ...files], metadata: replyTo && { replyTo } },
+      message: { id, role: 'user', parts: [{ type: 'text', text }, ...files], metadata: replyTo && { replyTo } },
     })
   }
   const retry = () => {
@@ -260,8 +275,8 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const cards = cardPlaces(shown)
   const carded = new Set(cards.keys())
   const wanted = cards.get(useOpen()?.split(':')[1] ?? '')
-  const openAsk = asksHere.find((ask) => ask.status === 'open' && (ask.threadId ?? bot.id) === bot.id && mayAnswer({ bot, ask }))
-  const listed = work.items.map((item) => openAsk && item.waiting && item.id === bot.id ? { ...item, title: openAsk.title.replaceAll('**', ''), root: cards.get(openAsk.id) ?? null } : item)
+  const openAsks = asksHere.filter((ask) => ask.status === 'open' && !isLater(ask) && (ask.threadId ?? bot.id) === bot.id && mayAnswer({ bot, ask }))
+  const listed = work.items.flatMap((item) => openAsks.length && item.waiting && item.id === bot.id ? openAsks.map((ask) => ({ ...item, title: ask.title.replaceAll('**', ''), ask: ask.id })) : [item])
   const nameOf = (id: string) => bots?.find((each) => each.id === id)?.name
   const personOf = usePersonName()
   const emailOf = (message: BotMessage) => senderOf({ message, people: user ? [user] : [] })
@@ -325,7 +340,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const archive = thread.id === bot.id && bot.canEdit && lastId && <><ArchiveChat
     disabled={busy || !!stopping || !!kept.length || !!thread.activeWork || attachments.uploading || archiveChat.isPending}
     onArchive={() => setArchiving(true)} />
-    <ConfirmDialog safe open={archiving} onOpenChange={setArchiving} question="Archive this chat?" detail="A fresh chat starts here for everyone. This one is saved, but there’s no list to find it in for now." action="Archive" onConfirm={async () => {
+    <ConfirmDialog safe open={archiving} onOpenChange={setArchiving} question="Archive this chat?" detail="A fresh chat starts here for everyone. This one is saved, and the new chat links to it until someone writes there." action="Archive" onConfirm={async () => {
       const saved = await archiveChat.mutateAsync(lastId).catch((error: Error) => { throw new Error(plainError(error.message)) })
       chat.clearError()
       choose(undefined)
@@ -364,8 +379,11 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Feedback error={waiting.problem} message={`Not sent. ${waiting.problem}`} />
             {!waiting.problem && <Feedback message="Sends when you’re back online" />}
-            {waiting.problem && <Button size="sm" variant="secondary" onClick={() => unsent.again(message.id)}>Try again</Button>}
-            <Button size="sm" variant="ghost" onClick={() => unsent.forget([message.id])}>Delete</Button>
+            <span className="flex gap-2">
+              {waiting.problem && <Button size="sm" variant="secondary" onClick={() => unsent.again(message.id)}>Try again</Button>}
+              {!message.parts.some((part) => part.type === 'file') && <Button size="sm" variant="ghost" onClick={() => edit(message)}>Edit</Button>}
+              <Button size="sm" variant="ghost" onClick={() => unsent.forget([message.id])}>Delete</Button>
+            </span>
           </div>
         </div>
         const index = positions.get(message) ?? -1
@@ -418,6 +436,7 @@ function hasLine({ task, ended }: { task: SourcedThread; ended: Set<unknown> }):
 }
 
 const STREAM_THROTTLE_MS = 50
+const START_MS = 10_000
 
 const READING_LINE_PX = 48
 const SETTLE_MS = 120
@@ -426,11 +445,11 @@ const AT_END_PX = 70
 const FOLLOW = { damping: 0.7, stiffness: 0.1, mass: 1.25 }
 const SEND = { damping: 0.5, stiffness: 0.2, mass: 1.25 }
 
-function ChatFrame({ covered = false, bot, thread, working, composer, float, tools, onTitle, onFiles, sent, children }: { covered?: boolean; bot: Bot; thread?: ThreadWithMessages; working?: ReactNode; composer?: ReactNode; float?: ReactNode; tools?: ReactNode; onTitle?: () => void; onFiles?: (files: File[]) => void; sent?: number; children: ReactNode }) {
+function ChatFrame({ covered = false, bot, thread, working, composer, float, tools, onTitle, onFiles, sent, children }: { covered?: boolean; bot: Bot; thread?: ThreadWithMessages; working?: ReactNode; composer?: ReactNode; float?: ReactNode; tools?: ReactNode; onTitle?: () => void; onFiles?: Attachments['add']; sent?: number; children: ReactNode }) {
   const phone = useMedia(PHONE)
   const back = usePhoneBack()
   const pose = useBotPose(bot)
-  const [place] = useState(() => thread && seen.get(thread.id)?.place)
+  const [place] = useState(() => thread && seenAt(thread.id)?.place)
   const [loaded, setLoaded] = useState(!thread)
   const glides = loaded && !phone && !instantMotion()
   const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll, state } = useStickToBottom({ ...FOLLOW, initial: place === undefined && 'instant', resize: glides ? 'smooth' : 'instant' })
@@ -438,7 +457,7 @@ function ChatFrame({ covered = false, bot, thread, working, composer, float, too
   const stay = useCallback(() => void scrollToBottom({ animation: 'instant', ignoreEscapes: !phone, duration: HOLD_MS }), [phone, scrollToBottom])
   // The stick-to-bottom hook observes messages, but the keyboard can resize the viewport.
   const followLatest = useCallback(() => {
-    if (phone ? !pinned.current : !state.isAtBottom) return
+    if (phone ? !pinned.current : !state.isAtBottom || typeof state.animation?.behavior === 'object') return
     state.scrollTop = state.targetScrollTop
     if (phone || !state.animation?.ignoreEscapes) stay()
   }, [phone, state, stay])
@@ -529,7 +548,7 @@ function ChatFrame({ covered = false, bot, thread, working, composer, float, too
   const source = head && messageSource(undefined, thread.origin)
   const title = thread ? <ThreadHead thread={thread} /> : 'Details'
   const retry = bot.applyError && !bot.applying && botState(bot) !== 'running' && <RetryApply bot={bot} />
-  return <section data-thread-view className="flex min-w-0 flex-1 flex-col bg-canvas" {...fileDrop(thread?.root || thread?.parentId || thread?.archived ? undefined : onFiles)}>
+  return <section data-thread-view className="group/drop relative flex min-w-0 flex-1 flex-col bg-canvas" {...fileDrop(thread?.root || thread?.parentId || thread?.archived || thread?.readOnly ? undefined : onFiles)}>
     {!covered && !pane && <><title>{`${bot.name} · OpenHut`}</title><BotFavicon bot={bot} dot={!!thread?.waiting} /></>}
     {phone ? <PageHeader className="still gap-1 pr-2 pl-4 [&>h2]:overflow-hidden"
       leading={<PhoneNav back onClick={toThread ?? close ?? back} />}
@@ -560,6 +579,7 @@ function ChatFrame({ covered = false, bot, thread, working, composer, float, too
     {!pane && <CreditAlert bot={bot} />}
     {composer}
     </div>
+    <div aria-hidden className="pointer-events-none absolute inset-2 z-10 hidden place-items-center rounded-[10px] border border-dashed border-mid bg-canvas/90 text-sm text-ink group-data-dropping/drop:grid">Drop files to attach them</div>
   </section>
 }
 
@@ -582,6 +602,10 @@ function useSeen({ covered, botId, threadId, count }: { covered: boolean; botId:
 }
 
 const seen = new Map<string, { sizes: VirtualItem[]; place?: number }>()
+const seenAt = (id: string) => {
+  const was = seen.get(id)
+  return was && new URLSearchParams(location.search).has('ask') ? { sizes: was.sizes } : was
+}
 const MAX_RECENT_THREADS = 24
 
 const sizeOf = (row: { kind: string; message?: { parts: readonly object[] } }) => row.message ? Math.min(1400, 56 + row.message.parts.reduce<number>((sum, part) => sum + ('text' in part && typeof part.text === 'string' ? part.text.length / 4 : 120), 0)) : 64
@@ -612,7 +636,7 @@ function Rows({ id, jump, wanted, entries, children }: { id: string; jump: RefOb
   const box = useRef<HTMLDivElement>(null)
   const [scroller, setScroller] = useState<HTMLElement | null>(null)
   const [margin, setMargin] = useState(0)
-  const [was] = useState(() => seen.get(id))
+  const [was] = useState(() => seenAt(id))
   const getItemKey = useCallback((at: number) => entries[at]!.key, [entries])
   const rows = useVirtualizer({
     count: entries.length,

@@ -1,4 +1,5 @@
 import { openhut } from '@/lib/openhut'
+import { notice } from '@/lib/toast'
 
 const TRIES = 3
 const PAUSE_MS = 3_000
@@ -24,8 +25,8 @@ export function releaseKickoff(botId: string): void {
   if (text) void kickoff({ botId, text })
 }
 
-export async function kickoff({ botId, text }: { botId: string; text: string }): Promise<void> {
-  const message = { id: crypto.randomUUID(), role: 'user', parts: [{ type: 'text', text }] }
+export async function kickoff({ botId, text, id = crypto.randomUUID() }: { botId: string; text: string; id?: string }): Promise<void> {
+  const message = { id, role: 'user', parts: [{ type: 'text', text }] }
   const body = JSON.stringify({ trigger: 'submit-message', message })
   for (let tries = 1; tries <= TRIES; tries++) {
     const response = await openhut.fetch({ path: `/api/threads/${encodeURIComponent(botId)}/messages`, init: { method: 'POST', headers: { 'content-type': 'application/json' }, body } }).catch(() => undefined)
@@ -33,4 +34,5 @@ export async function kickoff({ botId, text }: { botId: string; text: string }):
     if (response?.ok) return
     await new Promise((resolve) => setTimeout(resolve, PAUSE_MS))
   }
+  notice({ title: 'Couldn’t send the first message', note: 'Your new bot hasn’t started yet.', failure: true, action: { label: 'Try again', onClick: () => void kickoff({ botId, text, id }) } })
 }

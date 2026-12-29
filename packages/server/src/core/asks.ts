@@ -184,7 +184,7 @@ export const asks = {
     await sweep()
     const owner = (await botService.find({ id: botId })).owner === actor.email
     const cards = Object.entries(kinds()).flatMap(([name, kind]) => kind.replies ? [name] : [])
-    const latest = db.selectFrom('ask').selectAll().where('agent_id', '=', botId).orderBy('created_at', 'desc').orderBy('id', 'desc').limit(LISTED)
+    const latest = db.selectFrom('ask').selectAll().where('agent_id', '=', botId).orderBy((eb) => eb('status', '=', 'open'), 'desc').orderBy('created_at', 'desc').orderBy('id', 'desc').limit(LISTED)
     const rows = await latest.where((eb) => eb.or([eb('kind', 'not in', ['', ...cards]), eb('member_id', '=', actor.id), ...owner ? [eb('member_id', 'is', null)] : []])).execute()
     const others = await latest.where('kind', 'in', ['', ...cards]).where('member_id', '!=', actor.id).where('status', 'in', ANSWERS).where('origin', 'not like', FROM_MCP).execute()
     const people = await answerers([...rows, ...others])

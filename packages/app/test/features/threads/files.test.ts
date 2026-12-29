@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attachmentBatch, fileLines, hasInlineVideo, mediaTypeOf, playable, unplayable, fileNames, filesNamedIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
+import { attachmentBatch, fileLines, filesIn, hasInlineVideo, mediaTypeOf, playable, unplayable, fileNames, filesNamedIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
 import { homePathsIn, MAX_FILE_BYTES, MAX_FILES } from '@openhut/common/threads/thread.ts'
 
 test('finds bare home paths with an extension in plain text, without trailing punctuation', () => {
@@ -79,6 +79,20 @@ test('a mixed attachment batch keeps accepted files and reports both limits once
   assert.deepEqual(result.accepted, [fits])
   assert.match(result.problem, /large.csv.*100 MB.*extra.pdf.*10 files/)
   assert.equal(attachmentBatch({ files: [extra], taken: 0 }).problem, '')
+})
+
+test('an empty file and a folder are refused with what to do, and the rest is attached', () => {
+  const notes = { name: 'notes.txt', size: 5 }
+  const { accepted, problem } = attachmentBatch({ files: [notes, { name: 'empty.txt', size: 0 }], folders: ['Photos'], taken: 0 })
+  assert.deepEqual(accepted, [notes])
+  assert.equal(problem, 'Folders can’t be attached. Zip Photos first, or add the files inside. empty.txt is empty, so there’s nothing to attach.')
+})
+
+test('a paste from Excel or Word stays text, a copied picture is a file, and a dropped folder is named', () => {
+  const item = (name: string, isDirectory = false) => ({ kind: 'file', getAsFile: () => new File(['x'], name), webkitGetAsEntry: () => ({ isDirectory }) as FileSystemEntry })
+  assert.deepEqual(filesIn({ types: ['text/plain', 'text/html', 'Files'], items: [item('image.png')] }), { files: [], folders: [] })
+  const { files, folders } = filesIn({ types: ['text/html', 'Files'], items: [item('image.png'), item('Photos', true)] })
+  assert.deepEqual([files.map((file) => file.name), folders], [['image.png'], ['Photos']])
 })
 
 test('a video that won’t play says why: the server’s reason, else that the format can’t play here', () => {

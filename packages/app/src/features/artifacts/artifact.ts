@@ -44,6 +44,17 @@ export function metaOf(card: Pick<ArtifactCard, 'title' | 'kind' | 'access' | 's
   return `${ext ? ext.toUpperCase() : KIND_WORD.file} · ${sizeOf(card.size)}`
 }
 
+export function personNamed({ typed, people }: { typed: string; people: { name: string; email: string }[] }): { email: string } | { problem: string } {
+  if (/^\S+@\S+\.\S+$/.test(typed)) return { email: typed }
+  if (typed.includes('@')) return { problem: 'That email isn’t complete.' }
+  const wanted = typed.toLowerCase()
+  const near = people.filter(({ name }) => name.toLowerCase().startsWith(wanted))
+  const exact = near.filter(({ name }) => name.toLowerCase() === wanted)
+  const [found, ...others] = exact.length ? exact : near
+  if (!found) return { problem: 'No one in your team by that name. Try their email.' }
+  return others.length ? { problem: 'More than one person has that name. Use their email.' } : { email: found.email }
+}
+
 const RENEW_MS = 10 * 60 * 1000
 
 function expiryOf(src: string): number | undefined {

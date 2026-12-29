@@ -25,6 +25,7 @@ export function useRemovePerson(onRemoved: () => void) {
   return useMutation({
     mutationFn: ({ id }: { id: string }) => request({ schema: Deleted, path: `/api/members/${id}`, method: 'DELETE' }),
     onSuccess: ({ id }) => people.drop(id).then(onRemoved),
+    onError: () => people.again(),
   })
 }
 
@@ -47,5 +48,6 @@ export function useRevokeInvite(onRemoved: () => void) {
   return useMutation({
     mutationFn: ({ id }: { id: string }) => request({ schema: Deleted, path: `/api/invites/${id}`, method: 'DELETE' }),
     onSuccess: ({ id }) => invites.drop(id).then(onRemoved),
+    onError: () => invites.again(),
   })
 }

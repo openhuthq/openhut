@@ -22,16 +22,35 @@ export function hasInlineVideo(text: string): boolean {
   return false
 }
 
-export function attachmentBatch<T extends Pick<File, 'name' | 'size'>>({ files, taken }: { files: T[]; taken: number }) {
+type Pasted = Pick<DataTransfer, 'types'> & { items: ArrayLike<Pick<DataTransferItem, 'kind' | 'getAsFile' | 'webkitGetAsEntry'>> }
+
+export function filesIn(data: Pasted): { files: File[]; folders: string[] } {
+  if (data.types.includes('text/plain') && data.types.includes('text/html')) return { files: [], folders: [] }
+  const files: File[] = []
+  const folders: string[] = []
+  for (const item of Array.from(data.items)) {
+    const file = item.kind === 'file' && item.getAsFile()
+    if (!file) continue
+    if (item.webkitGetAsEntry()?.isDirectory) folders.push(file.name)
+    else files.push(file)
+  }
+  return { files, folders }
+}
+
+export function attachmentBatch<T extends Pick<File, 'name' | 'size'>>({ files, folders = [], taken }: { files: T[]; folders?: string[]; taken: number }) {
   const accepted: T[] = []
+  const empty: string[] = []
   const large: string[] = []
   const extra: string[] = []
   for (const file of files) {
-    if (file.size > MAX_FILE_BYTES) large.push(file.name)
+    if (!file.size) empty.push(file.name)
+    else if (file.size > MAX_FILE_BYTES) large.push(file.name)
     else if (taken + accepted.length >= MAX_FILES) extra.push(file.name)
     else accepted.push(file)
   }
   const problem = [
+    folders.length && `Folders can’t be attached. Zip ${folders.join(', ')} first, or add the files inside.`,
+    empty.length && `${empty.join(', ')} ${empty.length > 1 ? 'are' : 'is'} empty, so there’s nothing to attach.`,
     large.length && `${large.join(', ')} exceeded the size limit. Choose files up to ${MAX_FILE_BYTES >> 20} MB.`,
     extra.length && `Skipped ${extra.join(', ')}. Attach up to ${MAX_FILES} files per message.`,
   ].filter(Boolean).join(' ')

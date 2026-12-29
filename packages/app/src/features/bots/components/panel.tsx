@@ -35,9 +35,10 @@ export function DoesDialog({ bot, tab: first = 'instructions', onClose }: { bot:
     const soul = field('soul')
     return { ...field('summary').trim() !== bot.summary && { summary: field('summary').trim() }, ...field('instructions') !== bot.instructions && { instructions: field('instructions') }, ...soul !== soulOf(bot.soul) && { soul: soul.trim() === DEFAULT_SOUL ? '' : soul } }
   }
+  const save = updateBot.isPending ? 'Saving…' : 'Save'
   const leave = () => Object.keys(changes()).length ? setDiscard(true) : onClose()
   return <DialogCard phoneTitle="What it does"
-    phoneAction={<Button form={formId} type="submit" variant="action" disabled={!bot.canEdit || updateBot.isPending}>Save</Button>}
+    phoneAction={bot.canEdit && <Button form={formId} type="submit" variant="action" disabled={updateBot.isPending}>{save}</Button>}
     onClose={leave} className="w-[560px] phone:gap-3 phone:px-4 phone:pt-0 phone:in-data-keyboard:gap-2 phone:in-data-keyboard:pb-2">
     <ConfirmDialog open={discard} onOpenChange={setDiscard} question="Discard your changes?" detail={`What you typed for ${bot.name} won’t be saved.`} action="Discard" onConfirm={onClose} />
     <form ref={form} id={formId} className="contents" onSubmit={(event) => {
@@ -61,7 +62,7 @@ export function DoesDialog({ bot, tab: first = 'instructions', onClose }: { bot:
       <p className={cn('m-0 -mt-1 text-xs text-mute phone:in-data-keyboard:hidden', tab !== 'soul' && 'invisible phone:hidden')}>Who {bot.name} is and how it sounds, in every chat. It can change this itself when you ask; you'll see each change and can undo it.</p>
       <Feedback error={updateBot.error} message={updateBot.error?.message} />
       {!phone && <div className="flex shrink-0 items-center gap-2">
-        <span className="ml-auto flex gap-2"><Button data-cancel variant="secondary" onClick={leave}>Cancel</Button><Button type="submit" disabled={!bot.canEdit || updateBot.isPending}>Save</Button></span>
+        <span className="ml-auto flex gap-2"><Button data-cancel variant="secondary" onClick={leave}>{bot.canEdit ? 'Cancel' : 'Close'}</Button>{bot.canEdit && <Button type="submit" disabled={updateBot.isPending}>{save}</Button>}</span>
       </div>}
     </form>
   </DialogCard>

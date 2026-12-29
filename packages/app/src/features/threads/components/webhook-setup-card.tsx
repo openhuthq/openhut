@@ -11,6 +11,7 @@ import { Loading } from '@/components/status'
 import { I } from '@/components/ui/icon'
 import { CardReply } from '@/features/threads/components/card'
 import { useBot } from '@/db/bots'
+import { settled } from '@/lib/grant-list'
 import { webhookSetupQuery } from '@/features/threads/api/threads'
 import { ChatCard, CardBody, CardFoot, CardHead } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
@@ -29,10 +30,10 @@ export function WebhookSetupCard({ botId, card, done }: { botId: string; card: W
   const reply = useContext(CardReply)
   const [sent, setSent] = useState(false)
   const bot = useBot(botId)
-  const enabled = bot.isSuccess && !bot.isPlaceholderData && bot.fetchStatus === 'idle' && !!bot.data?.canEdit
+  const enabled = settled(bot) && !!bot.data?.canEdit
   const values = useQuery({ ...webhookSetupQuery({ botId, webhookId: card.webhookId }), enabled, staleTime: 0 })
   if (!enabled) return null
-  const credentials = values.isSuccess && values.fetchStatus === 'idle' ? values.data : undefined
+  const credentials = settled(values) ? values.data : undefined
   const brand = brandOf(card.openUrl)
   const finished = done || sent
   return <ChatCard>

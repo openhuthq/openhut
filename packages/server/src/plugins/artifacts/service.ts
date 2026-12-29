@@ -20,7 +20,8 @@ const SIGNED_MS = 12 * 60 * 60_000
 const HOUR_MS = 60 * 60_000
 const KEPT_MS = 60 * 60_000
 const key = keyFor('artifacts')
-const shown = new Map<string, { at: number; card: ArtifactCard }>()
+type SavedCard = ArtifactCard & { ver: number }
+const shown = new Map<string, { at: number; card: SavedCard }[]>()
 
 type Row = Selectable<Database['artifact']>
 type FileInput = { path: string; text?: string; base64?: string; body?: Buffer }
@@ -150,7 +151,10 @@ async function viewOf({ row, canManage }: { row: Row; canManage: boolean }): Pro
 }
 
 function showCard({ botId, threadId, artifact }: { botId: string; threadId?: string; artifact: Artifact }): void {
-  if (threadId) shown.set(`${botId}:${threadId}`, { at: Date.now(), card: { id: artifact.id, title: artifact.title, kind: artifact.kind, access: artifact.access, size: artifact.size } })
+  if (!threadId) return
+  const key = `${botId}:${threadId}`
+  const others = (shown.get(key) ?? []).filter(({ card }) => card.id !== artifact.id)
+  shown.set(key, [...others, { at: Date.now(), card: { id: artifact.id, title: artifact.title, kind: artifact.kind, access: artifact.access, size: artifact.size, ver: artifact.ver } }])
 }
 
 export const artifactService = {
@@ -199,12 +203,11 @@ export const artifactService = {
     return published!
   },
 
-  card({ botId, threadId, since }: { botId: string; threadId: string; since: Date }): { type: 'data-artifact'; data: ArtifactCard } | undefined {
+  cards({ botId, threadId, since }: { botId: string; threadId: string; since: Date }): { type: 'data-artifact'; data: SavedCard }[] {
     const key = `${botId}:${threadId}`
-    const held = shown.get(key)
-    if (!held || Date.now() - held.at > KEPT_MS || held.at < since.getTime()) return undefined
+    const saved = (shown.get(key) ?? []).filter(({ at }) => Date.now() - at <= KEPT_MS && at >= since.getTime())
     shown.delete(key)
-    return { type: 'data-artifact', data: held.card }
+    return saved.map(({ card }) => ({ type: 'data-artifact', data: card }))
   },
 
   async files({ botId, artifact, ver }: { botId: string | null; artifact: string; ver?: number }): Promise<{ ver: number; latest: number; files: { path: string; body: Buffer }[] }> {

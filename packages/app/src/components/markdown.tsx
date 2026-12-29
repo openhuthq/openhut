@@ -51,11 +51,17 @@ export function OutLink({ href, children }: { href?: string; children?: ReactNod
   return <a href={href} {...away}>{bare && ref ? ref.label : children}{bare && <I icon={ArrowUpRight01Icon} size={12} className="ml-0.5 inline align-[-1px] text-mute" />}</a>
 }
 
-const BASE: MarkdownComponents = { a: OutLink, pre: Code, input: TaskBox, table: WideTable }
+// Bullets, numbers and a quote's bar go on the side its own words start from.
+export const SIDES = {
+  ul: ({ children }: { children?: ReactNode }) => <ul dir="auto">{children}</ul>,
+  ol: ({ start, children }: { start?: number; children?: ReactNode }) => <ol dir="auto" start={start}>{children}</ol>,
+  blockquote: ({ children }: { children?: ReactNode }) => <blockquote dir="auto">{children}</blockquote>,
+}
+const BASE: MarkdownComponents = { ...SIDES, a: OutLink, pre: Code, input: TaskBox, table: WideTable }
 const INLINE: MarkdownComponents = { ...BASE, p: ({ children }: { children?: ReactNode }) => <Fragment>{children}</Fragment> }
 
 export const Md = memo(function Md({ text, compact, inline, components, extensions, className }: { text: string; compact?: boolean; inline?: boolean; components?: MarkdownComponents; extensions?: MarkdownExtension[]; className?: string }) {
   const body = <Rendered text={bullets(text)} extensions={extensions} components={{ ...inline ? INLINE : BASE, ...components }} />
   if (inline) return <span className="msg-t said inline">{body}</span>
-  return <div className={cn('msg-t', compact && 'compact', className)}>{body}</div>
+  return <div dir="auto" className={cn('msg-t', compact && 'compact', className)}>{body}</div>
 })

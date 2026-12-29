@@ -1,4 +1,5 @@
 import * as z from 'zod/mini'
+import { ChatFile } from '@openhut/common/threads/thread.ts'
 
 const drafts = new Map<string, string>()
 const DRAFT = 'openhut.draft.'
@@ -18,6 +19,14 @@ export const draftOf = (threadId: string): string => read(threadId)
 export const startDraft = ({ threadId, text }: { threadId: string; text: string }) => { if (!read(threadId)) write({ key: threadId, text }) }
 
 export const keepDraft = ({ threadId, text }: { threadId: string; text: string }) => write({ key: threadId, text })
+
+export function filesOf(threadId: string): ChatFile[] {
+  try { return z.parse(z.array(ChatFile), JSON.parse(read(`${threadId}:files`))) } catch { return [] }
+}
+
+export function keepFiles({ threadId, files }: { threadId: string; files: ChatFile[] }) {
+  write({ key: `${threadId}:files`, text: files.length ? JSON.stringify(files) : '' })
+}
 
 const Picked = z.object({ kind: z.literal('message'), id: z.string(), name: z.string(), text: z.string(), agentId: z.optional(z.string()) })
 export type Picked = z.infer<typeof Picked>

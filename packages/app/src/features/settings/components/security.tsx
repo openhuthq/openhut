@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { SecurityCheckIcon, SquareLock02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { ConfirmButton } from '@/components/confirm-button'
 import { CopyButton } from '@/components/copy-button'
@@ -23,8 +24,13 @@ const ACTION_LABEL: Record<Action, string> = { enable: 'Continue', disable: 'Tur
 
 const OFF_NOTE = 'Ask for a code from your phone each time you sign in on a new browser'
 
+async function readAccount() {
+  const session = await authCall<AuthSession>('/get-session')
+  return { session, accounts: session ? await authCall<{ providerId: string }[]>('/list-accounts') : [] }
+}
+
 export function SecuritySettings() {
-  const session = useQuery({ queryKey: AUTH_SESSION_KEY, queryFn: async () => ({ session: await authCall<AuthSession>('/get-session'), accounts: await authCall<{ providerId: string }[]>('/list-accounts').catch(() => []) }) })
+  const session = useQuery({ queryKey: AUTH_SESSION_KEY, queryFn: readAccount })
   const client = useQueryClient()
   const [setup, setSetup] = useState<Enabled>()
   const codesButton = useRef<HTMLButtonElement>(null)
@@ -32,6 +38,7 @@ export function SecuritySettings() {
   const [asking, setAsking] = useState<Action>()
   const [codes, setCodes] = useState<string[]>()
   const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
   const nextStep = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (setup || codes) return afterPageChange(() => nextStep.current?.focus())
@@ -44,41 +51,48 @@ export function SecuritySettings() {
   const failed = (err: Error) => setError(err.message)
   const run = (action: Action, password?: string) => {
     setError(undefined)
-    setAsking(undefined)
-    if (action === 'enable') return authCall<Enabled>('/two-factor/enable', { password }).then(setSetup, failed)
-    if (action === 'codes') return authCall<{ backupCodes: string[] }>('/two-factor/generate-backup-codes', { password }).then(({ backupCodes }) => setCodes(backupCodes), failed)
-    return authCall('/two-factor/disable', { password }).then(refresh, failed)
+    setBusy(true)
+    return send(action, password).then(() => setAsking(undefined), failed).finally(() => setBusy(false))
   }
-  const start = (action: Action) => hasPassword ? setAsking(action) : void run(action)
+  const send = (action: Action, password?: string): Promise<unknown> => {
+    if (action === 'enable') return authCall<Enabled>('/two-factor/enable', { password }).then(setSetup)
+    if (action === 'codes') return authCall<{ backupCodes: string[] }>('/two-factor/generate-backup-codes', { password }).then(({ backupCodes }) => setCodes(backupCodes))
+    return authCall('/two-factor/disable', { password }).then(refresh)
+  }
+  const start = (action: Action) => {
+    setError(undefined)
+    if (hasPassword) setAsking(action)
+    else void run(action)
+  }
   return <Section title="Two-factor authentication">
-    <ErrorNote message={error} />
+    {!asking && <ErrorNote message={error} />}
     {(codes || setup) && <div tabIndex={-1} ref={nextStep} role="group" aria-label={codes ? 'Save your backup codes' : 'Set up authenticator app'}>
       {codes && <BackupCodes codes={codes} onDone={() => { setCodes(undefined); void refresh(); afterPageChange(() => toggleButton.current?.focus()) }} />}
       {!codes && !asking && setup && <ScanStep enabled={setup} onCancel={() => { setSetup(undefined); afterPageChange(() => toggleButton.current?.focus()) }} onVerified={() => { setCodes(setup.backupCodes); setSetup(undefined) }} />}
     </div>}
-    {!codes && asking && <PasswordStep action={ACTION_LABEL[asking]} onCancel={() => { setAsking(undefined); afterPageChange(() => (asking === 'codes' ? codesButton : toggleButton).current?.focus()) }} onPassword={(password) => void run(asking, password)} />}
+    {!codes && asking && <PasswordStep action={ACTION_LABEL[asking]} busy={busy} error={error} onCancel={() => { setAsking(undefined); setError(undefined); afterPageChange(() => (asking === 'codes' ? codesButton : toggleButton).current?.focus()) }} onPassword={(password) => void run(asking, password)} />}
     {!codes && !asking && !setup && <Rows>
       <Row wide={user.twoFactorEnabled} icon={<I icon={user.twoFactorEnabled ? SecurityCheckIcon : SquareLock02Icon} size={20} className={user.twoFactorEnabled ? 'text-hue-green' : 'text-hue-slate'} />}
         title={user.twoFactorEnabled ? 'Authenticator app · On' : 'Authenticator app'}
         note={user.twoFactorEnabled ? 'Signing in asks for a code from your phone, or a backup code' : OFF_NOTE}>
         {user.twoFactorEnabled
           ? <>
-            <Button size="sm" variant="ghost" className="phone:min-w-[9.5rem]!" ref={codesButton} onClick={() => start('codes')}>New backup codes</Button>
+            <Button size="sm" variant="ghost" className="phone:min-w-[9.5rem]!" ref={codesButton} disabled={busy} onClick={() => start('codes')}>New backup codes</Button>
             {hasPassword
-              ? <Button size="sm" variant="destructive-ghost" ref={toggleButton} onClick={() => start('disable')}>Turn off</Button>
+              ? <Button size="sm" variant="destructive-ghost" ref={toggleButton} disabled={busy} onClick={() => start('disable')}>Turn off</Button>
               : <ConfirmButton size="sm" variant="destructive-ghost" question="Turn off two-factor?" detail="Signing in will only need your email again. Your backup codes stop working." action="Turn off"
                 onConfirm={() => run('disable')}>Turn off</ConfirmButton>}
           </>
-          : <Button size="sm" variant="ghost" ref={toggleButton} onClick={() => start('enable')}>Turn on</Button>}
+          : <Button size="sm" variant="ghost" ref={toggleButton} disabled={busy} onClick={() => start('enable')}>{busy ? 'Starting…' : 'Turn on'}</Button>}
       </Row>
     </Rows>}
   </Section>
 }
 
-function PasswordStep({ action, onPassword, onCancel }: { action: string; onPassword: (password: string) => void; onCancel: () => void }) {
+function PasswordStep({ action, busy, error, onPassword, onCancel }: { action: string; busy: boolean; error?: string; onPassword: (password: string) => void; onCancel: () => void }) {
   return <form className="flex max-w-[360px] flex-col gap-3 px-2.5 phone:px-4" onSubmit={(event) => { event.preventDefault(); onPassword(formValues(event)('password')) }}>
-    <label className="flex flex-col gap-1.5 text-caption font-medium">Your password<Input name="password" type="password" required autoFocus autoComplete="current-password" /></label>
-    <div className="flex gap-2"><Button type="submit" size="sm">{action}</Button><Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button></div>
+    <label className="flex flex-col gap-1.5 text-caption font-medium">Your password<Input name="password" type="password" required autoFocus autoComplete="current-password" aria-invalid={error ? true : undefined} />{error && <FieldError>{error}</FieldError>}</label>
+    <div className="flex gap-2"><Button type="submit" size="sm" disabled={busy}>{busy ? 'Checking…' : action}</Button><Button variant="ghost" size="sm" disabled={busy} onClick={onCancel}>Cancel</Button></div>
   </form>
 }
 
@@ -103,9 +117,10 @@ function ScanStep({ enabled, onVerified, onCancel }: { enabled: Enabled; onVerif
       <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
         event.preventDefault()
         setBusy(true)
+        setError(undefined)
         authCall('/two-factor/verify-totp', { code: formValues(event)('code').replace(/\s/g, '') }).then(onVerified, (err: Error) => { setError(err.message); setBusy(false) })
       }}>
-        <Input name="code" aria-label="Code" required inputMode="numeric" autoComplete="one-time-code" maxLength={7} placeholder="000 000" className="h-9 w-[140px] text-center font-mono text-base tracking-[.2em]" />
+        <Input name="code" aria-label="Code" aria-invalid={error ? true : undefined} required inputMode="numeric" autoComplete="one-time-code" maxLength={7} placeholder="000 000" className="h-9 w-[140px] text-center font-mono text-base tracking-[.2em]" />
         <Button type="submit" size="sm" disabled={busy}>{busy ? 'Checking…' : 'Turn on'}</Button>
         <Button variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
       </form>

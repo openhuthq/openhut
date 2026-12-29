@@ -10,19 +10,19 @@ export function dayOf({ at, now }: { at: Date; now: Date }): string {
   if (days === 1) return 'Tomorrow'
   if (days === -1) return 'Yesterday'
   if (days > 1 && days < 7) return at.toLocaleDateString('en-US', { weekday: 'long' })
-  return at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return dateOf(at, now)
 }
 
 export function nextOf({ at, now }: { at: Date; now: Date }): string {
   return `${dayOf({ at, now })} at ${timeOf(at)}`
 }
 
-export function dateOf(at: Date): string {
-  return at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+export function dateOf(at: Date, now = new Date()): string {
+  return at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...at.getFullYear() !== now.getFullYear() && { year: 'numeric' } })
 }
 
 export function onceOf(at: Date): string {
-  return `${at.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })} at ${timeOf(at)}`
+  return `${at.toLocaleDateString('en-US', { weekday: 'long' })}, ${dateOf(at)} at ${timeOf(at)}`
 }
 
 function startOf(date: Date): number {

@@ -26,6 +26,7 @@ export function WebhookRows({ webhooks, onOpen }: { webhooks: Webhook[]; onOpen:
 
 function whenNext({ routine, now }: { routine: Routine; now: Date }) {
   if (routine.stopped) return 'Stopped'
-  if (routine.last?.status === 'open' || !routine.nextRunAt) return 'Running now'
+  if (routine.last?.status === 'open') return 'Running now'
+  if (!routine.nextRunAt) return 'Done'
   return nextOf({ at: new Date(routine.nextRunAt), now })
 }

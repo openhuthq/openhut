@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Ask } from '@openhut/common/asks/ask.ts'
-import { cardOf, hinted, keepOrder, onReturn, openAfter, refuses, replyOf, saidOf, shortReply, tooLate } from '../../../src/features/inbox/model.ts'
+import { cardOf, hinted, keepOrder, lacksDraft, onReturn, openAfter, placesDraft, refuses, replyOf, saidOf, shortReply, tooLate } from '../../../src/features/inbox/model.ts'
 
 const ask = (id: string) => ({ id }) as Ask
 
@@ -12,6 +12,11 @@ test('a reply carries the draft with its edits, and the Undo message leaves it o
   assert.equal(saidOf({ verb: 'approvals', said: shortReply({ reply: 'Send this to Nora: {draft}', label: 'Send' }) }), 'You: Send this to Nora')
   assert.equal(shortReply({ reply: '{draft}', label: 'Use this' }), 'Use this')
   assert.equal(saidOf({ verb: 'declines' }), 'Declined')
+  assert.equal(lacksDraft({ reply: 'Send this: {draft}', draft: ' \n' }), true)
+  assert.equal(lacksDraft({ reply: 'Send this: {draft}', draft: 'Hi' }), false)
+  assert.equal(lacksDraft({ reply: 'Not now', draft: '' }), false)
+  assert.equal(placesDraft({ actions: [{ label: 'Send it', reply: 'Send this: {draft}' }, { label: 'Skip', reply: 'Skip it' }] }), true)
+  assert.equal(placesDraft({ actions: [{ label: 'Looks good', reply: 'Looks good.' }] }), false)
 })
 
 test('cards keep their place, new ones join at the end or on top after a visit elsewhere, and the next one opens', () => {

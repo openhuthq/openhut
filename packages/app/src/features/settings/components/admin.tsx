@@ -136,18 +136,25 @@ function GoogleSignInSheet({ settings }: { settings: InstallSettings }) {
   const update = useUpdateInstallSettings()
   const close = () => open()
   const on = settings.google.signIn
+  const [changing, setChanging] = useState(false)
+  const pasting = changing || !settings.google.set
   return <SetupSheet modal brand="google_sign_in" title="Google" blurb="Your own OAuth client lets people connect Google apps and sign in with Google." safe="Only people on the team can sign in with Google." onClose={close}
     error={formError(update.error, ['googleClientId', 'googleClientSecret'])}
     onSubmit={(event) => {
       const field = formValues(event)
-      const client = settings.google.set ? {} : { googleClientId: field('clientId').trim(), googleClientSecret: field('clientSecret').trim() }
-      update.mutate({ ...client, googleSignIn: true }, { onSuccess: close })
+      const client = !pasting ? {} : { googleClientId: field('clientId').trim(), googleClientSecret: field('clientSecret').trim() }
+      update.mutate({ ...client, ...!changing && { googleSignIn: true } }, { onSuccess: close })
     }}
-    foot={update.isPending ? <Busy label="Saving…" /> : on
+    foot={update.isPending ? <Busy label="Saving…" /> : changing
+      ? <><Button variant="secondary" onClick={() => { update.reset(); setChanging(false) }}>Cancel</Button><Button type="submit">Save</Button></>
+      : on
       ? <><Button variant="secondary" onClick={() => update.mutate({ googleSignIn: false }, { onSuccess: close })}>Turn off</Button><Button data-cancel variant="secondary" onClick={close}>Done</Button></>
       : <><Button data-cancel variant="secondary" onClick={close}>Cancel</Button><Button type="submit">Turn on</Button></>}>
-    {settings.google.set
-      ? <p className="m-0 text-caption text-body">Client {settings.google.clientId}. Redirect URI: <code className="font-mono text-xs break-all text-ink">{settings.google.signInRedirectUri}</code></p>
+    {!pasting
+      ? <div className="flex flex-col items-start gap-3">
+        <p className="m-0 text-caption text-body wrap-anywhere">Client {settings.google.clientId}. Redirect URI: <code className="font-mono text-xs break-all text-ink">{settings.google.signInRedirectUri}</code></p>
+        {settings.google.clientId && <Button variant="secondary" size="sm" onClick={() => { update.reset(); setChanging(true) }}>Change client</Button>}
+      </div>
       : <GoogleClientGuide redirectUris={[settings.google.signInRedirectUri, settings.google.connectionsRedirectUri]} error={update.error} />}
   </SetupSheet>
 }
@@ -159,23 +166,31 @@ function SmtpSheet({ settings }: { settings: InstallSettings }) {
   const smtp = settings.smtp
   const test = useTestEmail()
   const phone = useMedia(PHONE)
-  const testButton = smtp.set && <Button variant="ghost" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? 'Sending…' : 'Send test email'}</Button>
+  const [port, setPort] = useState<string>()
+  const [edited, setEdited] = useState(false)
+  const testButton = smtp.set && !edited && <Button variant="ghost" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? 'Sending…' : 'Send test email'}</Button>
   return <SetupSheet modal brand="smtp" title="Email" blurb="Sends sign-in links, invites and password resets. Any SMTP service works." safe="The password stays on this server." onClose={close}
     error={formError(error, ['smtpHost', 'smtpPort', 'smtpUser', 'smtpPassword', 'smtpFrom'])}
     onSubmit={(event) => {
       const field = formValues(event)
-      update.mutate({ smtpHost: field('smtpHost').trim(), smtpPort: Number(field('smtpPort') || 587), smtpUser: field('smtpUser').trim(), smtpPassword: field('smtpPassword'), smtpFrom: field('smtpFrom').trim() }, { onSuccess: close })
+      const smtpPort = Number(field('smtpPort').trim() || 587)
+      const wrong = Number.isInteger(smtpPort) && smtpPort > 0 && smtpPort < 65536 ? undefined : 'Enter a number, like 587.'
+      setPort(wrong)
+      if (wrong) return
+      update.mutate({ smtpHost: field('smtpHost').trim(), smtpPort, smtpUser: field('smtpUser').trim(), smtpPassword: field('smtpPassword'), smtpFrom: field('smtpFrom').trim() }, { onSuccess: close })
     }}
     foot={<>{!phone && testButton}<Button data-cancel variant="secondary" className="phone:in-data-keyboard:hidden" onClick={close}>Cancel</Button>{update.isPending ? <Busy label="Saving…" /> : <Button type="submit">Save</Button>}</>}>
+    <div className="contents" onInput={() => setEdited(true)}>
     <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2.5">
       <Field label="Host" error={fieldError(error, 'smtpHost')}><Input mono name="smtpHost" required defaultValue={smtp.host ?? ''} placeholder="e.g. smtp.example.com" autoComplete="off" /></Field>
-      <Field label="Port" error={fieldError(error, 'smtpPort')}><Input mono name="smtpPort" defaultValue={String(smtp.port ?? 587)} inputMode="numeric" autoComplete="off" /></Field>
+      <Field label="Port" error={port ?? fieldError(error, 'smtpPort')}><Input mono name="smtpPort" defaultValue={String(smtp.port ?? 587)} inputMode="numeric" autoComplete="off" /></Field>
     </div>
-    <Field label="Username"><Input mono name="smtpUser" defaultValue={smtp.user ?? ''} placeholder="e.g. apikey" autoComplete="off" /></Field>
-    <Field label="Password"><Input mono name="smtpPassword" type="password" placeholder={smtp.set ? 'Unchanged' : '••••••••'} autoComplete="off" /></Field>
+    <Field label="Username" error={fieldError(error, 'smtpUser')}><Input mono name="smtpUser" defaultValue={smtp.user ?? ''} placeholder="e.g. apikey" autoComplete="off" /></Field>
+    <Field label="Password" error={fieldError(error, 'smtpPassword')}><Input mono name="smtpPassword" type="password" placeholder={smtp.set ? 'Unchanged' : '••••••••'} autoComplete="off" /></Field>
     <Field label="From address" error={fieldError(error, 'smtpFrom')}><Input name="smtpFrom" type="email" required defaultValue={smtp.from ?? ''} placeholder="openhut@example.com" autoComplete="off" /></Field>
+    </div>
     {phone && testButton}
-    <Feedback error={test.error} message="Couldn’t send the test email. Check your email settings and try again." />
+    <Feedback error={test.error} message={test.error?.message} />
     {test.data && <Feedback message={`Test email sent. Check ${test.data.to}, including spam.`} />}
   </SetupSheet>
 }

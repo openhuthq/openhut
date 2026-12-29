@@ -43,6 +43,7 @@ export function PeopleSettings() {
         {people.data.map((person) => <div key={person.id}><PersonRow person={person} you={person.id === me} admin={admin} /></div>)}
       </Rows>
     </Section>
+    {admin && !invites.data && <LoadError of={invites} line="Couldn’t load pending invites." />}
     {!!invites.data?.length && <Section title={invites.data.length === 1 ? '1 pending invite' : `${invites.data.length} pending invites`}>
       <Rows>{invites.data.map((invite) => <div key={invite.id}><InviteRow invite={invite} /></div>)}</Rows>
     </Section>}
@@ -65,7 +66,7 @@ function InviteRow({ invite }: { invite: Invite }) {
       <ConfirmDialog open={asking} onOpenChange={setAsking} question="Revoke this invite link?" detail="Anyone who has it can’t join with it anymore." action="Revoke"
         onConfirm={() => revoke.mutate({ id: invite.id })} />
     </Row>
-    <Feedback className="px-2.5 pb-2 phone:px-4" error={revoke.error} message="This link may still work. Check pending invites and try Revoke again." />
+    <Feedback className="px-2.5 pb-2 phone:px-4" error={revoke.error} message={revoke.error?.message} />
   </>
 }
 
@@ -94,10 +95,10 @@ function PersonRow({ person, you, admin }: { person: Person; you: boolean; admin
       <ConfirmDialog open={asking} onOpenChange={setAsking} question={`Remove ${person.name}?`} detail={`${person.name} is signed out and can’t sign in again. Their bots stay.`} action="Remove"
         onConfirm={() => remove.mutate({ id: person.id })} />
     </Row>
-    <Feedback className="px-2.5 pb-2 phone:px-4" error={setRole.error} message="Couldn’t change this person’s role. Check their role and try again." />
+    <Feedback className="px-2.5 pb-2 phone:px-4" error={setRole.error} message={setRole.error?.message} />
     {resetTwoFactor.isSuccess && !person.twoFactor && <Feedback className="px-2.5 pb-2 phone:px-4" message="Two-factor is off. They can turn it back on in Settings › Security." />}
-    <Feedback className="px-2.5 pb-2 phone:px-4" error={resetTwoFactor.error} message="Couldn’t confirm two-factor is off. Check their security settings and try again." />
-    <Feedback className="px-2.5 pb-2 phone:px-4" error={remove.error} message="This person may still have access. Refresh the list before trying again." />
+    <Feedback className="px-2.5 pb-2 phone:px-4" error={resetTwoFactor.error} message={resetTwoFactor.error?.message} />
+    <Feedback className="px-2.5 pb-2 phone:px-4" error={remove.error} message={remove.error?.message} />
   </>
 }
 
@@ -125,20 +126,26 @@ export function InviteButton() {
   </>
   const linkField = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    if (phone && link) return afterPageChange(() => linkField.current?.focus())
+    if (!link) return
+    if (phone) return afterPageChange(() => linkField.current?.focus())
+    linkField.current?.focus()
   }, [phone, link])
   const field = <Input ref={linkField} aria-label="Invite link" readOnly value={link} onFocus={(event) => event.currentTarget.select()} />
-  const close = () => { attempt.current++; setCopied(undefined); setLink(''); setRole('member'); invite.reset(); open() }
-  const make = () => invite.mutate({ role }, {
-    onSuccess: ({ link: made }) => {
-      if (!made) return
-      setLink(made)
-      if (!phone) void copy(made)
-    },
+  const sending = useRef(false)
+  const create = (body: { role: MemberRole; email?: string }, onSuccess: (made: { link?: string }) => void) => {
+    if (sending.current) return
+    sending.current = true
+    invite.mutate(body, { onSuccess, onSettled: () => { sending.current = false } })
+  }
+  const close = () => { attempt.current++; sending.current = false; setCopied(undefined); setLink(''); setRole('member'); invite.reset(); open() }
+  const make = () => create({ role }, ({ link: made }) => {
+    if (!made) return
+    setLink(made)
+    if (!phone) void copy(made)
   })
   const send = (event: FormEvent<HTMLFormElement>) => {
     const to = formValues(event)('email')
-    invite.mutate({ role, email: to }, { onSuccess: close })
+    create({ role, email: to }, close)
   }
   const byEmail = email && <form className="flex flex-col gap-2" onSubmit={send}>
     <Input name="email" type="email" required autoComplete="off" placeholder="sam@company.com" aria-label="Their email" className={phone ? 'h-11 text-base' : undefined} />

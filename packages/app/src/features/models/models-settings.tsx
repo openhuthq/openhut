@@ -157,14 +157,15 @@ function ProviderStep({ id }: { id: ProviderId }) {
     })
   }, [provider])
   const [connected, setConnected] = useState<ProviderId>()
+  const [replacing, setReplacing] = useState(false)
   const clearNotice = useCallback(() => setConnected(undefined), [])
   useEffect(() => {
     if (connected === id && provider?.connected && setup?.complete(id)) open()
   }, [id, connected, provider, setup])
-  if (!provider || provider.connected) {
+  if (!provider || (provider.connected && !replacing)) {
     const title = provider?.name ?? providerInfo(id).short
     const body = provider
-      ? <Manage provider={provider} notice={connected === id ? foundNotice({ provider }) : ''} clearNotice={clearNotice} />
+      ? <Manage provider={provider} notice={connected === id ? foundNotice({ provider }) : ''} clearNotice={clearNotice} onReplace={() => setReplacing(true)} />
       : providers.isPending ? <SettingsSkeleton count={2} /> : providers.error ? <LoadError of={providers} /> : <ErrorNote message="This model provider is unavailable." />
     // A provider opened from a bot picker can already be connected by the time it loads.
     if (!phone && !inWindow) return <DialogCard title={title} onClose={() => leave(id)} className="max-h-[calc(100vh-48px)] w-[640px] overflow-hidden pb-0">
@@ -173,14 +174,14 @@ function ProviderStep({ id }: { id: ProviderId }) {
     return <><StepTitle id={id}>{title}</StepTitle>{body}</>
   }
   if (id === 'claude') return <Redirect to="/settings/models" />
-  const connect = connectStep({ id, provider, onDone: () => setConnected(id) })
+  const connect = connectStep({ id, provider, onDone: () => { setReplacing(false); setConnected(id) }, onBack: replacing ? () => setReplacing(false) : undefined })
   return inWindow ? <div className="contents phone:flex phone:min-h-0 phone:flex-1 phone:flex-col">{connect}</div> : connect
 }
 
-function connectStep({ id, provider, onDone }: { id: ProviderId; provider: Provider; onDone: () => void }) {
+function connectStep({ id, provider, onDone, onBack }: { id: ProviderId; provider: Provider; onDone: () => void; onBack?: () => void }) {
   if (id === 'codex') return <CodexSignInStep onSignedIn={onDone} />
   if (id === 'antigravity') return <AntigravitySignInStep onSignedIn={onDone} />
-  return <ConnectKey provider={provider} onConnected={onDone} />
+  return <ConnectKey provider={provider} onConnected={onDone} onBack={onBack} />
 }
 
 function leave(id: ProviderId) {
@@ -210,8 +211,9 @@ function StepTitle({ id, children }: { id: ProviderId; children: string }) {
     leading={<DesktopNav back label={`Back to ${backOf(id)}`} onClick={back} />} />
 }
 
-function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected: () => void }) {
-  const back = useStepBack(provider.id)
+function ConnectKey({ provider, onConnected, onBack }: { provider: Provider; onConnected: () => void; onBack?: () => void }) {
+  const leaveStep = useStepBack(provider.id)
+  const back = onBack ?? leaveStep
   const info = providerInfo(provider.id)
   const connect = useConnectProvider()
   const [problem, setProblem] = useState<string>()
@@ -219,7 +221,7 @@ function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected
   const baseError = fieldError(connect.error, 'baseUrl')
   const keyError = baseError === undefined ? connect.error?.message : undefined
   useEffect(() => { if (!matchMedia(PHONE).matches) keyField.current?.focus() }, [])
-  return <SetupSheet brand={provider.id} title={`Connect ${info.short}`} blurb={info.keysAt ? `Paste an API key from ${info.keysAt}. OpenHut finds the models you can use.` : 'Any API that speaks OpenAI’s chat completions, like xAI, Groq, Mistral or your own server. OpenHut finds the models.'} safe="Takes a few seconds." onClose={back}
+  return <SetupSheet brand={provider.id} title={onBack ? `Replace the ${info.short} key` : `Connect ${info.short}`} blurb={info.keysAt ? `Paste an API key from ${info.keysAt}. OpenHut finds the models you can use.` : 'Any API that speaks OpenAI’s chat completions, like xAI, Groq, Mistral or your own server. OpenHut finds the models.'} safe="Takes a few seconds." onClose={back}
     onSubmit={(event) => {
       const field = formValues(event)
       const apiKey = field('key').trim()
@@ -232,7 +234,7 @@ function ConnectKey({ provider, onConnected }: { provider: Provider; onConnected
       {connect.isPending ? <Busy label="Connecting…" /> : <Button type="submit">Connect</Button>}
     </>}>
     {provider.id === 'compatible' && <Field label="Base URL" strong hint="The address before /chat/completions." error={baseError}>
-      {(control) => <Input {...control} mono type="url" name="baseUrl" required defaultValue={provider.baseUrl ?? ''} maxLength={300} autoComplete="off" spellCheck={false} placeholder="e.g. https://api.x.ai/v1" />}
+      {(control) => <Input {...control} mono type="url" name="baseUrl" required defaultValue={provider.baseUrl ?? ''} maxLength={300} autoComplete="off" spellCheck={false} placeholder="e.g. https://api.x.ai/v1" onInput={() => connect.reset()} />}
     </Field>}
     <Field label="API key" strong hint="Stays on this server. Bots never see it." error={problem ?? keyError}>
       {(control) => <Input {...control} ref={keyField} mono type="password" name="key" maxLength={MAX_KEY} autoComplete="off" spellCheck={false} placeholder={info.keyHint ?? undefined} onInput={() => { setProblem(undefined); connect.reset() }} />}
@@ -315,7 +317,7 @@ function AntigravitySignInStep({ onSignedIn }: { onSignedIn: () => void }) {
   </SetupSheet>
 }
 
-function Manage({ provider, notice, clearNotice }: { provider: Provider; notice: string; clearNotice: () => void }) {
+function Manage({ provider, notice, clearNotice, onReplace }: { provider: Provider; notice: string; clearNotice: () => void; onReplace: () => void }) {
   const info = providerInfo(provider.id)
   const admin = useAdmin().data
   const bots = useBots().data ?? []
@@ -371,6 +373,7 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
     </>
     : <>
       {!fixed && <Button size="sm" variant="ghost" disabled={refresh.isPending} onClick={() => { clearNotice(); refresh.mutate(provider.id) }}>{refresh.isPending ? 'Refreshing…' : 'Refresh models'}</Button>}
+      {!subscription && <Button size="sm" variant="ghost" onClick={onReplace}>Replace key</Button>}
       {!keepsSignedIn && <Button size="sm" ref={confirmFocus} variant="destructive-ghost" onClick={() => setConfirming(true)}>{off}</Button>}
     </>
   return <div className={cn('no-scrollbar fade-b flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-2.5 pt-[18px] pb-10 phone:gap-3 phone:px-4 phone:pt-0 phone:pb-6', inWindow && !phone && 'px-10 max-[840px]:px-5')}>
@@ -385,8 +388,8 @@ function Manage({ provider, notice, clearNotice }: { provider: Provider; notice:
       </div>}
       <div className="flex flex-wrap gap-2 empty:hidden">{actions}</div>
     </div>)}
-    <Feedback error={disconnect.error} message="Couldn’t confirm the disconnection. Check the provider and try again." />
-    <Feedback error={refresh.error} message="Couldn’t get the latest models. Try Refresh models again." />
+    <Feedback error={disconnect.error} message={disconnect.error?.message} />
+    <Feedback error={refresh.error} message={refresh.error?.message} />
     {notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-caption text-body phone:px-4"><I icon={Tick02Icon} size={16} className="text-pass" />{notice}</p>}
     {refresh.isSuccess && !notice && <p role="status" className="m-0 flex items-center gap-2 px-2.5 text-caption text-body phone:px-4"><I icon={Tick02Icon} size={16} className="text-pass" />Up to date. {plural({ count: provider.models.length, one: 'model', many: 'models' })}.</p>}
     <div ref={modelList} className="flex flex-col gap-1">
@@ -486,6 +489,7 @@ function SeatSignIn({ start: prepared, onClose = () => open(), onDone = () => op
       {!opened && !start.error && (signIn?.url
         ? <Button size="block" href={signIn.url} target="_blank" rel="noreferrer" onClick={() => { complete.reset(); setOpened(true) }}>Sign in with Claude</Button>
         : <span className="text-caption text-mute">{download ? `Getting Claude Code ready · ${download.total ? Math.floor((download.done / download.total) * 100) : 0}%` : 'Getting ready…'}</span>)}
+      {start.error && <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={() => mutate()}>Try again</Button></div>}
       {opened && <>
         <Input ref={code} mono name="code" required minLength={10} autoComplete="off" spellCheck={false} aria-label="Code from claude.ai" placeholder="Paste the code from claude.ai" autoFocus={!phone} onInput={() => setPicked(false)} />
         {picked && <p className="m-0 -mt-1 text-xs text-mute">Pasted from clipboard</p>}

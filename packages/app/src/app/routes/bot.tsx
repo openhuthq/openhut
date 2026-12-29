@@ -99,7 +99,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
       opener.current = active instanceof HTMLElement && row.contains(active) ? active : null
     } else if (artifactPane.closing) {
       const target = opener.current?.isConnected ? opener.current : row.querySelector('textarea')
-      target?.focus({ preventScroll: true })
+      if (document.activeElement?.tagName !== 'TEXTAREA') target?.focus({ preventScroll: true })
       opener.current = null
     }
   }, [phone, row, viewing, artifactPane.closing])
@@ -126,11 +126,12 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const [table, keepTable] = useState<OpenTable>()
   useEffect(() => { if (!artifactPane.mounted || !shownArtifact?.startsWith(TABLE_PREFIX)) keepTable(undefined) }, [artifactPane.mounted, shownArtifact])
   const parts = useMemo(() => ({ ...taskParts, keepTable }), [])
-  if (away) return <Redirect to={away} />
+  if (away) return <Redirect to={away + location.search} />
   if (!bot.data) return <div className="flex min-w-0 flex-1 phone:flex-col">
     {phone && <PhoneHeader back label="Bot" title="Bot" onClose={back} />}
     <section className="grid flex-1 place-items-center bg-canvas">{bot.isPending && <SceneLoading />}{!gone && <LoadError of={fetched} />}</section>
   </div>
+  if (dialog === 'customize' && settled(fetched) && !bot.data.canEdit) return <Redirect to={botPath({ botId })} />
   const dialogs = dialog || !linked ? <Dialogs bot={bot.data} dialog={dialog} detail={detail} /> : <Dialogs bot={bot.data} dialog={linked} detail={linkedDetail} onClose={() => open()} />
   const pick = (id: string) => navigate(artifactPath({ botId, threadId: threadId ?? botId, artifactId: id }), !!artifactId)
   const computerOpen = artifactId === COMPUTER_PANE
@@ -181,7 +182,7 @@ function Dialogs({ bot, dialog, detail, onClose }: { bot: Bot; dialog: BotDialog
   const threadId = LAST_THREAD.get(bot.id) ?? bot.id
   const artifactId = LAST_ARTIFACT.get(bot.id)
   const parent = artifactId ? artifactPath({ botId: bot.id, threadId, artifactId }) : threadRoute({ botId: bot.id, threadId })
-  const close = onClose ?? (() => fromOtherPage() || hasParentEntry(history.state?.from, parent) ? history.back() : navigate(parent))
+  const close = onClose ?? (() => fromOtherPage() || hasParentEntry(history.state?.from, parent) ? history.back() : navigate(parent, true))
   switch (dialog) {
     case 'setup': return detail === 'memory' ? <Redirect to="/settings/memory" /> : <SetupDialog bot={bot} tab={detail} onClose={close}><SetupChild bot={bot} /></SetupDialog>
     case 'new': return <NewBotDialog onClose={close} modelSteps={NewBotSteps} />
@@ -196,7 +197,7 @@ function Dialogs({ bot, dialog, detail, onClose }: { bot: Bot; dialog: BotDialog
     case 'slack':
     case 'telegram':
     case 'discord': return <ChannelDialog bot={bot} kind={dialog} onClose={close} />
-    case 'connections': return detail ? <ToolPermissionsDialog bot={bot} connectionId={detail} onClose={close} /> : null
+    case 'connections': return detail ? <ToolPermissionsDialog bot={bot} connectionId={detail} onClose={close} /> : <Redirect to={botPath({ botId: bot.id, dialog: 'setup', detail: 'connections' })} />
     case 'activity':
     case 'keys': return <SetupDialog bot={bot} tab={dialog} onClose={close}><SetupChild bot={bot} /></SetupDialog>
     case 'webhooks': return <WebhooksDialog bot={bot} selected={detail} onClose={close} />

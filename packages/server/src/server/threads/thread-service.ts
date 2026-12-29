@@ -1617,7 +1617,7 @@ function together({ asked, shared, inThread = false, names, lead, others }: { as
 
 async function afterTurn({ since, ...turn }: { botId: string; threadId: string; taskId?: string; wakeId?: string; since: number }): Promise<UIMessageChunk[]> {
   const parts = await Promise.all(plugins().map((plugin) => plugin.afterTurn?.({ ...turn, since: new Date(since) })))
-  return parts.flatMap((part) => part ? [part as UIMessageChunk] : [])
+  return parts.flatMap((part) => part ?? []) as UIMessageChunk[]
 }
 
 function threadOf({ chat: { id, agent: bot, row }, said, view }: { chat: Chat; said: Said[]; view: View }): Thread {

@@ -46,13 +46,17 @@ export const providerService = {
   },
 
   async update({ actor, id, patch }: { actor: Caller; id: ProviderId; patch: UpdateProvider }): Promise<Provider> {
+    const address = settings.providerBaseUrl(id)
     if (patch.baseUrl !== undefined) {
       if (patch.apiKey === undefined) throw new HttpError(400, 'Paste the API key again with a new base URL.', { param: 'apiKey' })
       if (id !== 'compatible') throw new HttpError(400, `${providerInfo(id).short} has a fixed address.`, { param: 'baseUrl' })
       await settings.setProviderBaseUrl(id, patch.baseUrl)
     }
     if (id === 'compatible' && patch.apiKey !== undefined && !settings.providerBaseUrl(id)) throw new HttpError(400, 'Enter the API base URL first, like https://api.x.ai/v1.', { param: 'baseUrl' })
-    if (patch.apiKey !== undefined) await connect({ actor, id, key: patch.apiKey })
+    if (patch.apiKey !== undefined) await connect({ actor, id, key: patch.apiKey }).catch(async (error: unknown) => {
+      if (patch.baseUrl !== undefined && address) await settings.setProviderBaseUrl(id, address)
+      throw error
+    })
     if (patch.models) await switchModels({ id, changes: patch.models })
     return providerOf(id)
   },

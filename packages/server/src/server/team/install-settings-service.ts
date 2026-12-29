@@ -69,7 +69,7 @@ export const installSettingsService = {
       const host = patch.smtpHost ?? current?.host
       const from = patch.smtpFrom ?? current?.from
       if (!host || !from) throw new HttpError(400, 'Enter the SMTP host and the from address.', { param: host ? 'smtpFrom' : 'smtpHost' })
-      await settings.setSmtp({ host, from, port: patch.smtpPort ?? current?.port ?? 587, user: patch.smtpUser ?? current?.user ?? '', password: patch.smtpPassword || current?.password || '' })
+      await settings.setSmtp({ host, from, port: patch.smtpPort ?? current?.port ?? 587, user: patch.smtpUser ?? current?.user ?? '', password: patch.smtpPassword || (current?.host === host && patch.smtpUser !== '' ? current.password : '') })
     }
     if (patch.googleSignIn !== undefined || patch.passwordSignIn !== undefined || patch.allowedDomains !== undefined) {
       const current = settings.signIn()

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type RefObject } from 'react'
 import { AiMagicIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { DEFAULT_EFFORT, type Effort, type ProviderId } from '@openhut/common/models/provider.ts'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,8 @@ import { Input } from '@/components/ui/input'
 import { Field } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
 import { Row, Rows } from '@/components/rows'
-import { ErrorNote } from '@/components/error-note'
+import { ConfirmDialog } from '@/components/confirm-button'
+import { ErrorNote, LoadError } from '@/components/error-note'
 import { DialogCard } from '@/components/window'
 import { useCreateBot, useBots } from '@/db/bots'
 import { checkName, suggestedBotName } from '@/features/bots/form'
@@ -27,19 +28,26 @@ import { open, useOpen } from '@/lib/router'
 type ModelSteps = ComponentType<{ step: ProviderId | undefined; signing: boolean; prepare: boolean; onSigned: () => void }>
 
 export function NewBotDialog({ onClose, modelSteps }: { onClose: () => void; modelSteps: ModelSteps }) {
-  if (useMedia(PHONE)) return <Dialog size="full" label="New bot" onClose={onClose} className="flex-col">
-    <BotForm modelSteps={modelSteps} onClose={onClose} />
-  </Dialog>
-  return <DialogCard title="New bot" onClose={onClose} className="max-h-[calc(100vh-32px)] w-[480px]">
-    <BotForm modelSteps={modelSteps} onClose={onClose} />
-  </DialogCard>
+  const form = useRef<HTMLFormElement>(null)
+  const [discard, setDiscard] = useState(false)
+  const [name, setName] = useState<string>()
+  const leave = () => name?.trim() || new FormData(form.current ?? undefined).get('job') ? setDiscard(true) : onClose()
+  const content = <>
+    <ConfirmDialog open={discard} onOpenChange={setDiscard} question="Discard this bot?" detail="What you typed won’t be saved." action="Discard" onConfirm={onClose} />
+    <BotForm form={form} name={name} onName={setName} modelSteps={modelSteps} onClose={leave} />
+  </>
+  if (useMedia(PHONE)) return <Dialog size="full" label="New bot" onClose={leave} className="flex-col">{content}</Dialog>
+  return <DialogCard title="New bot" onClose={leave} className="max-h-[calc(100vh-32px)] w-[480px]">{content}</DialogCard>
 }
 
-function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClose: () => void }) {
+type FormProps = { form: RefObject<HTMLFormElement | null>; name?: string; onName: (name: string) => void; modelSteps: ModelSteps; onClose: () => void }
+
+function BotForm({ form, name: editedName, onName, modelSteps: Steps, onClose }: FormProps) {
   const createBot = useCreateBot()
   const touch = useMedia(TOUCH)
   const phone = useMedia(PHONE)
-  const providers = useProviders().data
+  const loaded = useProviders()
+  const providers = loaded.data
   const [picked, setPicked] = useState<string | null>()
   const [effort, setEffort] = useState<Effort>(DEFAULT_EFFORT)
   const [access, setAccess] = useState<Access>({ shared: false, people: [] })
@@ -48,7 +56,6 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
   const opened = useOpen()
   const setup = stepOf(opened)
   const bots = useBots().data
-  const [editedName, setEditedName] = useState<string>()
   const admin = useIsAdmin()
   const model = picked === undefined ? firstModel(providers) : picked
   // Keep the pre-setup choice, including None, across late provider refreshes.
@@ -63,12 +70,12 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
     if (id === 'claude') setSigning(true)
     else open(id)
   }
-  return <form className="flex w-full flex-col items-center gap-4 phone:min-h-0 phone:flex-1 phone:items-stretch phone:gap-0" onSubmit={(event) => {
+  return <form ref={form} className="flex w-full flex-col items-center gap-4 phone:min-h-0 phone:flex-1 phone:items-stretch phone:gap-0" onSubmit={(event) => {
     if (event.target !== event.currentTarget) return
     const field = formValues(event)
     const name = field('name').trim()
     const job = field('job').trim()
-    if (name) createBot.mutate({ name, face: field('face'), ...job && { instructions: `# ${name}\n\n${job}` }, ...model && { model }, effort, ...access })
+    if (name) createBot.mutate({ name, face: field('face'), ...job && { instructions: job }, ...model && { model }, effort, ...access })
   }}>
     <div className="hidden shrink-0 phone:block">
       <PhoneHeader title="New bot" label="New bot" onClose={onClose} action={<Button type="submit" variant="action" disabled={createBot.isPending || !providers}>{createBot.isPending ? 'Creating…' : 'Create'}</Button>} />
@@ -78,7 +85,7 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
       <FacePicker initial={null} compact>{(head) => {
         const suggestion = suggestedBotName(head, bots ?? [])
         return <Input name="name" required maxLength={40} value={editedName ?? suggestion} placeholder={suggestion} aria-label="Name"
-          onChange={(event) => { setEditedName(event.currentTarget.value); checkName(event.currentTarget) }} autoFocus={!touch && !phone} autoComplete="off" spellCheck={false} enterKeyHint="go"
+          onChange={(event) => { onName(event.currentTarget.value); checkName(event.currentTarget) }} autoFocus={!touch && !phone} onFocus={(event) => { if (!editedName) event.currentTarget.select() }} autoComplete="off" spellCheck={false} enterKeyHint="go"
           className="h-auto w-full rounded-none border-0 bg-transparent p-0 text-center text-[22px]/[1.3] font-semibold shadow-none focus-visible:ring-0 text-ink outline-none placeholder:text-mute-2" />
       }}</FacePicker>
       <Field label="What should it do?" strong className="self-stretch">
@@ -95,6 +102,7 @@ function BotForm({ modelSteps: Steps, onClose }: { modelSteps: ModelSteps; onClo
         </Rows>
       </div>
       <Button type="submit" size="block" className="phone:hidden" disabled={createBot.isPending || !providers}>{createBot.isPending ? 'Creating…' : 'Create bot'}</Button>
+      {!providers && <LoadError of={loaded} />}
       <ErrorNote message={createBot.error?.message} />
     </div>
   </form>

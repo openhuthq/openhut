@@ -63,9 +63,10 @@ test('a refused key is a 400 on apiKey and saves nothing', async () => {
   assert.equal(providerService.get({ id: 'compatible' }).connected, false)
 })
 
-test('an address nobody answers at is named as the problem', async () => {
+test('an address nobody answers at, or without a model list, is named as the problem', async () => {
   const saved = settings.providerBaseUrl('compatible')
   await assert.rejects(providerService.update({ actor, id: 'compatible', patch: { baseUrl: 'http://127.0.0.1:1/v1', apiKey: GOOD } }), (err: unknown) => err instanceof Error && /Nothing answered at that address/.test(err.message) && 'param' in err && err.param === 'baseUrl')
+  await assert.rejects(providerService.update({ actor, id: 'compatible', patch: { baseUrl: `${base}/compatible`, apiKey: GOOD } }), (err: unknown) => err instanceof Error && /That address has no model list/.test(err.message) && 'param' in err && err.param === 'baseUrl')
   await settings.setProviderBaseUrl('compatible', saved)
 })
 

@@ -8,11 +8,10 @@ export function outbox<M extends { id: string }>({ storage, prefix, online, post
   let rows = restored()
 
   function restored(): Unsent<M>[] {
-    try {
-      return Object.keys(storage).filter((key) => key.startsWith(prefix)).sort().map((key) => ({ ...JSON.parse(storage.getItem(key)!) as Unsent<M>, state: 'waiting' as const }))
-    } catch {
-      return []
+    const read = (key: string): Unsent<M>[] => {
+      try { return [{ ...JSON.parse(storage.getItem(key)!) as Unsent<M>, state: 'waiting' }] } catch { return [] }
     }
+    try { return Object.keys(storage).filter((key) => key.startsWith(prefix)).sort().flatMap(read) } catch { return [] }
   }
   const save = (row: Unsent<M>) => {
     try { storage.setItem(prefix + row.message.id, JSON.stringify({ ...row, typedAfter: undefined })) } catch { return }

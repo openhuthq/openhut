@@ -9,7 +9,8 @@ import { useIsAdmin } from '@/db/people'
 import { botState } from '@/components/status-badge'
 import { useUpdateBot } from '@/db/bots'
 import { Face } from '@/components/bot-face'
-import { botPath } from '@/config/paths'
+import { botPath, threadRoute } from '@/config/paths'
+import { useLastChat } from '@/features/threads/api/threads'
 import { Feedback } from '@/components/feedback'
 
 export function ChatEmpty({ bot, children }: { bot: Bot; children?: ReactNode }) {
@@ -22,11 +23,13 @@ export function ChatEmpty({ bot, children }: { bot: Bot; children?: ReactNode })
     not_answering: `${bot.name} isn’t answering. It restarts on its own.`,
     asleep: '',
   }[state]
+  const last = useLastChat(bot.id)
   const detail = state === 'not_answering' || state === 'setup_failed' ? bot.healthDetail : ''
   return <Welcome bot={bot}>
     {note && <p className="m-0 flex flex-wrap items-center gap-x-2 text-caption text-mute">{note}{state === 'no_seat' && <ModelStep bot={bot} />}</p>}
     {detail && <Details text={detail} />}
     {state !== 'no_seat' && children}
+    {last && <a href={threadRoute({ botId: bot.id, threadId: last.id })} className="max-w-full truncate text-caption text-mute hover:text-ink">Open the last chat: {last.title}</a>}
   </Welcome>
 }
 
@@ -67,7 +70,7 @@ export function StartFailure({ bot }: { bot: Bot }) {
   }, [failed.data, bot.status, bot.id, client])
   if (!failed.data || bot.status === 'running' || bot.applyError) return null
   return <div className="mx-auto flex max-w-[840px] items-center gap-2 px-4 py-1">
-    <Feedback error message="Couldn’t confirm this bot started. Try again." />
+    <Feedback error message={start.error?.message ?? 'Couldn’t confirm this bot started. Try again.'} />
     <Button size="sm" variant="secondary" disabled={start.isPending} onClick={() => start.mutate({ wanted: 'running' }, { onSuccess: () => client.setQueryData(key, false) })}>Start</Button>
   </div>
 }
