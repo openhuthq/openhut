@@ -3,6 +3,7 @@ import type { Ask } from './ask.ts'
 type Asked = Pick<Ask, 'kind' | 'title' | 'input'>
 
 const GROUPS = ['read', 'create', 'update', 'delete', 'other']
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/
 const HIDDEN = /^(id|botToken|agent|tool|action|before)$|Id$/
 
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -51,7 +52,9 @@ function plainWord(key: string): string {
 
 function display(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
-  if (Array.isArray(value)) return value.map(display).join(', ') || 'None'
+  if (Array.isArray(value)) return value.map(display).join(value.some((item) => item && typeof item === 'object') ? '\n\n' : ', ') || 'None'
+  if (typeof value === 'string' && TIME.test(value)) return new Date(value).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+  if (value && typeof value === 'object' && Object.keys(value).join() === 'text') return display(Object.values(value)[0])
   if (value && typeof value === 'object') return Object.entries(value).map(([key, item]) => `${plainWord(key)} · ${display(item)}`).join('\n')
   return String(value)
 }

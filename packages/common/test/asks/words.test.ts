@@ -22,3 +22,11 @@ test('settings are in words, never in code names or IDs', () => {
 test('an action shows everything it was given, IDs included', () => {
   assert.deepEqual(askFields(ask('call_tool', { connectionId: 'cn_1', arguments: { issueId: 'ENG-1', notify: true, labels: [], body: { due_date: 'Friday' } } })), [['Issue id', 'ENG-1'], ['Notify', 'Yes'], ['Labels', 'None'], ['Body', 'Due date · Friday']])
 })
+
+test('posts and files each stand on their own, and times are in the reader’s time', () => {
+  const at = '2027-01-02T08:00:00.000Z'
+  const local = new Date(at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+  assert.deepEqual(askFields(ask('call_tool', { arguments: { posts: [{ text: 'One.' }, { text: 'Two.' }], files: [{ path: 'a.md', added: 2 }, { path: 'b.md' }], tags: ['x', 'y'], scheduledAt: at, day: '2027-01-02' } })), [
+    ['Posts', 'One.\n\nTwo.'], ['Files', 'Path · a.md\nAdded · 2\n\nPath · b.md'], ['Tags', 'x, y'], ['Scheduled at', local], ['Day', '2027-01-02'],
+  ])
+})
