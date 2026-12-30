@@ -19,7 +19,7 @@ export const Routine = z.object({
   until: z.nullable(Timestamp),
   nextRunAt: z.nullable(Timestamp),
   stopped: z.nullable(z.string()),
-  last: z.nullable(z.object({ status: RunStatus, at: Timestamp, text: z.nullable(z.string()) })),
+  last: z.nullable(z.object({ status: RunStatus, at: Timestamp, text: z.nullable(z.string()), waiting: z.optional(z.boolean()) })),
   createdAt: Timestamp,
 })
 export type Routine = z.infer<typeof Routine>

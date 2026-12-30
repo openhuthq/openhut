@@ -2,7 +2,7 @@ import { PageHeader, DesktopNav } from '@/components/ui/page-header'
 import { PhoneNav } from '@/components/phone-nav'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { afterPageChange } from '@/components/push-list'
-import { CancelCircleIcon, CircleIcon, Loading02Icon } from '@hugeicons/core-free-icons'
+import { CancelCircleIcon, CircleIcon, HelpCircleIcon, Loading02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Routine } from '@openhut/common/routines/routine.ts'
 import { clockOf, scheduleOf } from '@openhut/common/routines/schedule.ts'
@@ -127,9 +127,9 @@ function Split({ bot, routines, open }: { bot: Bot; routines: Routine[]; open: s
 function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; now: Date; onRemoved?: () => void }) {
   const stop = useStopRoutine(bot.id)
   const run = useRunRoutine(bot.id)
-  const running = run.isPending || routine.last?.status === 'open'
+  const waiting = !!routine.last?.waiting
+  const running = run.isPending || (routine.last?.status === 'open' && !waiting)
   const removed = onRemoved ?? (() => navigate(botPath({ botId: bot.id, dialog: 'routines' }), true))
-  const action = routine.stopped ? 'Clear' : 'Stop'
   const editable = bot.canEdit && !routine.stopped && !!routine.cron
   const ends = routine.until && !routine.stopped ? `until ${dateOf(new Date(routine.until))}` : ''
   return <section className="flex min-w-0 flex-1 flex-col phone:min-h-0 phone:wrap-anywhere">
@@ -137,8 +137,8 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
       <div className="grid gap-1.5">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className="m-0 text-base font-semibold text-balance">{routine.name}</h2>
-          {(routine.stopped || routine.last?.status === 'failed' || running) && <span className="hidden text-caption text-mute phone:block">
-            {routine.stopped ? 'Stopped' : running ? 'Running now' : 'Last run failed'}
+          {(routine.stopped || routine.last?.status === 'failed' || running || waiting) && <span className="hidden text-caption text-mute phone:block">
+            {run.isPending ? 'Running now' : routine.stopped ? 'Stopped' : lineOf({ routine, now })}
           </span>}
         </div>
         <div className="flex flex-col">
@@ -162,14 +162,15 @@ function Detail({ bot, routine, now, onRemoved }: { bot: Bot; routine: Routine; 
     <div className="flex items-center gap-2 border-t border-hair px-5 py-3 phone:shrink-0 phone:flex-wrap phone:px-4">
       <span className="text-caption text-body">{routine.stopped ? 'Want it running again?' : 'Want it different?'} <AskBot variant="link" bot={bot} label={`Tell ${bot.name}`} text={routine.stopped ? `Start the “${routine.name}” routine again` : `Change the “${routine.name}” routine: `} />.</span>
       {bot.canEdit && <span className="ml-auto flex gap-2">
-        {!routine.stopped && <Button variant="secondary" disabled={running} aria-live="polite" onClick={() => run.mutate(routine.id)}>{running ? 'Running…' : 'Run now'}</Button>}
-        <ConfirmButton variant="destructive" question={`${action} ${routine.name}?`} detail={routine.stopped ? 'Takes it off the list.' : `${bot.name} won’t run it again.`} action={action} onConfirm={() => { stop.mutate(routine.id); removed() }}>{action}</ConfirmButton>
+        {!routine.stopped && <Button variant="secondary" disabled={running || waiting} aria-live="polite" onClick={() => run.mutate(routine.id)}>{running ? 'Running…' : 'Run now'}</Button>}
+        <ConfirmButton variant="destructive" question={`Delete ${routine.name}?`} detail={routine.stopped ? 'Takes it off the list.' : `${bot.name} won’t run it again.`} action="Delete" onConfirm={() => { stop.mutate(routine.id); removed() }}>Delete</ConfirmButton>
       </span>}
     </div>
   </section>
 }
 
 function StatusCircle({ routine }: { routine: Routine }) {
+  if (routine.last?.waiting) return <I icon={HelpCircleIcon} size={15} className="mt-0.5 text-wait" />
   if (routine.last?.status === 'open') return <I icon={Loading02Icon} size={15} className="mt-0.5 text-wait" />
   if (routine.stopped || routine.last?.status === 'failed') return <I icon={CancelCircleIcon} size={15} className="mt-0.5 text-fail" />
   return <I icon={CircleIcon} size={15} className="mt-0.5 text-mute-2" />
@@ -177,7 +178,7 @@ function StatusCircle({ routine }: { routine: Routine }) {
 
 function lineOf({ routine, now }: { routine: Routine; now: Date }): string {
   if (routine.stopped) return routine.stopped
-  if (routine.last?.status === 'open') return 'Running now'
+  if (routine.last?.status === 'open') return routine.last.waiting ? 'Waiting for you' : 'Running now'
   if (routine.last?.status === 'failed') return 'Last run failed'
   return comingUp({ routine, now })
 }
@@ -189,7 +190,7 @@ function whenOf(routine: Routine): string {
 
 function saidOf(last: NonNullable<Routine['last']>): string {
   if (last.status === 'quiet') return 'Nothing new.'
-  if (last.status === 'open') return 'Running now…'
+  if (last.status === 'open') return [last.text, last.waiting ? '**Waiting for your answer.**' : 'Running now…'].filter(Boolean).join('\n\n')
   return last.text ?? ''
 }
 

@@ -14,7 +14,7 @@ const EVENT_LIST = List(ConnectionEvent)
 const TOOL_LIST = List(ConnectionTool)
 const BOT_TOOL_LIST = List(BotTool)
 const DELETED_GRANT = Deleted('grant')
-const EVENTS_PER_PAGE = '25'
+const EVENTS_PER_PAGE = '100'
 
 export const connections = defineStore<Connection>({
   name: 'connections',

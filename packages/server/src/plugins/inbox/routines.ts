@@ -228,7 +228,7 @@ async function routineOf(row: RoutineRow): Promise<Routine> {
     id: row.id, object: 'routine', agentId: row.agent_id, name: row.name, plan: row.plan,
     at: iso(row.at), cron: row.cron, zone: row.zone ?? settings.timeZone(), until: iso(row.until),
     nextRunAt: iso(row.next_run_at), stopped: stoppedOf(row),
-    last: last ? { at: last.at, status: last.status, text: last.text } : null,
+    last: last ? { at: last.at, status: last.status, text: last.text, ...'waiting' in last && last.waiting && { waiting: true } } : null,
     createdAt: new Date(row.created_at).toISOString(),
   }
 }

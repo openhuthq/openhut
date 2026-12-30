@@ -204,10 +204,12 @@ test('a decision returns to the original scheduled work and updates the report i
     return 'Rename pending.'
   })
   const ask = await db.selectFrom('ask').select('id').where('agent_id', '=', botId).where('status', '=', 'open').executeTakeFirstOrThrow()
-  assert.equal((await latest(id))?.status, 'open')
+  const { at: _, ...waits } = (await latest(id))!
+  assert.deepEqual(waits, { status: 'open', text: 'Rename pending.', waiting: true })
   assert.deepEqual(await asks.inChat({ botId, threadId: 'th_different', since: minutes(-1) }), [])
   await asks.decline({ actor: owner, id: ask.id, note: 'Keep the name' })
   assert.match((await pending())[0], /Keep the name/)
+  assert.equal((await latest(id))?.waiting, undefined)
   await answer('The original name stays.')
   assert.equal((await latest(id))?.text, 'The original name stays.')
   await routineService.cancel({ botId, id, reason: 'Done' })

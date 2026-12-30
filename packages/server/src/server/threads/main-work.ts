@@ -156,9 +156,10 @@ async function routineRuns({ id, agent_id: botId }: { id: string; agent_id: stri
   for (const [work, group] of groups) {
     const start = group.find(entry => meta(entry).state === 'routine')
     if (!start) continue
-    const open = busy.has(work) || group.some(entry => approvals.has(entry.id)) || mainTurns.open(group, botId).length
-    const reply = group.findLast(entry => entry.message.role === 'assistant')
-    results.push({ ...outcome(time(start.id), open ? undefined : reply), active: !!open })
+    const working = busy.has(work) || !!mainTurns.open(group, botId).length
+    const waiting = !working && group.some(entry => approvals.has(entry.id))
+    const run = outcome(time(start.id), working ? undefined : group.findLast(entry => entry.message.role === 'assistant'))
+    results.push({ ...run, ...waiting && { status: 'open', waiting }, active: working || waiting })
   }
   return results.sort((a, b) => a.at.localeCompare(b.at))
 }

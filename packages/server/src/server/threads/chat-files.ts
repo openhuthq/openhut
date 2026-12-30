@@ -57,14 +57,15 @@ export const chatFiles = {
     const row = name ? await uploadRow({ botId, name }) : await keptRow({ botId, threadId, inside, messageId })
     const saved = row ? await bytesOf({ botId, row }) : null
     if (saved && row) {
-      if (!name && Math.ceil(saved.length / 3) * 4 === OLD_OUTPUT_LIMIT && await sleep.isAwake(botId)) {
+      const cut = !name && Math.ceil(saved.length / 3) * 4 === OLD_OUTPUT_LIMIT
+      if (cut && await sleep.isAwake(botId)) {
         const body = await restoreTail({ botId, inside, name: row.name, saved }).catch((err: unknown) => {
           log.warn({ event: 'thread.file_not_restored', agent: botId, error: messageOf(err) })
           return saved
         })
         return { body }
       }
-      return { body: saved, lasting: sent && (!!name || (row.message_id ?? '~') <= messageId) }
+      return { body: saved, lasting: !cut && sent && (!!name || (row.message_id ?? '~') <= messageId) }
     }
     if (!await sleep.isAwake(botId)) return { asleep: true }
     const body = await bot.content.read(botId, { kind: 'file', name: inside })

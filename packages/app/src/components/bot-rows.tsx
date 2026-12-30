@@ -28,6 +28,6 @@ export function WebhookRows({ webhooks, onOpen }: { webhooks: Webhook[]; onOpen:
 
 function whenNext({ routine, now }: { routine: Routine; now: Date }) {
   if (routine.stopped) return 'Stopped'
-  if (routine.last?.status === 'open') return 'Running now'
+  if (routine.last?.status === 'open') return routine.last.waiting ? 'Waiting for you' : 'Running now'
   return comingUp({ routine, now })
 }

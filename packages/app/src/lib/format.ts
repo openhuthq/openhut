@@ -22,6 +22,11 @@ export function personName(email: string): string {
   return first.charAt(0).toUpperCase() + first.slice(1)
 }
 
+export function skillTitle(name: string): string {
+  const words = name.replace(/[-_]+/g, ' ').trim().replace(/\b(ai|api|ci|cv|i|mcp|pdf|pr|qa|seo|ui|url|ux|x)\b/g, (short) => short.toUpperCase())
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export function initialsOf({ name, count = 2 }: { name: string; count?: number }): string {
   const firsts = name.split(/[\s@._-]+/).flatMap((word) => /[\p{L}\p{N}]/u.exec(word)?.[0] ?? [])
   return firsts.slice(0, count).join('').toUpperCase() || '?'
@@ -52,5 +57,5 @@ export function runtime(seconds: number): string {
   const h = Math.floor(seconds / 3600)
   const m = Math.floor(seconds / 60) % 60
   const s = seconds % 60
-  return [h && `${h}h`, m && `${m}m`, !h && s && `${s}s`].filter(Boolean).join(' ') || '0s'
+  return [h && `${h.toLocaleString('en')}h`, m && `${m}m`, !h && s && `${s}s`].filter(Boolean).join(' ') || '0s'
 }

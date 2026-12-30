@@ -22,6 +22,7 @@ import { MentionChip } from '@/features/threads/components/mention-layer'
 import { Face } from '@/components/bot-face'
 import { Tooltip } from '@/components/ui/tooltip'
 import { useAsks } from '@/db/asks'
+import { skillTitle } from '@/lib/format'
 import type { PendingProps } from '@/lib/asks'
 import { useBots } from '@/db/bots'
 import { useMe } from '@/db/people'
@@ -241,7 +242,7 @@ function endOf({ message, work }: { message: BotMessage; work?: Work }): string 
 
 const Notes = z.object({ notes: z.array(z.object({ text: z.string(), path: z.string().check(z.regex(/^\/(?:settings\/memory\?|bots\/\w+\/skills$)/)) })) })
 const Learned = z.object({ learned: z.object({ skills: z.array(z.string()), remembered: z.array(z.string()) }) })
-const skillName = (path: string) => (path.split('/').at(-2) ?? path).replace(/\.md$/, '').replace(/[-_]+/g, ' ')
+const skillName = (path: string) => skillTitle((path.split('/').at(-2) ?? path).replace(/\.md$/, ''))
 
 function LearnedLines({ botId, learned }: { botId: string; learned?: z.infer<typeof Learned>['learned'] }) {
   if (!learned) return null

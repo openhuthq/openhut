@@ -33,7 +33,7 @@ export function WebhookMessage({ webhook, at }: { webhook: WebhookSource; at?: n
       status={[summary.severity && SEVERITY[summary.severity], webhook.source.name, time].filter(Boolean).join(' · ')} />
     {(summary.subtitle || summary.fields.length > 0) && <CardBody>
       {summary.subtitle && <span className="text-ink [overflow-wrap:anywhere]">{summary.subtitle}</span>}
-      {summary.fields.length > 0 && <Fields>{summary.fields.map((field) => <FieldRow key={field.label} label={field.label}><span className="tabular-nums">{valueOf(field.value)}</span></FieldRow>)}</Fields>}
+      {summary.fields.length > 0 && <Fields>{summary.fields.map((field) => <FieldRow key={field.label} label={field.label}>{valueOf(field.value)}</FieldRow>)}</Fields>}
     </CardBody>}
     <CollapsibleContent><pre className="mx-4 mt-0 mb-4 max-h-[320px] overflow-auto rounded-lg bg-soft px-3 py-2.5 font-mono text-xs text-body">{json}</pre></CollapsibleContent>
     <CardFoot>

@@ -23,6 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PaneBody } from '@/features/bots/components/pane-body'
 import { useDeleteSkill, useSkill, useSkills, useUpdateSkill } from '@/features/bots/api/skills'
 import { readable } from '@/features/bots/skill-text'
+import { skillTitle } from '@/lib/format'
 import { Feedback } from '@/components/feedback'
 
 type View = 'rendered' | 'source'
@@ -60,7 +61,7 @@ export function SkillsBrowser({ bot, head, selection }: { selection?: SkillSelec
   const setDraft = (skillId: string, body: string | undefined) => setDrafts(({ [skillId]: _, ...rest }) => body === undefined ? rest : { ...rest, [skillId]: body })
   const back = () => select(undefined)
   if (id) return <>
-    <div ref={detail}>{head({ label: picked?.name ?? 'Skills', onBack: back })}</div>
+    <div ref={detail}>{head({ label: picked ? skillTitle(picked.name) : 'Skills', onBack: back })}</div>
     {picked ? <SkillDetail key={id} bot={bot} skillId={id} draft={drafts[id]} setDraft={(body) => setDraft(id, body)} onDeleted={back} />
       : skills.error ? <LoadError of={skills} />
       : skills.data ? <p>This skill is no longer available.</p> : <SkillBones />}
@@ -77,7 +78,7 @@ export function SkillsBrowser({ bot, head, selection }: { selection?: SkillSelec
       {groups.map((group) => <Section key={group.label} title={group.label}>
         {!group.skills.length && <EmptyState inline line={teach} action={ask} />}
         <Rows>{group.skills.map((skill) => <div key={skill.id} data-skill={skill.id}>
-          <Row icon={<SkillMark skill={skill} />} title={skill.name} note={<Line>{skill.description || skill.path}</Line>} onClick={() => select(skill.id)}>
+          <Row icon={<SkillMark skill={skill} />} title={skillTitle(skill.name)} note={<Line>{skill.description || skill.path}</Line>} onClick={() => select(skill.id)}>
             {skill.id in drafts && <span className="text-caption text-mute">Not saved</span>}
           </Row>
         </div>)}</Rows>
@@ -113,7 +114,7 @@ function SkillDetail({ bot, skillId, draft, setDraft, onDeleted }: { bot: Bot; s
       {skill.data?.builtIn && <Badge variant="secondary">Built in · read-only</Badge>}
       <span className="ml-auto flex items-center gap-1">
         {skill.data && skill.data.path !== skill.data.name && <CopyButton text={skill.data.path} label="Copy path" variant="ghost" size="xs" className="text-mute" />}
-        {editable && <ConfirmIcon label="Delete skill" icon={Delete02Icon} danger question={`Delete ${skill.data?.name}?`} action="Delete" busy={false}
+        {editable && <ConfirmIcon label="Delete skill" icon={Delete02Icon} danger question={`Delete ${skillTitle(skill.data?.name ?? 'this skill')}?`} action="Delete" busy={false}
           onConfirm={() => { deleteSkill.mutate(); setDraft(undefined); onDeleted() }} />}
       </span>
     </div>
