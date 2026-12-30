@@ -19,7 +19,7 @@ export function nextOf({ at, now }: { at: Date; now: Date }): string {
 export function comingUp({ routine: { cron, zone, nextRunAt }, now }: { routine: Pick<Routine, 'cron' | 'zone' | 'nextRunAt'>; now: Date }): string {
   if (!nextRunAt) return 'Done'
   const next = nextOf({ at: new Date(nextRunAt), now })
-  return cron ? `${scheduleOf({ cron, zone }).replace(/ at .*/, '')} · next ${next.replace(/^T(?=o)/, 't')}` : next
+  return cron ? `${scheduleOf({ cron, zone }).replace(/ (at|from) .*/, '')} · next ${next.replace(/^T(?=o)/, 't')}` : next
 }
 
 export function dateOf(at: Date, now = new Date()): string {

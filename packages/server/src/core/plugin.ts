@@ -14,7 +14,7 @@ export type ToolResult = string | { text: string; isError: boolean }
 export type Tool<S extends z.ZodRawShape = z.ZodRawShape> = {
   description: string
   input: S
-  run(input: z.infer<z.ZodObject<S>>, ctx: { bot: GatewayBot; origin: unknown }): Promise<ToolResult>
+  run(input: z.infer<z.ZodObject<S>>, ctx: { bot: GatewayBot; origin: unknown; signal?: AbortSignal }): Promise<ToolResult>
 }
 
 export const AskDescription = z.string()
@@ -51,7 +51,7 @@ export type Plugin = {
   externalTools?: {
     list(bot: GatewayBot, connection?: string): Promise<string>
     describe(bot: GatewayBot): Promise<{ name: string; schema: unknown; description: string }[]>
-    call(input: { bot: GatewayBot; name: string; args: Record<string, unknown>; connectionId?: string; reason: string; origin: unknown }): Promise<ToolResult>
+    call(input: { bot: GatewayBot; name: string; args: Record<string, unknown>; connectionId?: string; reason: string; origin: unknown; signal?: AbortSignal }): Promise<ToolResult>
   }
   readSkill?: (input: { botId: string; name: string }) => Promise<string | undefined>
   instructions?: (botId: string) => Promise<string>

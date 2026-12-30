@@ -81,10 +81,12 @@ export function updatedAgo(iso: string | null) {
   if (!iso) return ''
   const seconds = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000))
   if (seconds < 90) return 'just now'
-  if (seconds < 3600) return `${Math.round(seconds / 60)} minutes ago`
-  if (seconds < 86400) return `${Math.round(seconds / 3600)} hours ago`
-  return `${Math.round(seconds / 86400)} days ago`
+  if (seconds < 3600) return SINCE.format(-Math.round(seconds / 60), 'minute')
+  if (seconds < 86400) return SINCE.format(-Math.round(seconds / 3600), 'hour')
+  return SINCE.format(-Math.round(seconds / 86400), 'day')
 }
+
+const SINCE = new Intl.RelativeTimeFormat('en')
 
 const DEFAULT_MODEL = 'claude:opus'
 

@@ -18,7 +18,7 @@ export function requireUnder({ keys, max }: { keys: string[]; max: number }): vo
   const over = keys.filter(Boolean).map((key) => hits.get(key)).find((hit) => hit && hit.until > now && hit.n >= max)
   if (!over) return
   log.warn({ event: 'security.rate_limited', keys: keys.length, max })
-  throw new HttpError(429, `Too many tries. Wait ${Math.ceil((over.until - now) / 60_000)} minutes and try again.`)
+  throw tooMany(over.until - now)
 }
 
 export function rateLimit({ keys, max, windowMs = WINDOW_MS }: { keys: string[]; max: number; windowMs?: number }): void {
@@ -30,7 +30,7 @@ export function rateLimit({ keys, max, windowMs = WINDOW_MS }: { keys: string[];
     hits.set(key, next)
     if (next.n > max) {
       log.warn({ event: 'security.rate_limited', bucket: key.split(':')[0], max })
-      throw new HttpError(429, `Too many tries. Wait ${Math.ceil((next.until - now) / 60_000)} minutes and try again.`)
+      throw tooMany(next.until - now)
     }
   }
   if (hits.size > 50_000) for (const [key, hit] of hits) if (hit.until <= now) hits.delete(key)
@@ -47,4 +47,9 @@ export function clientOf(req: FastifyRequest): string {
     if (ip && ip.trim()) return ip.trim()
   }
   return req.ip
+}
+
+function tooMany(left: number): HttpError {
+  const minutes = Math.ceil(left / 60_000)
+  return new HttpError(429, `Too many tries. Wait ${minutes === 1 ? 'a minute' : `${minutes} minutes`} and try again.`)
 }

@@ -46,7 +46,7 @@ export const openhut = {
   fetch: async ({ path, init }: { path: string; init?: RequestInit }): Promise<Response> => {
     const send = (to: string, how?: RequestInit) => throughWake({ send: async () => await asked({ path: to, method: how?.method }) ?? fetch(withBase(to), how).catch(unreachable), signal: how?.signal })
     const response = await send(path, BASE && init ? await onOwnConnection({ path, init, send }) : init)
-    if (noteBuild(response.headers.get('x-openhut-build'))) sonner('OpenHut updated', { id: 'openhut-updated', duration: UPDATED_MS, action: { label: 'Reload', onClick: () => location.reload() } })
+    if (noteBuild(response.headers)) sonner('OpenHut updated', { id: 'openhut-updated', duration: UPDATED_MS, action: { label: 'Reload', onClick: () => location.reload() } })
     return response
   },
   cloud: ({ url, init }: { url: string; init?: RequestInit }): Promise<Response> => fetch(url, cloudInit(init)),

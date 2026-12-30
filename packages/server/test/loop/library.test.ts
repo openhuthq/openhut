@@ -16,6 +16,7 @@ import { fakeDigitalOcean } from '../server/gateway/fixtures/fake-digitalocean.t
 import { botService } from '../../src/server/bots/bot-service.ts'
 import { config } from '../../src/server/platform/config.ts'
 import { db, migrate } from '../../src/server/platform/db.ts'
+import { connectionService } from '../../src/plugins/connections/connection-service.ts'
 import { removal } from '../../src/server/bots/removal.ts'
 
 test('the terminal finds the longest sleep anywhere in a command', () => {
@@ -143,6 +144,19 @@ test('code mode', { skip }, async (t) => {
     const open = await db.selectFrom('ask').select('id').where('agent_id', '=', CODER).where('status', '=', 'open').execute()
     assert.equal(open.length, 1)
     assert.deepEqual(digitalocean!.invoked, ['databases/db-cluster-list'])
+  })
+
+  await t.test('Stop takes back a call that waits its turn', async (t) => {
+    const stop = new AbortController()
+    const signals: (AbortSignal | undefined)[] = []
+    t.mock.method(connectionService, 'call', ({ signal }: { signal?: AbortSignal }) => {
+      signals.push(signal)
+      stop.abort()
+      return new Promise((_, reject) => signal!.addEventListener('abort', () => reject(signal!.reason), { once: true }))
+    })
+    const text = `call: ${JSON.stringify({ tool: 'codemode', args: { code: `await ${invoke('db-cluster-list')}` } })}`
+    for await (const event of loop.chat({ agent: { id: CODER, name: CODER, net: 248, channel_key: 'x' }, session: 'stopped', message: { role: 'user', content: text }, system: '', signal: stop.signal })) if (event.type === 'error') throw new Error(event.message)
+    assert.deepEqual(signals.map((signal) => signal?.aborted), [true])
   })
 
   await t.test('a script returning part of a screenshot gets a readable tool result instead of sending the broken image', async () => {

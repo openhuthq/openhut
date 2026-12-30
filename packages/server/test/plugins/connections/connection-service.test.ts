@@ -205,20 +205,29 @@ test('a custom MCP server suggests Sign in only when it asked for one, and its e
   await assert.rejects(create(), { message: 'tools.example.com didn’t answer as an MCP server: Unexpected content type: text/html. Check the address.' })
 })
 
-test('reads past the limit wait their turn, and a write is turned away instead of running late', async () => {
+test('calls past the limit wait their turn, a write only when Stop can still take it back', async (t) => {
+  t.mock.method(permissions, 'decide', async () => 'allow')
   const held: (() => void)[] = []
-  let most = 0
-  const slow = mock.method(connectionService, 'execute', async () => {
-    await new Promise<void>((resolve) => { most = Math.max(most, held.push(resolve)) })
+  const ran: string[] = []
+  t.mock.method(connectionService, 'execute', async ({ args: { as } }: { args: { as: string } }) => {
+    ran.push(as)
+    await new Promise<void>((resolve) => { held.push(resolve) })
     return { text: 'ok', isError: false }
   })
-  const reads = Array.from({ length: 10 }, () => connectionService.call({ bot, name: 'mcp_db-cluster-get', args: {}, reason: 'Read it all', origin: app }))
+  const call = ({ tool: name, as, signal }: { tool: string; as: string; signal?: AbortSignal }) => connectionService.call({ bot, name: `mcp_${name}`, args: { as }, reason: 'Work on it', origin: app, signal })
+  const stop = new AbortController()
+  const first = ['a', 'b', 'c', 'd'].map((as) => call({ tool: 'db-cluster-get', as }))
   while (held.length < 4) await new Promise((resolve) => setTimeout(resolve, 5))
-  const write = await connectionService.callApproved({ actor: owner, botId: bot.id, connectionId: connection.id, tool: 'db-cluster-resize', args: {}, reason: 'Resize it' })
-  assert.match(write.text, /^Busy: 4 calls/)
+  const read = call({ tool: 'db-cluster-get', as: 'read' })
+  const write = call({ tool: 'db-cluster-resize', as: 'write', signal: new AbortController().signal })
+  const stopped = assert.rejects(call({ tool: 'db-cluster-resize', as: 'stopped', signal: stop.signal }), { name: 'AbortError' })
+  const approved = connectionService.callApproved({ actor: owner, botId: bot.id, connectionId: connection.id, tool: 'db-cluster-resize', args: { as: 'approved' }, reason: 'Resize it' })
+  assert.match((await call({ tool: 'db-cluster-resize', as: 'turned away' })).text, /^Busy: 4 calls/)
+  assert.deepEqual(ran, ['a', 'b', 'c', 'd'])
+  stop.abort()
   const letGo = setInterval(() => held.splice(0).forEach((resolve) => resolve()), 5)
-  assert.deepEqual((await Promise.all(reads)).map((each) => each.isError), Array(10).fill(false))
+  assert.deepEqual((await Promise.all([...first, read, write, approved])).map((each) => each.isError), Array(7).fill(false))
+  await stopped
   clearInterval(letGo)
-  assert.equal(most, 4)
-  slow.mock.restore()
+  assert.deepEqual(ran.slice(4).sort(), ['approved', 'read', 'write'])
 })

@@ -191,11 +191,11 @@ function openhutTools() {
     name,
     description: tool.description,
     parameters: z.toJSONSchema(z.object(tool.input), { io: 'input' }) as object,
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       const script = api.callId.includes('/') ? api.callId.slice(0, api.callId.lastIndexOf('/')) : ''
       if (waiting.has(script)) throw new Error(NOT_RUN)
       const { agent: bot, session, org } = await originOf(api.conversationId)
-      const result = await orgScope.run(org, () => tool.run(args as never, { bot, origin: { platform: APP_PLATFORM, chat_id: session } }))
+      const result = await orgScope.run(org, () => tool.run(args as never, { bot, origin: { platform: APP_PLATFORM, chat_id: session }, signal: context.abortSignal }))
       const { text, isError } = typeof result === 'string' ? { text: result, isError: false } : result
       if (isError) throw new Error(text)
       if (script && isAsk(text)) throw new Error(`${text}\n${stop(script)}`)

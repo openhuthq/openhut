@@ -210,7 +210,7 @@ export const connectionService = {
     return permissions.actions({ specs, discovered: [...actionCache.get(connection.id)?.values() ?? []] })
   },
 
-  async call({ bot, name, args, connectionId, reason, origin }: { bot: { id: string; owner_id: string }; name: string; args: Record<string, unknown>; connectionId?: string; reason: string; origin?: unknown }): Promise<{ text: string; isError: boolean }> {
+  async call({ bot, name, args, connectionId, reason, origin, signal }: { bot: { id: string; owner_id: string }; name: string; args: Record<string, unknown>; connectionId?: string; reason: string; origin?: unknown; signal?: AbortSignal }): Promise<{ text: string; isError: boolean }> {
     const session = sessionIn(origin)
     const matches = (await connectionService.tools({ bot })).filter((tool) => tool.name === name && (!connectionId || tool.connection.id === connectionId))
     if (!matches.length) {
@@ -236,7 +236,7 @@ export const connectionService = {
       await record({ botId: bot.id, session, connectionId: connection.id, tool: name, reason, outcome: 'asked', app: connection.name, spec, action, args })
       return { text: asked, isError: false }
     }
-    return run({ botId: bot.id, session, threadId: await threadService.callerThread({ botId: bot.id, origin }), tool: { name, connection, spec }, action, args, reason, approvedBy: null })
+    return run({ botId: bot.id, session, threadId: await threadService.callerThread({ botId: bot.id, origin }), tool: { name, connection, spec }, action, args, reason, approvedBy: null, signal })
   },
 
   // A refresh is a single pre-authorized read. Never put the source or its arguments in the bot’s journal.
@@ -370,17 +370,21 @@ function humanized(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-type Call = { snapshot?: boolean; botId: string; session?: string; threadId?: string; tool: BotTool; action?: Action; args: Record<string, unknown>; reason: string; approvedBy: string | null }
+type Call = { snapshot?: boolean; botId: string; session?: string; threadId?: string; tool: BotTool; action?: Action; args: Record<string, unknown>; reason: string; approvedBy: string | null; signal?: AbortSignal }
 type Answer = { text: string; isError: boolean }
 
-// Reads wait their turn. Anything else is turned away when busy: a write that waited could still run after the person pressed Stop.
+// Calls past the limit wait their turn. A write that Stop couldn't take back is turned away instead: it could still run after the person pressed it.
 async function run(call: Call): Promise<Answer> {
-  const { botId, tool: { connection, spec }, action } = call
+  const { botId, tool: { connection, spec }, action, signal, approvedBy } = call
   const key = `${botId}:${connection.id}`
   const line = lines.get(key) ?? pLimit(PER_BOT_CONNECTION)
   lines.set(key, line)
-  if (line.activeCount < PER_BOT_CONNECTION || permissions.groupOf(action?.spec ?? spec) === 'read') return line(() => runNow(call))
-  await record({ botId, session: call.session, connectionId: connection.id, tool: call.tool.name, reason: call.reason, outcome: 'failed', approvedBy: call.approvedBy, app: connection.name, spec, action, args: call.snapshot ? {} : call.args, error: 'Too many calls to this connection at once.' })
+  const waits = !!signal || !!approvedBy || permissions.groupOf(action?.spec ?? spec) === 'read'
+  if (waits || line.activeCount < PER_BOT_CONNECTION) return line(() => {
+    signal?.throwIfAborted()
+    return runNow(call)
+  })
+  await record({ botId, session: call.session, connectionId: connection.id, tool: call.tool.name, reason: call.reason, outcome: 'failed', app: connection.name, spec, action, args: call.snapshot ? {} : call.args, error: 'Too many calls to this connection at once.' })
   return { text: `Busy: ${line.activeCount} calls to this connection are already running for this bot. Wait for them to finish.`, isError: true }
 }
 
