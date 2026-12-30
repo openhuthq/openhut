@@ -333,11 +333,14 @@ test('stop pauses a run, and a message carries on in the same thread and session
   assert.deepEqual((await thread(id)).messages.filter((message) => message.role === 'user').map((message) => textOf(message)), ['Fix the button', 'Go on'])
 })
 
-test('stopping a task stops its coder and says so once in Main, without waking the bot', async () => {
+test('stopping a task stops its coder and says so once where it was asked, without waking the bot', async () => {
   woken.length = 0
   const actor = { id: 'usr_coderown', email: 'coderown@example.com', role: 'owner' as const }
   const parentId = await threadService.open({ botId: PARENT, title: 'Ship the button', origin: { platform: 'app', label: 'OpenHut' } })
+  const slack = { platform: 'slack', chat_id: 'C1', thread_id: '1.1', chat_name: '#paint' }
+  const slackId = await threadService.open({ botId: PARENT, key: 'slack:C1:1.1', title: 'Paint the button', origin: { platform: 'slack', label: 'Slack' }, place: slack })
   writeFileSync(join(home, 'mode'), 'hang')
+  await delegations.run({ botId: PARENT, parentId: slackId, coder: 'claude', brief: 'Paint it', title: 'Paint it', cwd: home, flags: [] })
   const said = await delegations.run({ botId: PARENT, parentId, coder: 'claude', brief: 'Fix it', title: 'Fix it', cwd: home, flags: [] })
   const id = said.match(/(th_\w+)/)![1]!
   const other = await delegations.run({ botId: PARENT, parentId, coder: 'codex', brief: 'Check it', title: 'Check it', cwd: home, flags: [] })
@@ -349,7 +352,10 @@ test('stopping a task stops its coder and says so once in Main, without waking t
   assert.deepEqual([(await row(id)).status, (await row(other.match(/(th_\w+)/)![1]!)).status], ['paused', 'paused'])
   const view = await threadService.view({ actor, id: parentId })
   assert.deepEqual([view.activeWork, view.progress?.state, view.progress?.waitingOn], [false, 'blocked', null])
-  assert.equal((await threadService.messages(PARENT)).filter((each) => textOf(each.message) === 'coderown stopped "Ship the button".').length, 1, 'one note, by the name of the work')
+  await assert.rejects(delegations.stopRuns({ actor, id: slackId }), /Can't post in #paint/, 'the note goes out to Slack')
+  await delegations.stopRuns({ actor, id: slackId })
+  const notes = async (id: string) => (await threadService.messages(id)).map((each) => textOf(each.message)).filter((text) => text?.includes(' stopped "'))
+  assert.deepEqual(await Promise.all([PARENT, parentId, slackId].map(notes)), [[], [], ['coderown stopped "Paint the button".']], 'the app shows it on the card')
   assert.equal(((await replies(id)).at(-1)!.metadata as { stoppedBy?: string }).stoppedBy, 'coderown@example.com')
   assert.equal(woken.length, 0)
 })

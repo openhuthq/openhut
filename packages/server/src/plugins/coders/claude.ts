@@ -53,7 +53,7 @@ function event(read: Read, event: Json): void {
 }
 
 // Newer models start without a to-do list, and the Plan card is drawn from it. Allowing TodoWrite turns it on, and with tasks off it stays one list.
-const PLAN = 'People watch your progress. For work of three or more steps, keep your plan in TodoWrite and check off each step as you finish it.'
+const PLAN = 'People watch your progress. For work of three or more steps, keep your plan in TodoWrite and check off each step as you finish it. They see the list, so never write about it or about TodoWrite.'
 
 export const claude: Adapter = {
   id: 'claude',

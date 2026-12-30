@@ -15,7 +15,7 @@ import { createContext, Fragment, memo, useCallback, useContext, useEffect, useL
 import { flushSync } from 'react-dom'
 import { useChat } from '@ai-sdk/react'
 import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
 import { threadKey } from '@/lib/query-keys'
 import { ArrowDown02Icon } from '@hugeicons/core-free-icons'
 import type { Ask } from '@openhut/common/asks/ask.ts'
@@ -135,9 +135,8 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const [retrying, setRetrying] = useState(0)
   const retries = useRef(new Map<string, { agentId: string; sent: Promise<unknown> }>())
   const client = useQueryClient()
-  const [stopping, setStopping] = useState<{ partial?: BotMessage }>()
+  const [stopping, setStopping] = useState<{ partial?: BotMessage; sentSince?: boolean }>()
   const idle = !thread.activeTurn && thread.turns.length === 0
-  useEffect(() => { if (idle) setStopping(undefined) }, [idle, fetchedAt])
   const coderReply = coder && thread.activeWork && !thread.activeTurn && !thread.archived
     ? [...stored].reverse().find(message => message.role === 'assistant' && !(message.metadata as { notice?: boolean } | undefined)?.notice) : undefined
   const running = (coderReply?.metadata as { working?: boolean } | undefined)?.working === true
@@ -156,10 +155,13 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const user = useMe().data?.user
   const me = user?.email ?? ''
   const stop = useMutation({
+    mutationKey: STOP,
     mutationFn: ({ only, task = thread.id }: { only?: string; task?: string }) => stopThread({ botId: bot.id, threadId: task, only }),
     onError: () => setStopping(undefined),
     onSettled: refresh,
   })
+  useEffect(() => { if ((idle || stopping?.sentSince) && !stop.isPending) setStopping(undefined) }, [idle, fetchedAt, stop.isPending, stopping])
+  const stoppedAt = Math.max(0, ...useMutationState({ filters: { mutationKey: STOP }, select: ({ state }) => state.submittedAt }))
   const threads = useThreads()
   const helped = thread.id === bot.id && !busy ? threads.data?.filter((each) => each.agentId === bot.id && each.root && each.startedBy === me && each.turns.some((turn) => turn.agentId !== bot.id)) ?? [] : []
   const stopAll = () => {
@@ -229,6 +231,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     if (way === 'stop') return stopAll()
     const { replyTo, typedAfter } = way
     if (stop.isError) stop.reset()
+    setStopping((now) => now && { ...now, sentSince: true })
     setRetryErrors([])
     // A coder detail is openable, but must never enter the ordinary thread list.
     if (coder) void refresh()
@@ -367,7 +370,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const working = (answering && !helper) || thread.id !== bot.id ? undefined : liveBelow({ commands: thread.commands, jobs: work.items, bot: bot.id, said: stored })
   const begun = asked?.kind === 'message' && work.items.some((job) => job.root === asked.message.id)
   const doingNow = helper && !begun ? { id: undefined, title: 'Thinking', teammate: helper.id } : working
-  const below = useHeld({ line: doingNow, off: answering || !!stopping || Date.now() - stop.submittedAt < STOPPED_MS })
+  const below = useHeld({ line: doingNow, off: answering || !!stopping || Date.now() - stoppedAt < STOPPED_MS })
   const belowLine = below && <CommandLine bot={bots?.find((each) => each.id === below.teammate) ?? bot} command={{ ...below, title: shownTitle(below.title) }} />
   const conversation = <>
     {codingTask ? null : rows.length ? <>
@@ -428,14 +431,14 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
         </Fragment>
       }}</Rows>
     </> : thread.id === bot.id && <ChatEmpty bot={bot}>{!thread.readOnly && starters?.(fill)}</ChatEmpty>}
-    {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={flush} unread={!stopping} onRetry={closed || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
+    {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={flush} by={me} unread={!stopping} onRetry={closed || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
   </>
   return <LineSlot value={slot}><Replying value={replying}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame covered={covered} bot={bot} thread={thread} working={thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
       <Button variant="action" className="ml-auto" disabled={stop.isPending} onClick={stopAll}>{stop.isPending ? 'Stopping…' : 'Stop'}</Button>
     </div> : thread.readOnly ? <ContinueBar thread={thread} /> : <Composer key={filled} covered={covered} bot={bot} threadId={thread.id} busy={busy || helped.length > 0} quiet={!rows.length} attachments={attachments} archive={archive} placeholder={picked?.agentId ? `Message ${picked.name}` : many} members={thread.members} replyTo={picked ?? app} onDropReply={() => picked ? choose(undefined) : setDropped(true)} onSend={send} onStop={stopAll} />}</>}>
     {thread.root ? <TaskHistory bot={bot} thread={{ ...thread, progress }} doing={doing}>{conversation}</TaskHistory> : conversation}
     <asks.Pending bot={bot} threadId={thread.id} shown={carded} here={(ask, linked) => linked || askedAt(ask) < 0} />
-    <div ref={setSlot} data-line className="bottom-0 z-1 mt-1.5 flex min-h-9.5 flex-col bg-canvas pb-4 group-not-data-away/log:sticky">{below && (below.id ? <Press aria-label={`${shownTitle(below.title)}, details`} className="flex min-w-0 max-w-full self-start rounded-lg" onClick={() => navigate(threadRoute({ botId: bot.id, threadId: below.id! }))}>{belowLine}</Press> : belowLine)}</div>
+    <div ref={setSlot} data-line className="relative bottom-0 z-1 mt-1.5 flex min-h-9.5 flex-col bg-canvas pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:bg-linear-to-t before:from-canvas before:from-50% before:to-transparent group-not-data-away/log:sticky">{below && (below.id ? <Press aria-label={`${shownTitle(below.title)}, details`} className="flex min-w-0 max-w-full self-start rounded-lg" onClick={() => navigate(threadRoute({ botId: bot.id, threadId: below.id! }))}>{belowLine}</Press> : belowLine)}</div>
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className={cn('mb-4 w-auto', !flush && 'ml-10')}><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
   </ChatFrame></CardReply></ChatFiles></ChatAsks></Replying></LineSlot>
 }
@@ -443,6 +446,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
 const STREAM_THROTTLE_MS = 50
 const START_MS = 10_000
 const STOPPED_MS = 5000
+const STOP = ['stop-chat']
 
 const READING_LINE_PX = 48
 const SETTLE_MS = 120

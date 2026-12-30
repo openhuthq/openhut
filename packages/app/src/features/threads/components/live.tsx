@@ -1,6 +1,7 @@
 import { cloneElement, useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { workLine } from '@openhut/common/threads/destination.ts'
+import { steadyFor } from '@openhut/common/threads/steady.ts'
 import { Press } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { PhoneHeader } from '@/components/push-list'
@@ -127,14 +128,12 @@ export function LiveLine({ bot, threadId, line: { state, text, reason } }: { bot
   </span>
 }
 
-const STEADY_MS = 500
-
 // Quick steps would only flash their names, so each word stays a moment.
 function useSteady(word: string): string {
   const [shown, setShown] = useState({ word, at: 0 })
   useEffect(() => {
     if (word === shown.word) return
-    const timer = setTimeout(() => setShown({ word, at: Date.now() }), shown.at + STEADY_MS - Date.now())
+    const timer = setTimeout(() => setShown({ word, at: Date.now() }), steadyFor({ since: shown.at }))
     return () => clearTimeout(timer)
   }, [word, shown])
   return shown.word

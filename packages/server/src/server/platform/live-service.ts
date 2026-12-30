@@ -2,6 +2,7 @@ import type { WebSocket } from '@fastify/websocket'
 import type { FastifyRequest } from 'fastify'
 import * as z from 'zod/mini'
 import { LIVE_BEAT_MS, LiveUp, type LiveBotBoard, type LiveBots, type LiveDown, type LiveEvent } from '@openhut/common/live.ts'
+import { sentAt } from '@openhut/common/threads/days.ts'
 import { isAdmin, who, type Caller } from '../team/identity.ts'
 import { botService } from '../bots/bot-service.ts'
 import { asks } from '../../core/asks.ts'
@@ -89,9 +90,9 @@ async function pushBoards(sockets: WebSocket[]): Promise<void> {
   try {
     const statuses = await botService.statuses()
     const board = liveThreads.board()
-    for (const run of await db.selectFrom('delegation').select(['thread_id', 'lead_id', 'parent_id', 'answered_at']).where('status', '=', 'working').execute()) {
+    for (const run of await db.selectFrom('delegation').select(['thread_id', 'lead_id', 'parent_id', 'reply_id', 'answered_at']).where('status', '=', 'working').execute()) {
       const found = board.get(run.lead_id) ?? { threads: [] }
-      const startedAt = new Date(run.answered_at).toISOString()
+      const startedAt = new Date(run.reply_id?.startsWith('msg_') ? sentAt(run.reply_id) : run.answered_at).toISOString()
       const current = found.threads.find(thread => thread.id === run.thread_id)
       if (current) {
         current.startedAt = startedAt

@@ -26,12 +26,14 @@ import { filesIn } from '@/features/threads/files'
 import { plainText } from '@/features/threads/members'
 import { draftOf, keepDraft, STARTED } from '@/lib/drafts'
 import type { From } from '@/features/threads/outgoing'
-import { clearSent, pressHolds, type Role } from '@/lib/taps'
+import { clearSent } from '@/lib/taps'
 import { useDictation } from '@/lib/dictation'
 import { insertAt, isDictateKey, useDictate } from '@/features/threads/dictation'
 import type { Problem } from '@/features/threads/voice'
 import { Hint } from '@/components/rows'
 
+// Stop takes Send's place, so the second click of a double click on Send must not stop the reply.
+const DOUBLE_CLICK_MS = 500
 const DOCK = 'composer-dock shrink-0 px-8 pb-5 @max-md:px-4 phone:px-3 phone:pb-2'
 const BOX = 'relative mx-auto flex max-w-[840px] flex-col justify-end gap-2 rounded-[10px] border border-mid focus-within:border-ink/24 bg-card px-3 pt-3 pb-2.5 transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2'
 
@@ -51,10 +53,8 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
-  const pressed = useRef<Role | undefined>(undefined)
-  const changed = useRef(0)
+  const sentAt = useRef(0)
   const started = useRef(false)
-  useEffect(() => { changed.current = Date.now() }, [busy, empty]) // Stop and Send share one spot, so a press right after it turns is ignored.
   useEffect(() => {
     const show = () => {
       const kept = draftOf(threadId)
@@ -229,8 +229,8 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
           {transcribing ? <span className="shimmer text-caption" role="status">Transcribing…</span>
           : listening ? <Button size="icon" disabled={opening} aria-label="Done" onClick={() => voice.finish()}><I icon={Tick02Icon} className="text-primary-foreground" /></Button>
           : <>{waits && <span className="shimmer text-caption" role="status">Sends after the upload</span>}
-            {busy && <Tooltip label="Stop"><Button variant="destructive" size="icon-tight" aria-label="Stop" onMouseDown={(event) => event.preventDefault()} onPointerDown={() => { pressed.current = 'stop' }} onClick={() => { if (!pressHolds({ pressed: pressed.current, role: 'stop', changedAt: changed.current, now: Date.now() })) return; onStop() }}><span className="size-3 rounded-[3px] bg-current" /></Button></Tooltip>}
-            {!(busy && nothing) && <span className="inline-flex" title={failed ? 'Retry or remove the file that didn’t upload' : attachments.uploading ? 'Sends after the upload' : busy ? `Send now. ${bot.name} reads it next` : 'Send (Enter). Shift+Enter for a new line'}><Button type="submit" size="icon-tight" onMouseDown={(event) => event.preventDefault()} aria-label="Send" disabled={!ready || nothing || failed || !!waits}><I icon={CornerDownLeftIcon} className="text-primary-foreground" /></Button></span>}</>}</span>
+            {busy && <Tooltip label="Stop"><Button variant="destructive" size="icon-tight" aria-label="Stop" onMouseDown={(event) => event.preventDefault()} onClick={() => { if (Date.now() - sentAt.current >= DOUBLE_CLICK_MS) onStop() }}><span className="size-3 rounded-[3px] bg-current" /></Button></Tooltip>}
+            {!(busy && nothing) && <span className="inline-flex" title={failed ? 'Retry or remove the file that didn’t upload' : attachments.uploading ? 'Sends after the upload' : busy ? `Send now. ${bot.name} reads it next` : 'Send (Enter). Shift+Enter for a new line'}><Button type="submit" size="icon-tight" onMouseDown={(event) => event.preventDefault()} onClick={() => { sentAt.current = Date.now() }} aria-label="Send" disabled={!ready || nothing || failed || !!waits}><I icon={CornerDownLeftIcon} className="text-primary-foreground" /></Button></span>}</>}</span>
       </div>
     </form>
     {voice.problem && <VoiceProblem problem={voice.problem} onRetry={voice.canRetry ? voice.retry : undefined} />}

@@ -83,7 +83,7 @@ function useCalmOrder(target: Contact[], box: HTMLElement | null) {
     const schedule = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        if (box.closest('[inert]') || box.scrollTop || box.matches(':focus-within, :active') || (matchMedia('(hover: hover)').matches && box.matches(':hover'))) return
+        if (box.closest('[inert]') || box.scrollTop || box.querySelector('[data-popup-open]') || box.matches(':focus-within, :active') || (matchMedia('(hover: hover)').matches && box.matches(':hover'))) return
         if (!reducedMotion()) before.current = visibleRows(box)
         setShown(ids)
       }, 300)
@@ -91,7 +91,7 @@ function useCalmOrder(target: Contact[], box: HTMLElement | null) {
     schedule()
     const covered = new MutationObserver(schedule)
     const sidebar = box.closest('aside')
-    if (sidebar) covered.observe(sidebar, { attributes: true, attributeFilter: ['inert'] })
+    if (sidebar) covered.observe(sidebar, { attributes: true, attributeFilter: ['inert', 'data-popup-open'], subtree: true })
     const events = ['pointerleave', 'pointerup', 'pointercancel', 'focusout', 'scroll']
     for (const event of events) box.addEventListener(event, schedule)
     return () => {

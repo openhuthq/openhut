@@ -160,10 +160,11 @@ test('everyone who can use a bot sees it go working and back without opening the
 
 test('a bot shows working while its Claude Code or Codex run works, and idle once the run ends', async () => {
   const runId = await threadService.open({ botId: 'ag_liveteam', key: 'run:live', title: 'Run', origin: APP_ORIGIN })
-  await db.insertInto('delegation').values({ thread_id: runId, parent_id: 'ag_liveteam', lead_id: 'ag_liveteam', coder: 'codex', status: 'working' }).execute()
+  await db.insertInto('delegation').values({ thread_id: runId, parent_id: 'ag_liveteam', lead_id: 'ag_liveteam', coder: 'codex', status: 'working', reply_id: threadService.inboundId({ threadId: runId, at: new Date('2026-12-30T10:00:00Z'), ref: 'run' }) }).execute()
   const mia = await follower(MIA)
   await until(() => mia.last('agents')?.agents[0]?.activity === 'working')
   assert.deepEqual(mia.last('agents')?.agents[0].threads.map((each) => [each.id, each.agent.state]), [[runId, 'working']])
+  assert.equal(mia.last('agents')?.agents[0].threads[0].startedAt, '2026-12-30T10:00:00.000Z', 'its timer counts from its start, not from its last step')
   const status = async (id: string) => (await app.inject({ method: 'GET', url: `/api/threads/${id}`, headers: KEY })).json().status
   assert.deepEqual([await status(runId), await status('ag_liveteam')], ['working', 'working'])
   await db.updateTable('delegation').set({ status: 'paused' }).where('thread_id', '=', runId).execute()

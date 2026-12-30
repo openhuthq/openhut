@@ -99,10 +99,9 @@ export const delegations = {
       await botService.requireUse({ actor, id: run.lead_id })
       await runs.stop({ row: run as Run, by: person })
     }
-    const [{ title }, { agentId, place }] = await Promise.all([
-      threadService.view({ actor, id }), threadService.whereOf(rows[0].parent_id),
-    ])
-    const threadId = place ? rows[0].parent_id : agentId
+    const threadId = rows[0].parent_id
+    if (!(await threadService.whereOf(threadId)).place) return
+    const { title } = await threadService.view({ actor, id })
     await threadService.note({ threadId, id: threadService.newMessageId(), text: `${person.split('@')[0]} stopped "${title}".` })
     await chat.flush(threadId)
   },

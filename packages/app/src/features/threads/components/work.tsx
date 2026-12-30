@@ -42,9 +42,9 @@ export function WorkLine({ bot, compact, work: all, notes = [], live, waiting }:
   return <>
     <Collapsible open={open} onOpenChange={(next) => { setOpen(next); if (next) onExpand?.() }} className="@container/work text-sm text-body">
         <CollapsibleTrigger aria-label={label} title={label} className={cn(STEP_LINE, 'group/work', STEP_FOCUS)}>
-          {!summary && <Stack live={live} calls={work.calls} max={5} className="hidden @min-[420px]/work:flex" />}
-          {!summary && (now ? <Square call={now} className="@min-[420px]/work:hidden" />
-            : <Stack live={live} calls={work.calls} max={1} className="@min-[420px]/work:hidden" />)}
+          <Stack live={live} calls={work.calls} max={5} className="hidden @min-[420px]/work:flex" />
+          {now ? <Square call={now} className="@min-[420px]/work:hidden" />
+            : <Stack live={live} calls={work.calls} max={1} className="@min-[420px]/work:hidden" />}
           <span className="flex min-w-0 items-center gap-x-2 group-data-panel-open/work:block group-data-panel-open/work:*:mr-1.5 group-data-panel-open/work:*:inline">
             <span className="min-w-0 truncate group-data-panel-open/work:whitespace-normal group-data-panel-open/work:wrap-anywhere">{counted ? `${work.calls.length} steps` : title}</span>
             {!summary && count && <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums')}>· {count}</span>}
