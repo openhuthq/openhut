@@ -268,7 +268,9 @@
     & td:first-child { font-weight: 600 }
     & td code { white-space: normal }
   }
-  &.table-full :is(th, td, td code) { white-space: nowrap }
+  &.table-full table { width: max-content; min-width: 100% }
+  &.table-full :is(th, td code) { white-space: nowrap }
+  &.table-full td { max-width: 48ch }
 }
 @utility logo-sprite { position: absolute; width: 0; height: 0; overflow: hidden }
 @utility shimmer { background: linear-gradient(90deg, var(--mute) 40%, var(--ink) 50%, var(--mute) 60%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: var(--animate-shimmer) }

@@ -43,6 +43,7 @@ const SCRIPT_MS = 600_000
 const SCRIPT_MEMORY = 64 * 1024 * 1024
 const MAX_WAITING = 1000
 const RERUN = 'Approving runs that one call, so before you run the script again, make it skip what is done.'
+export const TOO_LONG = '[stopped: the command ran too long]'
 export const STOPPED_TO_ASK = 'Stopped this script at its first approval.'
 const NOT_RUN = `Not run: an earlier call in this script waits for approval. ${RERUN}`
 const DESCRIBE_SCRIPT = 'Give a description: one short sentence for your owner, starting with a verb.'
@@ -253,7 +254,7 @@ const terminal = defineTool({
       return { output: [{ type: 'text' as const, text: started }] }
     }
     const ran = await awaitWithContext(shell({ org, botId: bot.id, threadId: session, command, timeoutMs: seconds ? seconds * 1000 : undefined }), context)
-    const text = `${ran.output}${ran.timedOut ? '\n[stopped: the command ran too long]' : ''}\n[exit code ${ran.code}]`
+    const text = `${ran.output}${ran.timedOut ? `\n${TOO_LONG}` : ''}\n[exit code ${ran.code}]`
     if (ran.code !== 0) throw new Error(text)
     return { output: [{ type: 'text' as const, text }] }
   },

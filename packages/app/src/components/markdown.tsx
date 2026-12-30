@@ -46,8 +46,9 @@ export function TaskBox({ checked }: { checked?: boolean }) {
 export function OutLink({ href, children }: { href?: string; children?: ReactNode }) {
   const bare = href !== undefined && children === href
   const ref = href === undefined ? undefined : linkRef(href)
-  const away = href !== undefined && hutPage({ url: href, here: location.href, base: HUT_BASE }) ? {} : { target: '_blank', rel: 'noreferrer' }
-  if (ref?.brand) return <a href={href} {...away} className="link-chip"><Glyph name={ref.brand} size={14} />{bare ? ref.label : children}</a>
+  const inside = href !== undefined && hutPage({ url: href, here: location.href, base: HUT_BASE })
+  const away = inside ? {} : { target: '_blank', rel: 'noreferrer' }
+  if (ref?.brand && (bare || !inside)) return <a href={href} {...away} className="link-chip"><Glyph name={ref.brand} size={14} />{bare ? ref.label : children}</a>
   return <a href={href} {...away}>{bare && ref ? ref.label : children}{bare && <I icon={ArrowUpRight01Icon} size={12} className="ml-0.5 inline align-[-1px] text-mute" />}</a>
 }
 

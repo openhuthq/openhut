@@ -204,3 +204,21 @@ test('a custom MCP server suggests Sign in only when it asked for one, and its e
   failing(new Error('Unexpected content type: text/html.'))
   await assert.rejects(create(), { message: 'tools.example.com didn’t answer as an MCP server: Unexpected content type: text/html. Check the address.' })
 })
+
+test('reads past the limit wait their turn, and a write is turned away instead of running late', async () => {
+  const held: (() => void)[] = []
+  let most = 0
+  const slow = mock.method(connectionService, 'execute', async () => {
+    await new Promise<void>((resolve) => { most = Math.max(most, held.push(resolve)) })
+    return { text: 'ok', isError: false }
+  })
+  const reads = Array.from({ length: 10 }, () => connectionService.call({ bot, name: 'mcp_db-cluster-get', args: {}, reason: 'Read it all', origin: app }))
+  while (held.length < 4) await new Promise((resolve) => setTimeout(resolve, 5))
+  const write = await connectionService.callApproved({ actor: owner, botId: bot.id, connectionId: connection.id, tool: 'db-cluster-resize', args: {}, reason: 'Resize it' })
+  assert.match(write.text, /^Busy: 4 calls/)
+  const letGo = setInterval(() => held.splice(0).forEach((resolve) => resolve()), 5)
+  assert.deepEqual((await Promise.all(reads)).map((each) => each.isError), Array(10).fill(false))
+  clearInterval(letGo)
+  assert.equal(most, 4)
+  slow.mock.restore()
+})

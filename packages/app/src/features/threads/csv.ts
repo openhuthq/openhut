@@ -1,4 +1,8 @@
+// Excel saves with a semicolon where the comma is the decimal mark.
 export function parseCsv(text: string): string[][] {
+  const [first = ''] = text.split('\n', 1)
+  const count = (mark: string) => first.split(mark).length
+  const comma = [',', ';', '\t'].reduce((most, mark) => count(mark) > count(most) ? mark : most)
   const rows: string[][] = []
   let row: string[] = []
   let field = ''
@@ -7,8 +11,8 @@ export function parseCsv(text: string): string[][] {
     const char = text[at]
     if (quoted && char === '"' && text[at + 1] === '"') { field += '"'; at++ }
     else if (char === '"' && (quoted || !field)) quoted = !quoted
-    else if (quoted || (char !== ',' && char !== '\n' && char !== '\r')) field += char
-    else if (char === ',') { row.push(field); field = '' }
+    else if (quoted || (char !== comma && char !== '\n' && char !== '\r')) field += char
+    else if (char === comma) { row.push(field); field = '' }
     else {
       if (char === '\r' && text[at + 1] === '\n') at++
       rows.push([...row, field])

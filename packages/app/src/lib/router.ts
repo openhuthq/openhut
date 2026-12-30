@@ -45,6 +45,10 @@ export function useSearch() {
   return useSyncExternalStore(subscribe, () => location.search)
 }
 
+export function useHash() {
+  return useSyncExternalStore(subscribe, () => location.hash)
+}
+
 export function useOpen() {
   return new URLSearchParams(useSearch()).get('open')
 }
@@ -85,7 +89,9 @@ export function inAppPath({ href, target, download, here, base = '' }: { href: s
   const path = stripBase({ path: url.pathname, base })
   if (url.protocol !== now.protocol || url.host !== now.host || path === undefined || path.startsWith('/api/')) return undefined
   if (url.hash && url.pathname === now.pathname && url.search === now.search) return undefined
-  return `${path}${url.search}${url.hash}`
+  const under = stripBase({ path: now.pathname, base })
+  const to = movedPath(`${path}${url.search}${url.hash}`)
+  return under && /^\/(bots|inbox)(\/|$)/.test(under) ? to.replace(/^\/apps(?=\?open=team-apps&id=)/, () => under) : to
 }
 
 function subscribe(listener: () => void) {

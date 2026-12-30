@@ -314,7 +314,7 @@ function ChatLink({ href, children }: { href?: string; children?: ReactNode }) {
   if (path) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
   const outMedia = href?.startsWith('https://') ? mediaTypeOf(href) : ''
   if (href && playable(outMedia)) return <OutMedia href={href} mediaType={outMedia}>{children}</OutMedia>
-  const artifact = href && linkedPage(href)
+  const artifact = href && children === href && linkedPage(href)
   if (artifact) return <LinkedName id={artifact} href={href!} fallback={<OutLink href={href}>{children}</OutLink>} />
   return <OutLink href={href}>{children}</OutLink>
 }

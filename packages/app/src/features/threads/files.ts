@@ -81,12 +81,19 @@ export function fileNames() {
 function rename(node: MdNode): void {
   node.items?.forEach(rename)
   if (!node.children) return
-  node.children = node.children.map((child) => {
-    const path = fileOf(child)
-    if (path) return { type: 'inlineCode', value: path.slice(path.lastIndexOf('/') + 1) }
+  node.children = node.children.flatMap((child) => {
+    if (fileOf(child)) return wordsOf(child)
     rename(child)
     return child
   })
+}
+
+// A link keeps the words it was given. A bare path becomes the file's name.
+function wordsOf(node: MdNode): MdNode[] {
+  const path = fileOf(node)
+  if (!path) return [node]
+  if (node.type === 'link' && node.children?.length && node.children[0].value !== path) return node.children
+  return [{ type: 'inlineCode', value: path.slice(path.lastIndexOf('/') + 1) }]
 }
 
 export function filesNamedIn(text: string): string[] {
@@ -105,7 +112,7 @@ function lift(node: MdNode, tight: boolean): void {
     const files = child.children?.filter(fileOf) ?? []
     const rest = child.children?.filter((each) => !fileOf(each) && !(each.type === 'text' && !each.value?.trim())) ?? []
     if (!files.length || !rest.length) return [child]
-    const named = child.children!.map((each) => fileOf(each) ? { type: 'inlineCode', value: fileOf(each)!.slice(fileOf(each)!.lastIndexOf('/') + 1) } : each)
+    const named = child.children!.flatMap(wordsOf)
     const seen = [...new Map(files.map((file) => [fileOf(file), file])).values()]
     if (tight) return [{ ...child, children: [...named, ...seen] }]
     return [{ ...child, children: named }, ...seen.map((file) => ({ type: 'paragraph', children: [file] }))]

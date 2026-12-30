@@ -1,3 +1,4 @@
+import pLimit, { type LimitFunction } from 'p-limit'
 import { threadService } from '../../server/threads/thread-service.ts'
 import { sql, type Selectable } from 'kysely'
 import * as z from 'zod'
@@ -36,9 +37,9 @@ const REPEATED = 3
 const RECENT_MS = 24 * 60 * 60_000
 const SIGNED_OUT = /expired|revoked|signed (you )?out|sign in again|reconnect|invalid_grant|unauthori[sz]ed|\b401\b|authentication failed|bad credentials|invalid (api )?(key|token)|login rejected/i
 const MAX_REPLY = 64_000
-const PER_BOT_CONNECTION = 2
+const PER_BOT_CONNECTION = 4
 const TOOLS_FRESH_MS = 5 * 60_000
-const running = new Map<string, number>()
+const lines = new Map<string, LimitFunction>()
 const queues = new Map<string, Promise<unknown>>()
 const DISCOVERY = /schema|describe|find|search/i
 const toolCache = new Map<string, { at: number; tools: ToolSpec[] }>()
@@ -369,16 +370,23 @@ function humanized(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-async function run({ botId, session, threadId, tool: { name, connection, spec }, action, args, reason, approvedBy, snapshot }: { snapshot?: boolean; botId: string; session?: string; threadId?: string; tool: BotTool; action?: Action; args: Record<string, unknown>; reason: string; approvedBy: string | null }): Promise<{ text: string; isError: boolean }> {
+type Call = { snapshot?: boolean; botId: string; session?: string; threadId?: string; tool: BotTool; action?: Action; args: Record<string, unknown>; reason: string; approvedBy: string | null }
+type Answer = { text: string; isError: boolean }
+
+// Reads wait their turn. Anything else is turned away when busy: a write that waited could still run after the person pressed Stop.
+async function run(call: Call): Promise<Answer> {
+  const { botId, tool: { connection, spec }, action } = call
+  const key = `${botId}:${connection.id}`
+  const line = lines.get(key) ?? pLimit(PER_BOT_CONNECTION)
+  lines.set(key, line)
+  if (line.activeCount < PER_BOT_CONNECTION || permissions.groupOf(action?.spec ?? spec) === 'read') return line(() => runNow(call))
+  await record({ botId, session: call.session, connectionId: connection.id, tool: call.tool.name, reason: call.reason, outcome: 'failed', approvedBy: call.approvedBy, app: connection.name, spec, action, args: call.snapshot ? {} : call.args, error: 'Too many calls to this connection at once.' })
+  return { text: `Busy: ${line.activeCount} calls to this connection are already running for this bot. Wait for them to finish.`, isError: true }
+}
+
+async function runNow({ botId, session, threadId, tool: { name, connection, spec }, action, args, reason, approvedBy, snapshot }: Call): Promise<Answer> {
   const started = Date.now()
   const done = (outcome: 'allowed' | 'failed', output: string) => record({ botId, session, connectionId: connection.id, tool: name, reason, outcome, ms: Date.now() - started, approvedBy, app: connection.name, spec, action, args: snapshot ? {} : args, ...snapshot ? {} : outcome === 'failed' ? { error: output } : { output } })
-  const key = `${botId}:${connection.id}`
-  const inFlight = running.get(key) ?? 0
-  if (inFlight >= PER_BOT_CONNECTION) {
-    await done('failed', 'Too many calls to this connection at once.')
-    return { text: `Busy: ${inFlight} calls to this connection are already running for this bot. Wait for them to finish.`, isError: true }
-  }
-  running.set(key, inFlight + 1)
   try {
     const sent = await signedArgs({ botId, kind: connection.kind, tool: spec.name, args })
     const result = await connectionService.execute({ connection, tool: spec.name, args: sent })
@@ -393,8 +401,6 @@ async function run({ botId, session, threadId, tool: { name, connection, spec },
   } catch (err) {
     await done('failed', redact(messageOf(err)))
     return { text: redact(`Failed: ${messageOf(err)}`).slice(0, 2000), isError: true }
-  } finally {
-    running.set(key, (running.get(key) ?? 1) - 1)
   }
 }
 

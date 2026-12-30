@@ -29,6 +29,13 @@ test('under an organization path, links inside it stay in the page without the p
   assert.equal(based('/acme/api/export'), undefined)
 })
 
+test('a link to review an app opens over the chat it is in, even from its old address', () => {
+  assert.equal(link('/apps?open=team-apps&id=app_1', 'https://app.openhut.dev/bots/ag_1/threads/th_2?app=x'), '/bots/ag_1/threads/th_2?open=team-apps&id=app_1')
+  assert.equal(link('/work?open=team-apps&id=app_1', 'https://app.openhut.dev/inbox'), '/inbox?open=team-apps&id=app_1')
+  assert.equal(link('/apps?open=team-apps&id=app_1', 'https://app.openhut.dev/settings/general'), '/apps?open=team-apps&id=app_1')
+  assert.equal(link('/apps', 'https://app.openhut.dev/bots/ag_1'), '/apps')
+})
+
 test('an old /agents link lands on the same /bots page, keeping the rest of the path', () => {
   assert.equal(movedPath('/agents'), '/bots')
   assert.equal(movedPath('/agents/ag_1'), '/bots/ag_1')

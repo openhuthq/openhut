@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eventsOf, reasonOf, submit, unstick } from '../../src/loop/index.ts'
-import { STOPPED_TO_ASK } from '../../src/loop/library.ts'
+import { STOPPED_TO_ASK, TOO_LONG } from '../../src/loop/library.ts'
 import { modelFailure } from '../../src/server/threads/relay.ts'
 import { settings } from '../../src/server/platform/settings.ts'
 import { seatLimits } from '../../src/server/admin/seat-limits.ts'
@@ -36,12 +36,12 @@ test('a tool whose result is an error is reported as failed, never as completed'
   assert.deepEqual(eventsOf({ ...state, live, entries: [] }), [])
 })
 
-test('a step refused for want of a computer says so, and any other failure keeps its output to the bot', () => {
+test('a failed step says why in our own words, and what a command printed stays with the bot', () => {
   const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map<string, string>() }
-  const result = (id: number, text: string) => ({ id, kind: 'pi.tool-result', model: [{ role: 'toolResult', toolCallId: `c${id}`, toolName: 'terminal', isError: true, content: [{ type: 'text', text }] }] })
+  const result = (id: number, text: string, toolName = 'terminal') => ({ id, kind: 'pi.tool-result', model: [{ role: 'toolResult', toolCallId: `c${id}`, toolName, isError: true, content: [{ type: 'text', text }] }] })
   const refused = 'Out of compute credits. See Billing for hosting options.'
-  const events = eventsOf({ ...state, live: undefined, entries: [result(1, `Error: ${refused}`), result(2, 'token=abc [exit code 1]')] as never })
-  assert.deepEqual(events.map((event) => event.type === 'tool' && (event.progress as { error?: string }).error), [refused, undefined])
+  const events = eventsOf({ ...state, live: undefined, entries: [result(1, `Error: ${refused}`), result(2, 'token=abc [exit code 1]'), result(3, `token=abc\n${TOO_LONG}\n[exit code 124]`), result(4, '<harness>\n[error] No app named Ops. Your apps: CRM.\nUse list_apps.\n</harness>', 'call_app')] as never })
+  assert.deepEqual(events.map((event) => event.type === 'tool' && (event.progress as { error?: string }).error), [refused, undefined, 'The command ran too long.', 'No app named Ops. Your apps: CRM.'])
 })
 
 test('a script that stopped to ask for an OK is asked, not failed', () => {

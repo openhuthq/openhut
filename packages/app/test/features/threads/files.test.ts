@@ -53,6 +53,13 @@ test('a file named mid-sentence shows its name, and its card moves to a line of 
   ])
 })
 
+test('a linked file keeps the words of its link in the sentence', () => {
+  const link = { type: 'link', url: '/opt/data/home/a.md', children: [{ type: 'text', value: 'Read the script' }] }
+  const tree: MdNode = { type: 'root', children: [{ type: 'paragraph', children: [link, { type: 'text', value: ' first.' }] }] }
+  fileLines()(tree)
+  assert.deepEqual(tree.children, [{ type: 'paragraph', children: [{ type: 'text', value: 'Read the script' }, { type: 'text', value: ' first.' }] }, { type: 'paragraph', children: [link] }])
+})
+
 test('in a list without blank lines the card stays in the same paragraph, which is drawn as one run of text', () => {
   const card = { type: 'inlineCode', value: '/opt/data/home/out.zip' }
   const list = (loose: boolean): MdNode => ({ type: 'list', loose, items: [{ type: 'listItem', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'Download ' }, card] }] }] })

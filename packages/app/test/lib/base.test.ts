@@ -32,6 +32,7 @@ test('hutPage is true only for a page inside this hut, so shared pages still ope
   assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/bots/ag_1/a/art_1', here, base: '/acme' }), true)
   assert.equal(hutPage({ url: '/acme/bots/ag_2', here, base: '/acme' }), true)
   assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/apps?open=team-apps&id=app_1', here, base: '/acme' }), true)
+  assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/work?open=team-apps&id=app_1', here, base: '/acme' }), true)
   assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/inbox', here, base: '/acme' }), true)
   assert.equal(hutPage({ url: 'https://cloud.openhut.dev/acme/share/tok', here, base: '/acme' }), false)
   assert.equal(hutPage({ url: 'https://cloud.openhut.dev/other/bots/ag_1', here, base: '/acme' }), false)

@@ -12,7 +12,8 @@ import { messageOf } from '../server/platform/http-error.ts'
 import { computeBalance, computeRefusal, usesCloudComputer } from '../server/team/compute-access.ts'
 import { CA_GUEST } from '@openhut/runtime/contract.ts'
 import { vaultCa } from '../server/gateway/vault-ca.ts'
-import { library, STOPPED_TO_ASK } from './library.ts'
+import { redact } from '../plugins/connections/redact.ts'
+import { library, STOPPED_TO_ASK, TOO_LONG } from './library.ts'
 import { searchTool } from './web-search.ts'
 import { sessions } from './sessions.ts'
 
@@ -204,7 +205,7 @@ export function eventsOf({ live, entries, seen, shown, tools }: { live: LiveStat
       if (!isError) continue
       tools.set(toolCallId, 'failed')
       const text = content?.map((block) => block.text ?? '').join('') ?? ''
-      const error = computeRefusal(text)
+      const error = failureFor({ tool: toolName, text })
       events.push({ type: 'tool', progress: { tool: toolName, toolCallId, status: text.includes(STOPPED_TO_ASK) ? 'asked' : 'failed', ...error && { error } } })
     }
     if (entry.kind !== 'pi.assistant') continue
@@ -230,6 +231,16 @@ export function eventsOf({ live, entries, seen, shown, tools }: { live: LiveStat
     events.push({ type: 'tool', progress: { tool: slot.name, toolCallId: slot.callId, status } })
   }
   return events
+}
+
+// What a command or a script printed can hold a secret, so that stays with the bot. Every other tool fails in our own words, which Pi puts after [error].
+function failureFor({ tool, text }: { tool: string; text: string }): string | undefined {
+  const refusal = computeRefusal(text)
+  if (refusal || text.includes(STOPPED_TO_ASK)) return refusal
+  if (text.includes(TOO_LONG)) return 'The command ran too long.'
+  if (tool === 'terminal' || tool === 'codemode') return undefined
+  const [said] = redact(text).split('[error] ').at(-1)!.trim().split('\n')
+  return said.replace(/^Error: /, '').slice(0, 300) || undefined
 }
 
 function progressOf({ block, status }: { block: Block; status: string }) {

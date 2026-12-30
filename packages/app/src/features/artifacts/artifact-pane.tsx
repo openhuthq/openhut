@@ -27,7 +27,7 @@ import { PHONE, useMedia } from '@/lib/media'
 import { request, RequestError } from '@/lib/api-client'
 import { openhut } from '@/lib/openhut'
 import { ago, personName, sizeOf } from '@/lib/format'
-import { useOpen } from '@/lib/router'
+import { useHash, useOpen } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
 import { ACCESS_WORD, ArtifactView, keptSrc, personNamed, titleParts, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
@@ -126,9 +126,10 @@ export function Viewer({ view }: { view: Pick<ArtifactView, 'id' | 'kind' | 'src
   useLiveData(view.id, () => page.current)
   kept.current = keptSrc({ kept: kept.current, key: `${view.id}:${view.ver ?? ''}`, src: withBase(view.src), now: Date.now() })
   const src = kept.current.src
+  const hash = useHash()
   switch (view.kind) {
-    case 'page': return <iframe key={src} ref={page} title={view.title} src={src} sandbox={SANDBOX} referrerPolicy="no-referrer" className={FRAME} />
-    case 'pdf': return <iframe key={src} title={view.title} src={src} referrerPolicy="no-referrer" className={FRAME} />
+    case 'page': return <iframe key={src} ref={page} title={view.title} src={src + hash} sandbox={SANDBOX} referrerPolicy="no-referrer" className={FRAME} />
+    case 'pdf': return <iframe key={src} title={view.title} src={src + hash} referrerPolicy="no-referrer" className={FRAME} />
     case 'image': return <Picture key={src} src={src} title={view.title} />
     case 'md': return <Notes src={src} />
     case 'file': return <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center">
@@ -278,7 +279,7 @@ function AppTools({ app, old, children }: { app: TeamApp; old?: () => void; chil
   return <span className="flex items-center gap-1.5">{children}<span className="contents @max-[560px]:hidden"><LiveLink url={url} /></span>{old ? <Button size="sm" variant="secondary" onClick={old}>Show latest</Button> : <ManageApp app={app} variant={url && app.live === app.version ? 'secondary' : 'default'} />}</span>
 }
 
-type Running = { id: string; frame: HTMLIFrameElement; shown?: ShownSrc }
+type Running = { id: string; frame: HTMLIFrameElement; shown?: ShownSrc; hash?: string }
 
 const PARK_MS = 1000
 let parked: Running | undefined
@@ -305,6 +306,7 @@ function move({ frame, to }: { frame: HTMLIFrameElement; to: HTMLElement }) {
 function AppFrame({ view }: { view: ArtifactView }) {
   const host = useRef<HTMLDivElement>(null)
   const running = useRef<Running>(undefined)
+  const hash = useHash()
   useLiveData(view.id, () => running.current?.frame)
   useLayoutEffect(() => {
     if (!host.current) return
@@ -330,11 +332,12 @@ function AppFrame({ view }: { view: ArtifactView }) {
     if (shown.src !== app.shown?.src) {
       const { frame } = app.shown ? started(view.id) : app
       frame.title = view.title
-      frame.src = shown.src
+      frame.src = shown.src + hash
       if (frame !== app.frame) app.frame.replaceWith(frame)
       app.frame = frame
-    }
+    } else if (hash && hash !== app.hash) app.frame.src = shown.src + hash
     app.shown = shown
+    app.hash = hash
   })
   return <div ref={host} className="size-full" />
 }

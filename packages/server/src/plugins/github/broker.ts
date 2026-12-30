@@ -10,7 +10,7 @@ import type { Connector, ConnectorContext, ToolSpec } from '../../server/integra
 import { MCP_SERVERS, mcp } from '../../server/integrations/mcp/mcp.ts'
 import { permissions } from '../../server/permissions/permissions.ts'
 
-const PERMISSIONS = { contents: 'write', pull_requests: 'write', issues: 'write', actions: 'write', workflows: 'write', checks: 'read', metadata: 'read' }
+const PERMISSIONS = { contents: 'write', pull_requests: 'write', issues: 'write', actions: 'write', workflows: 'write', checks: 'read', statuses: 'read', metadata: 'read' }
 const TOOLSETS = 'context,repos,issues,pull_requests,users,actions'
 const NO_PERMISSION = /Resource not accessible by integration|without `?\w+`? permission|\b403\b/i
 const TOKEN_FRESH_MS = 50 * 60_000
