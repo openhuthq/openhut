@@ -134,13 +134,13 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const step = live ? wanted : undefined
   const stop = onStop && !stopping ? () => { setStopping(true); void Promise.resolve(onStop()).finally(() => setTimeout(() => setStopping(false), 2000)) } : undefined
   const { failed = false, stoppedBy, carriesOn } = metaOf(message)
-  const written = failed ? { ...message, parts: message.parts.slice(0, message.parts.map((part) => part.type).lastIndexOf(STEP) + 1) } : message
+  const written = failed || failure ? { ...message, parts: message.parts.slice(0, message.parts.map((part) => part.type).lastIndexOf(STEP) + 1) } : message
   const stored = workOf(message)
   const work = stored && withoutCards(live ? stored : endedWork({ work: stored, carriesOn }))
   const asides = !live && work?.calls.length ? asidesOf(message) : new Set<number>()
   const kept = { ...written, parts: written.parts.map((part, at) => part.type === 'text' && asides.has(at) ? { ...part, text: '' } : part) }
   const from = stepAt(kept)
-  const all = failure ? [] : blocksOf(kept)
+  const all = blocksOf(kept)
   const [earlier, blocks] = [all.filter(({ at }) => at < from), all.filter(({ at }) => at >= from)]
   const ids = changesOf(message).filter((id) => !elsewhere.split(' ').includes(id))
   const thoughts = message.parts.flatMap((part) => part.type === 'reasoning' ? [part.text] : [])
@@ -207,7 +207,9 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const indicator = waiting && (mainReply && !coder
     ? <WorkingFace bot={bot} still={shownStep === WAITING} />
     : shownStep !== WAITING && <Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={name} />)
-  const working = live && !waiting && paused && blocks.length > 0 && !running && <span role="status" className={cn('pointer-events-none absolute top-full right-0 truncate text-xs/4 text-mute', mainReply ? 'left-0' : 'left-[38px]')}><span className="shimmer">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span></span>
+  const working = live && !waiting && paused && blocks.length > 0 && !running && <span role="status" data-paused className={cn('pointer-events-none absolute top-full right-0 flex items-center gap-2', mainReply ? 'left-0' : 'left-[38px]')}>
+    {mainReply && !coder && <WorkingFace bot={bot} />}<span className={STATUS_LINE}><WorkStatus description={shownStep && shownStep !== WAITING ? shownStep : LIVE_WORD.working} from={moved.current.at} busy={false} />{task && <span className="pointer-events-auto"><Details task={task} /></span>}</span>
+  </span>
   if (!live && error === 'Stopped.' && isEmpty(message)) return <StoppedLine main={mainReply} unread={unread} by={stoppedBy} onRetry={onRetry} />
   return <div data-reply={message.id} data-author={bot.id} className={cn('relative grid items-start', mainReply ? 'grid-cols-1' : 'grid-cols-[28px_minmax(0,1fr)] gap-2.5 @max-md:[&_.chat-table]:-ml-[38px]', continued && '-mt-3 phone:-mt-2')}>
     {mainReply ? <span className="sr-only">{name}</span> : continued ? <span><span className="sr-only">{name}</span></span> : <Tooltip label={name} side="bottom"><span className={cn('-mt-1 grid size-7 shrink-0 place-items-center', live && step !== WAITING && !blocks.length && 'talking')}>{face(coder ? 22 : 28)}</span></Tooltip>}
@@ -381,6 +383,7 @@ export function read(message: ChatMessage): BotMessage {
       case 'data-notified': return z.safeParse(Notified, part.data).data ? [{ type: 'data-notified', data: z.parse(Notified, part.data) }] : []
       case 'data-spec': return [{ type: 'data-spec', data: part.data as SpecDataPart }]
       case 'data-step': return [{ type: 'data-step', data: {} }]
+      case 'data-again': return []
       case 'file': return typeof part.url === 'string' && typeof part.mediaType === 'string' ? [{ type: 'file', url: part.url, mediaType: part.mediaType, filename: typeof part.filename === 'string' ? part.filename : undefined }] : []
       default: kind satisfies never
     }

@@ -5,7 +5,9 @@ import type { Thread } from './thread.ts'
 type Tile = Pick<Bot, 'id' | 'featured' | 'createdAt'>
 type Summary = Pick<Thread, 'id' | 'agentId' | 'ends' | 'sends' | 'turns' | 'activeWork' | 'status' | 'createdAt' | 'archived'>
 
-export function botOrder({ threads, boards }: { threads: Summary[]; boards: ReadonlyMap<string, LiveBotBoard> }) {
+const JUST_NOW = 5 * 60_000
+
+export function botOrder({ threads, boards, now = Date.now() }: { threads: Summary[]; boards: ReadonlyMap<string, LiveBotBoard>; now?: number }) {
   const working = new Set<string>()
   const latest = new Map<string, number>()
   const record = (id: string, at: string) => {
@@ -37,9 +39,11 @@ export function botOrder({ threads, boards }: { threads: Summary[]; boards: Read
   }
 
   const activeAt = ({ id, createdAt }: Tile) => Math.max(latest.get(id) ?? 0, Date.parse(createdAt))
+  // A bot that just answered stays with the working ones, so the bot you're talking to doesn't drop after each reply.
+  const busy = ({ id }: Tile) => working.has(id) || (latest.get(id) ?? 0) > now - JUST_NOW
   function compare(a: Tile, b: Tile) {
     if (a.featured || b.featured) return Number(!!b.featured) - Number(!!a.featured)
-    return Number(working.has(b.id)) - Number(working.has(a.id))
+    return Number(busy(b)) - Number(busy(a))
       || activeAt(b) - activeAt(a)
       || Date.parse(a.createdAt) - Date.parse(b.createdAt)
       || a.id.localeCompare(b.id)

@@ -26,6 +26,19 @@ test('a streamed reply becomes deltas, tool calls and finished tools, each once'
   assert.deepEqual(step({}, [{ id: 5, kind: 'pi.assistant', model: [] }]), [])
 })
 
+test('an answer the model writes again after its connection broke starts over', () => {
+  const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map<string, string>() }
+  const at = (generation: object | undefined, entries: object[] = []) => eventsOf({ ...state, live: { generation } as never, entries: entries as never })
+  const said = (text: string) => ({ message: { content: [{ type: 'text', text }] } })
+  const cut = (id: number) => ({ id, kind: 'pi.assistant', model: [{ stopReason: 'error', content: [{ type: 'text', text: 'It is' }] }] })
+  assert.deepEqual(at(said('It is')), [{ type: 'text', delta: 'It is' }])
+  assert.deepEqual(at({ retry: { at: 1 } }, [cut(1)]), [{ type: 'again' }, { type: 'status', text: 'Trying the model again' }])
+  assert.deepEqual(at(said('It was')), [{ type: 'text', delta: 'It was' }])
+  assert.deepEqual(at(undefined, [cut(2)]), [], 'the last try keeps what it wrote')
+  const call = { type: 'toolCall', id: 'c9', name: 'write_file', arguments: {} }
+  assert.deepEqual(at({ retry: { at: 1 } }, [{ id: 3, kind: 'pi.assistant', model: [{ stopReason: 'error', content: [{ type: 'text', text: 'It was' }, call] }] }])[1], { type: 'again' }, 'a step it never ran is not shown')
+})
+
 test('each block of thinking starts on its own line, so its title can be read', () => {
   const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map<string, string>() }
   const think = (...blocks: string[]) => eventsOf({ ...state, live: { generation: { message: { content: blocks.map((thinking) => ({ type: 'thinking', thinking })) } } } as never, entries: [] })
@@ -48,8 +61,8 @@ test('a failed step says why in our own words, and what a command printed stays 
   const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map<string, string>() }
   const result = (id: number, text: string, toolName = 'terminal') => ({ id, kind: 'pi.tool-result', model: [{ role: 'toolResult', toolCallId: `c${id}`, toolName, isError: true, content: [{ type: 'text', text }] }] })
   const refused = 'Out of compute credits. See Billing for hosting options.'
-  const events = eventsOf({ ...state, live: undefined, entries: [result(1, `Error: ${refused}`), result(2, 'token=abc [exit code 1]'), result(3, `token=abc\n${TOO_LONG}\n[exit code 124]`), result(4, '<harness>\n[error] No app named Ops. Your apps: CRM.\nUse list_apps.\n</harness>', 'call_app')] as never })
-  assert.deepEqual(events.map((event) => event.type === 'tool' && (event.progress as { error?: string }).error), [refused, undefined, 'The command ran too long.', 'No app named Ops. Your apps: CRM.'])
+  const events = eventsOf({ ...state, live: undefined, entries: [result(1, `Error: ${refused}`), result(2, 'token=abc [exit code 1]'), result(3, `token=abc\n${TOO_LONG}\n[exit code 124]`), result(5, 'Validation failed for tool "call_tool":\n  - name: Required', 'call_tool'), result(4, '<harness>\n[error] No app named Ops. Your apps: CRM.\nUse list_apps.\n</harness>', 'call_app')] as never })
+  assert.deepEqual(events.map((event) => event.type === 'tool' && (event.progress as { error?: string }).error), [refused, undefined, 'The command ran too long.', undefined, 'No app named Ops. Your apps: CRM.'])
 })
 
 test('a script that stopped to ask for an OK is asked, not failed', () => {

@@ -14,5 +14,5 @@ export const delegationsPlugin = definePlugin({
   name: 'delegations',
   migrate,
   routes: () => ({ '/api/delegations': controller }),
-  afterTurn: ({ threadId, taskId, since }) => delegations.startedSince({ parentId: taskId ?? threadId, since }),
+  afterTurn: ({ threadId, taskIds, since }) => delegations.startedSince({ parentIds: taskIds.length ? taskIds : [threadId], since }),
 })

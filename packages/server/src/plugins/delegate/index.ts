@@ -79,7 +79,8 @@ export const delegate = definePlugin({
           return checkText(report)
         }
         if (repo || sha) return 'Use repo and sha with to "strix" or "decepticon" to read GitHub checks.'
-        if (id) return stop ? delegations.stop({ botId: bot.id, id }) : delegations.steer({ botId: bot.id, id, message, person: turn?.person, privateDraft: turn?.privateTask })
+        if (id && stop) return delegations.stop({ botId: bot.id, id })
+        if (id) return delegations.steer({ botId: bot.id, id, message, person: turn?.person, privateDraft: turn?.privateTask, origin })
         if (!where || !brief || !title) return 'To start one, send to ("claude", "codex" or "gemini"), a short title and brief. To check one, send its id.'
         const inDm = here === bot.id
         if (isCoder(where)) {

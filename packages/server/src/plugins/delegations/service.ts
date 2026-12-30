@@ -61,12 +61,13 @@ export const delegations = {
     return last && delegations.steer({ botId, id: last.thread_id, message: brief, person })
   },
 
-  async steer({ botId, id, message, privateDraft, person }: { privateDraft?: boolean; person?: boolean; botId: string; id: string; message?: string }): Promise<string> {
+  async steer({ botId, id, message, privateDraft, person, origin }: { privateDraft?: boolean; person?: boolean; botId: string; id: string; message?: string; origin?: unknown }): Promise<string> {
     const row = await db.selectFrom('thread').leftJoin('delegation', 'delegation.thread_id', 'thread.id').select(['thread.title', 'thread.progress_state', 'thread.waiting_on', 'thread.steps', 'delegation.parent_id', 'delegation.restarts', 'delegation.status'])
       .where('thread.id', '=', id).where('thread.agent_id', '=', botId).executeTakeFirst()
     if (!row) return `You have no thread ${id}.`
     if (message) {
       if (!person && spent({ restarts: row.restarts ?? 0, status: row.status })) return `Not sent: "${row.title}" tried twice more on its own and stopped again. Tell the person what keeps failing and ask if it should try again.`
+      if (origin && row.parent_id?.startsWith('th_')) await threadService.takeOn({ botId, origin, task: row.parent_id })
       // A resumed coder retains the previous turns in its session.
       if (privateDraft && row.parent_id) await db.updateTable('delegation').set({ private_draft: true }).where('lead_id', '=', botId).where('thread_id', '=', id).execute()
       if (row.parent_id) await tell({ botId, parentId: row.parent_id, id, text: message, person })
@@ -106,11 +107,11 @@ export const delegations = {
     await chat.flush(threadId)
   },
 
-  async startedSince({ parentId, since }: { parentId: string; since: Date }): Promise<{ type: 'data-runs'; data: StartedRun[] } | undefined> {
+  async startedSince({ parentIds, since }: { parentIds: string[]; since: Date }): Promise<{ type: 'data-runs'; data: StartedRun[] } | undefined> {
     const rows = await db.selectFrom('delegation').innerJoin('thread', 'thread.id', 'delegation.thread_id').select(['delegation.thread_id', 'delegation.coder', 'thread.title'])
-      .where('delegation.parent_id', '=', parentId).where('delegation.coder', 'is not', null)
+      .where('delegation.parent_id', 'in', parentIds).where('delegation.coder', 'is not', null)
       .where((eb) => eb.or([eb('delegation.created_at', '>=', since), eb.exists(eb.selectFrom('message').select('message.id').whereRef('message.thread_id', '=', 'delegation.thread_id')
-        .where('message.created_at', '>=', since).where(sql<string>`message.body::jsonb #>> '{metadata,asked,threadId}'`, '=', parentId))]))
+        .where('message.created_at', '>=', since).where(sql<string>`message.body::jsonb #>> '{metadata,asked,threadId}'`, '=', eb.ref('delegation.parent_id')))]))
       .orderBy('delegation.created_at').execute()
     return rows.length ? { type: 'data-runs', data: rows.map((row) => ({ id: row.thread_id, coder: row.coder as Coder, title: row.title })) } : undefined
   },

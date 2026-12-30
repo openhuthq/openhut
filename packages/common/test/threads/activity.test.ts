@@ -55,9 +55,16 @@ test('a chat has one live line for all that runs in the background, and none for
   const order = job('Order', 'msg_1')
   const below = (more: object) => liveBelow({ jobs: [order, job('Refund', 'msg_0', true), job('ops', null)], bot: 'ops', said, ...more })
   assert.equal(below({}), undefined)
+  assert.equal(below({ jobs: [order, job('Docs', null)], said: [said[0], { ...said[1], metadata: { taskId: 'Docs', taskIds: ['Docs', 'Order'] } }] }), undefined, 'both its cards')
   assert.deepEqual(below({ said: [said[0]] }), { id: 'Order', title: 'Order', startedAt: 'then' })
   assert.deepEqual(below({ said: [...said, { id: 'msg_3', role: 'user', parts: [] }] }), { id: 'Order', title: 'Order', startedAt: 'then' })
   assert.deepEqual(below({ jobs: [order, job('Daily', null), job('Weekly', null)], said: [said[0]], commands: [{ title: 'Deploy', startedAt: 'now' }] }), { title: 'Working on 4 jobs', startedAt: 'now' })
+})
+
+test('the live line wears the teammate who works on the job', () => {
+  const turns = [{ agentId: 'scout', state: 'running' as const, startedAt: 'now' }]
+  const { items } = botActivity('ops', board(), [{ ...task, turns }])
+  assert.equal(liveBelow({ jobs: items, bot: 'ops', said: [] })?.teammate, 'scout')
 })
 
 test('typing, other bots and idle tasks never keep Working on', () => {

@@ -11,7 +11,18 @@ export function addressedText(text: string, bot: string, metadata: unknown) {
 
 export const STEP = 'data-step'
 
+export const AGAIN = 'data-again'
+
 type Part = { type: string }
+
+// A model that fails half way writes its answer again from the start, so the words it left behind go.
+export function withoutCut<P extends Part>(parts: P[]): P[] {
+  return parts.reduce<P[]>((kept, part) => {
+    if (part.type !== AGAIN) return [...kept, part]
+    const from = kept.map(({ type }) => type).lastIndexOf(STEP)
+    return kept.filter(({ type }, at) => at <= from || !['text', 'data-spec'].includes(type))
+  }, [])
+}
 
 const textIn = (part: Part): string => part.type === 'text' && 'text' in part && typeof part.text === 'string' ? part.text : ''
 

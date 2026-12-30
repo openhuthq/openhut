@@ -252,11 +252,16 @@ export const threadService = {
     const asked = turn?.askedId
     const task = asked ? await threadService.startOn({ botId, messageId: asked, ...turn.workId ? { key: mainTurns.key(turn.workId), title: title ?? NEW_TASK } : { title, to: [] } })
       : await threadService.open({ botId, title: title ?? NEW_TASK, origin: APP_ORIGIN })
-    if (turn) {
-      turn.taskId = task
-      liveThreads.task({ thread: turn.lane, botId, taskId: task })
-    }
+    if (turn) workOn({ turn, botId, task })
     return task
+  },
+
+  // A turn in the main chat that steers a job shows it, like the one that started it. Anything it starts next is a job of its own.
+  async takeOn({ botId, origin, task }: { botId: string; origin: unknown; task: string }): Promise<void> {
+    const turn = await threadService.turnOf({ botId, origin })
+    if (turn?.threadId !== botId) return
+    if (!turn.taskId && !turn.steered.size) liveThreads.task({ thread: turn.lane, botId, taskId: task })
+    turn.steered.add(task)
   },
 
   async askedIn({ botId, about, answered }: { botId: string; about: string; answered: boolean }): Promise<string> {
@@ -973,7 +978,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
         throw failed
       }
       if (turn.checks?.size) writer.write({ type: 'data-checks', data: [...turn.checks.values()] })
-      for (const part of await afterTurn({ botId: bot.id, threadId: chat.id, taskId: turn.taskId, wakeId: receipt && turn.askedId, since: started })) writer.write(part)
+      for (const part of await afterTurn({ botId: bot.id, threadId: chat.id, taskIds: tasksOf(turn), wakeId: receipt && turn.askedId, since: started })) writer.write(part)
       writer.write({ type: 'finish', ...tokens && { messageMetadata: { tokens } } })
     } finally {
       if (steering.get(key) === steer) steering.delete(key)
@@ -992,6 +997,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     if (!answered || retryIn || (failed && !web && !final && !noAnswer)) return
     if (receipt && place === undefined) replyId = nextId()
     const answer = foldCard(showSilent(message))
+    if (failed && reason && textOf(answer) !== reason) answer.parts.push(...answer.parts.length ? [{ type: STEP, data: {} } as const] : [], { type: 'text', text: reason })
     const words = textOf(answer)
     // Before the reply is saved, so its file links never depend on the bot's computer.
     if (!SILENT.test(words)) await chatFiles.keep({ botId: bot.id, threadId: chat.id, messageId: replyId, text: words }).catch((err: unknown) => log.warn({ event: 'thread.files_not_kept', agent: bot.id, thread: chat.id, error: messageOf(err) }))
@@ -1016,10 +1022,12 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     const by = byOf(waiting)
     const personId = personOf(waiting)
     const stoppedBy = aborted && [chat.id, `${chat.id}:${bot.id}`, activeContext?.taskId ?? ''].flatMap((each) => stops.get(each) ?? []).filter(({ time }) => time >= began).at(-1)?.by
+    const worked = activeContext ? tasksOf(activeContext) : []
     const tags = silent || receipt ? [] : taggedIn({ text, names: await teamNames() }).filter((each) => each !== bot.id)
     const metadata = {
       ...activeContext?.briefing && !failed && !aborted && !silent && !fallback && !approval && !activeContext.privateTask && { briefing: activeContext.briefing },
-      ...activeContext?.taskId && { taskId: activeContext.taskId },
+      ...worked.length && { taskId: worked[0] },
+      ...worked.length > 1 && { taskIds: worked },
       ...activeContext?.privateTask && { privateDraft: true },
       ...activeContext?.notes.length && { notes: activeContext.notes },
       ...bot.id !== lead && { agentId: bot.id }, answered, ...answersOf({ waiting, receipt }), hops, ...by && { by }, ...personId && { personId },
@@ -1525,18 +1533,25 @@ export function placedId(ms: number): string {
 }
 
 const keptPlace = new Map<string, number>()
-type Talk = { threadId: string; lane: string; person: boolean; checks?: Map<string, CheckReport>; briefing?: string; workId?: string; taskId?: string; privateTask?: boolean; personId?: string; by?: string; askedId?: string; clients: string[]; notes: { text: string; path: string }[] }
+type Talk = { threadId: string; lane: string; person: boolean; checks?: Map<string, CheckReport>; briefing?: string; workId?: string; taskId?: string; steered: Set<string>; privateTask?: boolean; personId?: string; by?: string; askedId?: string; clients: string[]; notes: { text: string; path: string }[] }
+const tasksOf = ({ taskId, steered }: Talk): string[] => [...new Set([...taskId ? [taskId] : [], ...steered])]
+
+function workOn({ turn, botId, task }: { turn: Talk; botId: string; task: string }): void {
+  turn.taskId = task
+  liveThreads.task({ thread: turn.lane, botId, taskId: task })
+}
+
 function contextOf(threadId: string, waiting: Said[]): Talk {
   const input = waiting[0] && metaOf(waiting[0].message)
   const answeredByPerson = waiting.some((each) => metaOf(each.message).person === true)
   if (typeof input?.mainWork === 'string') {
-    return { threadId, lane: backgroundOf(threadId), person: answeredByPerson, workId: input.mainWork, privateTask: !!input.privateDraft, personId: personOf(waiting), askedId: waiting[0].id, taskId: typeof input.mainTask === 'string' ? input.mainTask : undefined, clients: [], notes: [] }
+    return { threadId, lane: backgroundOf(threadId), person: answeredByPerson, workId: input.mainWork, privateTask: !!input.privateDraft, personId: personOf(waiting), askedId: waiting[0].id, taskId: typeof input.mainTask === 'string' ? input.mainTask : undefined, steered: new Set(), clients: [], notes: [] }
   }
   const users = waiting.filter((each) => each.message.role === 'user' && !isWake(each.message) && !metaOf(each.message).silent)
   const clients = users.map((each) => metaOf(each.message).client).filter((id): id is string => typeof id === 'string')
   const taskId = users.length && metaOf(users[0].message).taskId
   const same = typeof taskId === 'string' && users.every(each => metaOf(each.message).taskId === taskId)
-  return { threadId, lane: threadId, person: answeredByPerson || users.length > 0, privateTask: users.some(each => !!metaOf(each.message).taskId), ...same && { taskId }, clients, notes: [], personId: personOf(waiting), by: byOf(waiting), askedId: users.at(-1)?.id ?? aboutOf(waiting[0]) }
+  return { threadId, lane: threadId, person: answeredByPerson || users.length > 0, privateTask: users.some(each => !!metaOf(each.message).taskId), ...same && { taskId }, steered: new Set(), clients, notes: [], personId: personOf(waiting), by: byOf(waiting), askedId: users.at(-1)?.id ?? aboutOf(waiting[0]) }
 }
 const aboutOf = (said: Said | undefined): string | undefined => {
   const about = said && metaOf(said.message).about
@@ -1632,7 +1647,7 @@ function together({ asked, shared, inThread = false, names, lead, others }: { as
   })] }
 }
 
-async function afterTurn({ since, ...turn }: { botId: string; threadId: string; taskId?: string; wakeId?: string; since: number }): Promise<UIMessageChunk[]> {
+async function afterTurn({ since, ...turn }: { botId: string; threadId: string; taskIds: string[]; wakeId?: string; since: number }): Promise<UIMessageChunk[]> {
   const parts = await Promise.all(plugins().map((plugin) => plugin.afterTurn?.({ ...turn, since: new Date(since) })))
   return parts.flatMap((part) => part ?? []) as UIMessageChunk[]
 }

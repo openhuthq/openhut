@@ -22,7 +22,7 @@ export type BotPart = {
 
 export type ContentKind = 'instructions' | 'skill' | 'file' | 'upload' | 'cache'
 export type ContentRef = { kind: ContentKind; name: string }
-export type ChatEvent = { type: 'text'; delta: string } | { type: 'reasoning'; delta: string } | { type: 'tool'; progress: unknown } | { type: 'status'; text: string } | { type: 'taken'; id: string } | { type: 'error'; message: string } | { type: 'done'; finish: string | null | undefined; ended: boolean }
+export type ChatEvent = { type: 'text'; delta: string } | { type: 'again' } | { type: 'reasoning'; delta: string } | { type: 'tool'; progress: unknown } | { type: 'status'; text: string } | { type: 'taken'; id: string } | { type: 'error'; message: string } | { type: 'done'; finish: string | null | undefined; ended: boolean }
 export type BotStatus = 'running' | 'exited' | 'created'
 
 type Setup = { ctx: Omit<BotCtx, 'gateway'>; running: boolean; restart?: boolean }

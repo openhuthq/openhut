@@ -64,25 +64,27 @@ export function botActivity(bot: string, board: LiveBotBoard | undefined, thread
     const task = tasks.find(t => t.id === id)
     const step = task?.progress?.steps?.find(s => !s.done)?.text
     const waiting = task?.waiting === true && !active.has(id)
+    const worker = task?.turns.find(turn => turn.state === 'running')?.agentId
     return {
       id, waiting, title: id === bot ? 'This chat' : task?.title || 'Background work', detail: waiting ? 'Waiting for you' : current || step || 'Working',
-      root: id === bot ? null : task?.root ?? null, askedBy: (id === bot ? undefined : task?.startedBy) ?? asking.get(id) ?? null, ...began.has(id) && { startedAt: began.get(id) },
+      root: id === bot ? null : task?.root ?? null, askedBy: (id === bot ? undefined : task?.startedBy) ?? asking.get(id) ?? null, ...began.has(id) && { startedAt: began.get(id) }, ...worker && worker !== bot && { teammate: worker },
     }
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting) || (a.root ?? '').localeCompare(b.root ?? ''))
   const working = active.size ? `Working on ${active.size}` : undefined
   return { label: idle.length ? 'Waiting for you' : working, count: items.length, items, startedAt: starts.sort()[0] }
 }
 
-type Job = { id: string; title: string; root: string | null; waiting: boolean; startedAt?: string }
+type Job = { id: string; title: string; root: string | null; waiting: boolean; startedAt?: string; teammate?: string }
 
 // A chat has one live line. While no reply is being written, it is this one, for everything that runs in the background.
 // A job whose Claude Code, Codex or Gemini card ends the chat is already said there. The header lists each of several.
-export function liveBelow({ commands = [], jobs, bot, said }: { commands?: { title: string; startedAt?: string }[]; jobs: Job[]; bot: string; said: (Said & { parts: { type: string }[] })[] }): { id?: string; title: string; startedAt?: string } | undefined {
+export function liveBelow({ commands = [], jobs, bot, said }: { commands?: { title: string; startedAt?: string }[]; jobs: Job[]; bot: string; said: (Said & { parts: { type: string }[] })[] }): Pick<Job, 'title' | 'startedAt' | 'teammate'> & { id?: string } | undefined {
   const last = said.at(-1)
-  const carded = last?.parts.some(({ type }) => type === 'data-runs') && workOf(last).taskId
-  const running = [...commands.map(({ title, startedAt }) => ({ id: undefined, title, startedAt })), ...jobs.filter(({ id, waiting }) => !waiting && id !== bot && id !== carded)]
+  const { taskId, taskIds = taskId } = workOf(last)
+  const carded: unknown[] = last?.parts.some(({ type }) => type === 'data-runs') ? [taskIds].flat() : []
+  const running = [...commands.map(({ title, startedAt }) => ({ id: undefined, title, startedAt, teammate: undefined })), ...jobs.filter(({ id, waiting }) => !waiting && id !== bot && !carded.includes(id))]
   const [first] = running
-  if (!first || running.length === 1) return first && { id: first.id, title: first.title, startedAt: first.startedAt }
+  if (!first || running.length === 1) return first && { id: first.id, title: first.title, startedAt: first.startedAt, ...first.teammate && { teammate: first.teammate } }
   return { title: `Working on ${running.length} jobs`, startedAt: first.startedAt }
 }
 
@@ -104,7 +106,7 @@ export function historyPath(id: string, before?: string) {
 }
 
 type Said = { id: string; role: string; metadata?: unknown }
-const workOf = (message?: Said) => (message?.metadata ?? {}) as { mainWork?: unknown; taskId?: unknown; answered?: unknown; answers?: unknown; inputIds?: unknown }
+const workOf = (message?: Said) => (message?.metadata ?? {}) as { mainWork?: unknown; taskId?: unknown; taskIds?: unknown; answered?: unknown; answers?: unknown; inputIds?: unknown }
 
 export function lateTask<T extends { id: string; root?: string | null }>({ said, at, tasks }: { said: Said[]; at: number; tasks?: T[] }): T | undefined {
   const { mainWork, taskId } = workOf(said[at])

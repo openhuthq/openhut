@@ -2,7 +2,7 @@ import { type UIMessage, type UIMessageChunk } from 'ai'
 import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } from '@json-render/core'
 import * as z from 'zod/mini'
 import { ChatMessage, fileInHome, MAX_FILES, ToolProgress, UPLOADS, uploadName, Work, type ChatCall } from '@openhut/common/threads/thread.ts'
-import { STEP } from '@openhut/common/threads/reply.ts'
+import { AGAIN, STEP } from '@openhut/common/threads/reply.ts'
 import { PROVIDERS } from '@openhut/common/models/provider.ts'
 import { bot as autonomous } from '../../core/bot.ts'
 import { log } from '../platform/events.ts'
@@ -93,6 +93,7 @@ export async function relay({ agent: bot, session, message, writer, signal, work
   let text = 0
   let open = false
   let spoke = false
+  let cut = false
   let after: string | undefined
   let held = ''
   let thought = 0
@@ -104,15 +105,23 @@ export async function relay({ agent: bot, session, message, writer, signal, work
     if (text !== status) writer.write(statusChunk(text))
     status = text
   }
+  // What a broken try wrote stays until the next one writes, so nothing is lost when no try works.
+  const startOver = () => {
+    if (cut) writer.write({ type: AGAIN, data: {} })
+    cut = false
+  }
   const write = (delta: string) => {
+    startOver()
     if (!open) writer.write({ type: 'text-start', id: `t${++text}` })
     open = true
     spoke = true
     writer.write({ type: 'text-delta', id: `t${text}`, delta })
   }
   const release = () => {
-    if (held && SILENT.test(held)) writer.write({ type: SILENT_PART, id: `s${++text}`, data: held })
-    else if (held) write(held)
+    if (held && SILENT.test(held)) {
+      startOver()
+      writer.write({ type: SILENT_PART, id: `s${++text}`, data: held })
+    } else if (held) write(held)
     held = ''
   }
   const timeout = AbortSignal.timeout(TURN_MS)
@@ -129,6 +138,13 @@ export async function relay({ agent: bot, session, message, writer, signal, work
       thinking = 0
     }
     if (event.type === 'tool' || event.type === 'reasoning') release()
+    if (event.type === 'again') {
+      held = ''
+      if (open) writer.write({ type: 'text-end', id: `t${text}` })
+      cut ||= spoke
+      open = false
+      spoke = false
+    }
     if (event.type === 'reasoning') {
       if (open) writer.write({ type: 'text-end', id: `t${text}` })
       open = false
@@ -139,6 +155,7 @@ export async function relay({ agent: bot, session, message, writer, signal, work
     }
     since = Date.now()
     if (event.type === 'tool') {
+      startOver()
       if (open) writer.write({ type: 'text-end', id: `t${text}` })
       if (spoke) writer.write({ type: STEP, data: { after } })
       open = false
@@ -156,7 +173,7 @@ export async function relay({ agent: bot, session, message, writer, signal, work
   release()
   if (thinking) writer.write({ type: 'reasoning-end', id: `r${thought}`, providerMetadata: { openhut: { ms: Date.now() - thinking } } })
   if (open) writer.write({ type: 'text-end', id: `t${text}` })
-  if (text || signal.aborted) return undefined
+  if ((text && !cut) || signal.aborted) return undefined
   if (finish === 'cancelled') return `${bot.name} was interrupted before it answered. Ask again.`
   if (!ended && !finish) return dropped(bot.name)
   return `${bot.name} ended its turn without an answer. Ask again.`

@@ -4,7 +4,7 @@ import { shownTitle } from '@/features/threads/thread-row'
 import { botPath, threadRoute } from '@/config/paths'
 import { activityRuns, askersOf, botActivity, lateTask, liveBelow, mainTask } from '@openhut/common/threads/activity.ts'
 import { dayStarts, sentAt } from '@openhut/common/threads/days.ts'
-import { quoteOf, readsLater } from '@openhut/common/threads/reply.ts'
+import { quoteOf, readsLater, withoutCut } from '@openhut/common/threads/reply.ts'
 import type { ReplyTo } from '@openhut/common/threads/thread.ts'
 import { useBotsLive } from '@/db/presence'
 import { CreditAlert } from '@/components/credit-alert'
@@ -251,7 +251,8 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const answered = stored.at(-1)?.role === 'assistant'
   useEffect(() => { if (streaming && idle && tail?.role === 'assistant' && storedIds.has(tail.id)) void chat.stop() }, [fetchedAt, idle])
   const tailLive = (streaming || !answered || tail?.id === thread.activeTurn || tail?.id === completed.current) && tail?.role === 'assistant' ? unsavedReply(tail, storedIds) : undefined
-  const live = stopping ? unsavedReply(stopping.partial, storedIds) : tailLive
+  const partial = stopping ? unsavedReply(stopping.partial, storedIds) : tailLive
+  const live = useMemo(() => partial && { ...partial, parts: withoutCut(partial.parts) }, [partial])
   const optimistic = sending.map((each) => each.message)
   const bots = useBots().data
   const rows = threadRows({ stored, live, runId: running ? coderReply?.id : undefined, optimistic, queued: kept.filter((each) => !sending.includes(each)).map((each) => each.message), lead: thread.lead, turns: stopping ? [] : thread.turns, busy })
@@ -358,7 +359,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     <Feedback error={retryErrors.length} message="Couldn’t retry the reply. Check the latest message and try again." />
   </div>
   const below = busy || thread.id !== bot.id ? undefined : liveBelow({ commands: thread.commands, jobs: work.items, bot: bot.id, said: stored })
-  const belowLine = below && <CommandLine bot={bot} command={{ ...below, title: shownTitle(below.title) }} />
+  const belowLine = below && <CommandLine bot={bots?.find((each) => each.id === below.teammate) ?? bot} command={{ ...below, title: shownTitle(below.title) }} />
   const conversation = <>
     {codingTask ? null : rows.length ? <>
       {thread.id === bot.id && <Welcome bot={bot} />}

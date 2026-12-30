@@ -38,3 +38,11 @@ test('a bot you just made starts at the top, under the ones that are working', (
   const boards = new Map([['a', { ...board, id: 'a', activity: 'working' as const }]])
   assert.deepEqual([...bots, made].sort(botOrder({ threads, boards }).compare).map(bot => bot.id), ['a', 'made', 'lead', 'helper', 'z'])
 })
+
+test('the bot you are talking to keeps its place between replies, over one that has worked for longer', () => {
+  const threads = [{ ...thread, id: 'lead', sends: [{ agentId: 'lead', at: at(1000) }] }]
+  const boards = new Map([['a', { ...board, id: 'a', activity: 'working' as const }]])
+  const first = (now: number) => [...bots].sort(botOrder({ threads, boards, now: now * 1000 }).compare)[0]!.id
+  assert.equal(first(1100), 'lead')
+  assert.equal(first(1400), 'a')
+})

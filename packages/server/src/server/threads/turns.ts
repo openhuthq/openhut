@@ -1,4 +1,5 @@
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai'
+import { withoutCut } from '@openhut/common/threads/reply.ts'
 import { WAITING, type BotTurn, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { db } from '../platform/db.ts'
 import { emit, log } from '../platform/events.ts'
@@ -261,7 +262,7 @@ async function fold({ id, chunks }: { id: string; chunks: UIMessageChunk[] }): P
   let message: UIMessage = { id, role: 'assistant', parts: [] }
   const stream = ReadableStream.from(chunks.filter((chunk) => chunk.type !== 'error'))
   for await (const each of readUIMessageStream({ message, stream })) message = each
-  return { ...message, id }
+  return { ...message, id, parts: withoutCut(message.parts) }
 }
 
 function changed(turn: Turn): void {

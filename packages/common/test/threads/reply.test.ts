@@ -1,12 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { asidesOf, flowOf, isWriting, replyOf, replyText, stoppedText, plainLine, wordsOf } from '../../src/threads/reply.ts'
+import { asidesOf, flowOf, isWriting, replyOf, replyText, stoppedText, plainLine, withoutCut, wordsOf } from '../../src/threads/reply.ts'
 import type { ToolCall } from '../../src/threads/thread.ts'
 
 test('the reply is the text after the last tool step; text before a step belongs to the work', () => {
   const parts = [{ type: 'text', text: 'I need X' }, { type: 'data-work', data: { calls: [] } }, { type: 'data-step', data: {} }, { type: 'text', text: 'answer' }]
   assert.equal(replyText(parts), 'answer')
   assert.deepEqual(replyOf(parts).notes, ['I need X'])
+})
+
+test('words a model writes again after a break replace the ones it left, and earlier steps stay', () => {
+  const text = (words: string) => ({ type: 'text', text: words })
+  const parts = [text('First'), { type: 'data-step' }, text('It is'), { type: 'data-spec' }, { type: 'data-again' }, text('It w'), { type: 'data-again' }, text('It was')]
+  assert.deepEqual(withoutCut(parts), [text('First'), { type: 'data-step' }, text('It was')])
 })
 
 test('a reply with no tool step is all its text, cards and all', () => {

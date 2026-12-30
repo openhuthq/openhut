@@ -62,6 +62,12 @@ fakeLoop(async ({ session, text }) => {
       { bot: { id: PARENT, owner_id: 'usr_coderown', net: 97 }, origin: { platform: 'api_server', chat_id: session } })
     return String(outcome).includes("didn't start") ? 'The worker could not start.' : 'Checking your repository access.'
   }
+  const again = chatIn(session) === PARENT && text.match(/Carry on with (th_\w+)/)?.[1]
+  if (again) {
+    await delegate.tools.delegate.run({ id: again, message: 'Check the second repo too' }, { bot: { id: PARENT, owner_id: 'usr_coderown', net: 97 }, origin: { platform: 'api_server', chat_id: session } })
+    if (text.endsWith('and rewrite the docs')) await delegate.tools.delegate.run({ to: 'claude', brief: 'Rewrite the docs', title: 'Docs', cwd: home }, { bot: { id: PARENT, owner_id: 'usr_coderown', net: 97 }, origin: { platform: 'api_server', chat_id: session } })
+    return 'Sent it on.'
+  }
   if (chatIn(session) === PARENT) woken.push(text)
   return 'Reviewed the worker report.'
 })
@@ -100,8 +106,8 @@ test('a run is a thread: the tool returns at once, the reply follows the run to 
   await db.deleteFrom('delegation').where('thread_id', '=', sibling).execute()
   await db.deleteFrom('thread').where('id', '=', sibling).execute()
   assert.match(said, /working in thread th_\w+/)
-  assert.deepEqual(await delegations.startedSince({ parentId: PARENT, since: before }).then((part) => part?.data.find((each) => each.id === id)), { id, coder: 'claude', title: 'Fix the button' }, 'the reply that started it carries its card')
-  assert.equal(await delegations.startedSince({ parentId: PARENT, since: new Date(Date.now() + 60_000) }), undefined, 'a later reply carries no card for it')
+  assert.deepEqual(await delegations.startedSince({ parentIds: [PARENT], since: before }).then((part) => part?.data.find((each) => each.id === id)), { id, coder: 'claude', title: 'Fix the button' }, 'the reply that started it carries its card')
+  assert.equal(await delegations.startedSince({ parentIds: [PARENT], since: new Date(Date.now() + 60_000) }), undefined, 'a later reply carries no card for it')
   assert.equal((await row(id)).status, 'working')
   assert.equal((await thread(id)).progress?.state, 'working', 'the tracker shows it working before Claude Code does anything')
   await settle(id)
@@ -142,6 +148,26 @@ test('scheduled delegation stays open until Main reviews the worker and records 
   assert.equal((await threadService.history(parent)).answer, textOf(reviewed))
   assert.deepEqual((await thread(parent)).messages, [])
   await routineService.cancel({ botId: PARENT, id, reason: 'Finished' })
+})
+
+test('the reply that sends a run more work shows its card again', async () => {
+  writeFileSync(join(home, 'mode'), 'ok')
+  const ask = (ref: string, text: string) => inbox.receive({ botId: PARENT, where: PARENT, said: [{ author: 'coderown@example.com', ref, at: new Date(), text }] })
+  const cards = async () => (await replies(PARENT)).flatMap((message) => message.parts.flatMap((part) => part.type === 'data-runs' ? [{ run: (part.data as { id: string }[])[0]!.id, task: (message.metadata as { taskId?: string }).taskId }] : []))
+  await ask('more-first', 'Check my repo permissions')
+  const first = (await cards()).at(-1)!
+  await settle(first.run)
+  const before = (await cards()).length
+  await ask('more-second', `Carry on with ${first.run}`)
+  assert.deepEqual((await cards()).slice(before), [first], 'on the same run and the same task')
+  await settle(first.run)
+  await ask('more-third', `Carry on with ${first.run} and rewrite the docs`)
+  const both = (await replies(PARENT)).at(-1)!
+  assert.equal((both.metadata as { taskIds?: string[] }).taskIds?.length, 2)
+  const part = both.parts.find(({ type }) => type === 'data-runs')?.data as { id: string }[]
+  assert.deepEqual([part.length, part[0]!.id], [2, first.run], 'new work in the same reply is a run of its own, and both show')
+  await settle(first.run)
+  await settle(part[1]!.id)
 })
 
 test('a task reports a failed tool to Main even if the worker never wrote a final answer', async () => {
@@ -377,11 +403,11 @@ test('a new brief from the same thread carries on its last run, in the same sess
   const { id } = await start('ok')
   await settle(id)
   const later = new Date()
-  assert.equal(await delegations.startedSince({ parentId: PARENT, since: later }), undefined)
+  assert.equal(await delegations.startedSince({ parentIds: [PARENT], since: later }), undefined)
   await delegations.steer({ botId: PARENT, id })
-  assert.equal(await delegations.startedSince({ parentId: PARENT, since: later }), undefined, 'only checking it adds no card')
+  assert.equal(await delegations.startedSince({ parentIds: [PARENT], since: later }), undefined, 'only checking it adds no card')
   assert.match(await delegations.carryOn({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Now the footer' }) ?? '', /Sent to/)
-  assert.deepEqual((await delegations.startedSince({ parentId: PARENT, since: later }))?.data, [{ id, coder: 'claude', title: 'Fix the button' }], 'the reply that carried it on carries its card')
+  assert.deepEqual((await delegations.startedSince({ parentIds: [PARENT], since: later }))?.data, [{ id, coder: 'claude', title: 'Fix the button' }], 'the reply that carried it on carries its card')
   await settle(id)
   assert.deepEqual((await thread(id)).messages.filter((message) => message.role === 'user').map((message) => textOf(message)), ['Fix the button', 'Now the footer'])
   assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.', 'resumed in its session')

@@ -213,13 +213,15 @@ export function eventsOf({ live, entries, seen, shown, tools, stopped }: { live:
     finished = true
     const { content: blocks = [], stopReason } = (entry.model?.[0] ?? {}) as { content?: Block[]; stopReason?: string }
     say(blocks)
+    const cut = ['error', 'aborted'].includes(stopReason ?? '')
     for (const block of blocks.filter((each) => each.type === 'toolCall')) {
-      if (!block.id || tools.has(block.id) || stopReason === 'length') continue
+      if (!block.id || tools.has(block.id) || cut || stopReason === 'length') continue
       tools.set(block.id, 'pending')
       events.push({ type: 'tool', progress: progressOf({ block, status: 'pending' }) })
     }
     shown.text = 0
     shown.thinking = 0
+    if (cut && live?.generation) events.push({ type: 'again' })
   }
   const partial = live?.generation?.message as { content?: Block[] } | undefined
   if (partial?.content && !finished) say(partial.content)
@@ -246,12 +248,12 @@ function writingOf(block?: Block): string | undefined {
   return whole ? description : WRITING[block.name ?? '']
 }
 
-// What a command or a script printed can hold a secret, so that stays with the bot. Every other tool fails in our own words, which Pi puts after [error].
+// What a command or a script printed can hold a secret, so that stays with the bot. Every other tool fails in our own words, which Pi puts after [error], unless the bot got its inputs wrong and tries again.
 function failureFor({ tool, text }: { tool: string; text: string }): string | undefined {
   const refusal = computeRefusal(text)
   if (refusal || text.includes(STOPPED_TO_ASK)) return refusal
   if (text.includes(TOO_LONG)) return 'The command ran too long.'
-  if (tool === 'terminal' || tool === 'codemode') return undefined
+  if (tool === 'terminal' || tool === 'codemode' || text.startsWith('Validation failed for tool')) return undefined
   const [said] = redact(text).split('[error] ').at(-1)!.trim().split('\n')
   return said.replace(/^Error: /, '').slice(0, 300) || undefined
 }
