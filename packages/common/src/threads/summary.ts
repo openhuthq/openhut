@@ -45,7 +45,7 @@ export function troubleOf(work: Work) {
 // Some models open each stretch of thinking with a bold or # title. For the rest it's the last whole sentence, never a half-written one.
 export function headingOf(thought = ''): string | undefined {
   const [, bold, title] = [...thought.matchAll(/^\s*(?:\*\*([^*\n]+)\*\*|#{1,6} +(\S.*?))\s*$/gm)].at(-1) ?? []
-  const whole = thought.match(/[^\n]{12,}?(?:[.!?:](?=\s)|(?=\n))/g)?.at(-1)
+  const whole = thought.match(/[^\n]{12,}?(?:[.!?](?=\s)|(?=\n))/g)?.at(-1)
   return (bold ?? title ?? whole)?.replace(/[*`]/g, '').replace(/[.…:\s]+$/, '').trim().slice(0, 120) || undefined
 }
 

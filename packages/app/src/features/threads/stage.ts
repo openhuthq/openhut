@@ -2,9 +2,11 @@ export type Stage = 'waiting' | 'starting' | 'thinking' | 'writing'
 
 const ORDER: Stage[] = ['waiting', 'starting', 'thinking', 'writing']
 
+export const COMPUTER_STARTING = 'Starting computer…'
+
 export function stageOf({ step, spoke }: { step?: string; spoke: boolean }): Stage {
   if (spoke) return 'writing'
-  if (step?.startsWith('Starting')) return 'starting'
+  if (step?.startsWith('Starting') && step !== COMPUTER_STARTING) return 'starting'
   if (step && /^waiting/i.test(step)) return 'waiting'
   return 'thinking'
 }

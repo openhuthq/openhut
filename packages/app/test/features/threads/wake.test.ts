@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { shouldResume, unsavedReply } from '../../../src/features/threads/wake.ts'
+import { furthest, shouldResume, unsavedReply } from '../../../src/features/threads/wake.ts'
 
 test('a stale active turn cannot restart a completed reply while its snapshot is delayed', () => {
   const gap = { turn: 'm2', completed: 'm2', resuming: null, stored: new Set(['m1']) }
@@ -29,4 +29,14 @@ test('a reply from an archived chat never shows in the new one', () => {
   const reply = { id: 'msg_0my7n1sk9Zu' }
   assert.equal(unsavedReply(reply, new Set(['msg_0my7n1sh6', 'msg_0my7n24us'])), reply)
   assert.equal(unsavedReply(reply, new Set(['msg_0my7n24us'])), undefined)
+})
+
+test('a reply being read again keeps what was on screen until it catches up', () => {
+  const part = (text: string) => ({ id: 'a', parts: [{ type: 'text', text }] })
+  const [left, start, on] = [part('Hello there'), part('Hel'), part('Hello there, you')]
+  assert.equal(furthest({ left, turn: 'a' }), left)
+  assert.equal(furthest({ live: start, left, turn: 'a' }), left)
+  assert.equal(furthest({ live: on, left, turn: 'a' }), on)
+  assert.equal(furthest({ live: start, left, turn: 'b' }), start)
+  assert.equal(furthest({ live: start }), start)
 })

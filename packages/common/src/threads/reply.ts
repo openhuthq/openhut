@@ -132,17 +132,18 @@ const PLAN = /^(?:(?:now|next|first),? )?(?:i['’]ll|i['’]m going to|let me)\
 const FOR_YOU = /[\n?]|:$|https?:|\]\(|MEDIA:|~\/|\/home\/|^(?:[-*#>|]|\d+\.) /
 
 // Everything a bot writes while it works shows as it comes. Once the reply is done, the short lines between its steps,
-// and an opening that only says what it will do, join the steps. An opening that answers stays, and so does anything
+// and an opening, written before any step, that only says what it will do, join the steps. An opening that answers stays, and so does anything
 // long or with a question, a link, a file or a list. A message that came while the bot worked may be answered in between.
 export function asidesOf({ id, parts, metadata }: { id: string; parts: Part[]; metadata?: unknown }): Set<number> {
   const { failed, answers, inputIds } = (metadata ?? {}) as { failed?: unknown; answers?: unknown; inputIds?: unknown }
   const late = [answers, inputIds].flat().some((each) => typeof each === 'string' && sentAt(each) > sentAt(id) + SAME_THOUGHT)
   const types = parts.map((part) => part.type)
   const [first, last] = [types.indexOf(STEP), types.lastIndexOf(STEP)]
+  const opening = afterOf(parts[first]) ? -1 : first
   if (failed || late || isCut({ metadata }) || !replyText(parts).trim()) return new Set()
   return new Set(parts.flatMap((part, at) => {
     const text = textIn(part).trim()
-    return at < last && text && text.length <= LINE_MAX && !FOR_YOU.test(text) && (at > first || PLAN.test(text)) ? [at] : []
+    return at < last && text && text.length <= LINE_MAX && !FOR_YOU.test(text) && (at > opening || PLAN.test(text)) ? [at] : []
   }))
 }
 

@@ -132,6 +132,7 @@ test('the status line shows the title of the latest thinking, never a half-writt
   assert.equal(headingOf('**Planning**\n\n**Writing the co'), 'Planning')
   assert.equal(headingOf('I should check the demo first. Then I can wri'), 'I should check the demo first')
   assert.equal(headingOf('Let me look.\nThe totals are off by one\nSo'), 'The totals are off by one')
+  assert.equal(headingOf('I should keep it short: two foxes first, and the owls last. Then'), 'I should keep it short: two foxes first, and the owls last')
   assert.equal(headingOf('I should ch'), undefined)
   assert.equal(headingOf(), undefined)
 })

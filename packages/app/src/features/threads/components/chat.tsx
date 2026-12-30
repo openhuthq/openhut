@@ -67,7 +67,8 @@ import { Composer, ComposerSkeleton, ArchiveChat } from '@/features/threads/comp
 import { useAttachments, fileDrop, type Attachments } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
 import { answeredLater, asCoder, authorOf, coderOf, continuesReply, detailsBy, endedTasks, hasLine, isSaved, neverStarted, sameAsker, messageRef, senderOf, threadRows } from '@/features/threads/rows'
-import { pendingStep, shouldResume, unsavedReply } from '@/features/threads/wake'
+import { furthest, pendingStep, shouldResume, unsavedReply } from '@/features/threads/wake'
+import { COMPUTER_STARTING } from '@/features/threads/stage'
 import { LinkLine, PlanCard } from '@/features/threads/components/progress-bar'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ThreadHead, ContinueBar, PanelButton, WorkingOn } from '@/features/threads/components/thread-head'
@@ -255,7 +256,14 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const tail = chat.messages.at(-1)
   const answered = stored.at(-1)?.role === 'assistant'
   useEffect(() => { if (streaming && idle && tail?.role === 'assistant' && storedIds.has(tail.id)) void chat.stop() }, [fetchedAt, idle])
-  const tailLive = (streaming || !answered || tail?.id === thread.activeTurn || tail?.id === completed.current) && tail?.role === 'assistant' ? unsavedReply(tail, storedIds) : undefined
+  const read = (streaming || !answered || tail?.id === thread.activeTurn || tail?.id === completed.current) && tail?.role === 'assistant' ? unsavedReply(tail, storedIds) : undefined
+  const tailLive = furthest({ live: read, left: unsavedReply(leftOff.get(thread.id), storedIds), turn: thread.activeTurn })
+  const newest = useRef(tailLive)
+  useEffect(() => {
+    newest.current = tailLive
+    if (tailLive !== leftOff.get(thread.id)) leftOff.delete(thread.id)
+  })
+  useEffect(() => () => { if (newest.current) leftOff.set(thread.id, newest.current) }, [thread.id])
   const partial = stopping ? unsavedReply(stopping.partial, storedIds) : tailLive
   const live = useMemo(() => partial && { ...partial, parts: withoutCut(partial.parts) }, [partial])
   const optimistic = sending.map((each) => each.message)
@@ -412,11 +420,12 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
         const day = main && days.get(at)
         const ongoing = current && !other && spoke(message) ? [current] : []
         const step = () => {
-          if (row.kind !== 'pending') return live && status ? status : retried ? 'Thinking' : undefined
-          return pendingStep({ queued: row.state === 'queued', watched: livePresence.agentId === row.agentId && livePresence.state !== 'idle', status: thread.computerStarting ? 'Starting computer…' : status })
+          const now = thread.computerStarting && !other ? COMPUTER_STARTING : status
+          if (row.kind !== 'pending') return (live && now) || (retried ? 'Thinking' : undefined)
+          return pendingStep({ queued: row.state === 'queued', watched: livePresence.agentId === row.agentId && livePresence.state !== 'idle', status: now })
         }
         const shownMessage = <Message bot={bot} thread={thread} elsewhere={changesOf(message).filter((id) => cards.get(id) !== message.id).join(' ')} pagesBefore={pages.get(message.id)} unread={isEmpty(message) && neverStarted({ message, said: shown })} message={live ? asShown(message) : message} continued={nested && continuesReply(before, message, thread.lead)}
-          done={index >= 0 && setupsDone({ message, index })} seen={message === mine} later={queued && (answeredLater(message) || !isSaved(message.id)) ? readsLater({ bot: bot.name, same: sameAsker({ rows, at, senderOf: emailOf }) }) : undefined} entering={queued || optimistic.includes(message)}
+          done={index >= 0 && setupsDone({ message, index })} seen={message === mine} later={queued && (answeredLater(message) || !isSaved(message.id)) ? readsLater({ bot: bot.name, same: sameAsker({ rows, at, senderOf: (each) => emailOf(each) ?? me }) }) : undefined} entering={queued || optimistic.includes(message)}
           live={(live && !stopping) || retried} step={step()} failure={message === last && streamFailure ? streamFailure : undefined}
           onRetry={!closed && !live && !queued && !retried && retryFor(message) ? onRetryRow : undefined} onStop={stopOf({ message, going: live || retried })} />
         return <Fragment>
@@ -443,6 +452,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   </ChatFrame></CardReply></ChatFiles></ChatAsks></Replying></LineSlot>
 }
 
+const leftOff = new Map<string, BotMessage>()
 const STREAM_THROTTLE_MS = 50
 const START_MS = 10_000
 const STOPPED_MS = 5000
@@ -490,53 +500,73 @@ function ChatFrame({ covered = false, bot, thread, working, composer, float, too
     const content = contentRef.current
     if (phone || !log || !content) return
     let width = log.clientWidth
-    let anchor: { node: Element; top: number } | undefined
+    let height = content.offsetHeight
+    let anchors: { node: Element; top: number }[] = []
+    let reading = false
     let expanded: Element | null = null
     let frame = 0
     let until = 0
+    const atEnd = () => log.scrollHeight - log.clientHeight - log.scrollTop <= 2
     const offset = (node: Element) => node.getBoundingClientRect().top - log.getBoundingClientRect().top
     const remember = () => {
       if (frame || log.clientWidth !== width || !log.checkVisibility({ visibilityProperty: true })) return
       const box = log.getBoundingClientRect()
       const table = expanded?.getBoundingClientRect()
       if (!table || table.bottom <= box.top || table.top >= box.bottom) expanded = null
+      // What was clicked last takes priority while visible. The texts below count in a gap, and when the line itself folds away.
       const line = box.top + READING_LINE_PX
-      // In the gap between messages the hit target is the entire virtual list.
-      // Use the following row instead. An expanded table takes priority while visible.
-      const node = expanded ?? document.elementsFromPoint(box.left + box.width / 2, line).find(each => content.contains(each) && each.closest('[data-index]'))
-        ?? [...content.querySelectorAll('[data-index]')].find(row => row.getBoundingClientRect().bottom > line)
-      anchor = node && { node, top: offset(node) }
+      const hit = document.elementsFromPoint(box.left + box.width / 2, line).find((each) => content.contains(each) && each.closest('[data-index]') && !each.querySelector('.msg-t'))
+      const below = ['.msg-t', '[data-index]'].flatMap((each) => [...content.querySelectorAll(each)].filter((node) => node.getBoundingClientRect().bottom > line))
+      anchors = [expanded, hit, ...below].flatMap((node) => node ? [{ node, top: offset(node) }] : [])
+      reading = !state.isAtBottom && !atEnd()
+    }
+    // The hook hears a scroll a moment later than this does.
+    const scrolled = () => {
+      remember()
+      setTimeout(() => { reading = !state.isAtBottom && !atEnd() }, 2)
     }
     const selectTable = (event: MouseEvent) => {
       if (!(event.target instanceof Element)) return
-      const table = event.target.closest('.chat-table')
+      const table = event.target.closest('.chat-table, [aria-expanded]')
       if (table === expanded) return
       expanded = table
       remember()
     }
     const hold = () => {
-      if (anchor && !state.isAtBottom && content.contains(anchor.node)) log.scrollTop += offset(anchor.node) - anchor.top
+      cancelAnimationFrame(frame)
+      const anchor = anchors.find(({ node }) => content.contains(node))
+      if (anchor && !state.isAtBottom) log.scrollTop += offset(anchor.node) - anchor.top
       frame = performance.now() < until ? requestAnimationFrame(hold) : 0
       remember()
     }
     const resize = new ResizeObserver(() => {
-      if (log.clientWidth === width) return
+      const shrunk = content.offsetHeight < height
+      height = content.offsetHeight
+      if (log.clientWidth === width) {
+        // Steps fold when a reply ends. The hook takes a shorter chat for one read to its end.
+        if (shrunk && reading) {
+          stopScroll()
+          hold()
+          if (atEnd()) stay()
+        } else remember()
+        return
+      }
       width = log.clientWidth
       until = performance.now() + SETTLE_MS
-      cancelAnimationFrame(frame)
       hold()
     })
     resize.observe(log)
+    resize.observe(content)
     log.addEventListener('click', selectTable, true)
-    log.addEventListener('scroll', remember, { passive: true })
+    log.addEventListener('scroll', scrolled, { passive: true })
     remember()
     return () => {
       resize.disconnect()
       cancelAnimationFrame(frame)
       log.removeEventListener('click', selectTable, true)
-      log.removeEventListener('scroll', remember)
+      log.removeEventListener('scroll', scrolled)
     }
-  }, [phone, state, scrollRef, contentRef])
+  }, [phone, state, scrollRef, contentRef, stopScroll, stay])
   const client = useQueryClient()
   useLayoutEffect(() => loaded ? undefined : onceLoaded({ client, images: () => [...contentRef.current?.querySelectorAll<HTMLImageElement>('img.h-auto') ?? []], done: () => {
     const log = scrollRef.current

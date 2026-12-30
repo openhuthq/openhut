@@ -55,11 +55,13 @@ test('while a bot works, its words and steps show in the order they came', () =>
 
 test('once a reply is done, the short lines between its steps join the steps, and what is for the person stays', () => {
   const step = { type: 'data-step', data: {} }
+  const later = { type: 'data-step', data: { after: 'a' } }
   const say = (text: string) => ({ type: 'text', text })
   const at = (seconds: number) => `msg_${(1_798_000_000_000 + seconds * 1000).toString(36).padStart(9, '0')}abcdef`
   const folded = (parts: { type: string }[], metadata?: object) => [...asidesOf({ id: at(0), parts, metadata })]
   assert.deepEqual(folded([say('I’ll check the logs.'), step, say('All 79 tests passed. Merging now.'), step, say('Merged.')]), [0, 2])
   assert.deepEqual(folded([say('Yes, it failed before it published.'), step, say('Found it.'), step, say('Fixed.')]), [2], 'an opening that answers')
+  assert.deepEqual(folded([say('Node.js is covered, Python is next.'), later, say('Both are current.')]), [0], 'a first line after a step is no opening')
   for (const kept of ['Which branch do you want?', 'See https://a.example', 'Saved ~/report.pdf', '- one', 'Here it is:', 'x'.repeat(201), 'One.\nTwo.']) assert.deepEqual(folded([say('Hi.'), step, say(kept), step, say('Done.')]), [], kept)
   const parts = [say('Hi.'), step, say('Two tests left.'), step, say('Done.')]
   assert.deepEqual(folded(parts), [2])

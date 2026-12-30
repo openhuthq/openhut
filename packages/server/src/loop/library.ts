@@ -277,11 +277,11 @@ const writeFile = defineTool({
   description: 'Write a whole text file in your computer, creating its folders. Paths are relative to your home folder.',
   parameters: { type: 'object', additionalProperties: false, required: ['path', 'content'], properties: { path: { type: 'string' }, content: { type: 'string', maxLength: WRITE_MAX } } },
   execute: async (args, api) => {
-    const { agent: bot, org } = await originOf(api.conversationId)
+    const { agent: bot, org, session } = await originOf(api.conversationId)
     const { path, content } = args as { path: string; content: string }
     const quoted = `'${path.replaceAll('\'', '\'\\\'\'')}'`
     const command = `mkdir -p "$(dirname ${quoted})" && printf %s '${Buffer.from(content).toString('base64')}' | base64 -d > ${quoted}`
-    const ran = await shell({ org, botId: bot.id, command })
+    const ran = await shell({ org, botId: bot.id, threadId: session, command })
     if (ran.code !== 0) throw new Error(ran.output || `Writing ${path} failed.`)
     return { output: [{ type: 'text' as const, text: `Wrote ${path}.` }] }
   },

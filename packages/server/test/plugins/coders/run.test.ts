@@ -382,8 +382,10 @@ test('a resume refused because the old process still holds the session says so p
 test('a message sent while it works is answered once it finishes, with one wake at the end', async () => {
   woken.length = 0
   const { id } = await start('later')
+  await db.updateTable('thread').set({ steps: JSON.stringify([{ text: 'Fix the button', done: true }]) }).where('id', '=', id).execute()
   await delegations.steer({ botId: PARENT, id, message: 'Also check the footer' })
   await settle(id)
+  assert.deepEqual((await thread(id)).progress?.steps, [], 'the finished plan was for the old work')
   assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.')
   assert.equal((await replies(id)).length, 2)
   assert.equal(woken.length, 1)
@@ -415,6 +417,7 @@ test('a new brief from the same thread carries on its last run, in the same sess
   await settle(id)
   assert.deepEqual((await thread(id)).messages.filter((message) => message.role === 'user').map((message) => textOf(message)), ['Fix the button', 'Now the footer'])
   assert.equal(textOf((await replies(id)).at(-1)!), 'Picked up and fixed it.', 'resumed in its session')
+  assert.deepEqual((await thread(id)).progress?.steps, [], 'the finished plan was for the old work')
   await db.updateTable('delegation').set({ finished_at: new Date(Date.now() - 25 * 60 * 60_000) }).where('parent_id', '=', PARENT).execute()
   assert.equal(await delegations.carryOn({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Something else' }), undefined, 'a run finished more than a day ago starts fresh')
 })

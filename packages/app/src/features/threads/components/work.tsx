@@ -28,7 +28,7 @@ export function WorkLine({ bot, compact, work: all, notes = [], live, waiting }:
   const { finished, running } = splitLive({ work: all, live })
   const [work, now] = waiting ? [finished, undefined] : [all, running]
   if (!work.calls.length) return null
-  if (live && !compact) return <LiveSteps bot={bot} calls={work.calls.filter(({ status }) => status !== 'running')} />
+  if (live && !compact) return <LiveSteps bot={bot} calls={work.calls.filter(({ status }) => status !== 'running')} all={open} onAll={() => { setOpen(true); setUnfolded(true) }} />
   const only = work.calls.length === 1 && !notes.length && !now ? work.calls[0] : undefined
   if (only) return <>
     <ul className="m-0 -ml-1 list-none p-0 pl-1 text-sm text-body"><Row onExpand={onExpand} call={only} ms={work.ms} /></ul>
@@ -64,13 +64,12 @@ export function WorkLine({ bot, compact, work: all, notes = [], live, waiting }:
 
 const LIVE_STEPS = 3
 
-function LiveSteps({ bot, calls }: { bot: Bot; calls: ToolCall[] }) {
-  const [all, setAll] = useState(false)
+function LiveSteps({ bot, calls, all, onAll }: { bot: Bot; calls: ToolCall[]; all: boolean; onAll: () => void }) {
   const earlier = all ? 0 : Math.max(0, calls.length - LIVE_STEPS)
   if (!calls.length) return null
   return <>
     <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm text-body">
-      {earlier > 0 && <li><Button variant="quiet" className="phone:min-h-11 pointer-coarse:min-h-11" onClick={() => setAll(true)}>{earlier} earlier {earlier === 1 ? 'step' : 'steps'}</Button></li>}
+      {earlier > 0 && <li><Button variant="quiet" className="phone:min-h-11 pointer-coarse:min-h-11" onClick={onAll}>{earlier} earlier {earlier === 1 ? 'step' : 'steps'}</Button></li>}
       {calls.slice(earlier).map((call) => <Row key={call.id} call={call} />)}
     </ul>
     {calls.filter((call) => call.status === 'blocked').map((call) => <Blocked key={call.id} bot={bot} call={call} />)}

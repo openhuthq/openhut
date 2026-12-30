@@ -20,3 +20,9 @@ export function unsavedReply<T extends { id: string }>(reply: T | undefined, sto
   const archived = !!reply && !!first && sentAt(first) > sentAt(reply.id)
   return reply && !archived && !stored.has(reply.id) ? reply : undefined
 }
+
+// A chat that is opened again reads its reply from the start. What was on screen stays until that catches up.
+export function furthest<T extends { id: string; parts: unknown[] }>({ live, left, turn }: { live?: T; left?: T; turn?: string | null }): T | undefined {
+  if (!left || left.id !== turn) return live
+  return live && JSON.stringify(live.parts).length >= JSON.stringify(left.parts).length ? live : left
+}

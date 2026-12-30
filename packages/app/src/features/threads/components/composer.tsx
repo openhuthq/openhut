@@ -62,6 +62,7 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
       box.current.value = kept
       setEmpty(!kept.trim())
       grow(box.current)
+      box.current.scrollTop = box.current.scrollHeight
       box.current.dispatchEvent(new Event('input'))
     }
     show()

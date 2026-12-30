@@ -162,7 +162,7 @@ async function carryOn({ row, prompt, person }: { row: Run; prompt: string; pers
   threadService.reread(row.thread_id)
   await kill(row)
   const next = { ...row, status: 'working' as const, reply_id: replyId, read_to: -1, session, restarts }
-  await progress({ row: next, status: 'working' })
+  await progress({ row: next, status: 'working', ...!again && { plan: [] } })
   try {
     await sleep.awake(row.lead_id, row.thread_id)
   } catch (err) {
