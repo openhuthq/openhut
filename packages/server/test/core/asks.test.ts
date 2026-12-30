@@ -226,6 +226,18 @@ test('an open ask stays in its chat however many were answered after it', async 
   await db.deleteFrom('ask').where('kind', '=', 'move_routine').execute()
 })
 
+test('an open ask shows a whole file, and once it is answered only the start of it is sent', async () => {
+  const content = 'a'.repeat(300_000)
+  const input = JSON.stringify({ name: 'push_files', arguments: { files: [{ path: 'logo.svg', content }] } })
+  await db.insertInto('ask').values({ id: 'ask_bigfile', agent_id: 'ag_chgagent', kind: 'call_tool', input, title: 'Push files', why: 'Adds the logo.', origin: JSON.stringify(app) }).execute()
+  const shown = async () => JSON.stringify((await asks.view({ actor: owner, id: 'ask_bigfile' })).input)
+  assert.ok((await shown()).includes(content))
+  await db.updateTable('ask').set({ status: 'done' }).where('id', '=', 'ask_bigfile').execute()
+  assert.ok((await shown()).length < 25_000)
+  assert.equal((await db.selectFrom('ask').select('input').where('id', '=', 'ask_bigfile').executeTakeFirstOrThrow()).input, input)
+  await db.deleteFrom('ask').where('id', '=', 'ask_bigfile').execute()
+})
+
 test('a bot changes its own instructions at once, with no approval, no restart and no held wake; the owner can undo it and a member can\'t', async () => {
   const start = await db.selectFrom('agent').select(['name', 'instructions', 'soul', 'model', 'effort']).where('id', '=', 'ag_chgagent').executeTakeFirstOrThrow()
   activity.started('ag_chgagent')

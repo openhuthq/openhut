@@ -3,11 +3,12 @@ import { flushSync } from 'react-dom'
 import * as z from 'zod/mini'
 import type { ReplyTo } from '@openhut/common/threads/thread.ts'
 import { Button } from '@/components/ui/button'
-import { askerOf, senderOf, sentAt } from '@/features/threads/rows'
+import { askerOf, senderOf } from '@/features/threads/rows'
 import { useMe, usePeople } from '@/db/people'
 import { personName } from '@/lib/format'
 import { easeHeight } from '@/lib/motion'
 import { PersonFace } from '@/components/person-face'
+import { sentAt } from '@openhut/common/threads/days.ts'
 import { addressedText } from '@openhut/common/threads/reply.ts'
 import { useBots } from '@/db/bots'
 import { Addressed, withMentions } from '@/features/threads/members'
@@ -65,7 +66,7 @@ export function UserMessage({ message, seen, later, entering }: { message: BotMe
   const sentFiles = shownFiles && !text ? <CopyMenu text="" message={message}>{shownFiles}</CopyMenu> : shownFiles
   const plain = text && <CopyMenu text={raw} message={message}><div className="min-w-0 max-w-full text-sm text-ink [overflow-wrap:anywhere]"><Folded>{body}</Folded></div></CopyMenu>
   if (source) return <div className="flex w-full min-w-0 flex-col gap-1">
-    <div className="flex min-w-0 items-center gap-2"><SourceLine source={source} at={sentAt(message.id)} title={raw} /><ReplyButton message={message} /></div>
+    <div className="flex min-w-0 items-center gap-2"><SourceLine source={source} at={sentAt(message.id)} title={raw} /><ReplyButton message={message} timed={false} /></div>
     <div className="ml-[13px] flex min-w-0 flex-col gap-1 border-l-2 border-mid pl-[21px]">
       {other && <span className="text-caption font-medium">{named(other)}</span>}
       {quoted}

@@ -13,6 +13,8 @@ type Where = { computer?: string; of?: string }
 
 type Schema<T> = { safeParse: (data: unknown) => { success: true; data: T } | { success: false } }
 const BOT_LIST = List(Bot)
+// Drafts are kept and the next page opens on the new version by itself, so this only offers it sooner.
+const UPDATED_MS = 15_000
 
 export class RequestError extends Error {
   readonly status: number
@@ -44,7 +46,7 @@ export const openhut = {
   fetch: async ({ path, init }: { path: string; init?: RequestInit }): Promise<Response> => {
     const send = (to: string, how?: RequestInit) => throughWake({ send: async () => await asked({ path: to, method: how?.method }) ?? fetch(withBase(to), how).catch(unreachable), signal: how?.signal })
     const response = await send(path, BASE && init ? await onOwnConnection({ path, init, send }) : init)
-    if (noteBuild(response.headers.get('x-openhut-build'))) sonner('OpenHut updated', { description: 'Save your drafts, then reload for the new version.', id: 'openhut-updated', duration: Infinity, dismissible: false, action: { label: 'Reload', onClick: () => location.reload() } })
+    if (noteBuild(response.headers.get('x-openhut-build'))) sonner('OpenHut updated', { id: 'openhut-updated', duration: UPDATED_MS, action: { label: 'Reload', onClick: () => location.reload() } })
     return response
   },
   cloud: ({ url, init }: { url: string; init?: RequestInit }): Promise<Response> => fetch(url, cloudInit(init)),

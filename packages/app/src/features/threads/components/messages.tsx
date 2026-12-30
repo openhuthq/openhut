@@ -2,6 +2,7 @@ import type { OpenTable } from '../table'
 import { failureParts } from '@openhut/common/threads/failure.ts'
 import { linkedPage, linkedPages, withoutPageLines } from '@openhut/common/threads/page-links.ts'
 import { executionError } from '@openhut/common/threads/activity.ts'
+import { sentAt } from '@openhut/common/threads/days.ts'
 import { Children, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
 import * as z from 'zod/mini'
 import type { UIMessage } from 'ai'
@@ -51,7 +52,7 @@ import { webhookOf, WebhookMessage } from '@/features/threads/components/webhook
 import { callOf } from '@/lib/webhook-call'
 import { SentFile, FileCode, OutMedia, ChatImage, nameOf, ChatTable } from '@/features/threads/components/chat-files'
 import { UserMessage } from '@/features/threads/components/user-message'
-import { isSaved, sentAt } from '@/features/threads/rows'
+import { isSaved } from '@/features/threads/rows'
 
 export type BotMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; tasks: unknown; runs: StartedRun[]; checks: CheckReport[]; step: Record<string, never>; status: TurnStatus }>
 type BotPart = BotMessage['parts'][number]
@@ -79,12 +80,7 @@ function NotifiedRow({ notified }: { notified: Notified }) {
   return <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-mute">Posted in{notified.map(({ place, text }, index) => <span key={index} title={text} className="inline-flex min-w-0 items-center gap-1"><PlaceIcon platform={place.platform} size={14} /><span className="font-medium text-body">{placeName(place)}</span></span>)}</span>
 }
 
-export function Day({ iso }: { iso: string }) {
-  const date = new Date(iso)
-  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86_400_000)
-  const label = days === 0 ? 'Today' : days === 1 ? 'Yesterday' : date.toLocaleDateString('en', { weekday: 'long', month: 'short', day: 'numeric' })
-  return <div className="flex items-center gap-3 text-xs text-mute"><span className="h-px flex-1 bg-hair" />{label}<span className="h-px flex-1 bg-hair" /></div>
-}
+export const Day = ({ label }: { label: string }) => <div className="flex items-center gap-3 text-xs text-mute"><span className="h-px flex-1 bg-hair" />{label}<span className="h-px flex-1 bg-hair" /></div>
 
 export const Message = memo(function Message({ bot, thread, continued, message, done = false, seen, later, entering = false, live, task, step, failure, onRetry, onStop, elsewhere, unread }: { elsewhere?: string; unread?: boolean; bot: Bot; thread: SourcedThread; continued?: boolean; message: BotMessage; done?: boolean; seen: boolean; later?: string; entering?: boolean; live: boolean; task?: SourcedThread; step?: string; failure?: string; onRetry?: (message: BotMessage) => unknown; onStop?: (botId: string) => void }) {
   const bots = useBots().data

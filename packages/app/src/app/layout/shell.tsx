@@ -107,14 +107,14 @@ export function Shell({ route }: { route: ShellRoute }) {
     </Tooltip>
     {(!phone || route.page === 'home') && <ErrorBoundary><Sidebar shortcuts={order} contacts={bots.data && (threads.data || threads.error) ? contacts : undefined} retry={retryRoster} retrying={bots.isFetching || threads.isFetching} activeId={activeId} collapsed={hidden} onNew={() => newBot()} /></ErrorBoundary>}
     <PhoneBack value={back}>
-    <div data-page className="shell-content relative flex min-w-0 flex-1 overflow-hidden min-[641px]:my-3 min-[641px]:mr-3 min-[641px]:rounded-xl min-[641px]:border min-[641px]:border-hair desktop:m-0 desktop:-mt-(--titlebar) desktop:rounded-none desktop:border-0 desktop:border-l">
+    <main data-page className="shell-content relative flex min-w-0 flex-1 overflow-hidden min-[641px]:my-3 min-[641px]:mr-3 min-[641px]:rounded-xl min-[641px]:border min-[641px]:border-hair desktop:m-0 desktop:-mt-(--titlebar) desktop:rounded-none desktop:border-0 desktop:border-l">
     <ErrorBoundary page key={activeId ?? route.page}>
       {route.page === 'bot' && <BotView key={route.botId} botId={route.botId} threadId={route.threadId} artifactId={route.artifactId} dialog={route.dialog} detail={route.detail} />}
       {route.page === 'home' && contacts[0] && <Home first={contacts[0]} ready={!!threads.data || threads.isError} adding={route.adding} />}
       {route.page === 'inbox' && <><title>Inbox · OpenHut</title><Inbox kinds={ASK_KINDS} Body={OneAsk} /></>}
       {route.page === 'apps' && <AppsPage appId={route.appId} />}
     </ErrorBoundary>
-    </div>
+    </main>
     </PhoneBack>
     {dialogs}
   </div>

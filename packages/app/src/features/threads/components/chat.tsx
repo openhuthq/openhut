@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { cameFrom, navigate, useOpen } from '@/lib/router'
 import { botPath, threadRoute } from '@/config/paths'
 import { activityRuns, askersOf, botActivity, lateTask, mainTask } from '@openhut/common/threads/activity.ts'
+import { dayStarts, sentAt } from '@openhut/common/threads/days.ts'
 import { workLine } from '@openhut/common/threads/destination.ts'
 import { quoteOf, readsLater } from '@openhut/common/threads/reply.ts'
 import type { ReplyTo } from '@openhut/common/threads/thread.ts'
@@ -64,7 +65,7 @@ import { CommandLine } from '@/features/threads/components/live'
 import { Composer, ComposerSkeleton, ArchiveChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop, type Attachments } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
-import { answeredLater, asCoder, authorOf, coderOf, continuesReply, dayStarts, detailsBy, endedTasks, isSaved, neverStarted, sameAsker, sentAt, messageRef, senderOf, threadRows } from '@/features/threads/rows'
+import { answeredLater, asCoder, authorOf, coderOf, continuesReply, detailsBy, endedTasks, isSaved, neverStarted, sameAsker, messageRef, senderOf, threadRows } from '@/features/threads/rows'
 import { pendingStep, shouldResume, unsavedReply } from '@/features/threads/wake'
 import { LinkLine, PlanCard } from '@/features/threads/components/progress-bar'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -344,7 +345,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const closed = !!thread.root || !!thread.parentId || thread.archived
   const canReply = !closed && !thread.readOnly
   const jump = useRef<Jump>(() => false)
-  const days = dayStarts({ rows, now: Date.now() })
+  const days = dayStarts({ ids: rows.map((row) => row.kind === 'message' ? row.message.id : ''), now: Date.now() })
   const replying = useMemo(() => ({
     reply: canReply ? (message: BotMessage) => acts.current.pick(message) : undefined,
     show: (id?: string) => jump.current(id),
@@ -390,7 +391,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
         const turned = author === bot.id && before?.kind === 'message' && before.message.role === 'assistant' && authorOf({ message: before.message, lead: thread.lead }) !== bot.id
         const task = tasks.get(message.id)
         const lines = links.filter((each) => each.at === at)
-        const day = thread.id === bot.id && days.get(at)
+        const day = main && days.get(at)
         const ongoing = current && !other && spoke(message) ? [current] : []
         const step = () => {
           if (row.kind !== 'pending') return live && status ? status : retried ? 'Thinking' : undefined
@@ -401,7 +402,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
           live={(live && !stopping) || retried} task={live && !other ? current : undefined} step={step()} failure={message === last && streamFailure ? streamFailure : undefined}
           onRetry={!closed && !live && !queued && !retried && retryFor(message) ? onRetryRow : undefined} onStop={stopOf({ message, going: live || retried })} />
         return <Fragment>
-          {day && <Day iso={day} />}
+          {day && <Day label={day} />}
           {nested ? <div className="group/said min-w-0">{shownMessage}</div> : <MessageThread bot={bot} message={message} live={live} other={other} linked={lines.length > 0} turned={turned}
             late={index < 0 ? undefined : lateTask({ said: shown, at: index, tasks: thread.tasks })} askers={askersOf({ message, said: shown, senderOf: emailOf })}
             work={task && places.get(message.id)?.includes(task) && hasLine({ task, ended }) ? task : undefined}

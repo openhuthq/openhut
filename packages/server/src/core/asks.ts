@@ -45,6 +45,7 @@ const ANSWER_LATER = 'The answer comes back to you as a message.'
 const STATUSES = ['open', 'done', 'declined', 'expired', 'undone'] as const
 const ANSWERS: Row['status'][] = ['done', 'declined']
 const LISTED = 50
+const SHOWN_MAX = 20_000
 const FROM_MCP = `{"platform":"${MCP_PLATFORM}"%`
 const answering = new Map<string, Promise<Ask>>()
 
@@ -611,12 +612,17 @@ function traceOf({ row, people }: { row: Row; people: Map<string, string> }): As
   return { ...shown({ row, yours: false, people }), description: '', input: { title, actions }, note }
 }
 
+// An answered push can hold megabytes of files, and every open screen loads the bot's list again.
+function clipped(input: Record<string, unknown>): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(input), (_key, value: unknown) => typeof value === 'string' && value.length > SHOWN_MAX ? `${value.slice(0, SHOWN_MAX)}…` : value) as Record<string, unknown>
+}
+
 function shown({ row, yours, people }: { row: Row; yours?: boolean; people?: Map<string, string> }): Ask {
   const answeredBy = people?.get(row.id)
   const answer = kinds()[row.kind]?.answer
   const form = answer && row.status === 'open' ? z.toJSONSchema(answer, { io: 'input' }) : undefined
   return {
-    id: row.id, object: 'ask', kind: row.kind, agentId: row.agent_id, title: row.title, description: row.why, input: withoutSecrets(row),
+    id: row.id, object: 'ask', kind: row.kind, agentId: row.agent_id, title: row.title, description: row.why, input: row.status === 'open' ? withoutSecrets(row) : clipped(withoutSecrets(row)),
     ...yours && row.snoozed_until && { snoozedUntil: row.snoozed_until.toISOString() },
     status: row.status, note: row.note, anyone: anyone(row), ...yours !== undefined && { yours }, threadId: threadOf(row), ...form && { form }, createdAt: row.created_at.toISOString(), answeredAt: row.answered_at ? new Date(row.answered_at).toISOString() : null, ...answeredBy && { answeredBy },
   }

@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react'
 import { toast } from 'sonner'
 import { ArrowTurnBackwardIcon, Cancel01Icon, GridViewIcon } from '@hugeicons/core-free-icons'
+import { clockOf } from '@openhut/common/routines/schedule.ts'
+import { sentAt } from '@openhut/common/threads/days.ts'
 import { replyText } from '@openhut/common/threads/reply.ts'
 import type { ReplyTo } from '@openhut/common/threads/thread.ts'
 import { CopyButton } from '@/components/copy-button'
@@ -25,13 +27,14 @@ export function useReply(message?: BotMessage) {
   return reply && message && canPoint(message) ? () => reply(message) : undefined
 }
 
-export function ReplyButton({ message, className }: { message: BotMessage; className?: string }) {
+export function ReplyButton({ message, className, timed = true }: { message: BotMessage; className?: string; timed?: boolean }) {
   const reply = useReply(message)
   const text = isSaved(message.id) && replyText(message.parts)
   if (!reply && !text) return null
   return <span className={cn('-my-1 flex opacity-0 transition-opacity group-hover/said:opacity-100 has-focus-visible:opacity-100 pointer-coarse:hidden', className)}>
     {reply && <Button variant="quiet" size="xs" onClick={reply}><I icon={ArrowTurnBackwardIcon} size={13} />Reply</Button>}
     {text && <CopyButton variant="quiet" size="xs" label="Copy" text={text} />}
+    {timed && isSaved(message.id) && <time className="self-center px-1.5 text-xs text-mute">{clockOf(new Date(sentAt(message.id)))}</time>}
   </span>
 }
 

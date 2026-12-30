@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { answeredLater, asCoder, askerOf, coderOf, dayStarts, detailsBy, messageRef, neverStarted, leadAsked, senderOf, threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
+import { answeredLater, asCoder, askerOf, coderOf, detailsBy, messageRef, neverStarted, leadAsked, senderOf, threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
 import { lateTask } from '@openhut/common/threads/activity.ts'
 
 type Said = { id: string; role: string; metadata?: unknown }
@@ -134,16 +134,6 @@ test('Details sits under the question while the work runs, and under its answer 
   assert.deepEqual(at(['th_1']), [['q1', ['th_1']], ['a2', ['th_2']]])
   assert.deepEqual(at([], [task('th_9', 'q9')]), [['q9', ['th_9']]])
   assert.equal(detailsBy({ said, tasks: [task('th_1', 'q1')], current: 'th_1', open: () => false }).size, 0)
-})
-
-const idAt = (time: string, tail = 'x') => `msg_${Date.parse(time).toString(36).padStart(9, '0')}${tail}`
-
-test('a line names the day where it changes, and what is not saved yet belongs to today', () => {
-  const now = new Date(2026, 11, 28, 12).getTime()
-  const at = (day: number, hour: number) => idAt(new Date(2026, 11, day, hour).toISOString())
-  const message = (id: string): ThreadRow<Said> => ({ kind: 'message', message: { id, role: 'user' }, live: false })
-  const rows = [message(at(26, 9)), message(at(26, 18)), message(at(28, 8)), message('q1'), { kind: 'pending', agentId: 'ops', state: 'starting' } as const]
-  assert.deepEqual([...dayStarts({ rows, now }).entries()].map(([row, day]) => [row, new Date(day).getDate()]), [[0, 26], [2, 28]])
 })
 
 test('a stopped reply to messages that only waited was never started', () => {

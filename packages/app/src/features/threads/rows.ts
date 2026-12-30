@@ -1,5 +1,6 @@
 import { isCoder, type Coder } from '@openhut/common/bots/bot.ts'
 import { answerTo } from '@openhut/common/threads/activity.ts'
+import { sentAt } from '@openhut/common/threads/days.ts'
 
 type Said = { id: string; role: string; metadata?: unknown }
 type Turn = { agentId: string; state: 'queued' | 'running' }
@@ -26,8 +27,6 @@ export const endedTasks = (said: Said[]) => new Set(said.flatMap((message) => {
   return stopped || failed ? [taskId] : []
 }))
 
-export const sentAt = (id: string) => id.startsWith('msg_') ? parseInt(id.slice(4, 13), 36) : Infinity
-
 export const isSaved = (id: string) => sentAt(id) !== Infinity
 
 export const answeredLater = (message: Said) => metaOf(message).followUp === true && metaOf(message).read === false
@@ -42,11 +41,6 @@ export function neverStarted({ message, said }: { message: Said; said: Said[] })
   const { stopped, answers, answered } = metaOf(message)
   const asked: unknown[] = Array.isArray(answers) && answers.length ? answers : [answered]
   return stopped === true && asked.every((id) => said.some((each) => each.id === id && metaOf(each).followUp === true))
-}
-
-export function dayStarts({ rows, now }: { rows: ThreadRow<Said>[]; now: number }): Map<number, string> {
-  const days = rows.map((row) => new Date(row.kind === 'message' ? Math.min(sentAt(row.message.id), now) : now))
-  return new Map(days.flatMap((day, at) => day.toDateString() === days[at - 1]?.toDateString() ? [] : [[at, day.toISOString()] as const]))
 }
 
 export function detailsBy<T extends { id: string; root?: string | null }>({ said, tasks, current, open }: { said: Said[]; tasks: Iterable<T>; current?: string; open: (task: T) => boolean }): Map<string, T[]> {

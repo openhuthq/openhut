@@ -56,11 +56,11 @@ test('one card per question at its newest message, a line per day, an empty repl
     const render = (): string => renderToStaticMarkup(react.createElement(QueryClientProvider, { client }, react.createElement(Chat, { bot, threadId: 'ops', asks })))
       .replace(/<[^>]+>/g, '|').replace(/\|+/g, '|')
     const words = render()
-    assert.match(words, /\|Tuesday, Dec 1\|Pay the bill\|.*\|May I\?\|Reply\|Copy\|Wednesday, Dec 2\|And the rest\?\|.*\|Same question\|\[ask_1\]\|/)
+    assert.match(words, /\|Tuesday, Dec 1\|Pay the bill\|.*\|May I\?\|Reply\|Copy\|9:01 AM\|Wednesday, Dec 2\|And the rest\?\|.*\|Same question\|\[ask_1\]\|/)
     assert.equal(words.match(/\[ask_1\]/g)?.length, 1)
     assert.equal(words.match(/Dec 2/g)?.length, 1)
     assert.match(words, /\|Hello\?\|.*\|Didn’t finish\.\|Go\|/)
-    assert.match(words, /\|Half\|Maya stopped this reply\.\|Reply\|Copy\|One more\|.*\|Not answered\|Retry\|/)
+    assert.match(words, /\|Half\|Maya stopped this reply\.\|Reply\|Copy\|9:05 AM\|One more\|.*\|Not answered\|Retry\|/)
     assert.equal(words.match(/stopped this reply/g)?.length, 1)
 
     const { keepPicked } = await vite.ssrLoadModule('/src/lib/drafts.ts')
