@@ -17,8 +17,8 @@ export const unsent = outbox<BotMessage>({
   storage: globalThis.localStorage,
   prefix: `openhut.unsent${BASE}.`,
   online: () => navigator.onLine,
-  post: ({ thread, message, people, replyTo, typedAfter }) =>
-    request({ schema: z.unknown(), path: `${threadPath(thread)}/messages`, method: 'POST', body: { trigger: 'submit-message', message, people, replyTo, typedAfter } })
+  post: ({ thread, message, people, replyTo, typedAfter, edited }) =>
+    request({ schema: z.unknown(), path: `${threadPath(thread)}/messages`, method: 'POST', body: { trigger: 'submit-message', message, people, replyTo, typedAfter, edited } })
       .then(() => refresh(thread).then(() => new Promise((done) => setTimeout(done, LET_GO_MS))), (error: unknown) => { void refresh(thread); throw error }),
 })
 

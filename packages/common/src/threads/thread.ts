@@ -101,6 +101,7 @@ export const SendChat = z.object({
   people: z.optional(People),
   replyTo: z.optional(ReplyTarget),
   typedAfter: z.optional(z.string().check(z.maxLength(200))),
+  edited: z.optional(z.object({ ask: z.string().check(z.maxLength(200)), draft: z.string().check(z.maxLength(8000)) })),
 })
 export type SendChat = z.infer<typeof SendChat>
 
@@ -126,7 +127,7 @@ export const ToolCall = z.object({
   error: z.optional(z.string()),
   ms: z.number(),
   at: z.optional(z.number()),
-  status: z.enum(['running', 'done', 'failed', 'blocked', 'asked']),
+  status: z.enum(['running', 'done', 'failed', 'blocked', 'asked', 'stopped']),
 })
 export type ToolCall = z.infer<typeof ToolCall>
 

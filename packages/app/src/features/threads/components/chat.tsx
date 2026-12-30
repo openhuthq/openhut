@@ -48,6 +48,7 @@ import { cn } from '@/lib/utils'
 import { isLater, useAsks } from '@/db/asks'
 import { mayAnswer } from '@/lib/asks'
 import { ConfirmDialog } from '@/components/confirm-button'
+import { editedDraft } from '@/components/ask-actions'
 import { draftOf, keepDraft, keepPicked, pickedOf, startDraft, type Picked } from '@/lib/drafts'
 import { outgoing, type From } from '@/features/threads/outgoing'
 import { BotFavicon } from '@/features/threads/components/bot-favicon'
@@ -237,7 +238,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     const id = `q${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
     if (!busy) setStarting(id)
     unsent.send({
-      thread: thread.id, later: busy, typedAfter,
+      thread: thread.id, later: busy, typedAfter, edited: from === 'card' ? undefined : editedDraft(asksHere),
       people: people.length ? people : undefined,
       replyTo: replyTo && { kind: replyTo.kind, id: replyTo.id },
       message: { id, role: 'user', parts: [{ type: 'text', text }, ...files], metadata: replyTo && { replyTo } },

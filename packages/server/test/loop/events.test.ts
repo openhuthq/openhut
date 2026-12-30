@@ -34,6 +34,7 @@ test('a tool whose result is an error is reported as failed, never as completed'
   const ended = (toolCallId: string, status: string) => ({ type: 'tool', progress: { tool: 'terminal', toolCallId, status } })
   assert.deepEqual(eventsOf({ ...state, live, entries: [result(1, 'c1', true), result(2, 'c2', false)] as never }), [ended('c1', 'failed'), ended('c2', 'completed')])
   assert.deepEqual(eventsOf({ ...state, live, entries: [] }), [])
+  assert.deepEqual(eventsOf({ ...state, live: { tools: [slot('c3')] } as never, entries: [result(3, 'c3', true)] as never, stopped: true }), [], 'a step cut by Stop did not fail')
 })
 
 test('a failed step says why in our own words, and what a command printed stays with the bot', () => {

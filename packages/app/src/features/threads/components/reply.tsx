@@ -33,7 +33,7 @@ export function ReplyButton({ message, className, timed = true }: { message: Bot
   if (!reply && !text) return null
   return <span className={cn('-my-1 flex opacity-0 transition-opacity group-hover/said:opacity-100 has-focus-visible:opacity-100 pointer-coarse:hidden', className)}>
     {reply && <Button variant="quiet" size="xs" onClick={reply}><I icon={ArrowTurnBackwardIcon} size={13} />Reply</Button>}
-    {text && <CopyButton variant="quiet" size="xs" label="Copy" text={text} />}
+    {text && <CopyButton variant="quiet" size="xs" label="Copy" markdown={message.role === 'assistant'} text={text} />}
     {timed && isSaved(message.id) && <time className="self-center px-1.5 text-xs text-mute">{clockOf(new Date(sentAt(message.id)))}</time>}
   </span>
 }

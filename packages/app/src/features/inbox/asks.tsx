@@ -29,9 +29,10 @@ const SendCard: AskView = ({ bot, ask }) => {
   const [draft, setDraft] = useState(typedFor(`${ask.id}.draft`) ?? card?.draft ?? '')
   if (!card) return <RequestCard bot={bot} change={ask} error={ask.status === 'open' ? 'This card can’t be shown. Write your answer instead.' : undefined} words={{ placeholder: 'Your answer', maxLength: 10_000, onSend: (text) => answer.mutate({ id: ask.id, verb: 'approvals', body: { answer: { reply: text } }, said: text }) }} />
   const edit = (text: string) => { keepTyped({ key: `${ask.id}.draft`, text }); setDraft(text) }
+  const changed = draft !== (card.draft ?? '')
   const reply = ({ text, said }: { text: string; said: string }) => answer.mutate({ id: ask.id, verb: 'approvals', body: { answer: { reply: text } }, said })
-  const words = { placeholder: card.draft ? 'e.g. Make it shorter' : 'Your answer', maxLength: 10_000, refused: refuses(card), onSend: (text: string) => reply({ text, said: text }) }
-  const pick = (action: Card['actions'][number]) => reply({ text: replyOf({ reply: action.reply, draft, edited: !placesDraft(card) && draft !== (card.draft ?? '') }), said: shortReply(action) })
+  const words = { placeholder: card.draft ? 'e.g. Make it shorter' : 'Your answer', maxLength: 10_000, refused: refuses(card), onSend: (text: string) => reply({ text: replyOf({ reply: text, draft, edited: changed }), said: text }) }
+  const pick = (action: Card['actions'][number]) => reply({ text: replyOf({ reply: action.reply, draft, edited: !placesDraft(card) && changed }), said: shortReply(action) })
   const stuck = ({ reply }: Card['actions'][number]) => answer.isPending || lacksDraft({ reply, draft })
   const line = answerLine({ ask, name: ask.answeredBy && ask.answeredBy !== me ? nameOf(ask.answeredBy) : undefined })
   const rows = hinted(card) || card.actions.some(({ label }) => label.length > LONG_LABEL)

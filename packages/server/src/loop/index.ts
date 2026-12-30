@@ -97,7 +97,7 @@ export const loop: Loop = {
       if (call.kind !== 'value') return
       if (held.length && (call.value.docs['pi.live'] as LiveState | undefined)?.tools) hand()
       void unstick({ conversation, submission, live: call.value.docs['pi.live'] as LiveState | undefined })
-      for (const event of eventsOf({ live: call.value.docs['pi.live'] as LiveState | undefined, entries: call.value.entries, seen, shown, tools })) push(event)
+      for (const event of eventsOf({ live: call.value.docs['pi.live'] as LiveState | undefined, entries: call.value.entries, seen, shown, tools, stopped: signal.aborted })) push(event)
     })
     const stop = () => { void conversation.abort(ctx).catch(() => undefined) }
     signal.addEventListener('abort', stop, { once: true })
@@ -185,7 +185,7 @@ async function promptOf({ ctx: full, system }: { ctx: Parameters<NonNullable<Ret
   return [...prompts, DESCRIBE, ...extra, system.trim()].filter(Boolean).join('\n\n')
 }
 
-export function eventsOf({ live, entries, seen, shown, tools }: { live: LiveState | undefined; entries: ConversationView['entries']; seen: Set<number>; shown: { text: number; thinking: number }; tools: Map<string, string> }): ChatEvent[] {
+export function eventsOf({ live, entries, seen, shown, tools, stopped }: { live: LiveState | undefined; entries: ConversationView['entries']; seen: Set<number>; shown: { text: number; thinking: number }; tools: Map<string, string>; stopped?: boolean }): ChatEvent[] {
   const events: ChatEvent[] = []
   const say = (blocks: Block[]) => {
     const text = blocks.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('')
@@ -204,6 +204,7 @@ export function eventsOf({ live, entries, seen, shown, tools }: { live: LiveStat
       const { toolCallId, toolName, isError, content } = entry.model?.[0] as { toolCallId: string; toolName: string; isError: boolean; content?: Block[] }
       if (!isError) continue
       tools.set(toolCallId, 'failed')
+      if (stopped) continue
       const text = content?.map((block) => block.text ?? '').join('') ?? ''
       const error = failureFor({ tool: toolName, text })
       events.push({ type: 'tool', progress: { tool: toolName, toolCallId, status: text.includes(STOPPED_TO_ASK) ? 'asked' : 'failed', ...error && { error } } })

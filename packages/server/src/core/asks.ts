@@ -155,7 +155,7 @@ export const asks = {
     }
   },
 
-  async typed({ botId, threadId, personId, text, at, replyTo }: { botId: string; threadId: string; personId: string; text: string; at: Date; replyTo?: string }): Promise<void> {
+  async typed({ botId, threadId, personId, text, at, replyTo, edited }: { botId: string; threadId: string; personId: string; text: string; at: Date; replyTo?: string; edited?: SendChat['edited'] }): Promise<void> {
     if (!replyTo && isQuestion(text)) return
     const open = await db.selectFrom('ask').selectAll().where('agent_id', '=', botId).where('status', '=', 'open').where('wake_id', 'is', null)
       .where((eb) => eb.or([eb('snoozed_until', 'is', null), eb('snoozed_until', '<=', new Date())])).execute()
@@ -165,7 +165,8 @@ export const asks = {
     const yours = await Promise.all(here.map((row) => isYours({ actor, row })))
     const [row, ...others] = here.filter((_, index) => yours[index])
     if (!row || others.length || !await askedAbove({ threadId, id: row.id, replyTo })) return
-    const reply = `OpenHut took this message as ${actor.email}'s answer to "${row.title}". If it isn't one, answer it and ask again.`
+    const theirs = edited?.ask === row.id ? ` They changed your draft on the card first, so use their version:\n\n${edited.draft}` : ''
+    const reply = `OpenHut took this message as ${actor.email}'s answer to "${row.title}". If it isn't one, answer it and ask again.${theirs}`
     const done = await oneAtATime({ id: row.id, work: () => answered({ actor, row, status: 'done', set: { member_id: actor.id, note: text, reply, told: true } }) })
     if (done.note !== text) return
     await threadService.add({ threadId, messages: [{

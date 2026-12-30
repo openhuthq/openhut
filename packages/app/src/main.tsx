@@ -8,6 +8,7 @@ import { openhut } from '@/lib/openhut'
 import { followEvents } from '@/db/live'
 import { showWithoutMotion } from '@/lib/first-load'
 import { followTheme } from '@/lib/theme'
+import { copyWithoutColors } from '@/lib/clipboard'
 import { followKeyboard } from '@/lib/focus'
 import { guardForms } from '@/lib/forms'
 import sprite from '@/logos.svg?raw'
@@ -21,6 +22,7 @@ followEvents()
 followTheme()
 guardForms()
 followKeyboard()
+copyWithoutColors()
 loadBeforeClick()
 document.body.insertAdjacentHTML('afterbegin', sprite)
 if (DEV_LABEL) {

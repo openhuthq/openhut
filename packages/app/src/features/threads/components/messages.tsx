@@ -40,6 +40,7 @@ import { Orb } from '@/features/threads/components/orb'
 import { MessageCard } from '@/features/threads/components/card'
 import { bullets, media, settled } from '@/lib/markdown'
 import { useCopy } from '@/components/copy-button'
+import { copyMarkdown, copyText } from '@/lib/clipboard'
 import { PHONE, TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 import { CODER_LOOK, CODERS } from '@openhut/common/bots/bot.ts'
@@ -264,20 +265,22 @@ const ReplyText = memo(function ReplyText({ text, found, live }: { text: string;
   const extensions = useMemo(() => [...EXTENSIONS, ...found?.size ? [tree({ name: 'home-files', change: linkHomeFiles(found)() })] : [], tree({ name: 'file-lines', change: fileLines() })], [found])
   // Match Streamdown's inner wrapper so the same first/last block margins
   // apply to code fences, tables, and quotes after the stream finishes.
+  // Streamdown keeps the newline after each break it draws, so the newline alone breaks the line.
   // Keep the same video element when the final text replaces a streaming reply.
-  if (!live || hasInlineVideo(text)) return <div dir="auto" className="msg-t text-sm"><div><Rendered text={text} extensions={extensions} components={REPLY_PARTS} /></div></div>
-  return <div dir="auto" className="msg-t text-sm"><Streamdown prefix="sd" isAnimating animated={{ animation: 'fadeIn', duration: 100, stagger: 0 }} remarkPlugins={plugins} rehypePlugins={NO_HTML} components={REPLY_PARTS}>{text}</Streamdown></div>
+  if (!live || hasInlineVideo(text)) return <div dir="auto" className="msg-t lines text-sm"><div><Rendered text={text} extensions={extensions} components={REPLY_PARTS} /></div></div>
+  return <div dir="auto" className="msg-t lines text-sm [&_br]:hidden"><Streamdown prefix="sd" isAnimating animated={{ animation: 'fadeIn', duration: 100, stagger: 0 }} remarkPlugins={plugins} rehypePlugins={NO_HTML} components={REPLY_PARTS}>{text}</Streamdown></div>
 })
 
 export function CopyMenu({ text, message, children }: { text: string; message?: BotMessage; children: ReactElement }) {
   const touch = useMedia(TOUCH)
   const { copy, feedback } = useCopy()
   const phone = useMedia(PHONE)
+  const put = message?.role === 'assistant' ? copyMarkdown : copyText
   const reply = useReply(message)
   if (!(touch || phone) || !(text || reply)) return children
   return <><LongPressMenu cancelOnDrag menu={<>
     {reply && <DropdownMenuItem onClick={reply}><I icon={ArrowTurnBackwardIcon} size={16} />Reply</DropdownMenuItem>}
-    {text && <DropdownMenuItem onClick={() => void copy(text)}><I icon={Copy01Icon} size={16} />Copy</DropdownMenuItem>}
+    {text && <DropdownMenuItem onClick={() => void copy(text, put)}><I icon={Copy01Icon} size={16} />Copy</DropdownMenuItem>}
   </>}>{children}</LongPressMenu>{feedback}</>
 }
 

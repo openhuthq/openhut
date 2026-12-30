@@ -100,6 +100,13 @@ test('a step that failed stays failed, also when the bot sent nothing else about
   assert.deepEqual(work.done({})?.calls.map((call) => [call.label, call.status, call.error]), [['Run the tests', 'failed', 'This bot has no computer yet.']])
 })
 
+test('a step the person stopped is stopped, and one cut off by an error failed', async () => {
+  const work = turnWork({ bot: { id: 'ag_workstop', owner_id: 'usr_workowner' }, session: 'ag_workstop', started: Date.now() })
+  await work.tool({ tool: 'terminal', toolCallId: 'a', status: 'in_progress', description: 'Run the tests' })
+  assert.equal(work.done({ error: 'Stopped.', stopped: true })?.calls[0]?.status, 'stopped')
+  assert.equal(work.done({ error: 'The model did not answer.' })?.calls[0]?.status, 'failed')
+})
+
 test('a bot keeping its own progress never shows as work, in a running reply or a saved one', async () => {
   const work = turnWork({ bot: { id: 'ag_workquie', owner_id: 'usr_workowner' }, session: 'ag_workquie', started: Date.now() })
   assert.equal(await work.tool({ tool: 'update_thread', toolCallId: 'a', status: 'running' }), undefined)

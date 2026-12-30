@@ -2,6 +2,7 @@ import { useContext, useRef, useState, type FormEvent, type ReactNode } from 're
 import { ArrowUp02Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Ask } from '@openhut/common/asks/ask.ts'
+import type { SendChat } from '@openhut/common/threads/thread.ts'
 import { I } from '@/components/ui/icon'
 import { PhoneHeader } from '@/components/push-list'
 import { Dialog } from '@/components/ui/dialog'
@@ -19,6 +20,13 @@ export function typedFor(key: string): string | undefined {
 
 export function keepTyped({ key, text }: { key: string; text: string }) {
   try { sessionStorage.setItem(TYPED + key, text) } catch { return }
+}
+
+export function editedDraft(asks: Ask[]): SendChat['edited'] {
+  return asks.flatMap(({ id, status, input }) => {
+    const draft = status === 'open' ? typedFor(`${id}.draft`) : undefined
+    return draft === undefined || draft === input.draft ? [] : [{ ask: id, draft }]
+  })[0]
 }
 
 let left: string | undefined

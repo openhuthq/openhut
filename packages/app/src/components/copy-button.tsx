@@ -5,7 +5,7 @@ import { PHONE, useMedia } from '@/lib/media'
 import { Dialog, DialogDescription, DialogFoot, DialogHead } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { ICONS } from '@/components/icons'
-import { copyText } from '@/lib/clipboard'
+import { copyMarkdown, copyText } from '@/lib/clipboard'
 
 export function useCopy(success = 'Copied') {
   const [manual, setManual] = useState<string>()
@@ -23,11 +23,11 @@ export function useCopy(success = 'Copied') {
     setCopied(false)
     setManual(undefined)
   }
-  const copy = async (text: string) => {
+  const copy = async (text: string, put = copyText) => {
     const current = ++attempt.current
     clearTimeout(timer.current)
     setCopied(false)
-    const ok = await copyText(text)
+    const ok = await put(text)
     if (attempt.current !== current) return false
     setManual(ok ? undefined : text)
     setCopied(ok)
@@ -52,10 +52,10 @@ export function useCopy(success = 'Copied') {
   return { copy, clear, copied, feedback }
 }
 
-export function CopyButton({ text, label, name, plain = false, variant = 'secondary', size = 'sm', className }: { text: string; label?: string; name?: string; plain?: boolean; className?: string } & ButtonVariants) {
+export function CopyButton({ text, label, name, plain = false, markdown = false, variant = 'secondary', size = 'sm', className }: { text: string; label?: string; name?: string; plain?: boolean; markdown?: boolean; className?: string } & ButtonVariants) {
   const { copy, feedback, copied } = useCopy()
   return <>
-    <Button variant={variant} size={size} aria-label={name} className={className} onClick={() => void copy(text)}>
+    <Button variant={variant} size={size} aria-label={name} className={className} onClick={() => void copy(text, markdown ? copyMarkdown : copyText)}>
       <span aria-hidden className="inline-flex w-4 shrink-0 justify-center">{copied ? ICONS.check : !plain && ICONS.copy}</span>
       {label}
     </Button>

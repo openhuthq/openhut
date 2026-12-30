@@ -12,7 +12,7 @@ import { I } from '@/components/ui/icon'
 import { botPath } from '@/config/paths'
 import { navigate } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
-import { StatusMark } from '@/components/status-mark'
+import { StatusMark, type Mark } from '@/components/status-mark'
 import { cn } from '@/lib/utils'
 import { CardFoot, CardHead, ChatCard } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
@@ -103,10 +103,10 @@ function Square({ call, className }: { call: ToolCall; className?: string }) {
   </span>
 }
 
-const STATUS = { failed: ['Failed', 'failed'], blocked: ['Blocked', 'stopped'] } as const
+const STATUS: Partial<Record<ToolCall['status'], [string, Mark, string]>> = { failed: ['Failed', 'failed', 'text-fail'], blocked: ['Blocked', 'stopped', 'text-fail'], stopped: ['Stopped', 'stopped', 'text-mute'] }
 
 function Row({ call, ms, onExpand }: { call: ToolCall; ms?: number; onExpand?: () => void }) {
-  const status = call.status === 'failed' || call.status === 'blocked' ? STATUS[call.status] : undefined
+  const status = STATUS[call.status]
   const given = call.input?.trim() === '{}' ? undefined : call.input
   const single = ms !== undefined
   const described = call.tool === 'codemode' || (kindOf(call.tool) === 'code' && call.label === call.past)
@@ -121,7 +121,7 @@ function Row({ call, ms, onExpand }: { call: ToolCall; ms?: number; onExpand?: (
       <span className={cn('min-w-0', compact && 'truncate group-data-panel-open/row:whitespace-normal', status || call.status === 'running' ? 'text-ink' : 'text-body', call.status === 'running' && 'shimmer')}>{label}</span>
       {hint && !label.includes(hint) && <span className={cn('min-w-0 font-mono text-xs text-mute', compact && 'truncate group-data-panel-open/row:whitespace-normal')}>{hint}</span>}
       {single && ms >= 1000 && <span className="shrink-0 text-mute">· {durationOf(ms)}</span>}
-      {status && <span className="inline-flex shrink-0 items-center gap-1 text-fail"><StatusMark mark={status[1]} label="" size={12} />{status[0]}</span>}
+      {status && <span className={cn('inline-flex shrink-0 items-center gap-1', status[2])}><StatusMark mark={status[1]} label="" size={12} />{status[0]}</span>}
     </span>
   </span>
   const error = (call.status === 'failed' || (call.status === 'blocked' && !call.connectionId)) && call.error && <p className="m-0 pt-1 pl-[30px] wrap-anywhere text-body">{call.error}</p>

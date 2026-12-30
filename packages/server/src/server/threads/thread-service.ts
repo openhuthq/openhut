@@ -743,7 +743,7 @@ export const threadService = {
         throw new HttpError(409, 'This job isn\'t in the chat anymore. Send your message without it.')
       }
     }
-    const said = { ref: refOf(asked.id), at: new Date(), author: actor.email, text, parts: asked.parts, meta: { to, personId: actor.id, ...taskId && { taskId }, ...replyTo && { replyTo }, ...client && { client }, ...turns.current(chat.id) && { followUp: true }, ...people.length && { people } } }
+    const said = { ref: refOf(asked.id), at: new Date(), author: actor.email, text, parts: asked.parts, meta: { to, personId: actor.id, ...taskId && { taskId }, ...replyTo && { replyTo }, ...client && { client }, ...turns.current(chat.id) && { followUp: true }, ...people.length && { people } }, edited: body.edited }
     const others = chat.row ? [] : to.filter((each) => each !== chat.agent.id)
     if (!others.length) return { agentId: to[0] ?? chat.agent.id, said }
     const { to: _, ...meta } = said.meta
@@ -965,7 +965,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
       const error = failed === undefined ? undefined : messageOf(failed)
       noAnswer = failed instanceof HttpError && failed.status === 502 && (broke || !spoke)
       aborted = signal.aborted && !broke
-      const done = work.done({ error: aborted ? STOPPED : error })
+      const done = work.done({ error: aborted ? STOPPED : error, stopped: aborted })
       if (done) writer.write({ type: 'data-work', id: 'work', data: done })
       if (failed !== undefined && !aborted) {
         if (spoke) writer.write({ type: STEP, data: {} })

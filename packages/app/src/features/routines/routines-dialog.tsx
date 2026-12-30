@@ -190,7 +190,7 @@ function whenOf(routine: Routine): string {
 
 function saidOf(last: NonNullable<Routine['last']>): string {
   if (last.status === 'quiet') return 'Nothing new.'
-  if (last.status === 'open') return [last.text, last.waiting ? '**Waiting for your answer.**' : 'Running now…'].filter(Boolean).join('\n\n')
+  if (last.status === 'open') return [last.text, last.waiting ? '**[Waiting for your answer](/inbox)**' : 'Running now…'].filter(Boolean).join('\n\n')
   return last.text ?? ''
 }
 

@@ -157,6 +157,11 @@ test('typing in the chat answers the one open question, and the bot hears it onc
   const [note, last] = await heard()
   assert.match(String(note), /^OpenHut took this message as mo@example\.com's answer to "Merge the login fix\?"\. If it isn't one, answer it and ask again\.\n\nCarry on with the job\. An answer isn't permission/)
   assert.equal(last, 'After lunch')
+  const post = await send({ input: { ...CARD, title: 'Post this?', draft: 'We shipped it.' } })
+  await reply([post])
+  await inbox.receive({ botId: ops.id, where: ops.id, said: [{ ref: 'edited', at: new Date(), author: mo.email, text: 'Post it', meta: { personId: mo.id }, edited: { ask: post, draft: 'We finally shipped it.' } }] })
+  assert.deepEqual(await statusOf(post), ['done', 'Post it', true])
+  assert.match(String((await heard())[0]), /They changed your draft on the card first, so use their version:\n\nWe finally shipped it\.\n\nCarry on/)
   const pair = [await send(), await send({ input: { ...CARD, title: 'Merge the copy fix?' } })]
   await reply(pair)
   await say(mo, 'Yes')

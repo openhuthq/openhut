@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { asidesOf, replyOf, replyText, plainLine } from '../../src/threads/reply.ts'
+import { asidesOf, replyOf, replyText, plainLine, wordsOf } from '../../src/threads/reply.ts'
 
 test('the reply is the text after the last tool step; text before a step belongs to the work', () => {
   const parts = [{ type: 'text', text: 'I need X' }, { type: 'data-work', data: { calls: [] } }, { type: 'data-step', data: {} }, { type: 'text', text: 'answer' }]
@@ -19,6 +19,11 @@ test('a preview drops the marks but keeps the stars, tildes and sums people mean
   assert.equal(plainLine('0 9 * * 1-5 and 2 * 3 * 4, 3*4 in ~5 minutes'), '0 9 * * 1-5 and 2 * 3 * 4, 3*4 in ~5 minutes')
   assert.equal(plainLine('* one\n* two'), 'one two')
   assert.equal(plainLine('Draft:\n\n```message\nHi Sam\n```\n```npm test```'), 'Draft: Hi Sam npm test')
+})
+
+test('copying a reply gives its words, lines and links without the marks, and code as it is', () => {
+  const reply = '## Plan\n\n**Ship** it, see [the docs](https://a.example/x) and [Ops](/bots/ag_1).\n\n- `one`\n- 2 * 3\n\n```sh\n# run **all**\nnpm test `x`\n```\nDone.'
+  assert.equal(wordsOf(reply), 'Plan\n\nShip it, see the docs (https://a.example/x) and Ops.\n\n- one\n- 2 * 3\n\n# run **all**\nnpm test `x`\nDone.')
 })
 
 test('once a reply is done, the short lines between its steps join the steps, and what is for the person stays', () => {

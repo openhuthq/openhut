@@ -126,9 +126,9 @@ export function joinCalls({ chips, records }: { chips: Chip[]; records: Connecti
 export function turnWork({ bot, session, started }: { bot: { id: string; owner_id: string }; session: string; started: number }) {
   const chips: Chip[] = []
   let tools: Promise<BotTool[]> | undefined
-  const view = (error?: string): Work => {
+  const view = ({ error, cut = 'failed' }: { error?: string; cut?: 'failed' | 'stopped' } = {}): Work => {
     const calls = joinCalls({ chips, records: connectionService.callsSince({ botId: bot.id, session, since: started }) })
-    const settled = error === undefined ? calls : calls.map((call) => call.status === 'running' ? { ...call, status: 'failed' as const } : call)
+    const settled = error === undefined ? calls : calls.map((call) => call.status === 'running' ? { ...call, status: cut } : call)
     return { calls: settled, ms: Date.now() - started, ...error !== undefined && { error } }
   }
   return {
@@ -157,8 +157,8 @@ export function turnWork({ bot, session, started }: { bot: { id: string; owner_i
       return view()
     },
 
-    done({ error }: { error?: string }): Work | undefined {
-      const work = view(error)
+    done({ error, stopped }: { error?: string; stopped?: boolean }): Work | undefined {
+      const work = view({ error, cut: stopped ? 'stopped' : 'failed' })
       return work.calls.length ? work : undefined
     },
   }

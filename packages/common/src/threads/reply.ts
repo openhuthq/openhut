@@ -38,9 +38,18 @@ export function asidesOf({ parts, metadata }: { parts: Part[]; metadata?: unknow
   }))
 }
 
+const MARKED = /(\*{1,3}|~~)(\S(?:.*?\S)?)\1/g
+
 export function plainLine(markdown: string): string {
   return markdown.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*```[\w-]*[ \t]*$|^#+ |^\s*[*+] |`/gm, '')
-    .replace(/(\*{1,3}|~~)(\S(?:.*?\S)?)\1/g, '$2').replace(/\s+/g, ' ').trim()
+    .replace(MARKED, '$2').replace(/\s+/g, ' ').trim()
+}
+
+// What Copy gives an app that shows no formatting: the words and their links, with each code block as it is.
+export function wordsOf(markdown: string): string {
+  const link = (_: string, label: string, url: string) => /^https?:/.test(url) && url !== label ? `${label} (${url})` : label
+  const words = (text: string) => text.replace(/!?\[([^\]]*)\]\(([^)\s]*)[^)]*\)/g, link).replace(/^#+ |`/gm, '').replace(MARKED, '$2')
+  return markdown.split(/^[ \t]*```.*\n?/m).map((part, at) => at % 2 ? part : words(part)).join('').trim()
 }
 
 const QUOTE_MAX = 500

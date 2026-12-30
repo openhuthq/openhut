@@ -1,6 +1,6 @@
 import type { SendChat } from '@openhut/common/threads/thread.ts'
 
-export type Unsent<M> = Pick<SendChat, 'people' | 'replyTo' | 'typedAfter'> & { thread: string; message: M; later?: boolean; state: 'sending' | 'waiting'; problem?: string }
+export type Unsent<M> = Pick<SendChat, 'people' | 'replyTo' | 'typedAfter' | 'edited'> & { thread: string; message: M; later?: boolean; state: 'sending' | 'waiting'; problem?: string }
 
 export function outbox<M extends { id: string }>({ storage, prefix, online, post }: { storage: Storage; prefix: string; online: () => boolean; post: (row: Unsent<M>) => Promise<unknown> }) {
   const watchers = new Set<() => void>()

@@ -190,6 +190,8 @@
     color: inherit; font-size: inherit; line-height: inherit;
   }
   &.said :is(p, li) { white-space: pre-wrap }
+  /* A bot that starts a new line means one. */
+  &.lines p { white-space: pre-line }
   /* Collapse GFM's separator space and the newlines around loose task paragraphs. */
   &.said :is(li, p):has(> .task-box) { white-space: pre-line }
   &.said li:has(> p:first-child > .task-box) { white-space: normal }
@@ -237,7 +239,7 @@
   &.doc h1 { font-size: 20px }
   &.doc h2 { font-size: 17px }
   &.doc :is(h3, h4, h5, h6) { font-size: 15px }
-  & a { color: inherit; text-decoration: underline; text-decoration-color: var(--mid); text-decoration-thickness: 1px; text-underline-offset: 3px }
+  & a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in oklch, currentColor 45%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px }
   & a[data-chip] { text-decoration: none }
   @media (hover: hover) and (pointer: fine) { & a:hover { text-decoration-color: currentColor } }
   & a.link-chip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -3px; max-width: 100%; padding: 0 8px 0 6px; border-radius: 6px; background: var(--soft); font-size: .875em; line-height: 1.6; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
