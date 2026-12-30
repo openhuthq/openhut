@@ -1,6 +1,6 @@
 import type { OpenTable } from '../table'
 import { failureParts } from '@openhut/common/threads/failure.ts'
-import { linkedPage, linkedPages, withoutPageLines } from '@openhut/common/threads/page-links.ts'
+import { linkedPage, linkedPages, pageCards, withoutPageLines } from '@openhut/common/threads/page-links.ts'
 import { executionError } from '@openhut/common/threads/activity.ts'
 import { sentAt } from '@openhut/common/threads/days.ts'
 import { Children, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
@@ -84,7 +84,7 @@ function NotifiedRow({ notified }: { notified: Notified }) {
 
 export const Day = ({ label }: { label: string }) => <div className="flex items-center gap-3 text-xs text-mute"><span className="h-px flex-1 bg-hair" />{label}<span className="h-px flex-1 bg-hair" /></div>
 
-export const Message = memo(function Message({ bot, thread, continued, message, done = false, seen, later, entering = false, live, task, step, failure, onRetry, onStop, elsewhere, unread }: { elsewhere?: string; unread?: boolean; bot: Bot; thread: SourcedThread; continued?: boolean; message: BotMessage; done?: boolean; seen: boolean; later?: string; entering?: boolean; live: boolean; task?: SourcedThread; step?: string; failure?: string; onRetry?: (message: BotMessage) => unknown; onStop?: (botId: string) => void }) {
+export const Message = memo(function Message({ bot, thread, continued, message, done = false, seen, later, entering = false, live, task, step, failure, onRetry, onStop, elsewhere, pagesBefore, unread }: { elsewhere?: string; pagesBefore?: string; unread?: boolean; bot: Bot; thread: SourcedThread; continued?: boolean; message: BotMessage; done?: boolean; seen: boolean; later?: string; entering?: boolean; live: boolean; task?: SourcedThread; step?: string; failure?: string; onRetry?: (message: BotMessage) => unknown; onStop?: (botId: string) => void }) {
   const bots = useBots().data
   const around = useContext(ChatFiles)
   const { fileThreadId } = (message.metadata ?? {}) as { fileThreadId?: unknown }
@@ -96,7 +96,7 @@ export const Message = memo(function Message({ bot, thread, continued, message, 
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === bot.id ? undefined : bots?.find((each) => each.id === author)
   const startedAt = thread.turns.find((turn) => turn.agentId === author)?.startedAt
-  const reply = <BotReply elsewhere={elsewhere} unread={unread} continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={(thread.id !== bot.id && !thread.savedChat) || !!other} threadId={thread.id} startedAt={startedAt} message={message} done={done} live={live} task={task} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
+  const reply = <BotReply elsewhere={elsewhere} pagesBefore={pagesBefore} unread={unread} continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={(thread.id !== bot.id && !thread.savedChat) || !!other} threadId={thread.id} startedAt={startedAt} message={message} done={done} live={live} task={task} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
   return <ChatFiles value={files}>{reply}</ChatFiles>
 })
 
@@ -120,7 +120,7 @@ export function StoppedLine({ onRetry, main, unread, by }: { main?: boolean; unr
 
 const ByCoder = z.object({ coder: z.enum(CODERS), working: z.optional(z.boolean()) })
 
-export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named = false, threadId: liveThread, startedAt, step: given, message, done = false, live: turning, task, failure, onRetry, onStop }: { elsewhere?: string; unread?: boolean; task?: SourcedThread; bot: Bot; continued?: boolean; inTask?: boolean; named?: boolean; threadId?: string; startedAt?: string; step?: string; message: BotMessage; done?: boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
+export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, continued, inTask, named = false, threadId: liveThread, startedAt, step: given, message, done = false, live: turning, task, failure, onRetry, onStop }: { elsewhere?: string; pagesBefore?: string; unread?: boolean; task?: SourcedThread; bot: Bot; continued?: boolean; inTask?: boolean; named?: boolean; threadId?: string; startedAt?: string; step?: string; message: BotMessage; done?: boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
   const coder = z.safeParse(ByCoder, message.metadata).data
   const live = turning || coder?.working === true
   const name = coder ? CODER_LOOK[coder.coder].name : bot.name
@@ -166,8 +166,7 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
   const running = stored && splitLive({ work: stored, live }).running
   const artifacts = message.parts.flatMap((part) => part.type === 'data-artifact' ? [part.data] : [])
   const posted = message.parts.flatMap((part) => part.type === 'data-notified' ? part.data : [])
-  const carded = new Set(artifacts.map(idOf))
-  const linked = live ? [] : linkedPages(blocks.map((block) => block.type === 'text' ? block.text : '').join('\n')).filter((id) => !carded.has(id)).map((id) => ({ id }))
+  const linked = live ? [] : pageCards({ text: blocks.map((block) => block.type === 'text' ? block.text : '').join('\n'), made: madeIn(message), before: pagesBefore.split(' ') }).map((id) => ({ id }))
   const said = live ? blocks : blocks.flatMap((block) => {
     if (block.type !== 'text') return block
     const text = withoutPageLines(block.text)
@@ -340,6 +339,14 @@ export function changesOf(message: BotMessage): string[] {
 }
 
 export const cardPlaces = (said: BotMessage[]): Map<string, string> => new Map(said.flatMap((message) => changesOf(message).map((id) => [id, message.id] as const)))
+
+const madeIn = (message: BotMessage): string[] => message.parts.flatMap((part) => part.type === 'data-artifact' ? idOf(part.data) ?? [] : [])
+
+export function pagesBefore(said: BotMessage[]): Map<string, string> {
+  const replies = said.filter(({ role }) => role === 'assistant')
+  const pages = replies.map((message) => [...linkedPages(textOf(message)), ...madeIn(message)].join(' '))
+  return new Map(replies.map(({ id }, at) => [id, pages[at - 1] ?? '']))
+}
 
 const uiMessages = new WeakMap<ChatMessage, BotMessage>()
 

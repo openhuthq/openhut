@@ -29,6 +29,7 @@ import { openhut } from '@/lib/openhut'
 import { ago, personName, sizeOf } from '@/lib/format'
 import { useHash, useOpen } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
+import { Pdf } from '@/components/pdf'
 import { cn } from '@/lib/utils'
 import { ACCESS_WORD, ArtifactView, keptSrc, personNamed, titleParts, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
 import { ACCESS_ICON, artifactKey, artifactQuery, KindTile } from '@/features/artifacts/artifact-card'
@@ -129,7 +130,7 @@ export function Viewer({ view }: { view: Pick<ArtifactView, 'id' | 'kind' | 'src
   const hash = useHash()
   switch (view.kind) {
     case 'page': return <iframe key={src} ref={page} title={view.title} src={src + hash} sandbox={SANDBOX} referrerPolicy="no-referrer" className={FRAME} />
-    case 'pdf': return <iframe key={src} title={view.title} src={src + hash} referrerPolicy="no-referrer" className={FRAME} />
+    case 'pdf': return <Pdf key={src} title={view.title} src={src + hash} />
     case 'image': return <Picture key={src} src={src} title={view.title} />
     case 'md': return <Notes src={src} />
     case 'file': return <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center">

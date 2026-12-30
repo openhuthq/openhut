@@ -61,7 +61,7 @@ import { webhookOf } from '@/features/threads/components/webhook-message'
 import { MessageThread } from '@/features/threads/components/message-thread'
 import { Replying } from '@/features/threads/components/reply'
 import { TaskHistory } from './task-history'
-import { StoppedLine, ChatAsks, ChatFiles, Day, Message, cardPlaces, changesOf, isEmpty, spoke, textOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
+import { StoppedLine, ChatAsks, ChatFiles, Day, Message, cardPlaces, changesOf, pagesBefore, isEmpty, spoke, textOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
 import { CommandLine } from '@/features/threads/components/live'
 import { Composer, ComposerSkeleton, ArchiveChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop, type Attachments } from '@/features/threads/components/file-drop'
@@ -268,6 +268,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const board = useBotsLive().get(bot.id)
   const work = botActivity(bot.id, board, threads.data ?? [])
   const cards = cardPlaces(shown)
+  const pages = pagesBefore(shown)
   const carded = new Set(cards.keys())
   const wanted = cards.get(useOpen()?.split(':')[1] ?? '')
   const openAsks = asksHere.filter((ask) => ask.status === 'open' && !isLater(ask) && (ask.threadId ?? bot.id) === bot.id && mayAnswer({ bot, ask }))
@@ -398,7 +399,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
           if (row.kind !== 'pending') return live && status ? status : retried ? 'Thinking' : undefined
           return pendingStep({ queued: row.state === 'queued', watched: livePresence.agentId === row.agentId && livePresence.state !== 'idle', status: thread.computerStarting ? 'Starting computer…' : status })
         }
-        const shownMessage = <Message bot={bot} thread={thread} elsewhere={changesOf(message).filter((id) => cards.get(id) !== message.id).join(' ')} unread={isEmpty(message) && neverStarted({ message, said: shown })} message={retried ? { ...message, parts: [] } : live ? asShown(message) : message} continued={nested && continuesReply(before, message, thread.lead)}
+        const shownMessage = <Message bot={bot} thread={thread} elsewhere={changesOf(message).filter((id) => cards.get(id) !== message.id).join(' ')} pagesBefore={pages.get(message.id)} unread={isEmpty(message) && neverStarted({ message, said: shown })} message={retried ? { ...message, parts: [] } : live ? asShown(message) : message} continued={nested && continuesReply(before, message, thread.lead)}
           done={index >= 0 && setupsDone({ message, index })} seen={message === mine} later={queued && (answeredLater(message) || !isSaved(message.id)) ? readsLater({ bot: bot.name, same: sameAsker({ rows, at, senderOf: emailOf }) }) : undefined} entering={queued || optimistic.includes(message)}
           live={(live && !stopping) || retried} task={live && !other ? current : undefined} step={step()} failure={message === last && streamFailure ? streamFailure : undefined}
           onRetry={!closed && !live && !queued && !retried && retryFor(message) ? onRetryRow : undefined} onStop={stopOf({ message, going: live || retried })} />

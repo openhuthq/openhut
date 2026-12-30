@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { linkedPage, linkedPages, withoutPageLines } from '../../src/threads/page-links.ts'
+import { linkedPage, linkedPages, pageCards, withoutPageLines } from '../../src/threads/page-links.ts'
 
 const url = 'https://cloud.openhut.dev/acme/bots/ag_1/a/art_one'
 
@@ -17,4 +17,12 @@ test('drops a line that is only a page’s link, and keeps a link in a sentence'
   assert.equal(withoutPageLines(`See [the page](${url}) first.`), `See [the page](${url}) first.`)
   assert.equal(withoutPageLines(`- [Preview](${url})\n- Notes`), `- [Preview](${url})\n- Notes`)
   assert.equal(withoutPageLines('One\n\n\n\nTwo'), 'One\n\n\n\nTwo')
+})
+
+test('shows a page’s card once while replies keep linking it, and always for a link on its own line', () => {
+  const text = `Updated [the tracker](${url}).`
+  assert.deepEqual(pageCards({ text, made: [], before: [] }), ['art_one'])
+  assert.deepEqual(pageCards({ text, made: [], before: ['art_one'] }), [])
+  assert.deepEqual(pageCards({ text, made: ['art_one'], before: [] }), [])
+  assert.deepEqual(pageCards({ text: `Done.\n\n${url}`, made: [], before: ['art_one'] }), ['art_one'])
 })

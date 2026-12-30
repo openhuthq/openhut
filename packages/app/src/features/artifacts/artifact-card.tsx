@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BrowserIcon, Download04Icon, File01Icon, File02Icon, GridTableIcon, Image01Icon, Link01Icon, SquareLock02Icon, TextAlignLeftIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
@@ -11,7 +11,6 @@ import { I } from '@/components/ui/icon'
 import { Button, Press } from '@/components/ui/button'
 import { artifactPath } from '@/config/paths'
 import { request, RequestError } from '@/lib/api-client'
-import { PHONE } from '@/lib/media'
 import { Feedback } from '@/components/feedback'
 import { useEasedHeight } from '@/lib/motion'
 import { usePath } from '@/lib/router'
@@ -89,34 +88,22 @@ function CardLink({ botId, threadId, card, ver }: { botId: string; threadId: str
     <CardBody><ErrorNote className="p-0" message="Couldn’t check if this page is live." /></CardBody>
     <CardFoot><Button size="sm" disabled={apps.isFetching} onClick={() => void apps.refetch()}>{apps.isFetching ? 'Trying…' : 'Try again'}</Button><Button size="sm" variant="secondary" href={href}>Open</Button></CardFoot>
   </ChatCard>
-  const fetchSrc = () => client.fetchQuery(artifactQuery(card.id)).then((view) => withBase(view.src))
   const download = async () => {
     setFailure(undefined)
     try {
-      const src = await fetchSrc()
+      const { src } = await client.fetchQuery(artifactQuery(card.id))
       const link = document.createElement('a')
-      link.href = src
+      link.href = withBase(src)
       link.download = card.title
       link.click()
     } catch {
       setFailure('Couldn’t download this file. Try again.')
     }
   }
-  const newTab = () => {
-    setFailure(undefined)
-    const tab = window.open('', '_blank')
-    if (!tab) return setFailure('Couldn’t open a tab. Allow pop-ups and try again.')
-    fetchSrc().then((src) => { tab.location.href = src }).catch(() => { tab.close(); setFailure('Couldn’t open this file. Try again.') })
-  }
-  const click = (event: MouseEvent) => {
-    if (card.kind !== 'pdf' || !matchMedia(PHONE).matches || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    event.preventDefault()
-    newTab()
-  }
   const body = <CardHead icon={<KindTile kind={shown.kind} title={shown.title} />} title={<>{start}{end && <span className="inline-block max-w-full">{end}</span>}</>}
     status={<>{old ? `Version ${ver} · Opens the newest` : metaOf(shown)}<Feedback error message={failure} /></>} opens={card.kind !== 'file'} aside={card.kind === 'file' && <I icon={Download04Icon} size={16} className="text-mute" />} />
   if (card.kind === 'file') return <ChatCard className={CARD} render={<Press onClick={() => void download()} aria-label={`Download ${shown.title}`} />}>{body}</ChatCard>
-  return <ChatCard ref={box} className={CARD} render={<a href={href} onClick={click} aria-current={open || undefined} aria-label={`Open ${shown.title}`}>{body}</a>} />
+  return <ChatCard ref={box} className={CARD} render={<a href={href} aria-current={open || undefined} aria-label={`Open ${shown.title}`}>{body}</a>} />
 }
 
 const CARD = 'cursor-pointer text-left no-underline transition-colors hover:bg-[color-mix(in_oklch,var(--card),var(--ink)_2.5%)] aria-current:bg-tint'

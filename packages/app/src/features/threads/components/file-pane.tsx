@@ -4,6 +4,7 @@ import { Download01Icon, File01Icon, MusicNote01Icon } from '@hugeicons/core-fre
 import { Button } from '@/components/ui/button'
 import { PHONE, useMedia } from '@/lib/media'
 import { I } from '@/components/ui/icon'
+import { Pdf } from '@/components/pdf'
 import { PaneHead } from '@/components/window'
 import { LoadingState } from '@/components/loading-state'
 import { Md, OutLink } from '@/components/markdown'
@@ -14,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { withBase } from '@/lib/base'
 import { fileUrl, saveFile } from '@/features/threads/api/threads'
 import { FullTable } from '@/features/threads/components/table-pane'
-import { parseCsv } from '@/features/threads/csv'
+import { parseCsv } from '@openhut/common/threads/csv.ts'
 import { wakeBot } from '@/db/bots'
 import { mediaTypeOf, playable, unplayable } from '@/features/threads/files'
 import { AudioPlayer } from '@/features/threads/components/player'
@@ -35,7 +36,7 @@ const refOf = (id: string) => {
 const extOf = (path: string) => path.slice(path.lastIndexOf('.') + 1).toLowerCase()
 
 export function opensInPane(path: string): boolean {
-  return Boolean(mediaTypeOf(path)) || TEXT.has(extOf(path))
+  return Boolean(mediaTypeOf(path)) || TEXT.has(extOf(path)) || extOf(path) === 'pdf'
 }
 
 export function FilePane({ botId, botName, asleep, threadId, id, sheet, still, enlarged, onEnlarge, onClose }: { botId: string; botName: string; asleep: boolean; threadId: string; id: string; sheet?: boolean; still?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
@@ -57,6 +58,8 @@ export function FilePane({ botId, botName, asleep, threadId, id, sheet, still, e
       if (thumb) return { kind: 'image' as const, url: thumb }
       const blob = await requestBlob({ of: botId, path: url, signal })
       if (image) return { kind: 'image' as const, url: URL.createObjectURL(new Blob([blob], { type: image })) }
+      if (ext === 'pdf') return { kind: 'pdf' as const, url: URL.createObjectURL(new Blob([blob], { type: 'application/pdf' })) }
+      if (ext === 'html') return { kind: 'page' as const, html: await blob.text() }
       return { kind: 'text' as const, text: await blob.slice(0, MAX_TEXT).text(), cut: blob.size > MAX_TEXT }
     },
     enabled: !media,
@@ -89,6 +92,8 @@ export function FilePane({ botId, botName, asleep, threadId, id, sheet, still, e
       {!media && file.isPending && <LoadingState icon={File01Icon} line={`Loading ${name}…`} />}
       {file.error && !waking && <LoadingState failed icon={File01Icon} line={`Couldn’t load ${name}`} sub={file.error.message} onRetry={() => void file.refetch()} />}
       {data?.kind === 'image' && <div className="grid min-h-full place-items-center p-6"><img src={data.url} alt={name} className="block max-h-full max-w-full rounded-lg object-contain" /></div>}
+      {data?.kind === 'pdf' && <Pdf title={name} src={data.url} />}
+      {data?.kind === 'page' && <iframe title={name} srcDoc={data.html} sandbox="allow-scripts" className="block size-full border-0 bg-white" />}
       {data?.kind === 'text' && data.cut && <p role="status" className="m-0 border-b border-hair px-4 py-2.5 text-caption text-mute">Only the start of this file is shown. Download it to see the rest.</p>}
       {data?.kind === 'text' && <TextView ext={ext} text={data.text} />}
     </div>
