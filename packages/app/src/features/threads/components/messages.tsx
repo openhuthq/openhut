@@ -57,7 +57,7 @@ import { isSaved } from '@/features/threads/rows'
 export type BotMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; tasks: unknown; runs: StartedRun[]; checks: CheckReport[]; step: Record<string, never>; status: TurnStatus }>
 type BotPart = BotMessage['parts'][number]
 
-export const ChatFiles = createContext({ agentId: '', threadId: '' })
+export const ChatFiles = createContext<{ agentId: string; threadId: string; messageId?: string }>({ agentId: '', threadId: '' })
 
 export type AskSlots = { Cards: ComponentType<{ bot: Bot; ids: string[] }>; Pending: ComponentType<PendingProps> }
 
@@ -84,15 +84,18 @@ export const Day = ({ label }: { label: string }) => <div className="flex items-
 
 export const Message = memo(function Message({ bot, thread, continued, message, done = false, seen, later, entering = false, live, task, step, failure, onRetry, onStop, elsewhere, unread }: { elsewhere?: string; unread?: boolean; bot: Bot; thread: SourcedThread; continued?: boolean; message: BotMessage; done?: boolean; seen: boolean; later?: string; entering?: boolean; live: boolean; task?: SourcedThread; step?: string; failure?: string; onRetry?: (message: BotMessage) => unknown; onStop?: (botId: string) => void }) {
   const bots = useBots().data
+  const around = useContext(ChatFiles)
+  const { fileThreadId } = (message.metadata ?? {}) as { fileThreadId?: unknown }
+  const threadId = typeof fileThreadId === 'string' ? fileThreadId : around.threadId
+  const files = useMemo(() => ({ agentId: around.agentId, threadId, messageId: isSaved(message.id) ? message.id : undefined }), [around.agentId, threadId, message.id])
   const webhook = webhookOf(message.metadata)
   if (webhook && !callOf(message.metadata)?.card && message.role === 'user') return <WebhookMessage webhook={webhook} at={isSaved(message.id) ? sentAt(message.id) : Date.now()} />
   if (message.role === 'user') return <UserMessage message={message} seen={seen ? thread.id : undefined} later={later} entering={entering} />
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === bot.id ? undefined : bots?.find((each) => each.id === author)
   const startedAt = thread.turns.find((turn) => turn.agentId === author)?.startedAt
-  const fileThreadId = (message.metadata as { fileThreadId?: unknown } | undefined)?.fileThreadId
   const reply = <BotReply elsewhere={elsewhere} unread={unread} continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={(thread.id !== bot.id && !thread.savedChat) || !!other} threadId={thread.id} startedAt={startedAt} message={message} done={done} live={live} task={task} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
-  return typeof fileThreadId === 'string' ? <ChatFiles value={{ agentId: bot.id, threadId: fileThreadId }}>{reply}</ChatFiles> : reply
+  return <ChatFiles value={files}>{reply}</ChatFiles>
 })
 
 function ErrorLines({ botId, error, onRetry }: { botId: string; error: string; onRetry?: () => unknown }) {
@@ -202,7 +205,7 @@ export function BotReply({ elsewhere = '', unread, bot, continued, inTask, named
   if (!live && error === 'Stopped.' && isEmpty(message)) return <StoppedLine main={mainReply} unread={unread} by={stoppedBy} onRetry={onRetry} />
   return <div data-reply={message.id} data-author={bot.id} className={cn('relative grid items-start', mainReply ? 'grid-cols-1' : 'grid-cols-[28px_minmax(0,1fr)] gap-2.5 @max-md:[&_.chat-table]:-ml-[38px]', continued && '-mt-3 phone:-mt-2')}>
     {mainReply ? <span className="sr-only">{name}</span> : continued ? <span><span className="sr-only">{name}</span></span> : <Tooltip label={name} side="bottom"><span className={cn('-mt-1 grid size-7 shrink-0 place-items-center', live && !blocks.length && 'talking')}>{face(coder ? 22 : 28)}</span></Tooltip>}
-    <CopyMenu text={textOf(message)} message={live ? undefined : message}><div className="flex min-w-0 flex-col gap-2 rounded-xl [&>.msg-t+.msg-t]:mt-2 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
+    <CopyMenu text={textOf(message)} message={live ? undefined : message}><div className="flex min-w-0 flex-col gap-2 rounded-xl [&>.msg-t+.msg-t]:mt-2 [&>.msg-t+:not(.msg-t)]:mt-1 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && !coder && !continued && <b className="-mb-1 text-caption leading-snug font-medium">{name}</b>}
       {earlier.map(({ text, at }) => <ReplyText key={`text-${at}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), bots, mentions })} />)}
       {work && <WorkLine compact={inTask} bot={bot} work={work} notes={message.parts.flatMap((part, at) => part.type === 'text' && asides.has(at) ? [part.text] : [])} activity={inline ? { indicator, from: moved.current.at, stop: beside } : undefined} live={live} />}

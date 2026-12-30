@@ -89,16 +89,18 @@ export function homeFilesKey({ threadId, paths }: { threadId: string; paths: str
   return ['thread-files', threadId, paths]
 }
 
-export function homeFileKey({ botId, path }: { botId: string; path: string }) {
-  return ['home-file', botId, path] as const
+type FileKey = { botId: string; path: string; messageId?: string }
+
+export function homeFileKey({ botId, path, messageId }: FileKey) {
+  return ['home-file', botId, path, messageId] as const
 }
 
-export function fileSizeKey({ botId, path }: { botId: string; path: string }) {
-  return ['file-size', botId, path]
+export function fileSizeKey({ botId, path, messageId }: FileKey) {
+  return ['file-size', botId, path, messageId]
 }
 
-export function thumbKey({ botId, path }: { botId: string; path: string }) {
-  return ['thumb', botId, path]
+export function thumbKey({ botId, path, messageId }: FileKey) {
+  return ['thumb', botId, path, messageId]
 }
 
 export const PHONES_KEY = ['phones']

@@ -19,7 +19,7 @@ const app = { id: 1, slug: 'acme', name: 'acme', owner: 'acme', ownerType: 'Orga
 mock.method(github, 'app', () => app)
 mock.method(github, 'gitToken', async () => 'ghs_fake')
 
-type Pull = { status: number; state?: 'open' | 'closed'; merged?: boolean; checks?: { status: string; conclusion?: string }[] }
+type Pull = { status: number; state?: 'open' | 'closed'; merged?: boolean; checks?: { status: string; conclusion?: string }[]; commit?: string }
 
 function fakeGithub(t: { mock: { method: typeof test.mock.method } }, pulls: Map<number, Pull>) {
   t.mock.method(globalThis, 'fetch', async (input: string) => {
@@ -29,7 +29,8 @@ function fakeGithub(t: { mock: { method: typeof test.mock.method } }, pulls: Map
     const pull = pulls.get(number)
     if (!pull) return new Response('Not Found', { status: 404, headers: limit })
     if (url.pathname.includes('/check-runs')) return Response.json({ check_runs: pull.checks ?? [] }, { headers: limit })
-    if (pull.status !== 200) return new Response('nope', { status: pull.status, headers: limit })
+    if (url.pathname.endsWith('/status')) return pull.commit === 'refused' ? new Response('Resource not accessible by integration', { status: 403, headers: limit }) : Response.json({ state: pull.commit ?? 'pending', total_count: pull.commit ? 1 : 0 }, { headers: limit })
+    if (pull.status !== 200) return new Response(pull.status === 304 ? null : 'nope', { status: pull.status, headers: limit })
     return Response.json({ state: pull.state, merged: pull.merged ?? false, merged_at: pull.merged ? '2026-11-29T10:00:00Z' : null, title: `PR ${number}`, head: { sha: `sha${number}` } }, { headers: limit })
   })
 }
@@ -93,6 +94,24 @@ test('a linked PR puts the thread in review; the watcher moves it to done once e
   await rewind()
   assert.equal((await prWatch.round())?.moved, 1)
   assert.deepEqual(await stateOf(id), { progress_state: 'done', waiting_on: null })
+})
+
+test('a PR shows a Vercel status beside its check runs, and a rerun changes it while the PR itself stays the same', async (t) => {
+  const { ctx } = await thread()
+  await update({ pr: 'https://github.com/acme/app/pull/4' }, ctx)
+  const pull: Pull = { status: 200, state: 'open', checks: [{ status: 'completed', conclusion: 'success' }], commit: 'failure' }
+  fakeGithub(t, new Map([[4, pull]]))
+  prWatch.resetBudget()
+  const checks = async () => {
+    await rewind()
+    await prWatch.round()
+    return (await db.selectFrom('thread_link').select('checks').where('number', '=', 4).executeTakeFirstOrThrow()).checks
+  }
+  assert.equal(await checks(), 'failing')
+  Object.assign(pull, { status: 304, commit: 'success' })
+  assert.equal(await checks(), 'passing')
+  Object.assign(pull, { commit: 'refused' })
+  assert.equal(await checks(), 'passing', 'an app that may not read statuses still shows its check runs')
 })
 
 test('a PR that disappears puts its thread in needs you and wakes Main; 403 stops checking at once', async (t) => {

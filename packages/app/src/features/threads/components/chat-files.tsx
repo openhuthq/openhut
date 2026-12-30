@@ -4,13 +4,12 @@ import { ArrowExpand01Icon } from '@hugeicons/core-free-icons'
 import { Button, Press } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
 import { sizeOf } from '@/lib/format'
-import { threadPath } from '@/db/threads'
-import { saveFile, useFileSize, useThumb } from '@/features/threads/api/threads'
+import { fileUrl, saveFile, useFileSize, useThumb } from '@/features/threads/api/threads'
 import { homeFile, mediaTypeOf, playable, RASTER } from '@/features/threads/files'
 import { AudioPlayer, VideoThumb } from '@/features/threads/components/player'
 import { useMutation } from '@tanstack/react-query'
 import { Feedback } from '@/components/feedback'
-import { FILE_PREFIX, opensInPane } from '@/features/threads/components/file-pane'
+import { fileId, opensInPane } from '@/features/threads/components/file-pane'
 import { withBase } from '@/lib/base'
 import { OutLink, WideTable } from '@/components/markdown'
 import { FileChip } from '@/features/threads/components/file-drop'
@@ -21,19 +20,20 @@ import { SHORT, fitColumns, staysWhole, wholeColumn } from '@/features/threads/t
 import { ChatFiles, ChatParts } from '@/features/threads/components/messages'
 
 export function SentFile({ name, path, mediaType }: { name: string; path: string; mediaType: string }) {
-  const { agentId: botId, threadId } = useContext(ChatFiles)
-  const download = useMutation({ mutationFn: () => saveFile({ botId, threadId, path }) })
+  const { agentId: botId, threadId, messageId } = useContext(ChatFiles)
+  const file = { botId, threadId, path, messageId }
+  const download = useMutation({ mutationFn: () => saveFile(file) })
   const [broken, setBroken] = useState<string>()
   const media = mediaTypeOf(path)
   const plays = playable(media) && broken !== path
   const show = () => {
-    if (opensInPane(path)) navigate(artifactPath({ botId, threadId, artifactId: `${FILE_PREFIX}${path}` }))
+    if (opensInPane(path)) navigate(artifactPath({ botId, threadId, artifactId: fileId({ path, messageId }) }))
     else if (!download.isPending) download.mutate()
   }
   const raster = RASTER.includes(mediaType)
-  const thumb = useThumb({ botId, threadId, path, mediaType })
-  const size = useFileSize({ botId, threadId, path: (raster && !thumb.isError && broken !== path) || plays ? '' : path })
-  if (plays) return <MediaPlayer src={withBase(`${threadPath(threadId)}/files?${new URLSearchParams({ path })}`)} mediaType={media} name={name} onOpen={show} onError={() => setBroken(path)} />
+  const thumb = useThumb({ ...file, mediaType })
+  const size = useFileSize({ ...file, path: (raster && !thumb.isError && broken !== path) || plays ? '' : path })
+  if (plays) return <MediaPlayer src={withBase(fileUrl(file))} mediaType={media} name={name} onOpen={show} onError={() => setBroken(path)} />
   if (raster && thumb.isPending) return <span role="img" aria-label={`Loading ${name}`} className="thumb block aspect-[4/3] h-60 max-w-[70vw] rounded-lg border-[0.5px] border-hair bg-soft motion-safe:animate-pulse" />
   return <>
     {thumb.data && broken !== path ? <Thumb src={thumb.data} name={name} onOpen={show} onError={() => setBroken(path)} /> :

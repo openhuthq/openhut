@@ -12,8 +12,7 @@ import { homeFileKey, thumbKey } from '@/lib/query-keys'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
 import { withBase } from '@/lib/base'
-import { threadPath } from '@/db/threads'
-import { saveFile } from '@/features/threads/api/threads'
+import { fileUrl, saveFile } from '@/features/threads/api/threads'
 import { FullTable } from '@/features/threads/components/table-pane'
 import { parseCsv } from '@/features/threads/csv'
 import { wakeBot } from '@/db/bots'
@@ -26,13 +25,21 @@ const TRIES = 2
 
 export const FILE_PREFIX = 'file:'
 
+export const fileId = ({ path, messageId }: { path: string; messageId?: string }) => `${FILE_PREFIX}${path}${messageId ? `#${messageId}` : ''}`
+
+const refOf = (id: string) => {
+  const [, path = '', messageId] = /^file:(.*?)(?:#(msg_[^#]+))?$/s.exec(id) ?? []
+  return { path, messageId }
+}
+
 const extOf = (path: string) => path.slice(path.lastIndexOf('.') + 1).toLowerCase()
 
 export function opensInPane(path: string): boolean {
   return Boolean(mediaTypeOf(path)) || TEXT.has(extOf(path))
 }
 
-export function FilePane({ botId, botName, asleep, threadId, path, sheet, still, enlarged, onEnlarge, onClose }: { botId: string; botName: string; asleep: boolean; threadId: string; path: string; sheet?: boolean; still?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+export function FilePane({ botId, botName, asleep, threadId, id, sheet, still, enlarged, onEnlarge, onClose }: { botId: string; botName: string; asleep: boolean; threadId: string; id: string; sheet?: boolean; still?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+  const { path, messageId } = refOf(id)
   const phone = useMedia(PHONE)
   const ext = extOf(path)
   const type = mediaTypeOf(path)
@@ -40,11 +47,11 @@ export function FilePane({ botId, botName, asleep, threadId, path, sheet, still,
   const video = type.startsWith('video/')
   const media = playable(type)
   const [broken, setBroken] = useState(false)
-  const url = `${threadPath(threadId)}/files?${new URLSearchParams({ path })}`
+  const url = fileUrl({ threadId, path, messageId })
   const client = useQueryClient()
-  const thumb = image ? client.getQueryData<string>(thumbKey({ botId, path })) : undefined
+  const thumb = image ? client.getQueryData<string>(thumbKey({ botId, path, messageId })) : undefined
   const file = useQuery({
-    queryKey: [...homeFileKey({ botId, path }), asleep],
+    queryKey: [...homeFileKey({ botId, path, messageId }), asleep],
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
       if (thumb) return { kind: 'image' as const, url: thumb }
@@ -58,7 +65,7 @@ export function FilePane({ botId, botName, asleep, threadId, path, sheet, still,
   })
   const name = path.slice(path.lastIndexOf('/') + 1)
   const data = file.data
-  const download = useMutation({ mutationFn: () => saveFile({ botId, threadId, path }) })
+  const download = useMutation({ mutationFn: () => saveFile({ botId, threadId, path, messageId }) })
   const probe = useMutation({ mutationFn: () => requestBlob({ of: botId, path: url, headers: { range: 'bytes=0-0' } }) })
   const wake = useMutation({ mutationFn: () => wakeBot({ botId }) })
   const { mutate: wakeUp } = wake

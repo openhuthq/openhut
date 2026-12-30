@@ -22,7 +22,7 @@ const QUOTED_PATH = /`([^`\n]+)`/g
 const HAS_EXT = /\.[A-Za-z0-9]{1,10}$/
 const MEDIA: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', pdf: 'application/pdf', md: 'text/markdown', txt: 'text/plain', csv: 'text/csv', json: 'application/json', html: 'text/html' }
 
-export type Viewed = { body: Buffer } | { asleep: true } | null
+export type Viewed = { body: Buffer; lasting?: boolean } | { asleep: true } | null
 
 const staging = new Map<string, Promise<number>>()
 
@@ -47,9 +47,14 @@ export const chatFiles = {
     return body ?? bot.content.read(botId, ref)
   },
 
-  async view({ botId, threadId, inside }: { botId: string; threadId: string; inside: string }): Promise<Viewed> {
+  async view({ botId, threadId, inside, messageId }: { botId: string; threadId: string; inside: string; messageId?: string }): Promise<Viewed> {
     const name = uploadOf({ kind: 'file', name: inside })
-    const row = name ? await uploadRow({ botId, name }) : await keptRow({ botId, threadId, inside })
+    const sent = !!messageId && !await stillWriting(messageId)
+    if (!name && messageId && !sent && await sleep.isAwake(botId)) {
+      const body = await bot.content.read(botId, { kind: 'file', name: inside })
+      if (body) return { body }
+    }
+    const row = name ? await uploadRow({ botId, name }) : await keptRow({ botId, threadId, inside, messageId })
     const saved = row ? await bytesOf({ botId, row }) : null
     if (saved && row) {
       if (!name && Math.ceil(saved.length / 3) * 4 === OLD_OUTPUT_LIMIT && await sleep.isAwake(botId)) {
@@ -59,7 +64,7 @@ export const chatFiles = {
         })
         return { body }
       }
-      return { body: saved }
+      return { body: saved, lasting: sent && (!!name || (row.message_id ?? '~') <= messageId) }
     }
     if (!await sleep.isAwake(botId)) return { asleep: true }
     const body = await bot.content.read(botId, { kind: 'file', name: inside })
@@ -159,15 +164,19 @@ async function restoreTail({ botId, inside, name, saved }: { botId: string; insi
 }
 
 function uploadRow({ botId, name }: { botId: string; name: string }) {
-  return db.selectFrom('chat_file').select(['name', 'body']).where('agent_id', '=', botId).where('kind', '=', 'upload').where('name', '=', name).executeTakeFirst()
+  return db.selectFrom('chat_file').select(['name', 'body', 'message_id']).where('agent_id', '=', botId).where('kind', '=', 'upload').where('name', '=', name).executeTakeFirst()
 }
 
 // A copy from this thread comes first, then one from the bot's other threads: the path names the same file in its home.
 const here = (threadId: string) => sql<boolean>`coalesce(thread_id = ${threadId}, false)`
 
-function keptRow({ botId, threadId, inside }: { botId: string; threadId: string; inside: string }) {
-  return db.selectFrom('chat_file').select(['name', 'body']).where('agent_id', '=', botId).where('kind', '=', 'file').where('path', '=', inside).orderBy(here(threadId), 'desc').orderBy('created_at', 'desc').executeTakeFirst()
+// A bot often writes the same path again. A message shows the file as it was when it was sent, not the newest one.
+function keptRow({ botId, threadId, inside, messageId }: { botId: string; threadId: string; inside: string; messageId?: string }) {
+  return db.selectFrom('chat_file').select(['name', 'body', 'message_id']).where('agent_id', '=', botId).where('kind', '=', 'file').where('path', '=', inside).orderBy(here(threadId), 'desc')
+    .$if(!!messageId, (query) => query.orderBy(sql<boolean>`message_id collate "C" <= ${messageId}`, 'desc')).orderBy('created_at', 'desc').executeTakeFirst()
 }
+
+const stillWriting = async (messageId: string) => !await db.selectFrom('message').select('id').where('id', '=', messageId).executeTakeFirst()
 
 async function unsent({ botId, threadId, names, body }: { botId: string; threadId: string; names: string[]; body: Buffer }): Promise<string | undefined> {
   const same = await db.selectFrom('chat_file').select('name').where('agent_id', '=', botId).where('kind', '=', 'upload').where('name', 'in', names)

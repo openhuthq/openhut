@@ -98,7 +98,7 @@ function AccessSheet({ connection, bots, fresh }: { connection: Connection; bots
     close()
   }
   return <ConnectionSetup brand={connectionBrand(connection)} title={`Who can use ${connection.name}`} blurb={item?.short ?? ''} onClose={close}
-    foot={<Button disabled={!writable} onClick={done}>Done</Button>}>
+    foot={picked.length || !editable.length ? <Button disabled={!writable} onClick={done}>Done</Button> : <Button variant="secondary" onClick={close}>Skip for now</Button>}>
     <Success>{successLine(connection)}</Success>
     <LoadError of={grants} />
     <Rows>

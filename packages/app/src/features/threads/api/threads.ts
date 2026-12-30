@@ -37,8 +37,14 @@ export function uploadFile({ botId, threadId, file, signal }: { botId: string; t
   return request({ schema: ChatFile, of: botId, path: `${threadPath(threadId)}/files?${query}`, method: 'POST', body: file, signal })
 }
 
-export async function saveFile({ botId, threadId, path }: { botId: string; threadId: string; path: string }) {
-  const blob = await requestBlob({ of: botId, path: `${threadPath(threadId)}/files?${new URLSearchParams({ path })}` })
+// The message a file was sent in picks the right copy: a bot often writes the same path again.
+export type FileRef = { botId: string; threadId: string; path: string; messageId?: string }
+
+export const fileUrl = ({ threadId, path, messageId }: Omit<FileRef, 'botId'>) => `${threadPath(threadId)}/files?${new URLSearchParams({ path, ...messageId && { message: messageId } })}`
+
+export async function saveFile({ botId, ...file }: FileRef) {
+  const { path } = file
+  const blob = await requestBlob({ of: botId, path: fileUrl(file) })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(blob)
   link.download = path.slice(path.lastIndexOf('/') + 1)
@@ -59,9 +65,9 @@ export function useHomeFiles({ botId, threadId, paths }: { botId: string; thread
   }).data
 }
 
-export function useFileSize({ botId, threadId, path }: { botId: string; threadId: string; path: string }) {
+export function useFileSize({ botId, threadId, path, messageId }: FileRef) {
   return useQuery({
-    queryKey: fileSizeKey({ botId, path }),
+    queryKey: fileSizeKey({ botId, path, messageId }),
     queryFn: async () => (await request({ schema: HOME_FILES, of: botId, path: `${threadPath(threadId)}/files/lookups`, method: 'POST', body: { paths: [path] } })).data[0]?.size ?? null,
     enabled: Boolean(botId && path),
     staleTime: Infinity,
@@ -69,10 +75,10 @@ export function useFileSize({ botId, threadId, path }: { botId: string; threadId
   }).data ?? undefined
 }
 
-export function useThumb({ botId, threadId, path, mediaType }: { botId: string; threadId: string; path: string; mediaType: string }) {
+export function useThumb({ botId, mediaType, ...file }: FileRef & { mediaType: string }) {
   return useQuery({
-    queryKey: thumbKey({ botId, path }),
-    queryFn: async () => URL.createObjectURL(new Blob([await requestBlob({ of: botId, path: `${threadPath(threadId)}/files?${new URLSearchParams({ path })}` })], { type: mediaType })),
+    queryKey: thumbKey({ botId, ...file }),
+    queryFn: async () => URL.createObjectURL(new Blob([await requestBlob({ of: botId, path: fileUrl(file) })], { type: mediaType })),
     enabled: RASTER.includes(mediaType),
     staleTime: Infinity,
     retry: false,

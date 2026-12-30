@@ -7,5 +7,6 @@ export function connectedPath({ connectionId, botId }: { connectionId: string; b
 }
 
 export function firstPicks({ editable, forBot }: { editable: string[]; forBot: string | null }): string[] {
-  return forBot && editable.includes(forBot) ? [forBot] : editable.slice(0, 1)
+  if (forBot && editable.includes(forBot)) return [forBot]
+  return editable.length === 1 ? editable : []
 }

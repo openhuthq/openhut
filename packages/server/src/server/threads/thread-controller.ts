@@ -78,13 +78,13 @@ export const threadController = defineController(async (app) => {
   app.post('/:id/files/lookups', LookUpRequest, async (req) => listOf({ req, data: await threadService.lookUpFiles({ actor: req.actor, id: req.params.id, paths: req.body.paths }) }))
 
   app.get('/:id/video', DownloadRequest, async (req, reply) => {
-    const src = `files?path=${encodeURIComponent(req.query.path)}#t=0.001`
+    const src = `files?${new URLSearchParams({ ...req.query })}#t=0.001`
     return reply.type('text/html; charset=utf-8')
       .header('content-security-policy', "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'")
       .send(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:black}video{width:100vw;height:100vh;display:block}</style><video controls playsinline preload="metadata" src="${src}"></video>`)
   })
 
-  app.get('/:id/files', DownloadRequest, async (req, reply) => threadService.download({ actor: req.actor, id: req.params.id, path: req.query.path, reply }))
+  app.get('/:id/files', DownloadRequest, async (req, reply) => threadService.download({ actor: req.actor, id: req.params.id, path: req.query.path, messageId: req.query.message, reply }))
 })
 
 const ThreadVisible = securityAccess.bot({ level: 'visible', source: { from: 'table', table: 'thread' } })

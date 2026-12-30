@@ -675,13 +675,13 @@ export const threadService = {
     return { object: 'file', name, path: `${UPLOADS}/${name}`, size: body.length, mediaType }
   },
 
-  async download({ actor, id, path, reply }: { actor: Caller; id: string; path: string; reply: FastifyReply }): Promise<FastifyReply> {
+  async download({ actor, id, path, messageId, reply }: { actor: Caller; id: string; path: string; messageId?: string; reply: FastifyReply }): Promise<FastifyReply> {
     const threadId = id
     id = await threadService.botIdOf(id)
     await botService.requireUse({ actor, id })
     const inside = fileInHome(path)
     if (!inside) throw new HttpError(400, 'Only files in the bot\'s own folder can be saved.', { param: 'path' })
-    const viewed = await chatFiles.view({ botId: id, threadId, inside })
+    const viewed = await chatFiles.view({ botId: id, threadId, inside, messageId })
     if (viewed && 'asleep' in viewed) throw new HttpError(404, 'This file is on the bot\'s computer, which is asleep. It opens once the bot works again.', { param: 'path' })
     if (!viewed) throw new HttpError(404, 'That file isn\'t in the bot\'s home folder. It may have been moved or deleted.', { param: 'path' })
     const body = viewed.body
@@ -689,6 +689,7 @@ export const threadService = {
     const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
     const media = Object.hasOwn(PLAYABLE, ext) ? PLAYABLE[ext] : undefined
     reply.header('content-type', media ?? 'application/octet-stream').header('x-content-type-options', 'nosniff').header('content-disposition', `${media ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`).header('accept-ranges', 'bytes')
+    if (viewed.lasting) reply.header('cache-control', 'private, max-age=31536000, immutable')
     const range = rangeOf({ header: reply.request.headers.range, size: body.length })
     if (range === 'unsatisfiable') return reply.code(416).header('content-range', `bytes */${body.length}`).send()
     if (!range) return reply.send(body)

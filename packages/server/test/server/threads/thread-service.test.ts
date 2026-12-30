@@ -414,7 +414,7 @@ test('the phone player keeps the thread URL and embeds file names only as encode
   assert.equal(player.statusCode, 200)
   assert.match(player.headers['content-type']!, /^text\/html/)
   assert.match(String(player.headers['content-security-policy']), /media-src 'self'/)
-  assert.ok(player.body.includes(`src="files?path=${encodeURIComponent(path)}#t=0.001"`))
+  assert.ok(player.body.includes(`src="files?${new URLSearchParams({ path })}#t=0.001"`))
   assert.doesNotMatch(player.body, /<script>/)
 })
 

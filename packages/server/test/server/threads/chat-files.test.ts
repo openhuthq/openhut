@@ -157,6 +157,24 @@ test('a file rewritten and named again in a later turn gets a new copy, so the t
   assert.equal(await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_four', text: 'Asleep ~/out/plan.md' }), 0)
 })
 
+test('a message keeps showing the file as it was when it was sent, and one still being written shows the newest', async () => {
+  await sleepy(true)
+  const thread = await newThread('ag_filesawk')
+  const open = (message: string) => app.inject({ url: `/api/threads/${thread.id}/files?path=~/shot.png&message=${message}`, headers: as() })
+  const shown = async (message: string) => (await open(message)).body
+  for (const [messageId, bytes] of [['msg_a', 'v1'], ['msg_c', 'v2']]) {
+    home.set('ag_filesawk:shot.png', Buffer.from(bytes))
+    await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId, text: 'MEDIA:~/shot.png' })
+  }
+  home.set('ag_filesawk:shot.png', Buffer.from('v3'))
+  assert.equal(await shown('msg_d'), 'v3')
+  await sleepy(false)
+  assert.deepEqual([await shown('msg_a'), await shown('msg_b'), await shown('msg_c')], ['v1', 'v1', 'v2'])
+  assert.equal((await open('msg_c')).headers['cache-control'], undefined)
+  await db.insertInto('message').values({ id: 'msg_c', thread_id: thread.id, body: JSON.stringify({ id: 'msg_c', role: 'assistant', parts: [] }) }).execute()
+  assert.match(String((await open('msg_c')).headers['cache-control']), /immutable/)
+})
+
 test('an image shown with MEDIA: is kept before its reply is saved, and opens from another thread while the computer sleeps', async () => {
   await sleepy(true)
   const thread = await newThread('ag_filesawk')

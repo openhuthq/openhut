@@ -147,7 +147,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     if (id === COMPUTER_PANE) return (props: PaneProps) => watched
       ? <ComputerView bot={data} control={watched} sheet={props.sheet} onFloat={() => { setFloating(true); close() }} onBrowsing={setBrowsing}>{({ screen, headerActions, status, full }) => <ComputerPane preview={screen} headerActions={headerActions} status={status} sheet={props.sheet} bare={full} enlarged={props.enlarged} onEnlarge={props.onEnlarge} onClose={props.onClose} />}</ComputerView>
       : <ComputerPane preview={<ComputerEmpty bot={data} />} {...props} />
-    if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} botId={botId} botName={data.name} asleep={data.asleep} threadId={threadId ?? botId} path={id.slice(FILE_PREFIX.length)} {...props} />
+    if (id.startsWith(FILE_PREFIX)) return (props: PaneProps) => <FilePane key={id} botId={botId} botName={data.name} asleep={data.asleep} threadId={threadId ?? botId} id={id} {...props} />
     if (id.startsWith(TABLE_PREFIX)) return (props: PaneProps) => <TablePane key={id} opened={table} botId={botId} threadId={threadId ?? botId} id={id.slice(TABLE_PREFIX.length)} {...props} />
     if (id.startsWith(THREAD_PREFIX)) {
       const [leadId, tracked] = id.slice(THREAD_PREFIX.length).split('/')

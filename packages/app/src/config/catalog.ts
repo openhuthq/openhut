@@ -116,7 +116,7 @@ export type ConnectionItem = { key: string; brand: BrandName; title: string; not
 export function connectionRows({ items, connections }: { items: Integration[]; connections: Connection[] }): ConnectionItem[] {
   const rows = [
     ...items.filter((item) => item.name === 'mcp' || !connections.some((connection) => connection.kind === item.name)).map((item) => ({ key: item.name, brand: item.name, title: item.title, note: item.short, item })),
-    ...connections.map((connection) => ({ key: connection.id, brand: connectionBrand(connection), title: connection.name, note: kindNote(connection), connection, href: `/connections/${connection.id}` })),
+    ...connections.map((connection) => ({ key: connection.id, brand: connectionBrand(connection), title: connection.name, note: [kindNote(connection), !connection.agents && 'No bot uses it yet'].filter(Boolean).join(' · '), connection, href: `/connections/${connection.id}` })),
   ]
   return byName(rows, (row) => row.title)
 }

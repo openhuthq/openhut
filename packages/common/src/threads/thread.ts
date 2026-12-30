@@ -158,7 +158,7 @@ export type UploadFile = z.infer<typeof UploadFile>
 export const DeleteThread = z.nullish(z.object({ uploads: z.optional(z.array(z.string().check(z.maxLength(1024))).check(z.maxLength(MAX_FILES))) }))
 export type DeleteThread = z.infer<typeof DeleteThread>
 
-export const ReadFile = z.object({ path: z.string().check(z.minLength(1), z.maxLength(1024)) })
+export const ReadFile = z.object({ path: z.string().check(z.minLength(1), z.maxLength(1024)), message: z.optional(z.string().check(z.maxLength(200))) })
 export type ReadFile = z.infer<typeof ReadFile>
 
 export const ChatFile = z.object({

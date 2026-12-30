@@ -12,7 +12,8 @@ const TICK_MS = 60_000
 const FLOOR = 500
 const Pull = z.object({ state: z.enum(['open', 'closed']), merged: z.boolean().nullish(), merged_at: z.string().nullish(), title: z.string(), head: z.object({ sha: z.string() }) })
 const Runs = z.object({ check_runs: z.array(z.object({ status: z.string(), conclusion: z.string().nullish() })) })
-const FAILED = new Set(['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure'])
+const Status = z.object({ state: z.string(), total_count: z.number() })
+const FAILED = new Set(['failure', 'error', 'timed_out', 'cancelled', 'action_required', 'startup_failure'])
 const budget = { remaining: Infinity, reset: 0 }
 
 type Answer = { status: number; etag: string | null; body: unknown }
@@ -32,8 +33,12 @@ async function get({ path, token, etag }: { path: string; token: string; etag?: 
 }
 
 async function checksAt({ repo, head, token }: { repo: string; head: string; token: string }): Promise<Checks | undefined> {
-  const answer = await get({ path: `/repos/${repo}/commits/${head}/check-runs?per_page=100`, token })
-  return answer.status === 200 ? checksOf(Runs.parse(answer.body).check_runs) : undefined
+  const commit = `/repos/${repo}/commits/${head}`
+  const [runs, status] = await Promise.all([get({ path: `${commit}/check-runs?per_page=100`, token }), get({ path: `${commit}/status`, token })])
+  if (runs.status !== 200) return undefined
+  // Vercel, Netlify and CircleCI report a commit status, not a check run. A GitHub app made before we asked for them gets a 403 here.
+  const { state, total_count } = status.status === 200 ? Status.parse(status.body) : { state: '', total_count: 0 }
+  return checksOf([...Runs.parse(runs.body).check_runs, ...total_count ? [{ status: state === 'pending' ? 'in_progress' : 'completed', conclusion: state }] : []])
 }
 
 const lowOnBudget = (): boolean => budget.remaining < FLOOR && Date.now() < budget.reset
@@ -69,7 +74,7 @@ export const prWatch = {
           await fail({ terminal: true, error: String(answer.body).slice(0, 200) })
           continue
         } else if (answer.status === 304) {
-          next = { state: 'open', ...row.checks === 'pending' && row.head && { checks: await checksAt({ repo: row.repo ?? '', head: row.head, token }) } }
+          next = { state: 'open', ...row.head && { checks: await checksAt({ repo: row.repo ?? '', head: row.head, token }) } }
         } else if (answer.status === 200) {
           const pull = Pull.parse(answer.body)
           const state = pull.merged || pull.merged_at ? 'merged' : pull.state
