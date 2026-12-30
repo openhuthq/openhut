@@ -162,9 +162,7 @@ test('the reply that sends a run more work shows its card again', async () => {
   assert.deepEqual((await cards()).slice(before), [first], 'on the same run and the same task')
   await settle(first.run)
   await ask('more-third', `Carry on with ${first.run} and rewrite the docs`)
-  const both = (await replies(PARENT)).at(-1)!
-  assert.equal((both.metadata as { taskIds?: string[] }).taskIds?.length, 2)
-  const part = both.parts.find(({ type }) => type === 'data-runs')?.data as { id: string }[]
+  const part = (await replies(PARENT)).at(-1)!.parts.find(({ type }) => type === 'data-runs')?.data as { id: string }[]
   assert.deepEqual([part.length, part[0]!.id], [2, first.run], 'new work in the same reply is a run of its own, and both show')
   await settle(first.run)
   await settle(part[1]!.id)

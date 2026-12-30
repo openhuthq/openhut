@@ -55,7 +55,7 @@ test('one line under a message, Details where it belongs, and a late answer says
     }
     for (const [state, parts] of Object.entries(states)) for (const inTask of [false, true]) {
       const moving = render(BotReply, { bot, inTask, live: true, message: { id: 'r1', role: 'assistant', parts } }).match(/shimmer/g)?.length ?? 0
-      assert.equal(moving, state === 'writing' ? 0 : 1, `${state}${inTask ? ' in a task' : ''}: one thing moves`)
+      assert.equal(moving, 1, `${state}${inTask ? ' in a task' : ''}: the status line is there, and nothing else moves`)
     }
     const shown = words(render(BotReply, { bot, live: true, message: { id: 'r1', role: 'assistant', parts: states['a step after words'] } }))
     assert.ok(shown.indexOf('Step a') < shown.indexOf('Found it.') && shown.indexOf('Found it.') < shown.indexOf('Step b'), shown)

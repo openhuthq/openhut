@@ -12,6 +12,7 @@ import { WebhookCallMeta } from '@openhut/common/webhooks/webhook.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
 import { isCoder } from '@openhut/common/bots/coder.ts'
 import { STEP, plainLine, quoteOf, replyText } from '@openhut/common/threads/reply.ts'
+import { taggedIn } from '@openhut/common/threads/tag.ts'
 import { rangeOf } from '@openhut/common/range.ts'
 import type { Deleted } from '@openhut/common/api.ts'
 import { bot as autonomous } from '../../core/bot.ts'
@@ -1022,12 +1023,10 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     const by = byOf(waiting)
     const personId = personOf(waiting)
     const stoppedBy = aborted && [chat.id, `${chat.id}:${bot.id}`, activeContext?.taskId ?? ''].flatMap((each) => stops.get(each) ?? []).filter(({ time }) => time >= began).at(-1)?.by
-    const worked = activeContext ? tasksOf(activeContext) : []
     const tags = silent || receipt ? [] : taggedIn({ text, names: await teamNames() }).filter((each) => each !== bot.id)
     const metadata = {
       ...activeContext?.briefing && !failed && !aborted && !silent && !fallback && !approval && !activeContext.privateTask && { briefing: activeContext.briefing },
-      ...worked.length && { taskId: worked[0] },
-      ...worked.length > 1 && { taskIds: worked },
+      ...activeContext && tasksOf(activeContext).length && { taskId: tasksOf(activeContext)[0] },
       ...activeContext?.privateTask && { privateDraft: true },
       ...activeContext?.notes.length && { notes: activeContext.notes },
       ...bot.id !== lead && { agentId: bot.id }, answered, ...answersOf({ waiting, receipt }), hops, ...by && { by }, ...personId && { personId },
@@ -1222,18 +1221,6 @@ function callsOf(message: UIMessage | ChatMessage): string[] {
 async function teamNames(): Promise<Map<string, string>> {
   const rows = await db.selectFrom('agent').select(['id', 'name']).execute()
   return new Map(rows.map((row) => [row.id, row.name]))
-}
-
-export function taggedIn({ text, names }: { text: string; names: Map<string, string> }): string[] {
-  const lower = text.toLowerCase()
-  const found: { id: string; at: number }[] = []
-  for (const [id, name] of [...names].sort((a, b) => b[1].length - a[1].length)) {
-    const tag = `@${name.toLowerCase()}`
-    let at = lower.indexOf(tag)
-    while (at >= 0 && (/[\p{L}\p{N}_]/u.test(lower[at + tag.length] ?? '') || /[\p{L}\p{N}_.]/u.test(lower[at - 1] ?? ''))) at = lower.indexOf(tag, at + 1)
-    if (at >= 0 && !found.some((each) => each.at <= at && at < each.at + tag.length)) found.push({ id, at })
-  }
-  return found.sort((a, b) => a.at - b.at).map((each) => each.id)
 }
 
 function onlyPasses({ message, names }: { message?: ChatMessage; names: Map<string, string> }): boolean {

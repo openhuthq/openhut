@@ -36,7 +36,7 @@ export function MessageThread({ work, details, live, other, linked, children, ..
     {saved && <p className="mt-4 mb-0 text-sm text-pretty wrap-anywhere">{saved.preview}{saved.preview.length === PREVIEW_MAX && '…'}</p>}
     {runs.length > 0 && <div className={cn('mt-1 flex flex-col gap-2', indent && 'pl-[38px]')}>{runs.map((run) => <RunCard key={run.id} botId={bot.id} run={run} />)}</div>}
     {work || details.length
-      ? <div className={cn('flex min-w-0 flex-wrap items-center gap-x-3 group-has-data-paused/said:invisible', message.role === 'user' && !saved && 'mt-2.5', indent && 'pl-[38px]')}>
+      ? <div className={cn('flex min-w-0 flex-wrap items-center gap-x-3', message.role === 'user' && !saved && 'mt-2.5', indent && 'pl-[38px]')}>
         {work && <TaskLine bot={bot} task={work} />}
         {details.map((task) => <Details key={task.id} task={task} />)}
         {reply && <ReplyButton message={message} />}

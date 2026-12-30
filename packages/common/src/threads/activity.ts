@@ -54,7 +54,7 @@ export function botActivity(bot: string, board: LiveBotBoard | undefined, thread
   }
   // The board has this bot's own work. A teammate working on one of its jobs is on another board.
   for (const t of tasks) {
-    const running = t.turns.some(turn => turn.state === 'running' && (!board || turn.agentId !== bot))
+    const running = t.turns.some(turn => turn.state === 'queued' || !board || turn.agentId !== bot)
     if (t.id !== bot && !active.has(t.id) && (running || !board && t.activeWork)) active.set(t.id, undefined)
   }
   const waits = tasks.filter(t => t.waiting)
@@ -64,7 +64,7 @@ export function botActivity(bot: string, board: LiveBotBoard | undefined, thread
     const task = tasks.find(t => t.id === id)
     const step = task?.progress?.steps?.find(s => !s.done)?.text
     const waiting = task?.waiting === true && !active.has(id)
-    const worker = task?.turns.find(turn => turn.state === 'running')?.agentId
+    const worker = task?.turns[0]?.agentId
     return {
       id, waiting, title: id === bot ? 'This chat' : task?.title || 'Background work', detail: waiting ? 'Waiting for you' : current || step || 'Working',
       root: id === bot ? null : task?.root ?? null, askedBy: (id === bot ? undefined : task?.startedBy) ?? asking.get(id) ?? null, ...began.has(id) && { startedAt: began.get(id) }, ...worker && worker !== bot && { teammate: worker },
@@ -76,15 +76,14 @@ export function botActivity(bot: string, board: LiveBotBoard | undefined, thread
 
 type Job = { id: string; title: string; root: string | null; waiting: boolean; startedAt?: string; teammate?: string }
 
-// A chat has one live line. While no reply is being written, it is this one, for everything that runs in the background.
-// A job whose Claude Code, Codex or Gemini card ends the chat is already said there. The header lists each of several.
+// A chat has one live line, there for as long as anything works. While no reply is being written, it is this one, for everything
+// that runs in the background. A Claude Code, Codex or Gemini card that ends the chat already names the job. The header lists each of several.
 export function liveBelow({ commands = [], jobs, bot, said }: { commands?: { title: string; startedAt?: string }[]; jobs: Job[]; bot: string; said: (Said & { parts: { type: string }[] })[] }): Pick<Job, 'title' | 'startedAt' | 'teammate'> & { id?: string } | undefined {
   const last = said.at(-1)
-  const { taskId, taskIds = taskId } = workOf(last)
-  const carded: unknown[] = last?.parts.some(({ type }) => type === 'data-runs') ? [taskIds].flat() : []
-  const running = [...commands.map(({ title, startedAt }) => ({ id: undefined, title, startedAt, teammate: undefined })), ...jobs.filter(({ id, waiting }) => !waiting && id !== bot && !carded.includes(id))]
+  const carded = last?.parts.some(({ type }) => type === 'data-runs') && workOf(last).taskId
+  const running = [...commands.map(({ title, startedAt }) => ({ id: undefined, title, startedAt, teammate: undefined })), ...jobs.filter(({ id, waiting }) => !waiting && id !== bot)]
   const [first] = running
-  if (!first || running.length === 1) return first && { id: first.id, title: first.title, startedAt: first.startedAt, ...first.teammate && { teammate: first.teammate } }
+  if (!first || running.length === 1) return first && { id: first.id, title: first.id && first.id === carded ? 'Working' : first.title, startedAt: first.startedAt, ...first.teammate && { teammate: first.teammate } }
   return { title: `Working on ${running.length} jobs`, startedAt: first.startedAt }
 }
 
@@ -106,7 +105,7 @@ export function historyPath(id: string, before?: string) {
 }
 
 type Said = { id: string; role: string; metadata?: unknown }
-const workOf = (message?: Said) => (message?.metadata ?? {}) as { mainWork?: unknown; taskId?: unknown; taskIds?: unknown; answered?: unknown; answers?: unknown; inputIds?: unknown }
+const workOf = (message?: Said) => (message?.metadata ?? {}) as { mainWork?: unknown; taskId?: unknown; answered?: unknown; answers?: unknown; inputIds?: unknown }
 
 export function lateTask<T extends { id: string; root?: string | null }>({ said, at, tasks }: { said: Said[]; at: number; tasks?: T[] }): T | undefined {
   const { mainWork, taskId } = workOf(said[at])

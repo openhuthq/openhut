@@ -79,7 +79,7 @@ export function TypingNow({ threadId }: { threadId: string }) {
   const me = useOwner()
   const typing = usePresence(threadId).typing.filter((person) => person.email !== me)
   if (!typing.length) return null
-  return <p role="status" className="absolute bottom-full left-4 m-0 mb-2 flex items-center gap-1.5 text-caption text-mute">
+  return <p role="status" className="absolute right-4 bottom-full m-0 mb-2 flex items-center gap-1.5 text-caption text-mute">
     <span className="flex items-center gap-0.5">{typing.slice(0, 3).map((person) => <PersonFace key={person.id} name={nameOf(person)} email={person.email} size={18} />)}</span>
     {typingLine(typing.map((person) => nameOf(person).split(' ')[0]))}…
   </p>
@@ -105,7 +105,7 @@ function useSeconds(from: number) {
 
 export function ActivityTime({ from, className }: { from: number; className?: string }) {
   const seconds = useSeconds(from)
-  return seconds >= 5 ? <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums', className)}>· {elapsed(seconds)}</span> : null
+  return seconds >= 5 ? <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums', className)}>{elapsed(seconds)}</span> : null
 }
 
 export function WorkingFace({ bot, still }: { bot: Bot; still?: boolean }) {
@@ -113,7 +113,7 @@ export function WorkingFace({ bot, still }: { bot: Bot; still?: boolean }) {
 }
 
 export function CommandLine({ bot, command: { title, startedAt } }: { bot: Bot; command: { title: string; startedAt?: string } }) {
-  return <span role="status" className="flex min-h-[22px] min-w-0 animate-fade items-center gap-2 text-sm text-mute">
+  return <span role="status" className="flex min-h-[22px] min-w-0 items-center gap-2.5 text-sm text-mute">
     <WorkingFace bot={bot} /><span className="min-w-0 truncate"><span className="shimmer">{title}</span></span>{startedAt && <ActivityTime from={Date.parse(startedAt)} />}
   </span>
 }
@@ -121,17 +121,31 @@ export function CommandLine({ bot, command: { title, startedAt } }: { bot: Bot; 
 export function LiveLine({ bot, threadId, line: { state, text, reason } }: { bot: Bot; threadId: string; line: NonNullable<ReturnType<typeof workLine>> }) {
   const worker = useWorkingBot({ threadId, fallback: bot })
   const working = state === 'working'
-  return <span role="status" className={cn('flex min-h-[22px] min-w-0 gap-2 text-sm text-mute', working ? 'items-center' : 'items-start')}>
+  return <span role="status" className={cn('flex min-h-[22px] min-w-0 gap-2.5 text-sm text-mute', working ? 'items-center' : 'items-start')}>
     {working ? <Face bot={worker} state="activity" size={22} label={worker.name} /> : <span className="grid h-[1lh] shrink-0 place-items-center"><StatusMark mark={state} label="" /></span>}
     <span className="min-w-0 wrap-anywhere"><span className={working ? 'shimmer' : 'text-ink'}>{text}</span>{reason && ` · ${reason}`}</span>
   </span>
 }
 
+const STEADY_MS = 500
+
+// Quick steps would only flash their names, so each word stays a moment.
+function useSteady(word: string): string {
+  const [shown, setShown] = useState({ word, at: 0 })
+  useEffect(() => {
+    if (word === shown.word) return
+    const timer = setTimeout(() => setShown({ word, at: Date.now() }), shown.at + STEADY_MS - Date.now())
+    return () => clearTimeout(timer)
+  }, [word, shown])
+  return shown.word
+}
+
 export function WorkStatus({ description, from, busy }: { description: string; from: number; busy: boolean }) {
+  const word = useSteady(description)
   const seconds = useSeconds(from)
   if (!busy && seconds >= QUIET_S) return <span className="min-w-0 truncate text-ink">No response for {elapsed(seconds)}</span>
   return <span className="flex h-5 min-w-0 items-center gap-2 text-sm text-mute phone:h-auto phone:min-h-5">
-    <span className="min-w-0 truncate"><span className="shimmer">{description}</span></span>
+    <span className="min-w-0 truncate"><span className="shimmer">{word}</span></span>
     {seconds >= 5 && <span className="shrink-0 whitespace-nowrap tabular-nums">{elapsed(seconds)}</span>}
   </span>
 }

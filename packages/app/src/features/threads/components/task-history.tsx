@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import type { Bot } from '@openhut/common/bots/bot.ts'
@@ -21,7 +22,7 @@ import { request, RequestError } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import type { SourcedThread } from '@/lib/places'
 import { LiveLine } from './live'
-import { ChatFiles, Message, REPLY_PARTS, uiMessageOf, USER_EXTENSIONS, USER_PARTS } from './messages'
+import { ChatFiles, LineSlot, Message, REPLY_PARTS, uiMessageOf, USER_EXTENSIONS, USER_PARTS } from './messages'
 import { Addressed, withMentions } from '../members'
 import { LinkLine, PlanCard } from './progress-bar'
 
@@ -29,6 +30,7 @@ const Draft = z.object({ id: z.string(), name: z.string(), text: z.string(), cha
 const Page = z.object({ answer: z.optional(z.string()), runs: z.optional(z.array(StartedRun)), draft: z.optional(Draft) })
 
 export function TaskHistory({ bot, thread, doing, children }: { bot: Bot; thread: ThreadWithMessages; doing?: string; children?: ReactNode }) {
+  const slot = useContext(LineSlot)
   const page = useQuery({
     queryKey: ['history', thread.id, thread.updatedAt, 'summary'],
     queryFn: () => request({ schema: Page, of: bot.id, path: historyPath(thread.id) }),
@@ -45,6 +47,7 @@ export function TaskHistory({ bot, thread, doing, children }: { bot: Bot; thread
   const latest = useThread({ botId: bot.id, threadId: runs.at(-1)?.id ?? thread.id }).data
   const shown = !!thread.activeTurn || planned || latest?.messages.some(({ metadata }) => (metadata as { working?: unknown } | undefined)?.working === true)
   const told = !line?.reason && !runs.length && (thread.status === 'stopped' || thread.status === 'failed')
+  const live = line && (line.state === 'working' ? doing && !shown : !open && !told) && <LiveLine bot={bot} threadId={thread.id} line={line} />
   return <>
     {prompt && prompt !== shownTitle(thread.title) && <div className="text-sm text-body wrap-anywhere"><Md text={withMentions({ text: prompt, bots, mentions: z.safeParse(Addressed, asked.metadata).data?.mentions })} className="said" extensions={USER_EXTENSIONS} components={USER_PARTS} /></div>}
     <PlanCard main thread={now} />
@@ -53,9 +56,9 @@ export function TaskHistory({ bot, thread, doing, children }: { bot: Bot; thread
     {answer && <Md text={answer} className="text-sm" components={REPLY_PARTS} />}
     {runs.map(run => <div key={run.id} className="flex min-w-0 flex-col gap-4">
       {(runs.length > 1 || thread.source !== 'app') && <div className="flex items-center gap-2 text-sm font-medium"><CoderMark coder={run.coder} size={16} />{run.title}</div>}
-      <Execution bot={bot} id={run.id} plan={progress?.steps} />
+      <LineSlot value={runs.length > 1 ? null : slot}><Execution bot={bot} id={run.id} plan={progress?.steps} /></LineSlot>
     </div>)}
-    {line && (line.state === 'working' ? doing && !shown : !open && !told) && <LiveLine bot={bot} threadId={thread.id} line={line} />}
+    {slot ? createPortal(live, slot) : live}
     {progress?.links.map(link => <LinkLine main key={link.url} link={link} />)}
     {draft && <ReviewReply key={draft.id} thread={thread} draft={draft} />}
     {thread.source === 'slack' && thread.continueUrl && <a className="self-start text-caption text-hue-blue" href={thread.continueUrl} target="_blank" rel="noreferrer">Open in Slack</a>}
@@ -67,11 +70,11 @@ function Execution({ bot, id, plan = [] }: { bot: Bot; id: string; plan?: { text
   const thread = query.data
   if (!thread) return query.error ? <LoadError of={query} /> : <span role="status" className="text-sm text-mute">Loading activity…</span>
   const replies = thread.messages.filter(message => message.role === 'assistant')
-  const steps = executionSteps(thread)
+  const steps = executionSteps(thread).filter((step) => !plan.some((each) => each.text === step.text))
   return <ChatFiles value={{ agentId: bot.id, threadId: id }}>
-    {steps.filter((step) => !plan.some((each) => each.text === step.text)).map((step, index) => <div key={index} className="flex items-start gap-2 text-sm text-body">
-      <StatusMark mark={step.done ? 'done' : 'todo'} size={14} className={cn('mt-[3px]', step.done && 'text-pass')} /><span className="min-w-0 wrap-anywhere">{step.text}</span>
-    </div>)}
+    {steps.length > 0 && <div className="flex flex-col gap-1.5">{steps.map((step, index) => <div key={index} className="flex items-start gap-2.5 text-sm text-body">
+      <span className="grid h-[1lh] w-[22px] shrink-0 place-items-center"><StatusMark mark={step.done ? 'done' : 'todo'} size={14} className={cn(step.done && 'text-pass')} /></span><span className="min-w-0 wrap-anywhere">{step.text}</span>
+    </div>)}</div>}
     {replies.map(message => <Message key={message.id} bot={bot} thread={thread} message={uiMessageOf(message)} live={false} seen={false} />)}
     {!replies.length && !steps.length && <span className="text-sm text-mute">{thread.progress?.waitingOn || (thread.activeWork ? 'Working…' : 'No activity recorded.')}</span>}
   </ChatFiles>

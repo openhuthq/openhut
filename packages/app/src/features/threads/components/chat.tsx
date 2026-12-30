@@ -5,6 +5,7 @@ import { botPath, threadRoute } from '@/config/paths'
 import { activityRuns, askersOf, botActivity, lateTask, liveBelow, mainTask } from '@openhut/common/threads/activity.ts'
 import { dayStarts, sentAt } from '@openhut/common/threads/days.ts'
 import { quoteOf, readsLater, withoutCut } from '@openhut/common/threads/reply.ts'
+import { helperIn } from '@openhut/common/threads/tag.ts'
 import type { ReplyTo } from '@openhut/common/threads/thread.ts'
 import { useBotsLive } from '@/db/presence'
 import { CreditAlert } from '@/components/credit-alert'
@@ -60,7 +61,7 @@ import { webhookOf } from '@/features/threads/components/webhook-message'
 import { MessageThread } from '@/features/threads/components/message-thread'
 import { Replying } from '@/features/threads/components/reply'
 import { TaskHistory } from './task-history'
-import { StoppedLine, ChatAsks, ChatFiles, Day, Message, cardPlaces, changesOf, pagesBefore, isEmpty, spoke, textOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
+import { StoppedLine, LineSlot, faceless, ChatAsks, ChatFiles, Day, Message, cardPlaces, changesOf, pagesBefore, isEmpty, spoke, textOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
 import { CommandLine } from '@/features/threads/components/live'
 import { Composer, ComposerSkeleton, ArchiveChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop, type Attachments } from '@/features/threads/components/file-drop'
@@ -143,6 +144,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const kept = useUnsent().filter((each) => each.thread === thread.id)
   const sending = kept.filter((each) => each.state === 'sending' && !each.later)
   const [starting, setStarting] = useState('')
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   useEffect(() => {
     if (!idle) return setStarting('')
     const timer = setTimeout(() => setStarting(''), START_MS)
@@ -310,7 +312,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const pane = useContext(InPane)
   const onTask = mainTask(board)
   const current = [...tasks.values()].find((task) => task.id === onTask)
-  const answering = rows.some((row) => row.kind === 'pending' || row.live)
+  const answering = retrying > 0 || (!stopping && rows.some((row) => row.kind === 'pending' || row.live))
   const ended = useMemo(() => endedTasks(stored), [stored])
   const asking = openAsks.length > 0
   const places = useMemo(() => detailsBy({ said: stored, tasks: tasks.values(), current: answering ? onTask : undefined, open: (task) => hasLine({ task, ended, asking }) }), [stored, tasks, ended, asking, answering, onTask])
@@ -358,13 +360,20 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     <Feedback error={stop.error} message={`Couldn’t confirm the stop${stop.variables?.only ? ` for ${nameOf(stop.variables.only) ?? 'this bot'}` : ''}. Check the latest reply and try again.`} />
     <Feedback error={retryErrors.length} message="Couldn’t retry the reply. Check the latest message and try again." />
   </div>
-  const below = busy || thread.id !== bot.id ? undefined : liveBelow({ commands: thread.commands, jobs: work.items, bot: bot.id, said: stored })
+  const asked = rows.filter((row) => row.kind === 'message' && row.message.role === 'user' && !row.queued).at(-1)
+  const flush = faceless({ thread, bot })
+  const waits = main && asked?.kind === 'message' && rows.some((row) => row.kind === 'pending' && row.agentId === bot.id) && !thread.turns.some((turn) => turn.agentId === bot.id)
+  const helper = waits ? helperIn({ text: textOf(asked.message), bots: bots ?? [], lead: bot.id }) : undefined
+  const working = (answering && !helper) || thread.id !== bot.id ? undefined : liveBelow({ commands: thread.commands, jobs: work.items, bot: bot.id, said: stored })
+  const begun = asked?.kind === 'message' && work.items.some((job) => job.root === asked.message.id)
+  const below = helper && !begun ? { id: undefined, title: 'Thinking', teammate: helper.id } : working
   const belowLine = below && <CommandLine bot={bots?.find((each) => each.id === below.teammate) ?? bot} command={{ ...below, title: shownTitle(below.title) }} />
   const conversation = <>
     {codingTask ? null : rows.length ? <>
       {thread.id === bot.id && <Welcome bot={bot} />}
       <Rows id={thread.id} jump={jump} wanted={wanted} entries={rows.flatMap((row, at) => {
         if (row.kind === 'message' && row.message.role === 'user' && (thread.parentId || (thread.root && thread.source === 'app' && at === 0))) return []
+        if (row.kind === 'pending' && helper) return []
         if (row.kind === 'pending' && row.agentId !== bot.id && !bots?.some((each) => each.id === row.agentId)) return []
         const key = row.kind === 'message' && row.message.role === 'user' ? `user-${messageRef(row.message)}` : `row-${at}`
         return [{ at, key, size: sizeOf(row), id: row.kind === 'message' ? row.message.id : undefined, apart: at > 0 && isQuestion(row) && !isQuestion(rows[at - 1]!) }]
@@ -412,22 +421,22 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
             late={index < 0 ? undefined : lateTask({ said: shown, at: index, tasks: thread.tasks })} askers={askersOf({ message, said: shown, senderOf: emailOf })}
             work={task && places.get(message.id)?.includes(task) && hasLine({ task, ended, asking }) ? task : undefined}
             details={live ? ongoing : places.get(message.id) ?? []}>{shownMessage}</MessageThread>}
-          {lines.map(({ link }) => <LinkLine main={main} key={link.url} link={link} />)}
-          {at === plan && inline && <PlanCard main={main} thread={{ ...thread, progress }} />}
+          {lines.map(({ link }) => <LinkLine main={flush} key={link.url} link={link} />)}
+          {at === plan && inline && <PlanCard main={flush} thread={{ ...thread, progress }} />}
           <asks.Pending bot={bot} threadId={thread.id} shown={carded} here={(ask, linked) => !linked && askedAt(ask) === at} />
         </Fragment>
       }}</Rows>
     </> : thread.id === bot.id && <ChatEmpty bot={bot}>{!thread.readOnly && starters?.(fill)}</ChatEmpty>}
-    {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={main} unread={!stopping} onRetry={closed || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
-    {below && (below.id ? <Press aria-label={`${shownTitle(below.title)}, details`} className="flex min-w-0 max-w-full self-start rounded-lg" onClick={() => navigate(threadRoute({ botId: bot.id, threadId: below.id! }))}>{belowLine}</Press> : belowLine)}
+    {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={flush} unread={!stopping} onRetry={closed || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
   </>
-  return <Replying value={replying}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame covered={covered} bot={bot} thread={thread} working={thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
+  return <LineSlot value={slot}><Replying value={replying}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame covered={covered} bot={bot} thread={thread} working={thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
       <Button variant="action" className="ml-auto" disabled={stop.isPending} onClick={stopAll}>{stop.isPending ? 'Stopping…' : 'Stop'}</Button>
     </div> : thread.readOnly ? <ContinueBar thread={thread} /> : <Composer key={filled} covered={covered} bot={bot} threadId={thread.id} busy={busy || helped.length > 0} quiet={!rows.length} attachments={attachments} archive={archive} placeholder={picked?.agentId ? `Message ${picked.name}` : many} members={thread.members} replyTo={picked ?? app} onDropReply={() => picked ? choose(undefined) : setDropped(true)} onSend={send} onStop={stopAll} />}</>}>
     {thread.root ? <TaskHistory bot={bot} thread={{ ...thread, progress }} doing={doing}>{conversation}</TaskHistory> : conversation}
     <asks.Pending bot={bot} threadId={thread.id} shown={carded} here={(ask, linked) => linked || askedAt(ask) < 0} />
-    {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className={thread.id === bot.id ? 'w-auto' : 'ml-10 w-auto'}><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
-  </ChatFrame></CardReply></ChatFiles></ChatAsks></Replying>
+    <div ref={setSlot} data-line className="bottom-0 z-1 mt-1.5 flex min-h-9.5 flex-col bg-canvas pb-4 group-not-data-away/log:sticky">{below && (below.id ? <Press aria-label={`${shownTitle(below.title)}, details`} className="flex min-w-0 max-w-full self-start rounded-lg" onClick={() => navigate(threadRoute({ botId: bot.id, threadId: below.id! }))}>{belowLine}</Press> : belowLine)}</div>
+    {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className={cn('mb-4 w-auto', !flush && 'ml-10')}><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
+  </ChatFrame></CardReply></ChatFiles></ChatAsks></Replying></LineSlot>
 }
 
 const STREAM_THROTTLE_MS = 50
@@ -564,7 +573,7 @@ function ChatFrame({ covered = false, bot, thread, working, composer, float, too
     <div className="@container flex min-h-0 flex-1 flex-col phone:[container-type:normal]">
     <div className="relative flex min-h-0 flex-1 flex-col">
     {!loaded && <div className="absolute inset-0 flex flex-col overflow-hidden px-8 pt-5 pb-9 @max-md:px-4 phone:px-4 phone:pt-4"><ThreadSkeleton /></div>}
-    <div ref={scrollRef} className={cn(!loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-9 @max-md:px-4 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-4')} aria-live="polite" onWheel={({ deltaY }) => { if (deltaY < 0) stopScroll() }} onScroll={({ currentTarget: { scrollTop: top, scrollHeight: height, clientHeight: view } }) => {
+    <div ref={scrollRef} data-away={away || undefined} className={cn('group/log', !loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 @max-md:px-4 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-4')} aria-live="polite" onWheel={({ deltaY }) => { if (deltaY < 0) stopScroll() }} onScroll={({ currentTarget: { scrollTop: top, scrollHeight: height, clientHeight: view } }) => {
         if (phone) pinned.current = height - view - top <= 2
         // Rows above are measured as they come into view, and the hook ignores scrolling while a size changes.
         // Moving up in a chat that kept its size is always the person.
@@ -625,7 +634,8 @@ const MARKED = { backgroundColor: 'var(--soft)', boxShadow: '0 0 0 8px var(--sof
 
 function mark({ box, index, tries }: { box: RefObject<HTMLElement | null>; index: number; tries: number }) {
   const row = box.current?.querySelector(`[data-index="${index}"]`)
-  if (row) row.animate([{ ...MARKED, borderRadius: '4px' }, { ...MARKED, borderRadius: '4px', offset: 0.6 }, { borderRadius: '4px' }], 1600)
+  const said = row?.querySelector('.group\\/said') ?? row
+  if (said) said.animate([{ ...MARKED, borderRadius: '4px' }, { ...MARKED, borderRadius: '4px', offset: 0.6 }, { borderRadius: '4px' }], 1600)
   else if (tries) requestAnimationFrame(() => mark({ box, index, tries: tries - 1 }))
 }
 

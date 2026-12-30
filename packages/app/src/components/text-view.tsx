@@ -17,12 +17,12 @@ export function TextView({ name, text, cut }: { name: string; text: string; cut:
 }
 
 function Words({ ext, text }: { ext: string; text: string }) {
-  if (ext === 'md' || ext === 'markdown') return <div className="mx-auto max-w-[760px] px-8 py-7 phone:px-4 phone:pt-1"><Md text={text} className="doc" /></div>
+  if (ext === 'md' || ext === 'markdown') return <div className="mx-auto max-w-[760px] px-4 py-5 phone:pt-1"><Md text={text} className="doc" /></div>
   if (ext === 'csv' || ext === 'tsv') {
     const [head = [], ...rows] = parseCsv(text)
     return <FullTable><thead><tr>{head.map((cell, index) => <th key={index}>{cell}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{row.map((cell, at) => <td key={at}>{/^https?:\/\/\S+$/.test(cell) ? <OutLink href={cell}>{cell}</OutLink> : cell}</td>)}</tr>)}</tbody></FullTable>
   }
-  return <pre className="m-0 px-5 py-4 phone:px-4 phone:pt-1 font-mono text-xs/[18px] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{ext === 'json' ? pretty(text) : text}</pre>
+  return <pre className="m-0 p-4 phone:pt-1 font-mono text-xs/[18px] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{ext === 'json' ? pretty(text) : text}</pre>
 }
 
 export function FullTable({ children }: { children: ReactNode }) {

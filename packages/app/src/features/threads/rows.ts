@@ -44,11 +44,13 @@ export function neverStarted({ message, said }: { message: Said; said: Said[] })
   return stopped === true && asked.every((id) => said.some((each) => each.id === id && metaOf(each).followUp === true))
 }
 
-export function detailsBy<T extends { id: string; root?: string | null }>({ said, tasks, current, open }: { said: Said[]; tasks: Iterable<T>; current?: string; open: (task: T) => boolean }): Map<string, T[]> {
+// A job that runs without an answer yet opens from the live line.
+export function detailsBy<T extends { id: string; root?: string | null; activeWork?: boolean }>({ said, tasks, current, open }: { said: Said[]; tasks: Iterable<T>; current?: string; open: (task: T) => boolean }): Map<string, T[]> {
   const places = new Map<string, T[]>()
   for (const task of tasks) {
     if (!task.root || task.id === current) continue
     const answer = open(task) ? undefined : answerTo({ said, task })
+    if (!answer && task.activeWork && !open(task)) continue
     const at = answer?.id ?? task.root
     places.set(at, [...places.get(at) ?? [], task])
   }

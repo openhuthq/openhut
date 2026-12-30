@@ -133,6 +133,7 @@ test('Details sits under the question while the work runs, and under its answer 
   assert.deepEqual(at([]), [['a1', ['th_1']], ['a2', ['th_2']]])
   assert.deepEqual(at(['th_1']), [['q1', ['th_1']], ['a2', ['th_2']]])
   assert.deepEqual(at([], [task('th_9', 'q9')]), [['q9', ['th_9']]])
+  assert.deepEqual(at([], [{ ...task('th_9', 'q9'), activeWork: true }]), [], 'the live line opens it')
   assert.equal(detailsBy({ said, tasks: [task('th_1', 'q1')], current: 'th_1', open: () => false }).size, 0)
 })
 

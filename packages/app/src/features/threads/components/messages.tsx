@@ -3,6 +3,7 @@ import { failureParts } from '@openhut/common/threads/failure.ts'
 import { linkedPage, linkedPages, pageCards, withoutPageLines } from '@openhut/common/threads/page-links.ts'
 import { executionError } from '@openhut/common/threads/activity.ts'
 import { sentAt } from '@openhut/common/threads/days.ts'
+import { createPortal } from 'react-dom'
 import { Children, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
 import * as z from 'zod/mini'
 import type { UIMessage } from 'ai'
@@ -96,7 +97,7 @@ export const Message = memo(function Message({ bot, thread, continued, message, 
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === bot.id ? undefined : bots?.find((each) => each.id === author)
   const startedAt = thread.turns.find((turn) => turn.agentId === author)?.startedAt
-  const reply = <BotReply elsewhere={elsewhere} pagesBefore={pagesBefore} unread={unread} continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={(thread.id !== bot.id && !thread.savedChat) || !!other} threadId={thread.id} startedAt={startedAt} message={message} done={done} live={live} task={task} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
+  const reply = <BotReply elsewhere={elsewhere} pagesBefore={pagesBefore} unread={unread} continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={!faceless({ thread, bot }) || !!other} threadId={thread.id} startedAt={startedAt} message={message} done={done} live={live} task={task} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
   return <ChatFiles value={files}>{reply}</ChatFiles>
 })
 
@@ -118,6 +119,12 @@ export function StoppedLine({ onRetry, main, unread, by }: { main?: boolean; unr
   return <span role="status" className={cn('flex h-6 items-center text-sm text-mute', !main && 'pl-[38px]')}><span className="flex min-w-0 items-center gap-2">{unread ? 'Not answered' : stopped}{onRetry && <RetryButton onRetry={onRetry} />}</span></span>
 }
 
+// A bot's own chat and its tasks have one speaker, so replies, cards and lines start at the edge.
+export const faceless = ({ thread, bot }: { thread: SourcedThread; bot: Bot }): boolean => thread.id === bot.id || !!thread.savedChat || !!thread.root || !!thread.parentId
+
+// The place at the end of a chat where its one live line stays, so nothing moves when the words end.
+export const LineSlot = createContext<HTMLElement | null>(null)
+
 const ByCoder = z.object({ coder: z.enum(CODERS), working: z.optional(z.boolean()) })
 
 export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, continued, inTask, named = false, threadId: liveThread, startedAt, step: given, message, done = false, live: turning, task, failure, onRetry, onStop }: { elsewhere?: string; pagesBefore?: string; unread?: boolean; task?: SourcedThread; bot: Bot; continued?: boolean; inTask?: boolean; named?: boolean; threadId?: string; startedAt?: string; step?: string; message: BotMessage; done?: boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
@@ -126,6 +133,7 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const name = coder ? CODER_LOOK[coder.coder].name : bot.name
   const face = (size: number) => coder ? <CoderMark coder={coder.coder} size={size} /> : <Face bot={bot} size={size} state={live && step !== WAITING ? 'working' : 'idle'} />
   const { agentId: botId, threadId } = useContext(ChatFiles)
+  const slot = useContext(LineSlot)
   const asks = useContext(ChatAsks)
   const parts = useContext(ChatParts)
   const [stopping, setStopping] = useState(false)
@@ -153,7 +161,7 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const bots = useBots().data ?? []
   const mentions = z.safeParse(Addressed, message.metadata).data?.mentions
   const stage = useRef<Stage>(undefined)
-  const born = useRef(Date.now())
+  const born = useRef(coder && isSaved(message.id) ? sentAt(message.id) : Date.now())
   const progress = `${message.parts.length}:${thoughts.at(-1)?.length ?? 0}:${stored?.calls.map((call) => call.status).join(',') ?? ''}`
   const moved = useRef({ progress, at: startedAt ? Date.parse(startedAt) : born.current })
   if (moved.current.progress !== progress) moved.current = { progress, at: Date.now() }
@@ -178,7 +186,7 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const words = new Map([...earlier, ...said].map((block) => [block.at, block]))
   const flow = live && !inTask ? flowOf({ parts: kept.parts, calls: stored?.calls ?? [] }) : [...earlier.map(({ at }) => at), work?.calls ?? [], ...said.map(({ at }) => at)]
   const notes = message.parts.flatMap((part, at) => part.type === 'text' && asides.has(at) ? [part.text] : [])
-  const [pausedAt, setPausedAt] = useState(-1)
+  const [pausedAt, setPausedAt] = useState(coder ? typed : -1)
   const paused = pausedAt === typed
   useEffect(() => {
     if (!live || !typed) {
@@ -196,19 +204,18 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const word = useRef('')
   if (!waiting) word.current = ''
   else if (word.current !== LIVE_WORD.replying || description !== LIVE_WORD.thinking) word.current = description
-  const details = waiting && task && <Details task={task} />
+  const pause = shownStep && shownStep !== WAITING ? shownStep : LIVE_WORD.working
+  const writing = paused ? pause : LIVE_WORD.replying
+  const details = task && !blocks.length && <Details task={task} />
   const beside = (details || stop) && <>{details}{stop && <StopButton name={name} onStop={stop} />}</>
   const doing = shownStep === WAITING ? <span className="truncate">Waiting</span>
-    : <WorkStatus description={word.current || description} from={moved.current.at} busy={!!(shownStep || running)} />
-  const statusLine = <span className={STATUS_LINE}>{doing}{beside}</span>
-  // Keep a pause in the gap below the reply. Even an invisible flex child
-  // changes the measured row height and pulls a pinned chat down on finish.
+    : <WorkStatus description={waiting ? word.current || description : writing} from={coder ? born.current : moved.current.at} busy={!!(coder || shownStep || running) || (!waiting && !paused)} />
   const mainReply = !!coder || (bot.id === botId && !named)
-  const indicator = waiting && (mainReply && !coder
+  const indicator = mainReply && !coder
     ? <WorkingFace bot={bot} still={shownStep === WAITING} />
-    : shownStep !== WAITING && <Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={name} />)
-  const working = live && !waiting && paused && blocks.length > 0 && !running && <span role="status" data-paused className={cn('pointer-events-none absolute top-full right-0 flex items-center gap-2', mainReply ? 'left-0' : 'left-[38px]')}>
-    {mainReply && !coder && <WorkingFace bot={bot} />}<span className={STATUS_LINE}><WorkStatus description={shownStep && shownStep !== WAITING ? shownStep : LIVE_WORD.working} from={moved.current.at} busy={false} />{task && <span className="pointer-events-auto"><Details task={task} /></span>}</span>
+    : shownStep !== WAITING && <Orb state={running ? orbOf(running.tool) : 'solving'} size={22} label={name} />
+  const line = live && <span role="status" className={cn('flex min-w-0 items-center gap-2.5', !mainReply && 'col-start-2', !(slot && mainReply) && (words.size > 0 || !!stored?.calls.length) && 'mt-3')}>
+    {indicator}<span className={STATUS_LINE}>{doing}{beside}</span>
   </span>
   if (!live && error === 'Stopped.' && isEmpty(message)) return <StoppedLine main={mainReply} unread={unread} by={stoppedBy} onRetry={onRetry} />
   return <div data-reply={message.id} data-author={bot.id} className={cn('relative grid items-start', mainReply ? 'grid-cols-1' : 'grid-cols-[28px_minmax(0,1fr)] gap-2.5 @max-md:[&_.chat-table]:-ml-[38px]', continued && '-mt-3 phone:-mt-2')}>
@@ -225,7 +232,6 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
         const writing = live && index === flow.length - 1
         return <ReplyText key={`text-${item}`} live={writing} found={found} text={withMentions({ text: writing ? settled(text) : text, bots, mentions })} />
       })}
-      {waiting && <span role="status" className="flex min-w-0 items-center gap-2">{indicator}{statusLine}</span>}
       {ids.length > 0 && <asks.Cards bot={bot} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} botId={botId} card={part.data} done={done} />)}
       {[...artifacts, ...linked].map((data, index) => <NotAsked key={idOf(data) ?? index} botId={bot.id} ids={ids} artifact={idOf(data)}><parts.Artifact botId={botId} threadId={threadId} data={data} /></NotAsked>)}
@@ -236,7 +242,7 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
       {!live && z.safeParse(Notes, message.metadata).data?.notes.map((note) => <a key={note.path} href={note.path} className="flex items-center gap-1.5 text-caption text-mute no-underline hover:text-ink"><I icon={SparklesIcon} size={13} />{note.text}</a>)}
       {!live && <LearnedLines botId={bot.id} learned={z.safeParse(Learned, message.metadata).data?.learned} />}
     </div></CopyMenu>
-    {working}
+    {slot && mainReply ? createPortal(line, slot) : line}
   </div>
 }
 

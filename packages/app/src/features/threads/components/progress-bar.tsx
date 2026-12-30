@@ -40,7 +40,7 @@ const DID: Record<PrState, string> = { open: 'Opened', merged: 'Merged', closed:
 
 export function LinkLine({ link, main }: { main?: boolean; link: Link }) {
   const checks = link.state === 'open' && link.checks && CHECKS[link.checks]
-  return <a href={link.url} target="_blank" rel="noreferrer" className={cn(!main && 'ml-[38px] max-w-[calc(100%-38px)]', 'group/link -mt-5 flex w-fit min-w-0 items-center gap-2.5 py-[3px] text-sm text-mute no-underline hover:text-ink phone:-mt-3 phone:ml-0 phone:min-h-11 phone:max-w-full phone:items-start phone:py-2.5 pointer-coarse:min-h-11')}>
+  return <a href={link.url} target="_blank" rel="noreferrer" className={cn(!main && 'ml-[38px] max-w-[calc(100%-38px)]', 'group/link -mt-2 [a+&]:-mt-5 flex w-fit min-w-0 items-center gap-2.5 py-[3px] text-sm text-mute no-underline hover:text-ink phone:-mt-3 phone:[a+&]:-mt-3 phone:ml-0 phone:min-h-11 phone:max-w-full phone:items-start phone:py-2.5 pointer-coarse:min-h-11')}>
     <span className="flex size-[22px] shrink-0 items-center justify-center"><LinkIcon link={link} size={14} /></span>
     <span className="flex min-w-0 flex-1 items-center gap-2 phone:flex-col phone:items-start phone:gap-1">
       <span className="min-w-0 wrap-anywhere">

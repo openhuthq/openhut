@@ -34,6 +34,12 @@ test('only the bot\'s own chat has a message box', async () => {
       return [/<textarea/.test(html), /composer-dock/.test(html)]
     }
     assert.deepEqual(boxes({ id: 'ops' }), [true, true])
+    const said = [{ id: 'm1', role: 'user', parts: [{ type: 'text', text: 'Fix it' }] }, { id: 'm2', role: 'assistant', metadata: { agentId: 'ops' }, parts: [{ type: 'text', text: 'On it' }] }]
+    client.setQueryData(['thread', 'run'], { ...thread, id: 'run', parentId: 'ops', messages: said, progress: { steps: [{ text: 'Find it', done: false }], links: [] } })
+    const run = render('run')
+    assert.match(run, /aria-label="Plan"/)
+    assert.doesNotMatch(run, /38px/, 'a task has one speaker, so nothing makes room for a face')
+    assert.ok(run.indexOf('data-line') > run.indexOf('aria-label="Plan"'), 'the live line comes last')
     assert.deepEqual(boxes({ id: 'th_saved', archived: true }), [false, false])
     assert.deepEqual(boxes({ id: 'th_task', root: 'q1' }), [false, false])
     assert.deepEqual(boxes({ id: 'th_loading' }, false), [false, false])
