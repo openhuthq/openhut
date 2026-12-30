@@ -10,6 +10,7 @@ export type WebhookSummary = {
   event?: string
 }
 
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 const MAX_FIELDS = 3
 const MAX_VALUE = 200
 const SEVERITIES: Record<string, WebhookSeverity> = {
@@ -19,7 +20,9 @@ const SEVERITIES: Record<string, WebhookSeverity> = {
 }
 const GITHUB_KINDS = [['pull_request', 'Pull request'], ['issue', 'Issue'], ['release', 'Release'], ['workflow_run', 'Workflow run'], ['check_run', 'Check run'], ['comment', 'Comment']] as const
 const EVENT_KEYS = ['event', 'type', 'event_type', 'eventType', 'action', 'kind', 'topic']
+const WRAPPED_TITLES = ['title', 'subject', 'summary', 'message']
 const TITLE_KEYS = ['title', 'name', 'subject', 'summary', 'message']
+const NOISE = /^(id|uuid)$|(_id|Id|_at|At)$/
 
 export function summarizeWebhook(payload: unknown): WebhookSummary {
   const body = objectOf(payload)
@@ -110,23 +113,38 @@ function money({ amount, currency }: { amount: unknown; currency?: string }): st
   return format.format(amount / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2))
 }
 
-function generic(body: Record<string, unknown>): WebhookSummary {
-  const event = EVENT_KEYS.map((key) => text(body[key])).find(Boolean)
-  const titleKey = TITLE_KEYS.find((key) => text(body[key]))
-  const severity = severityOf(text(body.severity) ?? text(body.level) ?? text(body.priority) ?? text(body.status))
-  const used = new Set([titleKey, ...EVENT_KEYS])
-  const fields = Object.entries(body).flatMap(([key, value]) => {
-    const shown = used.has(key) ? undefined : scalar(value)
-    return shown === undefined ? [] : [{ label: words(key), value: clip(shown) }]
-  }).slice(0, MAX_FIELDS)
+// Many services wrap what happened, like { type, data: { title } }, so the title may be a level or two down.
+function generic(payload: Record<string, unknown>): WebhookSummary {
+  const event = EVENT_KEYS.map((key) => text(payload[key])).find(Boolean)
+  const titleOf = ({ body, keys }: { body: Record<string, unknown>; keys: string[] }) => keys.map((key) => text(body[key])).find(Boolean)
+  const own = titleOf({ body: payload, keys: TITLE_KEYS })
+  const keys = event ? WRAPPED_TITLES : TITLE_KEYS
+  const inside = own ? undefined : wrapped(payload).find((body) => titleOf({ body, keys }))
+  const title = inside ? titleOf({ body: inside, keys }) : own
+  const body: Record<string, unknown> = { ...inside, ...payload }
   const url = Object.values(body).map(text).find((value) => value && isUrl(value))
+  const severity = severityOf(text(body.severity) ?? text(body.level) ?? text(body.priority) ?? text(body.status))
+  const fields = Object.entries(body).flatMap(([key, value]) => {
+    const shown = EVENT_KEYS.includes(key) || NOISE.test(key) ? undefined : scalar(value)
+    return shown === undefined || shown === title || shown === url ? [] : [{ label: words(key), value: clip(shown) }]
+  }).slice(0, MAX_FIELDS)
   return {
-    title: (titleKey && text(body[titleKey])) || (event ? words(event) : 'Message from another app'),
+    title: title || (event ? words(event) : 'Message from another app'),
     ...severity && { severity },
     fields,
     ...url && { link: { label: 'Open link', url } },
     ...event && { event },
   }
+}
+
+function wrapped(body: Record<string, unknown>, deep = 3): Record<string, unknown>[] {
+  const next = Object.values(body).map(objectOf).filter((value) => value !== undefined)
+  return deep ? [...next, ...next.flatMap((each) => wrapped(each, deep - 1))] : []
+}
+
+export function valueOf(value: string): string {
+  if (!ISO.test(value) || Number.isNaN(Date.parse(value))) return value
+  return new Date(value).toLocaleString('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
 function severityOf(value: string | undefined): WebhookSeverity | undefined {

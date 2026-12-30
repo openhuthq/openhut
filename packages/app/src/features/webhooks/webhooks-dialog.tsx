@@ -19,7 +19,8 @@ import { I } from '@/components/ui/icon'
 import { DialogCard } from '@/components/window'
 import { Details } from '@/components/request-card'
 import { PreviewCard } from '@/components/call-card'
-import { oneLink, pretty } from '@/lib/webhook-call'
+import { masked, oneLink } from '@openhut/common/webhooks/setup.ts'
+import { pretty } from '@/lib/webhook-call'
 import { useCreateWebhook, useDeleteWebhook, useRotateWebhook, useUpdateWebhook, useWebhooks, type Webhook } from '@/db/webhooks'
 import { ago } from '@/lib/format'
 import { formValues } from '@/lib/form'
@@ -182,7 +183,7 @@ function WebhookSecret({ botId, webhook }: { botId: string; webhook: Webhook }) 
   return <>
     <Field label="Secret">
       {webhook.rotationUncertain ? <Button ref={trigger} variant="secondary" onClick={rotate.refresh}>Refresh webhook</Button> : <>
-        <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink phone:order-last phone:basis-full phone:whitespace-normal phone:overflow-visible">{`${webhook.secret.slice(0, 6)}••••••••${webhook.secret.slice(-4)}`}</code>
+        <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink phone:order-last phone:basis-full phone:whitespace-normal phone:overflow-visible">{masked(webhook.secret)}</code>
         <div className="contents phone:ml-auto phone:flex phone:gap-2">
           {!rotate.pending && <CopyButton text={webhook.secret} label="Copy" variant="ghost" />}
           <Button ref={trigger} variant="ghost" size="sm" disabled={rotate.pending} onClick={() => { submitted.current = false; setAsking(true) }}><I icon={RefreshIcon} size={13} />New secret</Button>

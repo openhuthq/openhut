@@ -12,7 +12,7 @@ import { I } from '@/components/ui/icon'
 import { CardReply } from '@/features/threads/components/card'
 import { useBot } from '@/db/bots'
 import { settled } from '@/lib/grant-list'
-import { oneLink } from '@/lib/webhook-call'
+import { doneText, masked, oneLink } from '@openhut/common/webhooks/setup.ts'
 import { webhookSetupQuery } from '@/features/threads/api/threads'
 import { ChatCard, CardBody, CardFoot, CardHead } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
@@ -24,8 +24,6 @@ export const WebhookSetup = z.object({
   openUrl: z.optional(z.string()),
 })
 export type WebhookSetup = z.infer<typeof WebhookSetup>
-
-export const doneText = (card: WebhookSetup) => `Done: ${card.title}`
 
 export function WebhookSetupCard({ botId, card, done }: { botId: string; card: WebhookSetup; done: boolean }) {
   const reply = useContext(CardReply)
@@ -63,8 +61,6 @@ function Value({ label, shown, copy }: { label: string; shown: string; copy: str
     <CopyButton text={copy} name={`Copy ${label.toLowerCase()}`} variant="ghost" size="icon-sm" className="-mr-1.5" />
   </div>
 }
-
-const masked = (secret: string) => `${secret.slice(0, 6)}••••••••${secret.slice(-4)}`
 
 const WORDS: Partial<Record<BrandName, string>> = { digitalocean: 'DigitalOcean', cloudflare: 'Cloudflare', github: 'GitHub' }
 

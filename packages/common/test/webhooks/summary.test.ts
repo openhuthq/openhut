@@ -69,3 +69,12 @@ test('a body that is not JSON shows as text, clipped, and an empty one still has
   assert.deepEqual(summarizeWebhook(''), { title: 'Message from another app', fields: [] })
   assert.deepEqual(summarizeWebhook([1, 2]), { title: 'Message from another app', fields: [] })
 })
+
+test('a title a level or two down is found, and a nested name counts only when nothing says what happened', () => {
+  assert.equal(webhookLine({ action: 'create', type: 'Issue', data: { id: 'x', title: 'Login fails on Safari', priority: 1 } }), 'Login fails on Safari')
+  assert.equal(webhookLine({ event: 'signup', user: { name: 'Ana' } }), 'Signup')
+  assert.deepEqual(summarizeWebhook({ alert: { id: 'a1', name: 'CPU over 90% on db-1', status: 'warning', url: 'https://status.example.com/1' } }), {
+    title: 'CPU over 90% on db-1', severity: 'warning', fields: [{ label: 'Status', value: 'warning' }],
+    link: { label: 'Open link', url: 'https://status.example.com/1' },
+  })
+})

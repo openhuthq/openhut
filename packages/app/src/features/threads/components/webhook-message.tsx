@@ -1,6 +1,6 @@
 import * as z from 'zod/mini'
 import { ArrowDown01Icon, ArrowUpRight01Icon, WebhookIcon } from '@hugeicons/core-free-icons'
-import { summarizeWebhook, type WebhookSeverity } from '@openhut/common/webhooks/summary.ts'
+import { summarizeWebhook, valueOf, type WebhookSeverity } from '@openhut/common/webhooks/summary.ts'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { I } from '@/components/ui/icon'
 import { PayloadButton } from '@/components/call-card'
@@ -43,11 +43,5 @@ export function WebhookMessage({ webhook, at }: { webhook: WebhookSource; at?: n
   </Collapsible>
 }
 
-export function valueOf(value: string): string {
-  if (!ISO.test(value) || Number.isNaN(Date.parse(value))) return value
-  return new Date(value).toLocaleString('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-}
-
-const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 const TONE: Record<WebhookSeverity, CardTone> = { critical: 'failed', warning: 'needs', info: 'info' }
 const SEVERITY: Record<WebhookSeverity, string> = { critical: 'Critical', warning: 'Warning', info: 'Info' }
