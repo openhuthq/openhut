@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { eventsOf, reasonOf, submit, unstick } from '../../src/loop/index.ts'
+import { STOPPED_TO_ASK } from '../../src/loop/library.ts'
 import { modelFailure } from '../../src/server/threads/relay.ts'
 import { settings } from '../../src/server/platform/settings.ts'
 import { seatLimits } from '../../src/server/admin/seat-limits.ts'
@@ -41,6 +42,12 @@ test('a step refused for want of a computer says so, and any other failure keeps
   const refused = 'Out of compute credits. See Billing for hosting options.'
   const events = eventsOf({ ...state, live: undefined, entries: [result(1, `Error: ${refused}`), result(2, 'token=abc [exit code 1]')] as never })
   assert.deepEqual(events.map((event) => event.type === 'tool' && (event.progress as { error?: string }).error), [refused, undefined])
+})
+
+test('a script that stopped to ask for an OK is asked, not failed', () => {
+  const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map<string, string>() }
+  const stopped = { id: 1, kind: 'pi.tool-result', model: [{ role: 'toolResult', toolCallId: 'c1', toolName: 'codemode', isError: true, content: [{ type: 'text', text: `Error: Asked. ${STOPPED_TO_ASK} Approving runs that one call.` }] }] }
+  assert.deepEqual(eventsOf({ ...state, live: undefined, entries: [stopped] as never }), [{ type: 'tool', progress: { tool: 'codemode', toolCallId: 'c1', status: 'asked' } }])
 })
 
 test('a tool call that runs before its reply is saved waits for the name of what it calls', () => {

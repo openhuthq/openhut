@@ -112,7 +112,7 @@ function Split({ bot, routines, open }: { bot: Bot; routines: Routine[]; open: s
   return <div className="flex min-h-0 flex-1">
     <nav aria-label="Routines" className="flex w-[340px] shrink-0 flex-col gap-0.5 overflow-auto border-r border-hair bg-sidebar p-4">
       {routines.map((each) => <a key={each.id} href={href(each.id)} aria-current={each.id === picked.id || undefined}
-        className="flex gap-2.5 rounded-lg px-2 py-2 text-ink no-underline hover:bg-hover aria-[current]:bg-picked">
+        className="flex gap-2.5 rounded-lg px-2 py-2 text-ink no-underline hover:bg-hover aria-[current]:bg-picked aria-[current]:[--mute:var(--body)]">
         <StatusCircle routine={each} />
         <span className="grid min-w-0 gap-0.5">
           <span className="truncate text-caption">{each.name}</span>

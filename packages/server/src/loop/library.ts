@@ -43,6 +43,7 @@ const SCRIPT_MS = 600_000
 const SCRIPT_MEMORY = 64 * 1024 * 1024
 const MAX_WAITING = 1000
 const RERUN = 'Approving runs that one call, so before you run the script again, make it skip what is done.'
+export const STOPPED_TO_ASK = 'Stopped this script at its first approval.'
 const NOT_RUN = `Not run: an earlier call in this script waits for approval. ${RERUN}`
 const DESCRIBE_SCRIPT = 'Give a description: one short sentence for your owner, starting with a verb.'
 const FULL = 'The server already runs as many scripts as it can. Try again in a minute.'
@@ -222,7 +223,7 @@ const waiting = new Set<string>()
 function stop(script: string): string {
   waiting.add(script)
   if (waiting.size > MAX_WAITING) waiting.delete(waiting.values().next().value!)
-  return `Stopped this script at its first approval. ${RERUN}`
+  return `${STOPPED_TO_ASK} ${RERUN}`
 }
 
 export const longestSleep = (command: string): number => Math.max(0, ...[...command.matchAll(/(?:^|[\s;&|(])sleep\s+(\d+)/g)].map((match) => Number(match[1])))

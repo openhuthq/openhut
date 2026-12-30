@@ -12,7 +12,7 @@ import { messageOf } from '../server/platform/http-error.ts'
 import { computeBalance, computeRefusal, usesCloudComputer } from '../server/team/compute-access.ts'
 import { CA_GUEST } from '@openhut/runtime/contract.ts'
 import { vaultCa } from '../server/gateway/vault-ca.ts'
-import { library } from './library.ts'
+import { library, STOPPED_TO_ASK } from './library.ts'
 import { searchTool } from './web-search.ts'
 import { sessions } from './sessions.ts'
 
@@ -203,8 +203,9 @@ export function eventsOf({ live, entries, seen, shown, tools }: { live: LiveStat
       const { toolCallId, toolName, isError, content } = entry.model?.[0] as { toolCallId: string; toolName: string; isError: boolean; content?: Block[] }
       if (!isError) continue
       tools.set(toolCallId, 'failed')
-      const error = computeRefusal(content?.map((block) => block.text ?? '').join('') ?? '')
-      events.push({ type: 'tool', progress: { tool: toolName, toolCallId, status: 'failed', ...error && { error } } })
+      const text = content?.map((block) => block.text ?? '').join('') ?? ''
+      const error = computeRefusal(text)
+      events.push({ type: 'tool', progress: { tool: toolName, toolCallId, status: text.includes(STOPPED_TO_ASK) ? 'asked' : 'failed', ...error && { error } } })
     }
     if (entry.kind !== 'pi.assistant') continue
     finished = true

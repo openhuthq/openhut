@@ -86,6 +86,13 @@ test('the bot\'s own description is the row\'s label when it gave one', async ()
   assert.equal(connectionCall(record).past, 'Find open bugs about tool rows')
 })
 
+test('a script that stopped to ask for an OK is asked, not failed', async () => {
+  const work = turnWork({ bot: { id: 'none', owner_id: 'none' }, session: 's', started: Date.now() })
+  await work.tool({ tool: 'codemode', toolCallId: 'a', status: 'pending', label: 'Open the PR' })
+  await work.tool({ tool: 'codemode', toolCallId: 'a', status: 'asked' })
+  assert.equal(work.done({})?.calls[0].status, 'asked')
+})
+
 test('a step that failed stays failed, also when the bot sent nothing else about it', async () => {
   const work = turnWork({ bot: { id: 'ag_workfail', owner_id: 'usr_workowner' }, session: 'ag_workfail', started: Date.now() })
   await work.tool({ tool: 'terminal', toolCallId: 'a', status: 'pending', description: 'Run the tests' })

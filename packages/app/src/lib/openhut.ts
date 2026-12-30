@@ -32,7 +32,7 @@ export async function request<T>({ schema, path, method = 'GET', body, keepalive
   const payload: unknown = await response.json().catch(() => null)
   if (!response.ok) throw isStale() ? new RequestError({ message: STALE_MESSAGE, status: response.status }) : failure({ status: response.status, payload })
   const parsed = schema.safeParse(payload)
-  if (!parsed.success) throw new RequestError({ message: isStale() ? STALE_MESSAGE : 'OpenHut got an answer it doesn\'t understand. Update OpenHut and try again.', status: response.status })
+  if (!parsed.success) throw new RequestError({ message: isStale() ? STALE_MESSAGE : 'OpenHut got an answer it doesn’t understand. Reload the page and try again.', status: response.status })
   return parsed.data
 }
 

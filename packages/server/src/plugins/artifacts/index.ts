@@ -22,7 +22,7 @@ export const IMAGES_PROMPT = 'To show an image in chat, put MEDIA:<path> on its 
 const DESIGN_GUIDE = 'openhut-artifacts/DESIGN.md'
 const MAX_SHOWN = 20_000
 
-export const ARTIFACTS_PROMPT = `Before creating or revising an HTML page with publish_artifact, call read_skill with name "${DESIGN_GUIDE}". Use it for visual guidance only. The user’s brief and the project’s existing style take priority.
+export const ARTIFACTS_PROMPT = `Before creating or revising an HTML page with publish_artifact, call read_skill with name "${DESIGN_GUIDE}". Use it for visual guidance only. The user’s brief and the project’s existing style take priority. People open pages in light and in dark mode, so give every page colors for both with prefers-color-scheme, and check that text, logos and charts read well in each.
 
 Write the files in a folder on your computer, like ~/sales-report, and publish that folder with from. Its files go straight from your computer, so you never write them out again. To change an artifact, get the current version first, because someone may have changed it since: call read_artifact with its ID and to, a new folder. Change the files there, then call publish_artifact with artifact, from and the ver you got. Send files as text only for a small page.
 

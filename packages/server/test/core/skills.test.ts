@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { plugins } from '../../src/core/plugins.ts'
+import { dispatch } from '../../src/core/tools.ts'
 import { GENERIC, ownTools, readSkill, skillIndex, toolsOf } from '../../src/core/skills.ts'
 
 test('every plugin with tools is a skill', () => {
@@ -55,4 +56,10 @@ test('no bot can list, create, change or delete other bots', () => {
   const own = ownTools()
   for (const name of ['bot', 'agent', 'create_bot', 'update_bot', 'delete_bot']) assert.ok(!own.has(name), name)
   assert.doesNotMatch(skillIndex(), /openhut-hut/)
+})
+
+test('a generic tool named in call_tool runs, instead of being refused as an app the bot lacks', async () => {
+  const call = dispatch.tools!.call_tool!
+  const answer = await call.run({ description: 'Check how publishing works', name: 'read_skill', arguments: { name: 'openhut-artifacts' } }, { bot: { id: 'ag_none' } as never, origin: undefined })
+  assert.match(String(answer), /^# openhut-artifacts/)
 })

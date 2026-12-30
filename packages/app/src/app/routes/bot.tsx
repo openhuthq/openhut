@@ -12,6 +12,7 @@ import type { Bot } from '@openhut/common/bots/bot.ts'
 import { LoadError } from '@/components/error-note'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { useQueryClient } from '@tanstack/react-query'
+import { Missing } from '@/app/missing'
 import { BOT_DIALOGS, botPath, artifactPath, goneBotPath, THREAD_PREFIX, threadRoute, type BotDialog } from '@/config/paths'
 import { fromOtherPage, hasParentEntry, routeOf } from '@/app/routes'
 import { useLast, usePresence } from '@/lib/motion'
@@ -128,7 +129,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   const [table, keepTable] = useState<OpenTable>()
   useEffect(() => { if (!artifactPane.mounted || !shownArtifact?.startsWith(TABLE_PREFIX)) keepTable(undefined) }, [artifactPane.mounted, shownArtifact])
   const parts = useMemo(() => ({ ...taskParts, keepTable }), [])
-  if (away) return <Redirect to={away + location.search} />
+  if (away) return <Missing to={away} title="You can’t open that bot" note="It was deleted, or it isn’t shared with you." />
   if (!bot.data) return <div className="flex min-w-0 flex-1 phone:flex-col">
     {phone && <PhoneHeader back label="Bot" title="Bot" onClose={back} />}
     <section className="grid flex-1 place-items-center bg-canvas">{bot.isPending && <SceneLoading />}{!gone && <LoadError of={fetched} />}</section>

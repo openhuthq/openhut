@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { notice } from '@/lib/toast'
 import { hasParentEntry, linkToken, needsNoModel, routeOf } from '@/app/routes'
 import { Gate } from '@/app/gate'
+import { Missing, TOASTER_READY_MS } from '@/app/missing'
 import { Shell, type ShellRoute } from '@/app/layout/shell'
 import { useMe } from '@/db/people'
 import { useSetup } from '@/db/setup'
@@ -74,15 +75,6 @@ function SignedOut({ path }: { path: string }) {
   return null
 }
 
-function Missing({ to }: { to: string }) {
-  useLayoutEffect(() => {
-    navigate(to, true)
-    setTimeout(() => notice({ failure: true, passing: true, title: 'That page doesn’t exist', note: 'The link may be wrong or out of date.' }), TOASTER_READY_MS)
-  }, [to])
-  return null
-}
-
-const TOASTER_READY_MS = 300
 const PLATFORMS = new Map([['discord', 'Discord'], ['slack', 'Slack'], ['telegram', 'Telegram']])
 
 function useLinkedNote() {

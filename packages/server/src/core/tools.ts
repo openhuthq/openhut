@@ -41,7 +41,8 @@ export const dispatch = definePlugin({
         connectionId: z.string().max(100).optional(),
       },
       run: async ({ description, name, arguments: args, connectionId }, { bot, origin }) => {
-        const owned = ownTools(plugins()).get(name)
+        const generic = plugins().find((plugin) => plugin.name === 'tools')?.tools?.[name]
+        const owned = generic ? { name, tool: generic, skill: '' } : ownTools(plugins()).get(name)
         if (owned && !Object.keys(owned.tool.input).length && Object.keys(args).length) return { text: `${name} takes no arguments.`, isError: true }
         if (owned) return callOwn({ owned, args: { description, ...args }, bot, origin })
         return external()?.call({ bot, name, args, connectionId, reason: description, origin }) ?? { text: 'No such tool.', isError: true }

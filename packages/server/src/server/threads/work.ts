@@ -165,7 +165,7 @@ export function turnWork({ bot, session, started }: { bot: { id: string; owner_i
 }
 
 function endOf({ status, tool }: { status: unknown; tool: string }): ToolCall['status'] {
-  if (status === 'failed') return 'failed'
+  if (status === 'failed' || status === 'asked') return status
   if (status !== 'completed') return 'running'
   return ASKS.has(tool) ? 'asked' : 'done'
 }
