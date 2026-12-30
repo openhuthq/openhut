@@ -12,9 +12,11 @@ import { useCreateChannel, useTelegramInvite, useUpdateChannel } from '@/feature
 import { QrCode } from '@/components/qr-code'
 import { fieldError, formError } from '@/lib/api-client'
 import { useCopy } from '@/components/copy-button'
-import { formValues } from '@/lib/form'
+import { formValues, pasteToken } from '@/lib/form'
 import { Feedback } from '@/components/feedback'
 import { PersonFace } from '@/components/person-face'
+
+const TOKEN = String.raw`\d{6,}:[\w\-]{30,}`
 
 export function TelegramDialog({ bot, channel, onClose }: { bot: Bot; channel: Channel | undefined; onClose: () => void }) {
   const createChannel = useCreateChannel()
@@ -35,7 +37,7 @@ export function TelegramDialog({ bot, channel, onClose }: { bot: Bot; channel: C
           <div><Button variant="secondary" size="sm" href="https://t.me/BotFather" target="_blank" rel="noreferrer"><I icon={LinkSquare02Icon} size={12} />Open BotFather</Button></div>
           <p className="m-0 text-xs text-mute">Send <b className="font-medium text-body">/newbot</b>, give it a name, then a username ending in <b className="font-medium text-body">bot</b>.</p>
           <Field label={<span className="text-xs font-medium text-mute">Then paste the token BotFather sends</span>} error={fieldError(createChannel.error, 'botToken')}>{(control) =>
-            <Input {...control} mono name="botToken" required pattern="\d{6,}:[\w\-]{30,}" title="Paste the token BotFather gave you." placeholder="e.g. 123456789:AAE…" autoComplete="off" />}</Field>
+            <Input {...control} mono name="botToken" required pattern={TOKEN} onPaste={pasteToken({ pattern: TOKEN })} title="Paste the token BotFather gave you." placeholder="e.g. 123456789:AAE…" autoComplete="off" />}</Field>
         </>}
       </Step>
     </form>

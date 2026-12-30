@@ -61,6 +61,8 @@ test('a sign-in lives in the database: only its owner can read it, an expired on
 
 test('a custom MCP header must be one plain Name: value, never a transport header', () => {
   assert.deepEqual(mcp.parseHeader('Authorization: Bearer abc'), { Authorization: 'Bearer abc' })
+  assert.deepEqual(mcp.parseHeader('Authorization: abc'), { Authorization: 'Bearer abc' })
+  assert.deepEqual(mcp.parseHeader('X-Key: abc'), { 'X-Key': 'abc' })
   assert.equal(mcp.parseHeader('  '), undefined)
   for (const header of ['Host: evil.example', 'Bearer abc', 'Content-Type: text/plain', 'X-Key:']) assert.throws(() => mcp.parseHeader(header), { param: 'header' })
 })

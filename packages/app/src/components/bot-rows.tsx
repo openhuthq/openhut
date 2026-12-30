@@ -20,7 +20,9 @@ export function RoutineRows({ routines, onOpen }: { routines: Routine[]; onOpen:
 
 export function WebhookRows({ webhooks, onOpen }: { webhooks: Webhook[]; onOpen: (id: string) => void }) {
   return <Rows>{webhooks.map((webhook) => <div key={webhook.id} data-item={`webhooks:${webhook.id}`}>
-    <Row icon={<I icon={WebhookIcon} size={20} className="text-hue-sky" />} title={webhook.name} note={webhook.lastAt ? `Called ${ago(webhook.lastAt)} ago` : 'Not called yet'} onClick={() => onOpen(webhook.id)}>{opens}</Row>
+    <Row icon={<I icon={WebhookIcon} size={20} className="text-hue-sky" />} title={webhook.name} note={webhook.lastAt ? `Called ${ago(webhook.lastAt)} ago` : 'Nothing received yet'} onClick={() => onOpen(webhook.id)}>
+      {webhook.refusedAt && <Status tone="bad">Refused</Status>}{opens}
+    </Row>
   </div>)}</Rows>
 }
 

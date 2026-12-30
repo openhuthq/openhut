@@ -123,7 +123,7 @@ export const CreateConnection = z.object({
   name: Name,
   dsn: z.optional(z.string().check(z.minLength(1), z.maxLength(2000))),
   deployKey: z.optional(z.string().check(z.minLength(1), z.maxLength(2000))),
-  token: z.optional(z.string().check(z.minLength(1), z.maxLength(4000))),
+  token: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(4000))),
   url: z.optional(McpUrl),
   header: z.optional(z.string().check(z.maxLength(4000))),
 })
@@ -132,7 +132,7 @@ export type CreateConnection = z.input<typeof CreateConnection>
 export const ReconnectConnection = z.object({
   dsn: z.optional(z.string().check(z.minLength(1), z.maxLength(2000))),
   deployKey: z.optional(z.string().check(z.minLength(1), z.maxLength(2000))),
-  token: z.optional(z.string().check(z.minLength(1), z.maxLength(4000))),
+  token: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(4000))),
   repositories: z.optional(z.array(z.string().check(z.minLength(1), z.maxLength(100))).check(z.minLength(1), z.maxLength(300))),
 })
 export type ReconnectConnection = z.infer<typeof ReconnectConnection>

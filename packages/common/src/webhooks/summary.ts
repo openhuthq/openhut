@@ -27,6 +27,11 @@ export function summarizeWebhook(payload: unknown): WebhookSummary {
   return digitalOcean(body) ?? gitHub(body) ?? stripe(body) ?? generic(body)
 }
 
+export function webhookLine(payload: unknown): string {
+  const paid = stripe(objectOf(payload) ?? {})
+  return paid ? [paid.title, ...paid.fields.map(({ value }) => value)].join(' · ') : summarizeWebhook(payload).title
+}
+
 function digitalOcean(body: Record<string, unknown>): WebhookSummary | undefined {
   const data = objectOf(body.data)
   const rule = text(data?.alert_rule_name) ?? text(data?.alert_name)
@@ -91,7 +96,7 @@ function stripe(body: Record<string, unknown>): WebhookSummary | undefined {
   ]
   const id = text(body.id)
   return {
-    title: words(type),
+    title: words(type.replace(/^payment_intent\.(payment_)?/, 'payment_')),
     ...type.endsWith('failed') && { severity: 'warning' as const },
     fields: fields.flatMap((each) => each ?? []),
     ...id && { link: { label: 'Open in Stripe', url: `https://dashboard.stripe.com/${body.livemode ? '' : 'test/'}events/${encodeURIComponent(id)}` } },

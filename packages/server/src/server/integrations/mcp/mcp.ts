@@ -71,7 +71,8 @@ export const mcp = {
     if (!header?.trim()) return undefined
     const [, name, value] = HEADER.exec(header.trim()) ?? []
     if (!name || !value || FORBIDDEN_HEADERS.test(name)) throw new HttpError(400, 'Write the header as Name: value, like Authorization: Bearer sk_live_…', { param: 'header' })
-    return { [name]: value }
+    const bare = /^authorization$/i.test(name) && !/\s/.test(value)
+    return { [name]: bare ? `Bearer ${value}` : value }
   },
 }
 

@@ -30,6 +30,7 @@ export const Webhook = z.object({
   secret: z.string(),
   threads: WebhookThreads,
   lastAt: z.nullable(Timestamp),
+  refusedAt: z.optional(z.nullable(Timestamp)),
   lastPayload: z.nullable(z.string()),
   preview: z.nullable(WebhookCard),
   filter: z.nullable(z.string()),

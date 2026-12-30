@@ -12,6 +12,8 @@ export function appName({ owner, host }: { owner: string; host: string }): strin
 
 export const slugOf = (name: string): string => name.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-')
 
+export const ownerOf = (text: string): string => text.replace(/^\s*(?:(?:https?:\/\/)?(?:www\.)?github\.com\/(?:orgs\/)?|@)([^/?#]*).*$/i, '$1')
+
 export type Owner = { login: string; avatarUrl: string; org: boolean }
 
 export function ownerSuggestions({ remembered, orgs }: { remembered: string[]; orgs: Owner[] }): Owner[] {

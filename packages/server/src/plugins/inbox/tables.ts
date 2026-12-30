@@ -10,7 +10,7 @@ export async function createTables(db: Kysely<Database>): Promise<void> {
   await sql`create table if not exists webhook (
     id text primary key, agent_id text not null references agent(id) on delete cascade, name text not null, secret text not null,
     threads text not null default 'group' check (threads in ('group', 'each')), filter text, fingerprint text, thread text, card text,
-    skipped integer not null default 0, last_at timestamptz, created_by text, created_at timestamptz not null default now())`.execute(db)
+    skipped integer not null default 0, last_at timestamptz, refused_at timestamptz, created_by text, created_at timestamptz not null default now())`.execute(db)
   await sql`create table if not exists delivery (
     id text primary key, webhook_id text not null references webhook(id) on delete cascade, agent_id text not null, fingerprint text not null, group_key text,
     text text not null, sample text, seen integer not null default 1, thread_id text, message_id text, last_at timestamptz, created_at timestamptz not null default now(),

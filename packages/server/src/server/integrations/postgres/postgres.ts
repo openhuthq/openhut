@@ -54,18 +54,17 @@ export const postgres = {
 }
 
 function parseDsn(dsn: string) {
-  const url = URL.canParse(dsn) ? new URL(dsn) : undefined
+  const readable = [dsn, dsn.replace(/(:\/\/[^:/?#@]*:)(.*)@/, (_, start: string, password: string) => `${start}${encodeURIComponent(password)}@`)].find((each) => URL.canParse(each))
+  const url = readable ? new URL(readable) : undefined
   if (!url || !/^postgres(ql)?:$/.test(url.protocol) || !url.hostname) throw new HttpError(400, 'Paste a postgres:// connection string.', { param: 'dsn' })
-  const extra = [...url.searchParams.keys()].filter((key) => key !== 'sslmode')
-  if (extra.length) throw new HttpError(400, `Remove ${extra.join(', ')} from the connection string: only sslmode is allowed.`, { param: 'dsn' })
   const mode = url.searchParams.get('sslmode') ?? 'prefer'
   if (!isSslMode(mode)) throw new HttpError(400, `Set sslmode to one of ${Object.keys(SSL_MODES).join(', ')}.`, { param: 'dsn' })
   return {
     host: url.hostname.replace(/^\[|\]$/g, ''),
     port: Number(url.port || 5432),
-    user: decodeURIComponent(url.username),
-    password: decodeURIComponent(url.password),
-    database: decodeURIComponent(url.pathname.slice(1)) || 'postgres',
+    user: decoded(url.username),
+    password: decoded(url.password),
+    database: decoded(url.pathname.slice(1)) || 'postgres',
     sslAttempts: SSL_MODES[mode],
   }
 }
@@ -171,5 +170,7 @@ async function outboundIp(): Promise<string | undefined> {
   if (runtimeConfig.behindProxy || address.startsWith('http://127.0.0.1')) return undefined
   return (await lookup(new URL(address).hostname, { family: 4 }).catch(() => undefined))?.address
 }
+
+const decoded = (text: string): string => text.replace(/(%[0-9a-f]{2})+/gi, decodeURIComponent)
 
 const isSslMode = (mode: string): mode is keyof typeof SSL_MODES => mode in SSL_MODES

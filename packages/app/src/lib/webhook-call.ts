@@ -71,3 +71,6 @@ export function visibleOn(color: string): string {
 export function clockOf(at: string): string {
   return new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
+
+// Services that make their own secret, like Stripe, or take only an address get ours inside it.
+export const oneLink = ({ address, secret }: { address: string; secret: string }): string => `${address}?secret=${encodeURIComponent(secret)}`

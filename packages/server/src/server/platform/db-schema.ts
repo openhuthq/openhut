@@ -71,7 +71,7 @@ export interface Database {
   }
   webhook: { org_id: Generated<string>;
     id: string; agent_id: string; name: string; secret: string; threads: Generated<'group' | 'each'>; filter: string | null; fingerprint: string | null; thread: string | null; card: string | null
-    skipped: Generated<number>; last_at: Timestamp | null; created_by: Generated<string | null>; created_at: Generated<Date>
+    skipped: Generated<number>; last_at: Timestamp | null; refused_at: Timestamp | null; created_by: Generated<string | null>; created_at: Generated<Date>
   }
   delivery: { org_id: Generated<string>;
     id: string; webhook_id: string; agent_id: string; fingerprint: string; group_key: string | null; text: string; sample: string | null; seen: Generated<number>

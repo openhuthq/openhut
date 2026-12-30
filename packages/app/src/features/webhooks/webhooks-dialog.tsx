@@ -19,7 +19,7 @@ import { I } from '@/components/ui/icon'
 import { DialogCard } from '@/components/window'
 import { Details } from '@/components/request-card'
 import { PreviewCard } from '@/components/call-card'
-import { pretty } from '@/lib/webhook-call'
+import { oneLink, pretty } from '@/lib/webhook-call'
 import { useCreateWebhook, useDeleteWebhook, useRotateWebhook, useUpdateWebhook, useWebhooks, type Webhook } from '@/db/webhooks'
 import { ago } from '@/lib/format'
 import { formValues } from '@/lib/form'
@@ -137,7 +137,7 @@ function WebhookItem({ bot, webhook, onRemoved }: { bot: Bot; webhook: Webhook; 
     <div className="flex min-w-0 items-center gap-2">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
         <span className="min-w-0 flex-auto text-sm font-medium text-ink wrap-anywhere">{webhook.name}</span>
-        <span className="text-xs text-mute">{webhook.lastAt ? `Last called ${ago(webhook.lastAt)} ago` : 'Not called yet'}</span>
+        <span className="text-xs text-mute">{webhook.lastAt ? `Last received ${ago(webhook.lastAt)} ago` : 'Nothing received yet'}</span>
       </div>
       <ConfirmButton size="icon-sm" label={`Delete ${webhook.name}`} question={`Delete ${webhook.name}?`} detail={`Calls to this address stop reaching ${bot.name}.`} action="Delete" onConfirm={() => { remove.mutate(webhook.id); onRemoved?.() }}><I icon={Delete02Icon} size={16} /></ConfirmButton>
     </div>
@@ -145,7 +145,11 @@ function WebhookItem({ bot, webhook, onRemoved }: { bot: Bot; webhook: Webhook; 
     <WebhookSecret botId={bot.id} webhook={webhook} />
     <Field label="Events"><EventsPicker value={webhook.threads} onPick={(threads) => update.mutate({ id: webhook.id, threads })} /></Field>
     <Feedback error={update.error} message="Couldn’t save the Events choice. Check it and try again." />
-    {!webhook.lastAt && <p className="text-caption text-body text-pretty">Paste the address and secret into the service that calls it, then <AskBot variant="link" bot={bot} label={`tell ${bot.name}`} text={`When “${webhook.name}” calls, `} /> what to do with each call.</p>}
+    {webhook.refusedAt && <Feedback error message={`A call came ${ago(webhook.refusedAt)} ago without the right secret, so ${bot.name} didn’t get it. Check the secret in the service that calls it.`} />}
+    {(!webhook.lastAt || webhook.refusedAt) && <div className="flex flex-col gap-2 text-caption text-body text-pretty">
+      <p className="m-0">Paste the address and secret into the service that calls it, then <AskBot variant="link" bot={bot} label={`tell ${bot.name}`} text={`When “${webhook.name}” calls, `} /> what to do with each call.</p>
+      {!webhook.rotationUncertain && <p className="m-0">Nowhere to paste our secret, like in Stripe? <CopyButton variant="link" className="px-0 font-medium phone:px-0" text={oneLink({ address: webhook.url, secret: webhook.secret })} label="Copy as one link" /></p>}
+    </div>}
     {webhook.filter && <div className="flex min-w-0 items-start gap-2 text-caption"><span className="w-16 shrink-0 pt-1.5 text-mute">Wakes on</span>
       <span className="grid min-w-0 flex-1 gap-1.5"><code className="rounded-md bg-soft px-2 py-1.5 font-mono text-xs whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{webhook.filter}</code>
         {Boolean(webhook.skipped) && <span className="text-caption text-mute">{webhook.skipped} skipped since the last wake</span>}</span>

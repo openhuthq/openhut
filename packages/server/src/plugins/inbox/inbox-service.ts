@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import { sql, type Selectable } from 'kysely'
 import type { Deleted } from '@openhut/common/api.ts'
-import { summarizeWebhook, type WebhookCall } from '@openhut/common/webhooks/summary.ts'
+import { webhookLine, type WebhookCall } from '@openhut/common/webhooks/summary.ts'
 import type { Webhook, WebhookCallMeta, WebhookCard, WebhookThreads } from '@openhut/common/webhooks/webhook.ts'
 import { botService } from '../../server/bots/bot-service.ts'
 import { stableAddress } from '../../server/platform/address.ts'
@@ -56,7 +56,12 @@ export const inboxService = {
   async receive({ id, headers, secret, body, now = new Date() }: { id: string; headers: IncomingHttpHeaders; secret?: string; body: Buffer; now?: Date }): Promise<{ object: 'delivery'; id: string | null; repeat: boolean; skipped?: true }> {
     const source = await db.selectFrom('webhook').selectAll().where('id', '=', id).executeTakeFirst()
     if (!source?.secret) throw new HttpError(404, 'There\'s no webhook at this address.')
-    if (!signed({ headers, query: secret, body, secret: unseal(source.secret), now })) throw new HttpError(401, 'The signature or secret doesn\'t match this webhook.')
+    if (!signed({ headers, query: secret, body, secret: unseal(source.secret), now })) {
+      await db.updateTable('webhook').set({ refused_at: now }).where('id', '=', source.id).execute()
+      emit({ name: 'inbox.refused', target: { type: 'webhook', id: source.id, agentId: source.agent_id } })
+      throw new HttpError(401, 'The signature or secret doesn\'t match this webhook.')
+    }
+    if (source.refused_at) await db.updateTable('webhook').set({ refused_at: null }).where('id', '=', source.id).execute()
     const text = body.toString('utf8')
     const payload = payloadOf(text)
     if (source.filter && !(await evaluate(source.filter, payload))) {
@@ -193,7 +198,7 @@ function callText({ source, item }: { source: SourceRow; item: ItemRow }): strin
 async function tell({ source, item }: { source: SourceRow; item: ItemRow }): Promise<void> {
   const payload = payloadOf(latestOf(item))
   const card = await cardOf({ source: source.card, payload })
-  const threadId = item.thread_id ?? await threadOf({ source, item, title: card?.title ?? source.name, text: card ? undefined : summarizeWebhook(payload).title })
+  const threadId = item.thread_id ?? await threadOf({ source, item, title: card?.title ?? source.name, text: card ? undefined : webhookLine(payload) })
   const at = new Date(item.created_at)
   const text = callText({ source, item })
   const call: WebhookCallMeta = { webhookId: source.id, ...card && { card }, ...item.seen > 1 && { seen: item.seen } }
@@ -348,6 +353,6 @@ async function listed(rows: SourceRow[]): Promise<Webhook[]> {
 function webhookOf({ row, lastPayload, preview }: { row: SourceRow; lastPayload?: string; preview?: WebhookCard }): Webhook {
   return {
     id: row.id, object: 'webhook', agentId: row.agent_id, name: row.name, url: urlOf(row.id), secret: unseal(row.secret ?? ''), threads: row.threads,
-    lastAt: row.last_at ? new Date(row.last_at).toISOString() : null, lastPayload: lastPayload?.slice(0, PREVIEW_MAX) ?? null, preview: preview ?? null, filter: row.filter, skipped: row.skipped, createdAt: new Date(row.created_at).toISOString(),
+    lastAt: row.last_at ? new Date(row.last_at).toISOString() : null, refusedAt: row.refused_at ? new Date(row.refused_at).toISOString() : null, lastPayload: lastPayload?.slice(0, PREVIEW_MAX) ?? null, preview: preview ?? null, filter: row.filter, skipped: row.skipped, createdAt: new Date(row.created_at).toISOString(),
   }
 }

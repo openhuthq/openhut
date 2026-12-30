@@ -10,7 +10,7 @@ import { Row, Rows, BoneRows, Line } from '@/components/rows'
 import { I } from '@/components/ui/icon'
 import { Field } from '@/components/sheet'
 import { initialsOf } from '@/lib/format'
-import { appName, avatarUrl, ownerSuggestions, rememberOwner, setupStage, slugOf, type Owner } from '@/features/connections/github-setup'
+import { appName, avatarUrl, ownerOf, ownerSuggestions, rememberOwner, setupStage, slugOf, type Owner } from '@/features/connections/github-setup'
 import { Autocomplete, AutocompleteInput, AutocompleteItem, ComboboxContent, ComboboxList } from '@/components/ui/combobox'
 import { fieldError, formError } from '@/lib/api-client'
 import { open } from '@/lib/router'
@@ -192,7 +192,7 @@ export function useGithubSetup({ onClose, onDone }: { onClose: () => void; onDon
       },
       foot: <><Button data-cancel variant="secondary" onClick={cancel}>Cancel</Button><Button type="submit" disabled={!name.trim() || create.isPending}>Continue on GitHub</Button></>,
       children: <>
-        <OwnerField owner={owner} onChange={setOwner} error={fieldError(create.error, 'owner')} />
+        <OwnerField owner={owner} onChange={(text) => setOwner(ownerOf(text))} error={fieldError(create.error, 'owner')} />
         <Field label="Name" error={fieldError(create.error, 'name')}>
           <Input value={name} maxLength={34} onInput={(event) => setNamed(event.currentTarget.value)} aria-label="Name" autoComplete="off" spellCheck={false} />
         </Field>

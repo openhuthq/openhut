@@ -1,5 +1,6 @@
 import { ConnectionSetup } from '@/features/connections/components/connection-page'
-import { useState, type MouseEvent, type ReactNode } from 'react'
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { PHONE } from '@/lib/media'
 import { GOOGLE_KINDS, SIGN_IN_KINDS } from '@openhut/common/connections/connection.ts'
 import type { Me } from '@openhut/common/team/team.ts'
@@ -19,7 +20,7 @@ import { connectStep } from '@/features/connections/github-setup'
 import { CopyButton } from '@/components/copy-button'
 import { Busy, Dot, Loading } from '@/components/status'
 import { fieldError, formError } from '@/lib/api-client'
-import { formValues } from '@/lib/form'
+import { formValues, pasteToken, POSTGRES_URL } from '@/lib/form'
 import { leave } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
@@ -65,7 +66,13 @@ const FOOT = (close: () => void, busy: boolean, label: string) => <><Button data
 function PostgresSheet({ item, close, returned }: FlowProps) {
   const create = useCreateConnection()
   const [mode, setMode] = useState('fields')
+  const whole = useRef<HTMLInputElement>(null)
   const name = useNameField(item)
+  function toWhole(host: HTMLInputElement): HTMLInputElement {
+    flushSync(() => setMode('dsn'))
+    whole.current?.focus()
+    return whole.current ?? host
+  }
   return <ConnectionSetup {...sheetOf(item)} onClose={close} error={formError(create.error, ['dsn', 'name']) ?? returned}
     onSubmit={(event) => {
       const field = formValues(event)
@@ -80,10 +87,10 @@ function PostgresSheet({ item, close, returned }: FlowProps) {
       <ToggleGroupItem value="dsn">Connection string</ToggleGroupItem>
     </ToggleGroup>
     <div className="grid gap-[inherit]">
-      <Mode on={mode === 'dsn'}><Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input mono name="dsn" required placeholder="e.g. postgres://openhut_reader:…@host:5432/db" autoComplete="off" /></Field></Mode>
+      <Mode on={mode === 'dsn'}><Field label="Connection string" error={fieldError(create.error, 'dsn')}><Input ref={whole} mono name="dsn" required onPaste={pasteToken({ pattern: POSTGRES_URL })} placeholder="e.g. postgres://openhut_reader:…@host:5432/db" autoComplete="off" /></Field></Mode>
       <Mode on={mode === 'fields'}>
         <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2.5">
-          <Field label="Host" error={fieldError(create.error, 'dsn')}><Input mono name="host" required placeholder="e.g. db.acme.internal" autoComplete="off" /></Field>
+          <Field label="Host" error={fieldError(create.error, 'dsn')}><Input mono name="host" required onPaste={pasteToken({ pattern: POSTGRES_URL, into: toWhole })} placeholder="e.g. db.acme.internal" autoComplete="off" /></Field>
           <Field label="Port"><Input mono name="port" defaultValue="5432" inputMode="numeric" autoComplete="off" /></Field>
         </div>
         <Field label="Database"><Input mono name="database" required placeholder="e.g. billing" autoComplete="off" /></Field>

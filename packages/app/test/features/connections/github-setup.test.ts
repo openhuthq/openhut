@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appName, connectStep, ownerSuggestions, rememberOwner, setupStage, slugOf } from '../../../src/features/connections/github-setup.ts'
+import { appName, connectStep, ownerOf, ownerSuggestions, rememberOwner, setupStage, slugOf } from '../../../src/features/connections/github-setup.ts'
 
 test('the setup dialog moves on by itself: form, creating on GitHub, installing, done once a repository is reachable', () => {
   assert.equal(setupStage({ started: false, app: null }), 'form')
@@ -15,6 +15,10 @@ test('the app name is filled in from the owner, else from the server\'s address'
   assert.equal(appName({ owner: '', host: 'openhut.acme.dev' }), 'acme-openhut')
   assert.equal(appName({ owner: ' ', host: '127.0.0.1' }), 'team-openhut')
   assert.equal(slugOf('Acme OpenHut'), 'acme-openhut')
+})
+
+test('an owner pasted as its GitHub address is only its name', () => {
+  for (const text of ['acme-inc', '@acme-inc', 'github.com/acme-inc', 'https://github.com/acme-inc/site?tab=readme', 'https://github.com/orgs/acme-inc/repositories', ' https://www.github.com/acme-inc']) assert.equal(ownerOf(text), 'acme-inc')
 })
 
 test('the owner list suggests owners used before, then their public organizations, once each', () => {

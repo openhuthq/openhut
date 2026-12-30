@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { summarizeWebhook } from '../../src/webhooks/summary.ts'
+import { summarizeWebhook, webhookLine } from '../../src/webhooks/summary.ts'
 
 test('a DigitalOcean alert (CloudEvents) shows the rule, the droplet, its severity, value, state and a link', () => {
   const alert = {
@@ -44,6 +44,14 @@ test('a Stripe event says what happened, how much, to whom and why', () => {
   assert.equal(paid.title, 'Checkout session completed')
   assert.deepEqual(paid.fields.map((each) => each.value), ['¥500', 'ana@acme.example'])
   assert.equal(paid.link?.url, 'https://dashboard.stripe.com/test/events/evt_1')
+})
+
+test('one line says what happened, and for a payment how much, to whom and why', () => {
+  const failed = { id: 'evt_1', object: 'event', type: 'payment_intent.payment_failed', data: { object: { amount: 4900, currency: 'usd', receipt_email: 'lena@acme.example', last_payment_error: { message: 'Your card was declined.' } } } }
+  assert.equal(webhookLine(failed), 'Payment failed · $49.00 · lena@acme.example · Your card was declined.')
+  assert.equal(webhookLine({ ...failed, type: 'payment_intent.succeeded', data: { object: {} } }), 'Payment succeeded')
+  assert.equal(webhookLine({ event: 'order.paid', amount: 42 }), 'Order paid')
+  assert.equal(webhookLine('hello'), 'Message from another app')
 })
 
 test('anything else shows its event name and its first three plain fields, skipping objects and unsafe links', () => {

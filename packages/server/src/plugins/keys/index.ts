@@ -28,7 +28,7 @@ export const keys = definePlugin({
   asks: {
     add_secret: defineAsk({
       input: SecretAsk,
-      answer: z.object({ value: z.string({ error: KEY_LINE }).min(1, KEY_LINE).max(4000, KEY_LINE).regex(/^[^\r\n]*$/, KEY_LINE).meta({ secret: true, description: 'Key' }) }),
+      answer: z.object({ value: z.string({ error: KEY_LINE }).trim().min(1, KEY_LINE).max(4000, KEY_LINE).regex(/^[^\r\n]*$/, KEY_LINE).meta({ secret: true, description: 'Key' }) }),
       title: ({ input }) => {
         const { name, hosts } = secretOf(input)
         return `Save a key, ${name}, sent only to ${hosts.join(', ')}`

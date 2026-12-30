@@ -12,6 +12,7 @@ import { I } from '@/components/ui/icon'
 import { CardReply } from '@/features/threads/components/card'
 import { useBot } from '@/db/bots'
 import { settled } from '@/lib/grant-list'
+import { oneLink } from '@/lib/webhook-call'
 import { webhookSetupQuery } from '@/features/threads/api/threads'
 import { ChatCard, CardBody, CardFoot, CardHead } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
@@ -50,7 +51,7 @@ export function WebhookSetupCard({ botId, card, done }: { botId: string; card: W
     <CardFoot>
       {!finished && <Button size="sm" disabled={!credentials || !reply} onClick={() => setSent(!!reply?.(doneText(card)))}>Done</Button>}
       {card.openUrl && <Button variant="secondary" size="sm" href={card.openUrl} target="_blank" rel="noreferrer">Open {brandWord(card.openUrl)}<I icon={ArrowUpRight01Icon} size={13} className="text-mute" /></Button>}
-      {credentials && <CopyButton text={`${credentials.address}?secret=${encodeURIComponent(credentials.secret)}`} label="Copy as one link" variant="quiet" />}
+      {credentials && <CopyButton text={oneLink(credentials)} label="Copy as one link" variant="quiet" />}
     </CardFoot>
   </ChatCard>
 }

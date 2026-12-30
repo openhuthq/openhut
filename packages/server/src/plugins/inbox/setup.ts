@@ -10,7 +10,7 @@ type SetupCard = { webhookId: string; title: string; steps: string[]; openUrl?: 
 
 export const SetupInput = z.object({
   title: z.string().trim().min(1).max(120).describe('What they\'re setting up: "Send DigitalOcean alerts to Database Police".'),
-  steps: z.array(z.string().trim().min(1).max(300)).min(1).max(12).describe('Each step in plain words. Don\'t put the address or secret in them.'),
+  steps: z.array(z.string().trim().min(1).max(300)).min(1).max(12).describe('Each step in plain words. Don\'t put the address or secret in them. If the service makes its own secret or takes only an address, like Stripe or Linear, the step is: press Copy as one link and paste that as the address.'),
   openUrl: z.url({ protocol: /^https$/ }).max(500).optional().describe('The page in the other service where they start, if you know it.'),
 })
 

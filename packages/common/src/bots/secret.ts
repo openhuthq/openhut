@@ -14,7 +14,7 @@ export const SecretHeader = z.string().check(
   z.regex(/^[A-Za-z0-9-]+: [^\r\n]*\{value\}[^\r\n]*$/, 'Write the header like Authorization: Bearer {value}.'),
   z.refine((header) => !UNSETTABLE.test(header.split(':')[0]), 'That header can\'t carry a key.'),
 )
-export const SecretValue = z.string().check(z.minLength(1), z.maxLength(4000), z.regex(/^[^\r\n]*$/, 'Paste the key on one line.'))
+export const SecretValue = z.string().check(z.trim(), z.minLength(1), z.maxLength(4000), z.regex(/^[^\r\n]*$/, 'Paste the key on one line.'))
 
 export const AddSecret = z.object({
   name: SecretName,

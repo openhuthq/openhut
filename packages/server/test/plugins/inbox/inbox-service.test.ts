@@ -67,6 +67,11 @@ test('a bad or stale signature is refused with 401 and nothing is delivered', as
   assert.equal((await post({ id: 'wh_nothere1', body, headers: {} })).statusCode, 404)
   await settle()
   assert.equal(told.length, before)
+  const seen = async () => (await inboxService.webhooks({ actor: owner, botId: 'ag_hookpuls' })).find((each) => each.id === hook.id)
+  assert.ok((await seen())?.refusedAt)
+  assert.equal((await post({ id: hook.id, body, headers: { authorization: `Bearer ${hook.secret}` } })).statusCode, 200)
+  assert.equal((await seen())?.refusedAt, null)
+  await settle()
 })
 
 test('the generic HMAC header and a bearer secret are accepted too', async () => {
@@ -380,5 +385,5 @@ test('the chat says which webhook called and what happened, before the bot has m
   await settle()
   const said = await threadService.messages('ag_hookpuls')
   const root = said.map((each) => each.message).findLast((each) => each.role === 'user')
-  assert.deepEqual(root && { parts: root.parts, via: (root.metadata as { via?: string }).via }, { parts: [{ type: 'text', text: 'Payout failed' }], via: 'Webhook · Stripe payouts' })
+  assert.deepEqual(root && { parts: root.parts, via: (root.metadata as { via?: string }).via }, { parts: [{ type: 'text', text: 'Payout failed · $49.00' }], via: 'Webhook · Stripe payouts' })
 })

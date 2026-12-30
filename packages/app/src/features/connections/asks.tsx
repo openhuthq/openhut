@@ -28,7 +28,7 @@ import { connectionBrand, integration, titleOf } from '@/config/catalog'
 import { GroupIcon, GROUPS, PermissionPicker } from '@/features/connections/components/permissions'
 import { GitHubAskRow } from '@/features/connections/components/github-access'
 import { Field } from '@/components/sheet'
-import { formValues } from '@/lib/form'
+import { formValues, pasteToken, POSTGRES_URL } from '@/lib/form'
 import { ConnectionRow } from '@/features/connections/components/connection-row'
 import { openConnection, closeConnection } from '@/features/connections/connection-route'
 import { useOpen } from '@/lib/router'
@@ -248,7 +248,7 @@ function LinkCard({ reason, bot, name, brand, kind, waiting, error, busy, existi
 
 function KeyFields({ wanted }: { wanted: Wanted }) {
   const phone = useMedia(PHONE)
-  if (wanted.kind === 'postgres') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder={phone ? 'postgres://reader:…@host/db' : 'e.g. postgres://reader:…@host:5432/db'} /></Field>
+  if (wanted.kind === 'postgres') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" onPaste={pasteToken({ pattern: POSTGRES_URL })} placeholder={phone ? 'postgres://reader:…@host/db' : 'e.g. postgres://reader:…@host:5432/db'} /></Field>
   if (wanted.kind === 'clickhouse') return <Field label="Connection string"><Input mono name="dsn" type="password" required autoComplete="off" placeholder="e.g. https://reader:…@host:8443/default" /></Field>
   if (wanted.kind === 'betterstack') return <Field label="Telemetry API token"><Input mono name="token" type="password" required autoComplete="off" placeholder="Paste the token" /></Field>
   if (wanted.kind === 'convex') return <Field label="Deploy key"><Input mono name="deployKey" type="password" required autoComplete="off" /></Field>

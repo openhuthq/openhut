@@ -13,8 +13,10 @@ import { SetupSheet, Step } from '@/components/window'
 import { ChannelPicker } from '@/features/bots/channels/channel-picker'
 import { useConversations, useCreateChannel, useSyncProfile, useUpdateChannel } from '@/features/bots/api/channels'
 import { fieldError, formError } from '@/lib/api-client'
-import { formValues } from '@/lib/form'
+import { formValues, pasteToken } from '@/lib/form'
 import { Hint } from '@/components/rows'
+
+const TOKEN = String.raw`[\w\-]{20,}\.[\w\-]{4,}\.[\w\-]{20,}`
 
 export function DiscordDialog({ bot, channel, onClose }: { bot: Bot; channel: Channel | undefined; onClose: () => void }) {
   const createChannel = useCreateChannel()
@@ -48,7 +50,7 @@ export function DiscordDialog({ bot, channel, onClose }: { bot: Bot; channel: Ch
           <div><Button variant="secondary" size="sm" href="https://discord.com/developers/applications" target="_blank" rel="noreferrer"><I icon={LinkSquare02Icon} size={12} />Open Discord</Button></div>
           <Hint>In Discord: <b>New Application</b>, call it {bot.name}. On <b>Installation</b>, set <b>Install Link</b> to <b>None</b>. On <b>Bot</b>, turn <b>Public Bot</b> off and <b>Message Content Intent</b> on, then <b>Reset Token</b>.</Hint>
           <Field label={<span className="text-xs font-medium text-mute">Then paste the token here</span>} error={fieldError(createChannel.error, 'botToken')}>{(control) =>
-            <Input {...control} mono name="botToken" required pattern="[\w\-]{20,}\.[\w\-]{4,}\.[\w\-]{20,}" title="Paste the bot token from the Bot page." placeholder="Paste the token" autoComplete="off" />}</Field>
+            <Input {...control} mono name="botToken" required pattern={TOKEN} onPaste={pasteToken({ pattern: TOKEN })} title="Paste the bot token from the Bot page." placeholder="Paste the token" autoComplete="off" />}</Field>
         </>}
       </Step>
       <Step n={2} title="Add it to your server" state={joined ? 'done' : channel ? 'now' : 'next'} tag={joined ? servers.filter(Boolean).join(', ') : undefined}>
