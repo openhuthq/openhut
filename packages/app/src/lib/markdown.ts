@@ -1,4 +1,5 @@
 import { replaceMedia } from '@openhut/common/threads/home.ts'
+import { HALF_TAG } from '@openhut/common/threads/tags.ts'
 
 const FENCE = /^\s{0,3}(```|~~~)/
 const ROW = /^\s{0,3}\|/
@@ -14,7 +15,7 @@ export function settled(text: string): string {
   const headed = rows.length >= 2 && DELIMITER.test(rows[1] ?? '')
   if (rows.length > 0 && !headed) return lines.slice(0, start).join('\n')
   if (rows.length === 0 && ROW.test(lines.at(-1) ?? '')) return done.join('\n')
-  return text
+  return text.replace(HALF_TAG, '')
 }
 
 export function bullets(text: string): string {

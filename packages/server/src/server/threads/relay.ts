@@ -1,5 +1,5 @@
 import { type UIMessage, type UIMessageChunk } from 'ai'
-import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } from '@json-render/core'
+import { applySpecPatch, SPEC_DATA_PART_TYPE, type JsonPatch } from '@json-render/core'
 import * as z from 'zod/mini'
 import { ChatMessage, fileInHome, MAX_FILES, ToolProgress, UPLOADS, uploadName, Work, type ChatCall } from '@openhut/common/threads/thread.ts'
 import { AGAIN, READ, STEP } from '@openhut/common/threads/reply.ts'
@@ -12,6 +12,7 @@ import { seatLimits } from '../admin/seat-limits.ts'
 import { providers } from '../../plugins/models/providers/index.ts'
 import { type LiveTurnHandle } from './live.ts'
 import { statusChunk } from './turns.ts'
+import { pipeCards } from './card-stream.ts'
 import { chatFiles } from './chat-files.ts'
 import { BOOKKEEPING } from './work.ts'
 import { SILENT, toLive, TEXT_MS, CHAT_NOTE, MAX_IMAGE_BASE64, MAX_IMAGES_BASE64, MAX_NAME, MAX_NAME_BYTES, TURN_MS, IMAGE_TYPES, SpecPatch, FilePart, PNG, JPEG, type ImagePart, type OpenAiMessage, type BotRow, type TurnWork } from './thread-service.ts'
@@ -29,7 +30,7 @@ export async function* answerStream({ live, ...input }: AnswerInput & { live: Li
       .catch((err: unknown) => { failed = err })
       .finally(() => controller.close()),
   })
-  yield* joinText(pipeJsonRender(said).pipeThrough(new TransformStream<UIMessageChunk, UIMessageChunk>({
+  yield* joinText(pipeCards(said).pipeThrough(new TransformStream<UIMessageChunk, UIMessageChunk>({
     transform: (chunk, controller) => {
       toLive({ live, chunk })
       controller.enqueue(chunk)

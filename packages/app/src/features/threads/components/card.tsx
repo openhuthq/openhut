@@ -50,7 +50,7 @@ export const MessageCard = createRenderer(cardCatalog, {
   Meta: ({ element: { props } }) => <span className="flex min-w-0 items-center gap-2 text-caption text-mute">{props.icon && <I icon={ICON[props.icon]} size={14} className="shrink-0" />}<span className="min-w-0"><Md text={props.text} inline /></span></span>,
   Table: ({ element: { props } }) => <div className="msg-t compact card-table"><div className="table-scroll"><table>
     <thead><tr>{props.headers.map((header, i) => <th key={i} className={typeof props.rows[0]?.[i] === 'number' ? 'text-right!' : undefined}>{header}</th>)}</tr></thead>
-    <tbody>{props.rows.map((row, r) => <tr key={r}>{row.map((cell, c) => <td key={c} className={cn(typeof cell === 'number' && 'text-right!', typeof cell === 'string' && staysWhole(cell) && 'whitespace-nowrap')}>{typeof cell === 'string' ? <Md text={cell} inline /> : numberOf(cell)}</td>)}</tr>)}</tbody>
+    <tbody>{props.rows.map((row, r) => <tr key={r}>{row.map((cell, c) => <td key={c} className={cn(typeof cell === 'number' && 'text-right!', typeof cell === 'string' && staysWhole(cell) && 'whitespace-nowrap!')}>{typeof cell === 'string' ? <Md text={cell} inline /> : numberOf(cell)}</td>)}</tr>)}</tbody>
   </table></div></div>,
   Chart: ({ element: { props } }) => {
     const top = Math.max(...props.values.map(Math.abs), 1)

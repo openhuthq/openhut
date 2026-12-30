@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import { Deleted, List } from '@openhut/common/api.ts'
 import { ChatFile, HomeFile } from '@openhut/common/threads/thread.ts'
@@ -62,6 +62,7 @@ export function useHomeFiles({ botId, threadId, paths }: { botId: string; thread
     queryFn: async () => new Set((await request({ schema: HOME_FILES, of: botId, path: `${threadPath(threadId)}/files/lookups`, method: 'POST', body: { paths } })).data.map((file) => file.path)),
     enabled: paths.length > 0,
     staleTime: 60_000,
+    placeholderData: keepPreviousData,
   }).data
 }
 

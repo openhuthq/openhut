@@ -11,6 +11,7 @@ export function mediaTypeOf(path: string): string {
 
 export const playable = (mediaType: string) => /^(video|audio)\//.test(mediaType)
 
+const MAX_LOOKED_UP = 50
 const NAMED_FILE = /`([^`\n]+)`|\]\(([^)\s]+)\)/g
 
 // Only explicit links and quoted files can become players before the final home lookup.
@@ -57,6 +58,9 @@ export function attachmentBatch<T extends Pick<File, 'name' | 'size'>>({ files, 
   return { accepted, problem }
 }
 
+// Whether a path a reply names is a file the bot has. Any other path is only words.
+export type Shows = (path: string) => boolean
+
 export type MdNode = { type: string; value?: string; url?: string; href?: string; children?: MdNode[]; items?: MdNode[]; loose?: boolean; ordered?: boolean }
 
 export function linkHomeFiles(found: ReadonlySet<string>) {
@@ -68,9 +72,28 @@ export function homeFile(text: string): string | undefined {
   return !path.includes('\n') && /\.[A-Za-z0-9]{1,10}$/.test(path) && fileInHome(path) !== undefined ? path : undefined
 }
 
+// The live reader gives a link's address encoded, like r%C3%A9sum%C3%A9.pdf.
+export function linkedFile(href: string): string | undefined {
+  try { return homeFile(decodeURI(href)) } catch { return homeFile(href) }
+}
+
+// A reply often lists the picture it already showed. The first place a file is named gets its card, and any later one is only words.
+// A table keeps its words, because its link is made from them.
+export function carriedOnce({ text, shows }: { text: string; shows: Shows }): string {
+  const seen = new Set<string>()
+  return text.replace(/(```|~~~)[\s\S]*?(?:\1|$(?![\s\S]))|^[ \t]*\|.*$|`([^`\n]+)`|(!?)\[([^\]\n]*)\]\(([^)\s]+)\)/gm, (written: string, _fence, code?: string, picture?: string, label?: string, href?: string) => {
+    const path = homeFile(code ?? href ?? '')
+    if (!path || !shows(path)) return written
+    const inside = fileInHome(path)!
+    if (!seen.has(inside)) return seen.add(inside) && written
+    if (code) return `\`${inside.slice(inside.lastIndexOf('/') + 1)}\``
+    return picture ? '' : label!
+  })
+}
+
 // Files named mid-sentence show as their name, and their cards move to lines of their own right after the paragraph.
-export function fileLines() {
-  return (tree: MdNode) => lift(tree, false)
+export function fileLines(shows: Shows) {
+  return () => (tree: MdNode) => lift({ node: tree, tight: false, shows })
 }
 
 // In your own message the files show above the bubble, so inside it they are only names.
@@ -98,20 +121,20 @@ function wordsOf(node: MdNode): MdNode[] {
 
 export function filesNamedIn(text: string): string[] {
   const named = [...text.matchAll(NAMED_FILE)].flatMap((match) => homeFile(match[1] ?? match[2] ?? '') ?? [])
-  return [...new Set(named)]
+  return [...new Set(named)].slice(0, MAX_LOOKED_UP)
 }
 
-function lift(node: MdNode, tight: boolean): void {
-  node.items?.forEach((item) => lift(item, !node.loose))
+function lift({ node, tight, shows }: { node: MdNode; tight: boolean; shows: Shows }): void {
+  node.items?.forEach((item) => lift({ node: item, tight: !node.loose, shows }))
   if (!node.children) return
   node.children = node.children.flatMap((child) => {
     if (child.type !== 'paragraph') {
-      lift(child, false)
-      return child.type === 'list' && !child.ordered ? cardsFirst(child) : [child]
+      lift({ node: child, tight: false, shows })
+      return child.type === 'list' && !child.ordered ? cardsFirst({ list: child, shows }) : [child]
     }
-    const { files, rest } = splitFiles(child)
+    const { files, rest } = splitFiles({ node: child, shows })
     if (!files.length || !rest.length) return [child]
-    const named = (files.length > 1 ? child.children! : introduced(child.children!)).flatMap(wordsOf)
+    const named = (files.length > 1 ? child.children! : introduced(child.children!)).flatMap((each) => isFile({ node: each, shows }) ? wordsOf(each) : [each])
     const seen = [...new Map(files.map((file) => [fileOf(file), file])).values()]
     if (tight) return [{ ...child, children: [...named, ...seen] }]
     return [{ ...child, children: named }, ...seen.map((file) => ({ type: 'paragraph', children: [file] }))]
@@ -124,22 +147,27 @@ function introduced(nodes: MdNode[]): MdNode[] {
   return last.type === 'inlineCode' && before.type === 'text' && /:\s*$/.test(before.value ?? '') ? nodes.slice(0, -1) : nodes
 }
 
-function splitFiles({ children = [] }: MdNode) {
-  return { files: children.filter(fileOf), rest: children.filter((each) => !fileOf(each) && !(each.type === 'text' && !each.value?.trim())) }
+const isFile = ({ node, shows }: { node: MdNode; shows: Shows }) => {
+  const path = fileOf(node)
+  return path !== undefined && shows(path)
+}
+
+function splitFiles({ node: { children = [] }, shows }: { node: MdNode; shows: Shows }) {
+  return { files: children.filter((node) => isFile({ node, shows })), rest: children.filter((node) => !isFile({ node, shows }) && !(node.type === 'text' && !node.value?.trim())) }
 }
 
 // A card needs no bullet. The files that open a list stand alone, and the rest stays a list, so a half-written item changes nothing above it.
-function cardsFirst(list: MdNode): MdNode[] {
+function cardsFirst({ list, shows }: { list: MdNode; shows: Shows }): MdNode[] {
   const key = list.items ? 'items' : 'children'
   const items = list[key] ?? []
-  const listed = items.findIndex((item) => !isCard(item))
+  const listed = items.findIndex((item) => !isCard({ item, shows }))
   if (listed < 0) return items.flatMap(({ children = [] }) => children)
   return [...items.slice(0, listed).flatMap(({ children = [] }) => children), { ...list, [key]: items.slice(listed) }]
 }
 
-function isCard({ children = [] }: MdNode): boolean {
+function isCard({ item: { children = [] }, shows }: { item: MdNode; shows: Shows }): boolean {
   if (children.length !== 1) return false
-  const { files, rest } = splitFiles(children[0])
+  const { files, rest } = splitFiles({ node: children[0]!, shows })
   return files.length > 0 && !rest.length
 }
 

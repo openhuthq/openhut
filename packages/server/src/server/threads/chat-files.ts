@@ -120,11 +120,15 @@ export const chatFiles = {
     return await within({ ms: STAGE_MS, work: flight }) ?? 1
   },
 
-  async keep({ botId, threadId, messageId, text }: { botId: string; threadId: string; messageId: string; text: string }): Promise<number> {
+  async keep({ botId, threadId, messageId, text }: { botId: string; threadId: string; messageId: string; text: string }): Promise<{ kept: number; missing?: string[] }> {
     const insides = namedIn(text).filter((inside) => !uploadOf({ kind: 'file', name: inside }))
-    if (!insides.length || !await sleep.isAwake(botId)) return 0
+    if (!insides.length) return { kept: 0 }
+    const known = await chatFiles.sizes({ botId, threadId, insides })
+    const unknown = insides.filter((inside) => !known.has(inside))
+    if (!await sleep.isAwake(botId)) return { kept: 0, missing: unknown }
     const until = Date.now() + KEEP_MS
     const found = await within({ ms: KEEP_MS, work: bot.content.stat(botId, insides.map((name) => ({ kind: 'file' as const, name }))) })
+    const missing = found ? unknown.filter((inside) => !found.some(({ ref }) => ref.name === inside)) : []
     let total = 0
     let kept = 0
     for (const { ref, size } of found ?? []) {
@@ -141,7 +145,7 @@ export const chatFiles = {
       await stored({ botId, name, body })
       kept++
     }
-    return kept
+    return { kept, missing }
   },
 }
 

@@ -113,8 +113,8 @@ export function WorkingFace({ bot, still }: { bot: Bot; still?: boolean }) {
   return <Face bot={bot} state={still ? 'idle' : 'activity'} size={22} label={bot.name} />
 }
 
-export function CommandLine({ bot, command: { title, startedAt } }: { bot: Bot; command: { title: string; startedAt?: string } }) {
-  const word = useSteady(title)
+export function CommandLine({ bot, at, command: { title, startedAt } }: { bot: Bot; at: string; command: { title: string; startedAt?: string } }) {
+  const word = useSteady({ word: title, at })
   return <span role="status" className="flex min-h-[22px] min-w-0 items-center gap-2.5 text-sm text-mute">
     <WorkingFace bot={bot} /><span className="min-w-0 truncate"><span className="shimmer">{word}</span></span>{startedAt && <ActivityTime from={Date.parse(startedAt)} />}
   </span>
@@ -129,9 +129,15 @@ export function LiveLine({ bot, threadId, line: { state, text, reason } }: { bot
   </span>
 }
 
-// Quick steps would only flash their names, so each word stays a moment.
-function useSteady(word: string): string {
-  const [shown, setShown] = useState({ word, at: 0 })
+const lines = new Map<string, string>()
+
+// Quick steps would only flash their names, so each word stays a moment, also when another line takes over its place.
+function useSteady({ word, at: place }: { word: string; at: string }): string {
+  const [shown, setShown] = useState(() => lines.has(place) ? { word: lines.get(place)!, at: Date.now() } : { word, at: 0 })
+  useEffect(() => {
+    lines.set(place, shown.word)
+    return () => { lines.delete(place) }
+  }, [place, shown.word])
   useEffect(() => {
     if (word === shown.word) return
     const timer = setTimeout(() => setShown({ word, at: Date.now() }), steadyFor({ since: shown.at }))
@@ -156,8 +162,8 @@ export function useHeld<T extends { own?: boolean }>({ line, off }: { line: T | 
   return line ?? (kept && !off ? last.current : undefined)
 }
 
-export function WorkStatus({ description, from, busy }: { description: string; from: number; busy: boolean }) {
-  const word = useSteady(description)
+export function WorkStatus({ description, at, from, busy }: { description: string; at: string; from: number; busy: boolean }) {
+  const word = useSteady({ word: description, at })
   const seconds = useSeconds(from)
   if (!busy && seconds >= QUIET_S) return <span className="min-w-0 truncate text-ink">No response for {elapsed(seconds)}</span>
   return <span className="flex h-5 min-w-0 items-center gap-2 text-sm text-mute phone:h-auto phone:min-h-5">

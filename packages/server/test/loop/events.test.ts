@@ -61,7 +61,7 @@ test('a failed step says why in our own words, and what a command printed stays 
   const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map<string, string>() }
   const result = (id: number, text: string, toolName = 'terminal') => ({ id, kind: 'pi.tool-result', model: [{ role: 'toolResult', toolCallId: `c${id}`, toolName, isError: true, content: [{ type: 'text', text }] }] })
   const refused = 'Out of compute credits. See Billing for hosting options.'
-  const events = eventsOf({ ...state, live: undefined, entries: [result(1, `Error: ${refused}`), result(2, 'token=abc [exit code 1]'), result(3, `token=abc\n${TOO_LONG}\n[exit code 124]`), result(5, 'Validation failed for tool "call_tool":\n  - name: Required', 'call_tool'), result(4, '<harness>\n[error] No app named Ops. Your apps: CRM.\nUse list_apps.\n</harness>', 'call_app')] as never })
+  const events = eventsOf({ ...state, live: undefined, entries: [result(1, `Error: ${refused}`), result(2, 'token=abc [exit code 1]'), result(3, `token=abc\n${TOO_LONG}\n[exit code 124]`), result(5, '[error] Validation failed for tool "call_tool":\n  - name: Required', 'call_tool'), result(4, '<harness>\n[error] No app named Ops. Your apps: CRM.\nUse list_apps.\n</harness>', 'call_app')] as never })
   assert.deepEqual(events.map((event) => event.type === 'tool' && (event.progress as { error?: string }).error), [refused, undefined, 'The command ran too long.', undefined, 'No app named Ops. Your apps: CRM.'])
 })
 

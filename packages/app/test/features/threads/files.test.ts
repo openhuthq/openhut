@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attachmentBatch, fileLines, filesIn, hasInlineVideo, mediaTypeOf, playable, unplayable, fileNames, filesNamedIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
+import { attachmentBatch, carriedOnce, fileLines, filesIn, hasInlineVideo, mediaTypeOf, playable, unplayable, fileNames, filesNamedIn, linkHomeFiles, type MdNode } from '../../../src/features/threads/files.ts'
 import { homePathsIn, MAX_FILE_BYTES, MAX_FILES } from '@openhut/common/threads/thread.ts'
 
 test('finds bare home paths with an extension in plain text, without trailing punctuation', () => {
@@ -45,7 +45,7 @@ test('a file named mid-sentence shows its name, and its card moves to a line of 
     { type: 'paragraph', children: [{ type: 'text', value: 'Download ' }, card, { type: 'text', value: ', unzip it.' }] },
     { type: 'paragraph', children: [{ type: 'inlineCode', value: '/opt/data/home/alone.png' }] },
   ] }
-  fileLines()(tree)
+  fileLines(() => true)()(tree)
   assert.deepEqual(tree.children, [
     { type: 'paragraph', children: [{ type: 'text', value: 'Download ' }, { type: 'inlineCode', value: 'out.zip' }, { type: 'text', value: ', unzip it.' }] },
     { type: 'paragraph', children: [card] },
@@ -53,10 +53,23 @@ test('a file named mid-sentence shows its name, and its card moves to a line of 
   ])
 })
 
+test('a file named twice in a reply gets one card', () => {
+  const shows = (path: string) => path !== '~/other.png'
+  const text = '![Moons](/opt/data/home/moons.png)\n\n- `~/moons.png`\n- [the chart](~/moons.png)\n- `~/other.png` and `~/other.png`\n\n```\n`~/moons.png`\n```\n\n| `~/moons.png` |\n\n![Moons](~/moons.png)'
+  assert.equal(carriedOnce({ text, shows }), '![Moons](/opt/data/home/moons.png)\n\n- `moons.png`\n- the chart\n- `~/other.png` and `~/other.png`\n\n```\n`~/moons.png`\n```\n\n| `~/moons.png` |\n\n')
+})
+
+test('a path that is not one of the bot’s files stays as it was written', () => {
+  const sentence = () => ({ type: 'paragraph', children: [{ type: 'text', value: 'Save it in ' }, { type: 'inlineCode', value: '~/.pgpass' }] })
+  const tree: MdNode = { type: 'root', children: [sentence()] }
+  fileLines((path) => path !== '~/.pgpass')()(tree)
+  assert.deepEqual(tree.children, [sentence()])
+})
+
 test('a linked file keeps the words of its link in the sentence', () => {
   const link = { type: 'link', url: '/opt/data/home/a.md', children: [{ type: 'text', value: 'Read the script' }] }
   const tree: MdNode = { type: 'root', children: [{ type: 'paragraph', children: [link, { type: 'text', value: ' first.' }] }] }
-  fileLines()(tree)
+  fileLines(() => true)()(tree)
   assert.deepEqual(tree.children, [{ type: 'paragraph', children: [{ type: 'text', value: 'Read the script' }, { type: 'text', value: ' first.' }] }, { type: 'paragraph', children: [link] }])
 })
 
@@ -65,7 +78,7 @@ test('in a list without blank lines the card stays in the same paragraph, which 
   const list = (loose: boolean): MdNode => ({ type: 'list', loose, items: [{ type: 'listItem', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'Download ' }, card] }] }] })
   const counts = [false, true].map((loose) => {
     const tree = { type: 'root', children: [list(loose)] }
-    fileLines()(tree)
+    fileLines(() => true)()(tree)
     return tree.children[0].items?.[0].children?.map((each) => each.children?.length)
   })
   assert.deepEqual(counts, [[3], [2, 1]])
@@ -74,14 +87,14 @@ test('in a list without blank lines the card stays in the same paragraph, which 
 test('a sentence that only introduces a file leaves the name to its card', () => {
   const card = { type: 'inlineCode', value: '/opt/data/home/a.py' }
   const tree: MdNode = { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'The script is here: ' }, card] }] }
-  fileLines()(tree)
+  fileLines(() => true)()(tree)
   assert.deepEqual(tree.children, [{ type: 'paragraph', children: [{ type: 'text', value: 'The script is here: ' }] }, { type: 'paragraph', children: [card] }])
 })
 
 test('a file keeps its name where the card would lose it: a link with its own words, or two files in one sentence', () => {
   const words = (...children: MdNode[]) => {
     const tree: MdNode = { type: 'root', children: [{ type: 'paragraph', children }] }
-    fileLines()(tree)
+    fileLines(() => true)()(tree)
     return tree.children?.[0].children?.map((each) => each.value ?? each.children?.[0].value).join('')
   }
   assert.equal(words({ type: 'text', value: 'Report: ' }, { type: 'link', url: '/opt/data/home/q3.pdf', children: [{ type: 'text', value: 'Third quarter' }] }), 'Report: Third quarter')
@@ -94,7 +107,7 @@ test('files that open a list stand alone, without a bullet beside each card', ()
   const words = said({ type: 'text', value: '/opt/da' })
   const shapeOf = (list: MdNode) => {
     const tree: MdNode = { type: 'root', children: [list] }
-    fileLines()(tree)
+    fileLines(() => true)()(tree)
     return tree.children?.map((each) => each.type === 'list' ? (each.items ?? each.children)?.length : each.type)
   }
   assert.deepEqual(shapeOf({ type: 'list', items: files }), ['paragraph', 'paragraph'])

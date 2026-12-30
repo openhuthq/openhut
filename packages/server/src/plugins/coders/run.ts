@@ -135,14 +135,15 @@ async function closeReply({ row, text, asks = [], stoppedBy }: { row: Run; text:
   const previous = await threadService.message({ threadId: row.thread_id, messageId: row.reply_id })
   if (!previous) return
   const ended = updated({ coder: row.coder, message: previous, asks, notes: text ? [{ type: 'error', text }] : [], working: false })
-  const message = stoppedBy ? { ...ended, metadata: { ...ended.metadata as object, stoppedBy } } : ended
+  const files = await keepFiles({ row, text: textsOf(ended).join('\n'), at: row.reply_id })
+  const message = { ...ended, metadata: { ...ended.metadata as object, ...stoppedBy && { stoppedBy }, ...files?.missing && { missing: files.missing } } }
   await threadService.save({ threadId: row.thread_id, message })
   return message
 }
 
-function keepFiles({ row, text, at }: { row: Run; text: string; at: string }): void {
-  void chatFiles.keep({ botId: row.lead_id, threadId: row.thread_id, messageId: `${row.thread_id}/${at}`, text })
-    .catch((err: unknown) => log.warn({ event: 'coder.files_not_kept', run: row.thread_id, error: messageOf(err) }))
+function keepFiles({ row, text, at }: { row: Run; text: string; at: string }) {
+  return chatFiles.keep({ botId: row.lead_id, threadId: row.thread_id, messageId: at, text })
+    .catch((err: unknown) => { log.warn({ event: 'coder.files_not_kept', run: row.thread_id, error: messageOf(err) }); return undefined })
 }
 
 async function carryOn({ row, prompt, person }: { row: Run; prompt: string; person: boolean }): Promise<void> {
@@ -173,7 +174,7 @@ async function carryOn({ row, prompt, person }: { row: Run; prompt: string; pers
   const ran = await launch({ row: next, prompt, resume: !!row.reply_id && !!row.session }).catch((err: unknown) => ({ code: -1, output: messageOf(err) }))
   if (ran.code !== 0) return end({ row: next, ended: { status: 'failed', text: `Didn't start: ${ran.output.trim().slice(-500) || 'its computer gave no answer'}` } })
   await checked.send(row.thread_id, { threadId: row.thread_id }, { afterMs: CHECK_MS })
-  keepFiles({ row: next, text: prompt, at: `brief-${Date.now()}` })
+  void keepFiles({ row: next, text: prompt, at: `${row.thread_id}/brief-${Date.now()}` })
 }
 
 const byPerson = ({ metadata }: ChatMessage): boolean => {
@@ -275,7 +276,6 @@ async function end({ row, ended }: { row: Run; ended: Ended }): Promise<void> {
     if (!await finish(row, status)) return
   }
   refresh(row)
-  if (said) keepFiles({ row, text: said, at: `end-${Date.now()}` })
 }
 
 async function finish(row: Run, status: Ended['status']): Promise<boolean> {

@@ -253,7 +253,7 @@ function failureFor({ tool, text }: { tool: string; text: string }): string | un
   const refusal = computeRefusal(text)
   if (refusal || text.includes(STOPPED_TO_ASK)) return refusal
   if (text.includes(TOO_LONG)) return 'The command ran too long.'
-  if (tool === 'terminal' || tool === 'codemode' || text.startsWith('Validation failed for tool')) return undefined
+  if (tool === 'terminal' || tool === 'codemode' || /^(?:\[error\] )?Validation failed for tool/.test(text)) return undefined
   const [said] = redact(text).split('[error] ').at(-1)!.trim().split('\n')
   return said.replace(/^Error: /, '').slice(0, 300) || undefined
 }

@@ -1007,7 +1007,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     if (failed && reason && textOf(answer) !== reason) answer.parts.push(...answer.parts.length ? [{ type: STEP, data: {} } as const] : [], { type: 'text', text: reason })
     const words = textOf(answer)
     // Before the reply is saved, so its file links never depend on the bot's computer.
-    if (!SILENT.test(words)) await chatFiles.keep({ botId: bot.id, threadId: chat.id, messageId: replyId, text: words }).catch((err: unknown) => log.warn({ event: 'thread.files_not_kept', agent: bot.id, thread: chat.id, error: messageOf(err) }))
+    const files = SILENT.test(words) ? undefined : await chatFiles.keep({ botId: bot.id, threadId: chat.id, messageId: replyId, text: spokenIn(answer) }).catch((err: unknown) => { log.warn({ event: 'thread.files_not_kept', agent: bot.id, thread: chat.id, error: messageOf(err) }); return undefined })
     const said = await saidOf(chat)
     if (receipt) {
       if (mainTurns.alreadySaved(said, bot.id, receipt.mainAnswers)) return
@@ -1039,6 +1039,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
       ...(receipt ?? (waiting.every(each => isWake(each.message)) && { wake: true })),
       ...silent && { silent: true },
       ...tokens && { tokens },
+      ...files?.missing && { missing: files.missing },
       ...failed && { failed: true },
       ...carried && { failedBefore: carried },
       ...aborted && !silent && { stopped: true, ...stoppedBy && { stoppedBy } },
@@ -1056,6 +1057,9 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
   }
   return { done: turns.start({ id, thread: lane, botId: bot.id, run, save }), replyId: () => replyId, text: () => text, saved: () => saved, retryIn: () => retryIn }
 }
+
+// Words written before a step can name files too.
+const spokenIn = ({ parts }: { parts: { type: string; text?: unknown }[] }): string => parts.flatMap((part) => part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n')
 
 const jobOf = ({ waiting, taskId }: { waiting: Said[]; taskId?: string }) => (eb: ExpressionBuilder<Database, 'thread'>) =>
   eb.or([eb('root_id', 'in', waiting.flatMap((each) => [each.id, aboutOf(each) ?? each.id])), ...taskId ? [eb('id', '=', taskId)] : []])

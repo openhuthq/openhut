@@ -42,6 +42,9 @@ export function troubleOf(work: Work) {
   return { failed: last.filter((call) => call.status === 'failed').length, blocked: work.calls.filter((call) => call.status === 'blocked').length }
 }
 
+// A command that answered no, like a check for a missing tool, isn't red either. Red is for a step that says what went wrong.
+export const triedOnly = ({ status, error }: ToolCall) => status === 'failed' && !error
+
 // Some models open each stretch of thinking with a bold or # title. For the rest it's the last whole sentence, never a half-written one.
 export function headingOf(thought = ''): string | undefined {
   const [, bold, title] = [...thought.matchAll(/^\s*(?:\*\*([^*\n]+)\*\*|#{1,6} +(\S.*?))\s*$/gm)].at(-1) ?? []

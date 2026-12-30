@@ -17,7 +17,7 @@ import { CardFoot, CardHead, ChatCard } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
 import { useBotTools, useConnections, useSetToolPermission } from '@/db/connections'
 import { connectionBrand } from '@/config/catalog'
-import { durationOf, hintOf, inputShown, kindOf, plainStep, splitLive, toolsOf, workSummary, type StepKind } from '@/features/threads/steps'
+import { durationOf, hintOf, inputShown, kindOf, plainStep, splitLive, toolsOf, workSummary, type StepKind, triedOnly } from '@/features/threads/steps'
 
 export const PauseFollow = createContext<(() => void) | undefined>(undefined)
 
@@ -102,7 +102,7 @@ const TONES: Record<StepKind | 'fail', string> = {
 
 function Square({ call, className }: { call: ToolCall; className?: string }) {
   const connection = useConnections().data?.find((each) => each.id === call.connectionId)
-  const tone = call.status === 'failed' || call.status === 'blocked' ? 'fail' : kindOf(call.tool)
+  const tone = call.status === 'blocked' || (call.status === 'failed' && !triedOnly(call)) ? 'fail' : kindOf(call.tool)
   return <span className={cn(SQUARE, TONES[tone], className)}>
     {connection ? <Glyph name={connectionBrand(connection)} size={13} /> : STEP_ICONS[kindOf(call.tool)]}
   </span>
@@ -126,7 +126,7 @@ function Row({ call, ms, onExpand }: { call: ToolCall; ms?: number; onExpand?: (
       <span className={cn('min-w-0', compact && 'truncate group-data-panel-open/row:whitespace-normal', status || call.status === 'running' ? 'text-ink' : 'text-body', call.status === 'running' && 'shimmer')}>{label}</span>
       {hint && !label.includes(hint) && <span className={cn('min-w-0 font-mono text-xs text-mute', compact && 'truncate group-data-panel-open/row:whitespace-normal')}>{hint}</span>}
       {single && ms >= 1000 && <span className="shrink-0 text-mute">· {durationOf(ms)}</span>}
-      {status && <span className={cn('inline-flex shrink-0 items-center gap-1', status[2])}><StatusMark mark={status[1]} label="" size={12} />{status[0]}</span>}
+      {status && <span className={cn('inline-flex shrink-0 items-center gap-1', triedOnly(call) ? 'text-mute' : status[2])}><StatusMark mark={status[1]} label="" size={12} className="text-current" />{status[0]}</span>}
     </span>
   </span>
   const error = (call.status === 'failed' || (call.status === 'blocked' && !call.connectionId)) && call.error && <p className="m-0 pt-1 pl-[30px] wrap-anywhere text-body">{call.error}</p>

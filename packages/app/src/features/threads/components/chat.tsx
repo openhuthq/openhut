@@ -382,7 +382,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const begun = asked?.kind === 'message' && work.items.some((job) => job.root === asked.message.id)
   const doingNow = helper && !begun ? { title: 'Thinking', teammate: helper.id } : working
   const below = useHeld({ line: doingNow, off: answering || !!stopping || Date.now() - stoppedAt < STOPPED_MS })
-  const belowLine = below && <CommandLine bot={bots?.find((each) => each.id === below.teammate) ?? bot} command={{ ...below, title: shownTitle(below.title) }} />
+  const belowLine = below && <CommandLine at={`${thread.id}:${bot.id}`} bot={bots?.find((each) => each.id === below.teammate) ?? bot} command={{ ...below, title: shownTitle(below.title) }} />
   const conversation = <>
     {codingTask ? null : rows.length ? <>
       {thread.id === bot.id && <Welcome bot={bot} />}

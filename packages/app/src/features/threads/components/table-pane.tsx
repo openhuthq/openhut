@@ -7,7 +7,7 @@ import { EXTENSIONS } from '@/components/markdown'
 import { FullTable } from '@/components/text-view'
 import { useThread } from '@/db/threads'
 import { savedTable, type OpenTable } from '../table'
-import { ChatFiles, REPLY_PARTS } from './messages'
+import { ChatFiles, REPLY_PARTS, ShownFiles } from './messages'
 
 type TableRef = { botId: string; threadId: string; id: string }
 
@@ -38,7 +38,7 @@ export function TablePane({ botId, threadId, id, opened, sheet, enlarged, onEnla
     <PaneHead sheet={sheet} title={<span className="font-medium">Table</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} />
     <div className="relative min-h-0 flex-1 overflow-auto">
       <ChatFiles value={{ agentId: botId, threadId }}>
-        {selected ? <Fitted onEnlarge={onEnlarge}><FullTable>{opened.table}</FullTable></Fitted> : <SavedTable onEnlarge={onEnlarge} botId={botId} threadId={threadId} id={id} />}
+        {selected ? <Fitted onEnlarge={onEnlarge}><ShownFiles value={opened.shows}><FullTable>{opened.table}</FullTable></ShownFiles></Fitted> : <SavedTable onEnlarge={onEnlarge} botId={botId} threadId={threadId} id={id} />}
       </ChatFiles>
     </div>
   </div>

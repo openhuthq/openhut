@@ -2,9 +2,9 @@ import type { ChatCall, ToolCall, ToolProgress, Work } from '@openhut/common/thr
 import type { BotLive } from '@openhut/common/live.ts'
 import { LIVE_WORD } from './stage.ts'
 import { toolLabel } from '../../lib/tool-label.ts'
-import { durationOf, headingOf, plainStep, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
+import { durationOf, headingOf, plainStep, summaryOf, triedOnly, troubleOf } from '@openhut/common/threads/summary.ts'
 
-export { durationOf, headingOf, plainStep, summaryOf, troubleOf }
+export { durationOf, headingOf, plainStep, summaryOf, triedOnly, troubleOf }
 
 type Step = { key: string; tool: string; title: string; detail?: string; count: number; done: boolean; call?: ChatCall }
 export type StepKind = 'code' | 'web' | 'file' | 'memory' | 'connection' | 'find' | 'task' | 'other'

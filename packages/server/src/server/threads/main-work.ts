@@ -44,13 +44,13 @@ export const mainTurns = {
   },
 
   copyOf({ reply, taskId, lead, notice }: { reply: ChatMessage; taskId: string; lead: string; notice?: string }): ChatMessage | undefined {
-    const { agentId, personId, by, failed, stopped } = meta({ id: reply.id, message: reply })
+    const { agentId, personId, by, failed, stopped, missing } = meta({ id: reply.id, message: reply })
     const { notes, reply: last } = replyOf(reply.parts)
     const answer = failed || stopped ? reply.parts : last.filter((part) => !LOG.includes(part.type))
     const spoken = answer.length ? answer : notes.slice(-1).map((text) => ({ type: 'text', text }))
     const parts = [...spoken, ...notice ? [{ type: 'text', text: `\n\n${notice}` }] : []]
     if (!parts.length && !stopped) return undefined
-    return { id: mainTurns.copyId(reply.id), role: 'assistant', parts, metadata: { ...agentId !== lead && { agentId }, mainWork: taskId, mainAnswers: [], taskId, fileThreadId: taskId, personId, by, failed, stopped } }
+    return { id: mainTurns.copyId(reply.id), role: 'assistant', parts, metadata: { ...agentId !== lead && { agentId }, mainWork: taskId, mainAnswers: [], taskId, fileThreadId: taskId, personId, by, failed, stopped, missing } }
   },
 
   copyId: (id: string) => id + COPY,

@@ -4,7 +4,7 @@ import { linkedPage, linkedPages, pageCards, withoutPageLines } from '@openhut/c
 import { executionError } from '@openhut/common/threads/activity.ts'
 import { sentAt } from '@openhut/common/threads/days.ts'
 import { createPortal } from 'react-dom'
-import { Children, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
+import { Children, createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject, type ComponentType } from 'react'
 import * as z from 'zod/mini'
 import type { UIMessage } from 'ai'
 import { Streamdown, type StreamdownProps } from 'streamdown'
@@ -14,7 +14,7 @@ import { useJsonRenderMessage } from '@json-render/react'
 import { AlertCircleIcon, ArrowTurnBackwardIcon, Copy01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { advance, forget, LIVE_WORD, stageOf, type Stage } from '@/features/threads/stage'
-import { ChatCall, homePathsIn, ToolProgress, WAITING, Work, type ChatMessage, type PartKind, type TurnStatus } from '@openhut/common/threads/thread.ts'
+import { ChatCall, fileInHome, homePathsIn, ToolProgress, WAITING, Work, type ChatMessage, type PartKind, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { I } from '@/components/ui/icon'
 import { useReply } from '@/features/threads/components/reply'
@@ -29,11 +29,12 @@ import { useMe } from '@/db/people'
 import { botPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
 import { useHomeFiles } from '@/features/threads/api/threads'
+import { withoutTags } from '@openhut/common/threads/tags.ts'
 import { asidesOf, flowOf, isCut, isWriting, replyText, STEP, stoppedText } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
-import { fileLines, fileNames, hasInlineVideo, homeFile, linkHomeFiles, mediaTypeOf, playable } from '@/features/threads/files'
+import { carriedOnce, fileLines, fileNames, filesNamedIn, hasInlineVideo, linkedFile, linkHomeFiles, mediaTypeOf, playable, type Shows } from '@/features/threads/files'
 import { liveActivity, orbOf, splitLive, CUT_OFF, endedWork, headingOf, legacyWork, withoutCards } from '@/features/threads/steps'
 import { RetryButton, StopButton, WorkLine } from '@/features/threads/components/work'
 import { Orb } from '@/features/threads/components/orb'
@@ -60,6 +61,8 @@ export type BotMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCal
 type BotPart = BotMessage['parts'][number]
 
 export const ChatFiles = createContext<{ agentId: string; threadId: string; messageId?: string }>({ agentId: '', threadId: '' })
+
+export const ShownFiles = createContext<Shows>(() => true)
 
 export type AskSlots = { Cards: ComponentType<{ bot: Bot; ids: string[] }>; Pending: ComponentType<PendingProps> }
 
@@ -140,7 +143,7 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const wanted = stopping ? 'Stopping…' : given ?? runStep
   const step = live ? wanted : undefined
   const stop = onStop && !stopping ? () => { setStopping(true); void Promise.resolve(onStop()).finally(() => setTimeout(() => setStopping(false), 2000)) } : undefined
-  const { failed = false, stoppedBy, carriesOn } = metaOf(message)
+  const { failed = false, stoppedBy, carriesOn, missing } = metaOf(message)
   const written = failed || failure ? { ...message, parts: message.parts.slice(0, message.parts.map((part) => part.type).lastIndexOf(STEP) + 1) } : message
   const stored = workOf(message)
   const steps = stored && (live ? stored : endedWork({ work: stored, carriesOn }))
@@ -209,7 +212,7 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const pause = shownStep && shownStep !== WAITING ? shownStep : LIVE_WORD.working
   const writing = paused ? pause : LIVE_WORD.replying
   const doing = shownStep === WAITING ? <span className="truncate">Waiting</span>
-    : <WorkStatus description={waiting ? word.current || description : writing} from={coder ? born.current : moved.current.at} busy={!!(coder || shownStep || running) || (!waiting && !paused)} />
+    : <WorkStatus at={key} description={waiting ? word.current || description : writing} from={coder ? born.current : moved.current.at} busy={!!(coder || shownStep || running) || (!waiting && !paused)} />
   const mainReply = !!coder || (bot.id === botId && !named)
   const indicator = mainReply && !coder
     ? <WorkingFace bot={bot} still={shownStep === WAITING} />
@@ -230,7 +233,7 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
         if (block.type === 'card') return hasSpec && <MessageCard key="card" spec={spec} loading={live} />
         const text = bullets(media(block.text))
         const writing = live && index === flow.length - 1
-        return <ReplyText key={`text-${item}`} live={writing} found={found} text={withMentions({ text: writing ? settled(text) : text, bots, mentions })} />
+        return <ReplyText key={`text-${item}`} live={writing} found={found} missing={missing} streaming={live} text={withMentions({ text: writing ? settled(text) : text, bots, mentions })} />
       })}
       {ids.length > 0 && <asks.Cards bot={bot} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} botId={botId} card={part.data} done={done} />)}
@@ -246,7 +249,9 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   </div>
 }
 
-const metaOf = (message: BotMessage) => (message.metadata ?? {}) as { failed?: boolean; stopped?: boolean; stoppedBy?: unknown; carriesOn?: boolean }
+const NONE: string[] = []
+
+const metaOf = (message: BotMessage) => (message.metadata ?? {}) as { failed?: boolean; stopped?: boolean; stoppedBy?: unknown; carriesOn?: boolean; missing?: string[] }
 
 export const isEmpty = (message: BotMessage): boolean => message.parts.every((part) => part.type === 'step-start')
 
@@ -276,20 +281,54 @@ export const USER_PARTS = { a: ChatLink, code: FileCode, table: ChatTable }
 export const USER_EXTENSIONS = [...EXTENSIONS, tree({ name: 'file-names', change: fileNames() })]
 
 const NO_HTML: NonNullable<StreamdownProps['rehypePlugins']> = []
+// A line that starts with a tag is read like any other, or its *words* would show their marks until the reply ends.
+function tagless(this: { data: () => object }) {
+  const data: { micromarkExtensions?: object[] } = this.data()
+  data.micromarkExtensions = [...data.micromarkExtensions ?? [], { disable: { null: ['htmlFlow'] } }]
+  return withoutTags
+}
+
 
 // A source is drawn as a chip, which needs no brackets around it: "([docs.github.com](https://…))".
 const BRACKETED_SOURCE = /\((\[[\w-]+(?:\.[\w-]+)+\]\([^()\s]+\))\)/g
 
-const ReplyText = memo(function ReplyText({ text: written, found, live }: { text: string; found: Set<string> | undefined; live: boolean }) {
-  const text = written.replace(BRACKETED_SOURCE, '$1')
-  const plugins = useMemo(() => found?.size ? [remarkGfm, linkHomeFiles(found), fileLines] : [remarkGfm, fileLines], [found])
-  const extensions = useMemo(() => [...EXTENSIONS, ...found?.size ? [tree({ name: 'home-files', change: linkHomeFiles(found)() })] : [], tree({ name: 'file-lines', change: fileLines() })], [found])
+// A finished reply is drawn anew, which would drop the words someone is selecting in it, so it waits until they let go.
+function useSelecting({ box, live }: { box: RefObject<HTMLDivElement | null>; live: boolean }): boolean {
+  const [held, setHeld] = useState(live)
+  useLayoutEffect(() => {
+    if (live) return setHeld(true)
+    if (!held) return
+    const check = () => {
+      const picked = getSelection()
+      if (!picked || picked.isCollapsed || !box.current || !picked.containsNode(box.current, true)) setHeld(false)
+    }
+    check()
+    document.addEventListener('selectionchange', check)
+    return () => document.removeEventListener('selectionchange', check)
+  }, [live, held])
+  return held
+}
+
+const ReplyText = memo(function ReplyText({ text: written, found, missing, streaming, live }: { text: string; found: Set<string> | undefined; missing?: string[]; streaming: boolean; live: boolean }) {
+  const box = useRef<HTMLDivElement>(null)
+  const drawing = useSelecting({ box, live }) || live
+  const said = written.replace(BRACKETED_SOURCE, '$1')
+  const { agentId: botId, threadId } = useContext(ChatFiles)
+  // The saved reply says which files the bot doesn't have. One that was watched live keeps what it looked up until then.
+  const watched = useRef(false)
+  watched.current ||= streaming
+  const looksUp = watched.current && !missing
+  const named = useHomeFiles({ botId, threadId, paths: looksUp ? filesNamedIn(said) : NONE })
+  const shows = useMemo<Shows>(() => (path) => looksUp ? !!named?.has(path) : !missing?.includes(fileInHome(path) ?? ''), [looksUp, missing, named])
+  const text = carriedOnce({ text: said, shows })
+  const plugins = useMemo(() => found?.size ? [remarkGfm, linkHomeFiles(found), fileLines(shows), tagless] : [remarkGfm, fileLines(shows), tagless], [found, shows])
+  const extensions = useMemo(() => [...EXTENSIONS, ...found?.size ? [tree({ name: 'home-files', change: linkHomeFiles(found)() })] : [], tree({ name: 'file-lines', change: fileLines(shows)() }), tree({ name: 'tagless', change: withoutTags })], [found, shows])
   // Match Streamdown's inner wrapper so the same first/last block margins
   // apply to code fences, tables, and quotes after the stream finishes.
   // Streamdown keeps the newline after each break it draws, so the newline alone breaks the line.
   // Keep the same video element when the final text replaces a streaming reply.
-  if (!live || hasInlineVideo(text)) return <div dir="auto" className="msg-t lines text-sm"><div><Rendered text={text} extensions={extensions} components={REPLY_PARTS} /></div></div>
-  return <div dir="auto" className="msg-t lines text-sm [&_br]:hidden"><Streamdown prefix="sd" isAnimating animated={{ animation: 'fadeIn', duration: 100, stagger: 0 }} remarkPlugins={plugins} rehypePlugins={NO_HTML} components={REPLY_PARTS}>{text}</Streamdown></div>
+  if (!drawing || hasInlineVideo(text)) return <ShownFiles value={shows}><div dir="auto" className="msg-t lines text-sm"><div><Rendered text={text} extensions={extensions} components={REPLY_PARTS} /></div></div></ShownFiles>
+  return <ShownFiles value={shows}><div ref={box} dir="auto" className="msg-t lines text-sm [&_br]:hidden"><Streamdown prefix="sd" isAnimating animated={{ animation: 'fadeIn', duration: 100, stagger: 0 }} remarkPlugins={plugins} rehypePlugins={NO_HTML} components={REPLY_PARTS}>{text}</Streamdown></div></ShownFiles>
 })
 
 export function CopyMenu({ text, message, children }: { text: string; message?: BotMessage; children: ReactElement }) {
@@ -331,8 +370,10 @@ export function workOf(message: BotMessage): Work | undefined {
 }
 
 function ChatLink({ href, children }: { href?: string; children?: ReactNode }) {
+  const shows = useContext(ShownFiles)
   if (href?.startsWith('#@')) return <MentionChip text={Children.toArray(children).join('')} botId={href.slice(2) || undefined} />
-  const path = href === undefined ? undefined : homeFile(href)
+  const path = href === undefined ? undefined : linkedFile(href)
+  if (path && !shows(path)) return children
   if (path) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
   const outMedia = href?.startsWith('https://') ? mediaTypeOf(href) : ''
   if (href && playable(outMedia)) return <OutMedia href={href} mediaType={outMedia}>{children}</OutMedia>

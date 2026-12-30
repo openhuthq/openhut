@@ -2,9 +2,10 @@ import { Children, isValidElement, type ReactNode } from 'react'
 import { parseMarkdown, type BlockNode, type MarkdownExtension, type TableNode } from '@tanstack/markdown'
 import { renderBlockReact } from '@tanstack/markdown/react'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
+import type { Shows } from './files.ts'
 
 export const TABLE_PREFIX = 'table:'
-export type OpenTable = { botId: string; threadId: string; id: string; table: ReactNode }
+export type OpenTable = { botId: string; threadId: string; id: string; shows: Shows; table: ReactNode }
 
 // Keep existing links, but hash the text before chat link chips or file previews
 // change it. The same text is available even when the row is off screen.

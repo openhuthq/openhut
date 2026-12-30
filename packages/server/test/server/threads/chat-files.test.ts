@@ -147,14 +147,24 @@ test('a file rewritten and named again in a later turn gets a new copy, so the t
   await sleepy(true)
   const thread = await newThread('ag_filesawk')
   home.set('ag_filesawk:out/plan.md', Buffer.from('v1'))
-  assert.equal(await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_one', text: 'See ~/out/plan.md' }), 1)
-  assert.equal(await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_two', text: 'Still ~/out/plan.md' }), 0)
+  assert.equal((await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_one', text: 'See ~/out/plan.md' })).kept, 1)
+  assert.equal((await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_two', text: 'Still ~/out/plan.md' })).kept, 0)
   home.set('ag_filesawk:out/plan.md', Buffer.from('v2'))
-  assert.equal(await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_three', text: 'Updated ~/out/plan.md' }), 1)
+  assert.equal((await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_three', text: 'Updated ~/out/plan.md' })).kept, 1)
   assert.deepEqual((await rows(thread.id)).filter((row) => row.kind === 'file').map((row) => row.message_id), ['msg_one', 'msg_three'])
   await sleepy(false)
   assert.equal((await view(thread.id, '~/out/plan.md')).body, 'v2')
-  assert.equal(await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_four', text: 'Asleep ~/out/plan.md' }), 0)
+  assert.equal((await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_four', text: 'Asleep ~/out/plan.md' })).kept, 0)
+})
+
+test('a path a reply only talks about is missing, awake or asleep, and a file the bot has never is', async () => {
+  const thread = await newThread('ag_filesawk')
+  home.set('ag_filesawk:out/real.md', Buffer.from('v1'))
+  const missing = async (text: string) => (await chatFiles.keep({ botId: 'ag_filesawk', threadId: thread.id, messageId: 'msg_talk', text })).missing
+  await sleepy(true)
+  assert.deepEqual(await missing('Put `~/.pgpass` next to `~/out/real.md`, not in ~/docs/a.txt.'), ['docs/a.txt', '.pgpass'])
+  await sleepy(false)
+  assert.deepEqual(await missing('Put `~/.pgpass` next to `~/out/real.md`.'), ['.pgpass'])
 })
 
 test('a message keeps showing the file as it was when it was sent, and one still being written shows the newest', async () => {
@@ -272,7 +282,7 @@ test('a truncated saved movie is repaired only from a matching original, and sta
   const path = 'ag_filesawk:movie.mp4'
   const copy = { botId, threadId, messageId: 'msg_movie', text: '`~/movie.mp4`' }
   home.set(path, tail)
-  assert.equal(await chatFiles.keep(copy), 1)
+  assert.equal((await chatFiles.keep(copy)).kept, 1)
   home.set(path, Buffer.alloc(7 << 20))
   assert.deepEqual((await view(threadId, '~/movie.mp4')).rawPayload, tail)
   await db.insertInto('message').values({ id: 'msg_movie', thread_id: threadId, body: '{}' }).execute()
@@ -283,7 +293,7 @@ test('a truncated saved movie is repaired only from a matching original, and sta
   const film = Buffer.concat([Buffer.from('header'), tail])
   home.set(path, film)
   assert.deepEqual((await view(threadId, '~/movie.mp4')).rawPayload, film)
-  assert.equal(await chatFiles.keep({ ...copy, messageId: 'msg_again' }), 0)
+  assert.equal((await chatFiles.keep({ ...copy, messageId: 'msg_again' })).kept, 0)
   await sleepy(false)
   assert.equal(await lasting(), true)
   assert.deepEqual((await view(threadId, '~/movie.mp4')).rawPayload, film)

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { summaryOf } from '../../src/threads/summary.ts'
+import { summaryOf, triedOnly } from '../../src/threads/summary.ts'
 
 test('the finished line fits the room it has, one step and a number at the least', () => {
   const line = (past: string[], room?: number) => summaryOf({ ms: 1, calls: past.map((past, id) => ({ id: String(id), tool: 't', app: null, label: past, past, kind: 'other', status: 'done', ms: 1 })) }, room)
@@ -19,4 +19,10 @@ test('a command described as an order doesn\'t mix with steps told in the past',
   assert.equal(summaryOf({ ms: 1, calls: [step('write_file', 'Write a file', 'Wrote a file'), check] }), 'Wrote a file and ran a command')
   assert.equal(summaryOf({ ms: 1, calls: [check, step('terminal', 'Run the tests')] }), 'List the workspace and run the tests')
   assert.equal(summaryOf({ ms: 1, calls: [step('github_list_issues', 'List the open issues'), check] }), 'List the open issues and list the workspace')
+})
+
+test('a command that answered no is not trouble, and a step that says what went wrong is', () => {
+  assert.equal(triedOnly({ status: 'failed' } as never), true)
+  assert.equal(triedOnly({ status: 'failed', error: 'The command ran too long.' } as never), false)
+  assert.equal(triedOnly({ status: 'done' } as never), false)
 })

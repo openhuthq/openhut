@@ -1,11 +1,11 @@
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, isValidElement, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { artifactPath } from '@/config/paths'
 import { ArrowExpand01Icon } from '@hugeicons/core-free-icons'
 import { Button, Press } from '@/components/ui/button'
 import { I } from '@/components/ui/icon'
 import { sizeOf } from '@/lib/format'
 import { fileUrl, saveFile, useFileSize, useThumb } from '@/features/threads/api/threads'
-import { homeFile, mediaTypeOf, playable, RASTER } from '@/features/threads/files'
+import { homeFile, linkedFile, mediaTypeOf, playable, RASTER } from '@/features/threads/files'
 import { AudioPlayer, VideoThumb } from '@/features/threads/components/player'
 import { useMutation } from '@tanstack/react-query'
 import { Feedback } from '@/components/feedback'
@@ -17,7 +17,7 @@ import { ZoomImage } from '@/features/threads/components/image-viewer'
 import { tableId, TABLE_PREFIX } from '../table'
 import { navigate } from '@/lib/router'
 import { SHORT, fitColumns, staysWhole, wholeColumn } from '@/features/threads/table-fit'
-import { ChatFiles, ChatParts } from '@/features/threads/components/messages'
+import { ChatFiles, ChatParts, ShownFiles } from '@/features/threads/components/messages'
 
 export function SentFile({ name, path, mediaType }: { name: string; path: string; mediaType: string }) {
   const { agentId: botId, threadId, messageId } = useContext(ChatFiles)
@@ -37,7 +37,7 @@ export function SentFile({ name, path, mediaType }: { name: string; path: string
   if (raster && thumb.isPending) return <span role="img" aria-label={`Loading ${name}`} className="thumb block aspect-[4/3] h-60 max-w-[70vw] rounded-lg border-[0.5px] border-hair bg-soft motion-safe:animate-pulse" />
   return <>
     {thumb.data && broken !== path ? <Thumb src={thumb.data} name={name} onOpen={show} onError={() => setBroken(path)} /> :
-      <FileChip name={name} image={mediaType.startsWith('image/')} detail={size === undefined ? undefined : sizeOf(size)} busy={download.isPending} press={opensInPane(path) ? 'Open' : 'Download'} onOpen={show} />}
+      <FileChip className="[li>&]:my-1.5" name={name} image={mediaType.startsWith('image/')} detail={size === undefined ? undefined : sizeOf(size)} busy={download.isPending} press={opensInPane(path) ? 'Open' : 'Download'} onOpen={show} />}
     <Feedback error={download.error} message="Couldn’t download the file. Open it again to retry." />
   </>
 }
@@ -46,9 +46,13 @@ function Thumb({ src, name, onOpen, onError }: { src: string; name: string; onOp
   return <Press aria-label={`Open ${name}`} onClick={onOpen} className="thumb block h-60 w-fit max-w-full cursor-pointer overflow-hidden rounded-lg border-[0.5px] border-hair bg-transparent p-0"><img src={src} alt={name} onError={onError} className="!m-0 block h-full w-auto max-w-[min(420px,70vw)] !rounded-none object-cover" /></Press>
 }
 
+// Words that are still fading in each have a span of their own.
+const wordsIn = (node: ReactNode): string => Children.toArray(node).map((each) => isValidElement<{ children?: ReactNode }>(each) ? wordsIn(each.props.children) : each).join('')
+
 export function FileCode({ children, className }: { children?: ReactNode; className?: string }) {
-  const path = typeof children === 'string' ? homeFile(children) : undefined
-  if (path) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
+  const shows = useContext(ShownFiles)
+  const path = homeFile(wordsIn(children))
+  if (path && shows(path)) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
   return <code className={className}>{children}</code>
 }
 
@@ -63,7 +67,9 @@ export function OutMedia({ href, mediaType, children }: { href: string; mediaTyp
 }
 
 export function ChatImage({ src, alt }: { src?: string | Blob; alt?: string }) {
-  const path = typeof src === 'string' ? homeFile(src) : undefined
+  const shows = useContext(ShownFiles)
+  const path = typeof src === 'string' ? linkedFile(src) : undefined
+  if (path && !shows(path)) return <code>{path}</code>
   if (!path) return typeof src === 'string' ? <ZoomImage src={src} name={alt ?? nameOf(src)} className="max-w-[520px]" /> : null
   return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
 }
@@ -113,9 +119,10 @@ export function ChatTable({ children }: { children?: ReactNode }) {
     return () => observer.disconnect()
   })
   const { keepTable } = useContext(ChatParts)
+  const shows = useContext(ShownFiles)
   const open = () => {
     const id = tableId(children)
-    keepTable?.({ botId, threadId, id, table: children })
+    keepTable?.({ botId, threadId, id, shows, table: children })
     navigate(artifactPath({ botId, threadId, artifactId: `${TABLE_PREFIX}${id}` }))
   }
   return <div ref={box} className="chat-table group/table">
