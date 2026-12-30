@@ -7,7 +7,15 @@ export const staysWhole = (text: string): boolean => text.length <= SHORT && (DA
 
 export const wholeColumn = (cells: string[]): boolean => cells.some(staysWhole) && cells.every((text) => text.length <= SHORT)
 
-export function fitColumns({ widths, whole = [], words = [], room }: { widths: number[]; whole?: boolean[]; words?: number[]; room: number }): number[] {
+const MAX_COLUMN = 240
+
+// A table that has to scroll anyway keeps its columns as wide as their words. Squeezed ones out of view would only make its rows tall.
+export function fitColumns({ natural = [], ...given }: { widths: number[]; natural?: number[]; whole?: boolean[]; words?: number[]; room: number }): number[] {
+  const widths = squeezed(given)
+  return widths.reduce((sum, width) => sum + width, 0) > given.room + 1 ? widths.map((width, index) => Math.max(width, Math.min(natural[index] ?? 0, MAX_COLUMN))) : widths
+}
+
+function squeezed({ widths, whole = [], words = [], room }: { widths: number[]; whole?: boolean[]; words?: number[]; room: number }): number[] {
   const shared = widths.filter((_, index) => !whole[index]).sort((a, b) => a - b)
   let left = widths.reduce((rest, width, index) => whole[index] ? rest - width : rest, room)
   let level = Infinity
@@ -17,6 +25,6 @@ export function fitColumns({ widths, whole = [], words = [], room }: { widths: n
     left -= width
   }
   const cut = widths.map((width, index) => !whole[index] && Math.min(width, level) < Math.min(width, words[index] ?? 0))
-  if (cut.includes(true)) return fitColumns({ widths: widths.map((width, index) => cut[index] ? words[index]! : width), whole: cut.map((each, index) => each || whole[index] === true), words, room })
+  if (cut.includes(true)) return squeezed({ widths: widths.map((width, index) => cut[index] ? words[index]! : width), whole: cut.map((each, index) => each || whole[index] === true), words, room })
   return widths.map((width, index) => whole[index] ? width : Math.min(width, level))
 }

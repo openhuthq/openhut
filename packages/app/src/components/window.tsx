@@ -24,7 +24,7 @@ export function PaneHead({ sheet, title, enlarged, onEnlarge, onBack, onClose, c
     leading={phone ? <PhoneNav onClick={onClose} /> : onBack && <DesktopNav back onClick={onBack} />}
     trailing={!phone && <DesktopNav label="Close" onClick={onClose} />}
     actions={children || enlarge ? controls : undefined}
-    className={phone ? undefined : 'mb-0 gap-1 border-b border-hair bg-canvas px-2 [&_[data-actions]>button]:size-7 [&_[aria-label=Close]]:size-7'} />
+    className={phone ? undefined : cn('mb-0 gap-1 border-b border-hair bg-canvas pr-2 [&_[data-actions]>button]:size-7 [&_[aria-label=Close]]:size-7', onBack ? 'pl-2' : 'pl-4')} />
 }
 
 export function PaneBar({ children }: { children: ReactNode }) {

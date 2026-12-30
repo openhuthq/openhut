@@ -12,7 +12,7 @@ export function showWithoutMotion() {
     clearTimeout(latest)
     stop()
     root.removeAttribute('data-loading')
-    for (const each of document.getAnimations()) if (each.effect?.getComputedTiming().endTime !== Infinity) each.finish()
+    for (const each of document.getAnimations()) if (each.timeline === document.timeline && each.effect?.getComputedTiming().endTime !== Infinity) each.finish()
   }
   const latest = setTimeout(done, LATEST_MS)
   const stop = client.getQueryCache().subscribe(() => {

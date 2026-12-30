@@ -1,4 +1,4 @@
-import { cloneElement, useEffect, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { workLine } from '@openhut/common/threads/destination.ts'
 import { Press } from '@/components/ui/button'
@@ -138,6 +138,22 @@ function useSteady(word: string): string {
     return () => clearTimeout(timer)
   }, [word, shown])
   return shown.word
+}
+
+const HOLD_MS = 1000
+
+// The answer to a job starts a moment after the job ends. The line stays until then, unless it was stopped.
+export function useHeld<T>({ line, off }: { line: T | undefined; off: boolean }): T | undefined {
+  const on = !!line
+  const [kept, setKept] = useState(on)
+  const last = useRef(line)
+  useEffect(() => { if (line) last.current = line })
+  useEffect(() => {
+    if (on || off) return setKept(on)
+    const timer = setTimeout(() => setKept(false), HOLD_MS)
+    return () => clearTimeout(timer)
+  }, [on, off])
+  return line ?? (kept && !off ? last.current : undefined)
 }
 
 export function WorkStatus({ description, from, busy }: { description: string; from: number; busy: boolean }) {

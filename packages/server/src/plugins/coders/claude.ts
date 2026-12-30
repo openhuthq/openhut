@@ -20,6 +20,7 @@ function callOf({ name, input }: { name: string; input: Json }): Call {
   if (name === 'WebFetch') return { tool: 'web_fetch', label: 'Read a page', past: 'Read a page', kind: 'read', input: jsonOf({ url: input.url }) }
   if (name === 'WebSearch') return { tool: 'web_search', label: 'Search the web', past: 'Searched the web', kind: 'read', input: jsonOf({ query: input.query }) }
   if (name === 'TodoWrite') return { tool: 'todo', label: 'Update the plan', past: 'Updated the plan', kind: 'other', input: cut(((input.todos ?? []) as Json[]).map((todo) => `${todo.status === 'completed' ? '✓' : '·'} ${String(todo.content ?? '')}`).join('\n')) }
+  if (name === 'ToolSearch') return { tool: 'tools', label: 'Look up a tool', past: 'Looked up a tool', kind: 'read', input: jsonOf({ query: input.query }) }
   if (name === 'Task' || name === 'Agent') return { tool: 'task', label: doing ?? 'Hand off a task', past: doing ?? 'Handed off a task', kind: 'other', input: jsonOf({ prompt: input.prompt }) }
   if (name.startsWith(APPS)) return appCall({ name: name.slice(APPS.length), input })
   return { tool: name, label: name, past: name, kind: 'other', input: jsonOf(input) }
@@ -51,6 +52,9 @@ function event(read: Read, event: Json): void {
   }
 }
 
+// Newer models start without a to-do list, and the Plan card is drawn from it. Allowing TodoWrite turns it on, and with tasks off it stays one list.
+const PLAN = 'People watch your progress. For work of three or more steps, keep your plan in TodoWrite and check off each step as you finish it.'
+
 export const claude: Adapter = {
   id: 'claude',
   plan: 'Claude seat',
@@ -59,7 +63,7 @@ export const claude: Adapter = {
   resumeEnv: 'CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1 ',
   newSession: () => randomUUID(),
   connected: () => !!settings.seatToken(),
-  env: ({ gateway, token }) => ({ ANTHROPIC_BASE_URL: `${gateway}/u/anthropic`, ANTHROPIC_AUTH_TOKEN: token, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }),
-  line: ({ args, session, resume, threadId }) => `claude -p ${own({ args, drop: DROP }).map(quoted).join(' ')} --output-format stream-json --verbose --mcp-config ${mcpFor(threadId)} --dangerously-skip-permissions${session ? ` ${resume ? '--resume' : '--session-id'} ${session}` : ''}`,
+  env: ({ gateway, token }) => ({ ANTHROPIC_BASE_URL: `${gateway}/u/anthropic`, ANTHROPIC_AUTH_TOKEN: token, DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', CLAUDE_CODE_ENABLE_TASKS: '0' }),
+  line: ({ args, session, resume, threadId }) => `claude -p --append-system-prompt ${quoted(PLAN)} ${own({ args, drop: DROP }).map(quoted).join(' ')} --allowedTools TodoWrite --output-format stream-json --verbose --mcp-config ${mcpFor(threadId)} --dangerously-skip-permissions${session ? ` ${resume ? '--resume' : '--session-id'} ${session}` : ''}`,
   read: (log) => readLog({ log, event }),
 }

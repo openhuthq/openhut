@@ -71,6 +71,38 @@ test('in a list without blank lines the card stays in the same paragraph, which 
   assert.deepEqual(counts, [[3], [2, 1]])
 })
 
+test('a sentence that only introduces a file leaves the name to its card', () => {
+  const card = { type: 'inlineCode', value: '/opt/data/home/a.py' }
+  const tree: MdNode = { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'The script is here: ' }, card] }] }
+  fileLines()(tree)
+  assert.deepEqual(tree.children, [{ type: 'paragraph', children: [{ type: 'text', value: 'The script is here: ' }] }, { type: 'paragraph', children: [card] }])
+})
+
+test('a file keeps its name where the card would lose it: a link with its own words, or two files in one sentence', () => {
+  const words = (...children: MdNode[]) => {
+    const tree: MdNode = { type: 'root', children: [{ type: 'paragraph', children }] }
+    fileLines()(tree)
+    return tree.children?.[0].children?.map((each) => each.value ?? each.children?.[0].value).join('')
+  }
+  assert.equal(words({ type: 'text', value: 'Report: ' }, { type: 'link', url: '/opt/data/home/q3.pdf', children: [{ type: 'text', value: 'Third quarter' }] }), 'Report: Third quarter')
+  assert.equal(words({ type: 'text', value: 'Before: ' }, { type: 'inlineCode', value: '/opt/data/home/a.png' }, { type: 'text', value: ' and after: ' }, { type: 'inlineCode', value: '/opt/data/home/b.png' }), 'Before: a.png and after: b.png')
+})
+
+test('files that open a list stand alone, without a bullet beside each card', () => {
+  const said = (...children: MdNode[]): MdNode => ({ type: 'listItem', children: [{ type: 'paragraph', children }] })
+  const files = ['a.py', 'b.py'].map((name) => said({ type: 'inlineCode', value: `/opt/data/home/${name}` }))
+  const words = said({ type: 'text', value: '/opt/da' })
+  const shapeOf = (list: MdNode) => {
+    const tree: MdNode = { type: 'root', children: [list] }
+    fileLines()(tree)
+    return tree.children?.map((each) => each.type === 'list' ? (each.items ?? each.children)?.length : each.type)
+  }
+  assert.deepEqual(shapeOf({ type: 'list', items: files }), ['paragraph', 'paragraph'])
+  assert.deepEqual(shapeOf({ type: 'list', children: [files[0], words] }), ['paragraph', 1])
+  assert.deepEqual(shapeOf({ type: 'list', items: [words, files[0]] }), [2])
+  assert.deepEqual(shapeOf({ type: 'list', ordered: true, items: files }), [2])
+})
+
 test('in your own message a file is only its name, and the files it names are listed once', () => {
   const tree: MdNode = { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'See ' }, { type: 'inlineCode', value: '/opt/data/home/a.zip' }] }] }
   fileNames()(tree)

@@ -204,9 +204,11 @@ test('a job keeps the name the bot gave it, also after the chat would name itsel
     }
     await post({ actor: maya, id, text: 'please look at the offer they sent over' })
     const { id: jobId } = await db.selectFrom('thread').select('id').where('agent_id', '=', id).where('root_id', 'is not', null).orderBy('created_at', 'desc').executeTakeFirstOrThrow()
-    await threadService.autoName({ threadId: jobId })
     return (await threadService.view({ actor: maya, id: jobId })).title
   }
   assert.equal(await named('Offer letter'), 'Offer letter')
   assert.equal(await named(), NAMED, 'only a job without a name gets one')
+  const run = await threadService.openRun({ botId: id, parentId: id, title: 'Offer page' })
+  await threadService.add({ threadId: run, messages: [{ id: threadService.newMessageId(), role: 'user', parts: [{ type: 'text', text: 'Build the offer page' }] }] })
+  assert.equal(await threadService.autoName({ threadId: run }), undefined, 'a Claude Code run too')
 })

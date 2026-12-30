@@ -12,3 +12,11 @@ test('the finished line fits the room it has, one step and a number at the least
   assert.equal(line(['Looked up the invoices from November', 'Looked up the invoices from October'], 44), 'Looked up the invoices from November and 1 more')
   assert.equal(line(['Marked the changes ready.', 'Merged them.', 'Waited...']), 'Marked the changes ready, merged them and 1 more')
 })
+
+test('a command described as an order doesn\'t mix with steps told in the past', () => {
+  const step = (tool: string, label: string, past = label) => ({ id: label, tool, app: null, label, past, kind: 'other' as const, status: 'done' as const, ms: 1 })
+  const check = step('terminal', 'List the workspace')
+  assert.equal(summaryOf({ ms: 1, calls: [step('write_file', 'Write a file', 'Wrote a file'), check] }), 'Wrote a file and ran a command')
+  assert.equal(summaryOf({ ms: 1, calls: [check, step('terminal', 'Run the tests')] }), 'List the workspace and run the tests')
+  assert.equal(summaryOf({ ms: 1, calls: [step('github_list_issues', 'List the open issues'), check] }), 'List the open issues and list the workspace')
+})

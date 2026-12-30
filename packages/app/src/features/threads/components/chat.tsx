@@ -62,7 +62,7 @@ import { MessageThread } from '@/features/threads/components/message-thread'
 import { Replying } from '@/features/threads/components/reply'
 import { TaskHistory } from './task-history'
 import { StoppedLine, LineSlot, faceless, ChatAsks, ChatFiles, Day, Message, cardPlaces, changesOf, pagesBefore, isEmpty, spoke, textOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
-import { CommandLine } from '@/features/threads/components/live'
+import { CommandLine, useHeld } from '@/features/threads/components/live'
 import { Composer, ComposerSkeleton, ArchiveChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop, type Attachments } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
@@ -366,7 +366,8 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const helper = waits ? helperIn({ text: textOf(asked.message), bots: bots ?? [], lead: bot.id }) : undefined
   const working = (answering && !helper) || thread.id !== bot.id ? undefined : liveBelow({ commands: thread.commands, jobs: work.items, bot: bot.id, said: stored })
   const begun = asked?.kind === 'message' && work.items.some((job) => job.root === asked.message.id)
-  const below = helper && !begun ? { id: undefined, title: 'Thinking', teammate: helper.id } : working
+  const doingNow = helper && !begun ? { id: undefined, title: 'Thinking', teammate: helper.id } : working
+  const below = useHeld({ line: doingNow, off: answering || !!stopping || Date.now() - stop.submittedAt < STOPPED_MS })
   const belowLine = below && <CommandLine bot={bots?.find((each) => each.id === below.teammate) ?? bot} command={{ ...below, title: shownTitle(below.title) }} />
   const conversation = <>
     {codingTask ? null : rows.length ? <>
@@ -441,6 +442,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
 
 const STREAM_THROTTLE_MS = 50
 const START_MS = 10_000
+const STOPPED_MS = 5000
 
 const READING_LINE_PX = 48
 const SETTLE_MS = 120
@@ -556,18 +558,19 @@ function ChatFrame({ covered = false, bot, thread, working, composer, float, too
   const toThread = deeper ? () => history.back() : undefined
   const source = head && messageSource(undefined, thread.origin)
   const title = thread ? <ThreadHead thread={thread} /> : 'Details'
+  const spaced = <span className="flex min-w-0 px-2">{title}</span>
   const retry = bot.applyError && !bot.applying && botState(bot) !== 'running' && <RetryApply bot={bot} />
   return <section data-thread-view className="group/drop relative flex min-w-0 flex-1 flex-col bg-canvas" {...fileDrop(thread?.root || thread?.parentId || thread?.archived || thread?.readOnly ? undefined : onFiles)}>
     {!covered && !pane && <><title>{`${bot.name} · OpenHut`}</title><BotFavicon bot={bot} dot={!!thread?.waiting} /></>}
     {phone ? <PageHeader className="still gap-1 pr-2 pl-4 [&>h2]:overflow-hidden"
       leading={<PhoneNav back onClick={toThread ?? close ?? back} />}
-      title={head ? <>{retry}{title}</> : onTitle
+      title={head ? <>{retry}{spaced}</> : onTitle
         ? <Press className="flex h-11 min-w-0 items-center gap-2 rounded-lg px-1.5 text-ink" onClick={onTitle}><Face bot={bot} state={pose} size={28} /><span className="min-w-0 truncate text-base font-semibold">{bot.name}</span></Press>
         : retry || <span className="truncate">{bot.name}</span>}
       actions={!head && !pane && <span className="flex items-center">{working}<span className="flex h-11 items-center [&>*]:size-11">{tools}</span></span>} />
-    : pane ? <PaneHead title={title} onBack={toThread} enlarged={pane.enlarged} onEnlarge={pane.onEnlarge} onClose={pane.onClose}>{retry}</PaneHead> : <div className="@container still relative flex h-11 shrink-0 items-center gap-2 px-2">
+    : pane ? <PaneHead title={toThread ? spaced : title} onBack={toThread} enlarged={pane.enlarged} onEnlarge={pane.onEnlarge} onClose={pane.onClose}>{retry}</PaneHead> : <div className="@container still relative flex h-11 shrink-0 items-center gap-2 px-2">
       {retry}
-      {head ? title : <PanelButton bot={bot} />}
+      {head ? spaced : <PanelButton bot={bot} />}
       <span className="float ml-auto flex items-center gap-0.5">{working}{tools}</span>
     </div>}
     <div className="@container flex min-h-0 flex-1 flex-col phone:[container-type:normal]">

@@ -244,7 +244,7 @@ export const threadService = {
     const chat = await chatOf(botId)
     const root = await threadService.message({ threadId: botId, messageId })
     if (!root) throw new HttpError(404, 'That message isn\'t in the bot\'s chat. It may have been deleted.', { param: 'root' })
-    return hang({ chat, root, to, key, title, title_by: title && title !== NEW_TASK ? 'person' : 'auto' })
+    return hang({ chat, root, to, key, title })
   },
 
   async threadFor({ botId, origin, title }: { botId: string; origin: unknown; title?: string }): Promise<string> {
@@ -297,13 +297,13 @@ export const threadService = {
     const chat = await chatOf(threadId)
     if (!nameable(chat)) return undefined
     const said = await saidOf(chat)
-    const asked = said.find((each) => each.message.role === 'user' && !isWake(each.message))
+    const asked = said.find((each) => each.message.role === 'user' && !isWake(each.message))?.message ?? (chat.row?.root_id ? await threadService.message({ threadId: chat.agent.id, messageId: chat.row.root_id }) : undefined)
     const reply = said.find((each) => answeredIn({ message: each.message, lead: chat.agent.id }) && textOf(each.message).trim())
     const by = reply ? replier({ message: reply.message, lead: chat.agent.id }) : chat.agent.id
     if (!asked || !by) return undefined
     const bot = by === chat.agent.id ? chat.agent : await findRow({ table: 'agent', id: by, missing: MISSING })
     const answer = reply ? `\n\nThe reply:\n${textOf(reply.message).slice(0, NAMING_CHARS)}` : ''
-    const prompt = `${NAMING}\n\nThe person wrote:\n${textOf(asked.message).slice(0, NAMING_CHARS)}${answer}`
+    const prompt = `${NAMING}\n\nThe person wrote:\n${textOf(asked).slice(0, NAMING_CHARS)}${answer}`
     let text = ''
     for await (const event of autonomous.chat({ agent: bot, session: `${chat.id}.title`, message: { role: 'user', content: prompt }, system: NAMING, signal: AbortSignal.timeout(NAMING_MS) })) {
       if (event.type === 'error') throw new Error(event.message)
@@ -350,12 +350,6 @@ export const threadService = {
     return true
   },
 
-  async replies({ threadId }: { threadId: string }): Promise<number | undefined> {
-    const chat = await chatOf(threadId)
-    return nameable(chat) ? (await saidOf(chat)).filter((each) => answeredIn({ message: each.message, lead: chat.agent.id })).length : undefined
-  },
-
-
   async seen({ actor, id }: { actor: Caller; id: string }): Promise<Thread> {
     await botService.requireVisible({ actor, id: await threadService.botIdOf(id) })
     await threadMembers.mark({ threadId: id, email: actor.email, seen: new Date() })
@@ -377,7 +371,7 @@ export const threadService = {
 
   async openRun({ botId, parentId, title }: { botId: string; parentId: string; title: string }): Promise<string> {
     const id = newId('th')
-    await db.insertInto('thread').values({ id, agent_id: botId, key: `run:${parentId}:${id}`, title: title.slice(0, 120), origin: JSON.stringify(APP_ORIGIN) }).execute()
+    await db.insertInto('thread').values({ id, agent_id: botId, key: `run:${parentId}:${id}`, title: title.slice(0, 120), title_by: 'person', origin: JSON.stringify(APP_ORIGIN) }).execute()
     emit({ name: 'thread.created', target: { type: 'thread', id, agentId: botId, platform: 'app' } })
     return id
   },
@@ -587,7 +581,7 @@ export const threadService = {
       const progress = await trx.selectFrom('thread').selectAll().where('id', '=', id).forUpdate().executeTakeFirst()
       await trx.insertInto('thread').values({
         id: archived, agent_id: id, key: `${MAIN_KEY}:${lastMessageId}`, origin: JSON.stringify(APP_ORIGIN), archived_at: new Date(),
-        title: title.slice(0, THREAD_TITLE_MAX),
+        title: title.slice(0, THREAD_TITLE_MAX), title_by: 'person',
         ...progress && { progress_state: progress.progress_state, waiting_on: progress.waiting_on, steps: JSON.stringify(progress.steps), progress_at: progress.progress_at },
       }).execute()
       if (progress) {
@@ -1371,14 +1365,14 @@ async function joinFrom({ threadId, message, seen }: { threadId: string; message
   if (Array.isArray(people)) await threadMembers.join({ threadId, emails: people.filter((each): each is string => typeof each === 'string' && each !== author), at, mentioned: !seen, seen })
 }
 
-async function hang({ chat, root, to, key, title, title_by = 'auto', origin = APP_ORIGIN, place }: { chat: Chat; root: ChatMessage; to?: string[]; key?: string; title?: string; title_by?: 'auto' | 'person'; origin?: ThreadOrigin; place?: ThreadPlace }): Promise<string> {
+async function hang({ chat, root, to, key, title, origin = APP_ORIGIN, place }: { chat: Chat; root: ChatMessage; to?: string[]; key?: string; title?: string; origin?: ThreadOrigin; place?: ThreadPlace }): Promise<string> {
   const id = newId('th')
   const named = title ?? titleOf({ text: textOf(root), names: await namesNear() })
   const kept = await withBotMentions({ chat, message: { ...root, metadata: { ...metaOf(root), to: [], overheard: true } } })
   const { answered: _, handoff: __, ...meta } = metaOf(kept)
   const first = to && { ...kept, id: threadService.inboundId({ threadId: id, at: new Date(timeOf(root.id)), ref: 'root' }), metadata: { ...meta, to, overheard: !to.length } }
   const made = await db.transaction().execute(async (trx) => {
-    const row = await trx.insertInto('thread').values({ id, agent_id: chat.agent.id, root_id: root.id, key: key ?? null, title: named.slice(0, 120), title_by, origin: JSON.stringify(origin), ...place && { channel: place.platform, place: JSON.stringify(place) } })
+    const row = await trx.insertInto('thread').values({ id, agent_id: chat.agent.id, root_id: root.id, key: key ?? null, title: named.slice(0, 120), title_by: origin.platform === 'app' && title && title !== NEW_TASK ? 'person' : 'auto', origin: JSON.stringify(origin), ...place && { channel: place.platform, place: JSON.stringify(place) } })
       .onConflict((conflict) => conflict.doNothing()).returning('id').executeTakeFirst()
     if (!row) return false
     await trx.insertInto('message').values({ id: root.id, thread_id: chat.id, body: JSON.stringify(kept) }).onConflict((conflict) => conflict.column('id').doNothing()).execute()

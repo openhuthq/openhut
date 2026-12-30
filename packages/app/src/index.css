@@ -263,7 +263,8 @@
   & tr:last-child > td { border-bottom: 0 }
   /* Only columns set to the right. In Inter, equal-width digits also widen every hyphen. */
   & td[style*="right"] { font-variant-numeric: tabular-nums }
-  @container (width < 28rem) { & :is(th, td) { padding-inline: 8px } }
+  @container (width < 28rem) { & :is(th, td) { padding-inline: 8px } & pre { white-space: pre-wrap; overflow-wrap: anywhere } }
+  & .code-block[data-words] pre { white-space: pre-wrap; overflow-wrap: anywhere }
   @media (max-width: 640px), (pointer: coarse) and (max-height: 500px) { & pre { white-space: pre-wrap; overflow-wrap: anywhere } }
   & th { font-size: 13px; font-weight: 500; color: var(--mute) }
   & td code { white-space: nowrap }

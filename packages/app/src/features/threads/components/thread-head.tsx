@@ -29,7 +29,7 @@ export function HeadIcon({ icon, label, active, badge, onClick, ref }: { ref?: R
 export function ThreadHead({ thread }: { thread: ThreadWithMessages }) {
   const coder = coderOf(thread.messages)
   const title = shownTitle(thread.title)
-  return <span className="flex min-w-0 items-center gap-2 px-2 py-1 text-sm font-medium text-ink">
+  return <span className="flex min-w-0 items-center gap-2 py-1 text-sm font-medium text-ink">
     {coder && <CoderMark coder={coder} size={19} />}
     <span title={title} className="truncate leading-5 select-text">{title}</span>
   </span>

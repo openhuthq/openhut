@@ -9,11 +9,19 @@ export function plainStep(call: ToolCall): ToolCall {
   return command ? { ...call, label: 'Run a command', past: 'Ran a command' } : { ...call, label: plain(call.label), past: plain(call.past) }
 }
 
+// A command keeps the words it was given: "Run the tests". Beside "Wrote a file" those would mix two tenses in one line.
+const described = (call: ToolCall) => call.tool === 'terminal' && call.label === call.past
+
 const plain = (text: string) => text.replace(/([^.])\.$/, '$1')
 
 export function summaryOf(work: Work, room = Infinity): string {
   const groups = new Map<string, ToolCall[]>()
-  for (const call of work.calls.filter((each) => SHOWN.has(each.status))) groups.set(call.past, [...groups.get(call.past) ?? [], call])
+  const shown = work.calls.filter((each) => SHOWN.has(each.status))
+  const mixed = shown.some(described) && shown.some(({ label, past }) => label !== past)
+  for (const each of shown) {
+    const call = mixed && described(each) ? { ...each, past: 'Ran a command' } : each
+    groups.set(call.past, [...groups.get(call.past) ?? [], call])
+  }
   // A newer server can send the phone a kind this build doesn't know.
   const rank = ([call]: ToolCall[]) => ORDER[call.kind] ?? ORDER.other
   const ordered = [...groups.values()].sort((a, b) => rank(a) - rank(b))

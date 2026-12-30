@@ -96,8 +96,10 @@ export function ChatTable({ children }: { children?: ReactNode }) {
       const wanted = inner()
       table.style.width = 'min-content'
       const words = inner().map((width, index) => long[index] ? 0 : width)
+      table.style.width = 'max-content'
+      const natural = inner()
       table.style.width = ''
-      const widths = fitColumns({ widths: wanted, whole, words, room: pads.reduce((room, pad) => room - pad, scroller.clientWidth) })
+      const widths = fitColumns({ widths: wanted, natural, whole, words, room: pads.reduce((room, pad) => room - pad, scroller.clientWidth) })
       heads.forEach((cell, index) => { cell.style.width = `${widths[index]! + pads[index]!}px` })
       table.style.tableLayout = 'fixed'
     }

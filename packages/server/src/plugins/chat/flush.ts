@@ -33,8 +33,6 @@ export const unreachedNote = (names: string[]): string => `Couldn't pass this to
 export const retryable = (err: unknown): boolean => !(err instanceof HttpError && err.status === 502)
 
 const turn = durable<{ threadId: string; agentId?: string; background?: boolean }>('chat-turn', 'latest', async ({ threadId, agentId: botId, background }, { last, attempt }) => {
-  const early = await threadService.replies({ threadId }) === 0
-  if (early) await naming.send(threadId, { threadId })
   const typing = await discordBots.typing({ threadId, botId })
   const { saved, messageId, retryIn } = await threadService.answer({ threadId, botId, background, final: last || attempt >= MAX_TRIES - 1 }).catch((err: unknown) => {
     if (retryable(err)) throw err
@@ -42,7 +40,6 @@ const turn = durable<{ threadId: string; agentId?: string; background?: boolean 
     return { saved: true, messageId: undefined, retryIn: undefined }
   }).finally(typing)
   if (retryIn) setTimeout(() => void chat.flush(threadId).catch((err: unknown) => log.warn({ event: 'chat.retry_failed', thread: threadId, error: messageOf(err) })), retryIn).unref()
-  if (saved && !early && await threadService.replies({ threadId }) === 1) await naming.send(threadId, { threadId })
   if (saved) await learning.send(threadId, { threadId }, { afterMs: LEARN_AFTER_MS })
   if (saved) emit({ name: 'reply.saved', target: { type: 'thread', id: threadId }, properties: { messageId } })
   await threadService.tellMain(threadId)
@@ -66,6 +63,11 @@ const naming = durable<{ threadId: string }>('thread-name', 'latest', async ({ t
     if (!last) throw err
   }
 }, { backoff: true })
+
+listen(({ name, target }) => {
+  if (name !== 'thread.created' || !target?.id) return
+  naming.send(target.id, { threadId: target.id }).catch((err: unknown) => log.warn({ event: 'thread.name_failed', thread: target.id, error: messageOf(err) }))
+})
 
 const deliver = durable<{ threadId: string; messageId: string }>('chat-deliver', 'each', async ({ threadId, messageId }, { last }) => {
   const [message, where] = await Promise.all([threadService.message({ threadId, messageId }), threadService.whereOf(threadId)])
@@ -108,7 +110,6 @@ const handoff = durable<{ threadId: string; messageId: string }>('chat-handoff',
   const startedIn = to.length && threadId === where.agentId ? await threadService.handReply({ threadId, messageId }) : undefined
   if (!startedIn) await threadService.updateMetadata({ threadId, messageId, change: (each) => ({ ...each, handoff: 'done', ...to.length && { to } }) })
   log.info({ event: 'chat.handoff', thread: threadId, from, to, unreached, stopped, halted, startedIn })
-  if (startedIn) await naming.send(startedIn, { threadId: startedIn })
   await threadService.tellMain(threadId)
   await chat.flush(startedIn ?? threadId)
 })

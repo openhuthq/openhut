@@ -57,7 +57,7 @@ export function attachmentBatch<T extends Pick<File, 'name' | 'size'>>({ files, 
   return { accepted, problem }
 }
 
-export type MdNode = { type: string; value?: string; url?: string; href?: string; children?: MdNode[]; items?: MdNode[]; loose?: boolean }
+export type MdNode = { type: string; value?: string; url?: string; href?: string; children?: MdNode[]; items?: MdNode[]; loose?: boolean; ordered?: boolean }
 
 export function linkHomeFiles(found: ReadonlySet<string>) {
   return () => (tree: MdNode) => visit({ node: tree, found })
@@ -107,16 +107,40 @@ function lift(node: MdNode, tight: boolean): void {
   node.children = node.children.flatMap((child) => {
     if (child.type !== 'paragraph') {
       lift(child, false)
-      return [child]
+      return child.type === 'list' && !child.ordered ? cardsFirst(child) : [child]
     }
-    const files = child.children?.filter(fileOf) ?? []
-    const rest = child.children?.filter((each) => !fileOf(each) && !(each.type === 'text' && !each.value?.trim())) ?? []
+    const { files, rest } = splitFiles(child)
     if (!files.length || !rest.length) return [child]
-    const named = child.children!.flatMap(wordsOf)
+    const named = (files.length > 1 ? child.children! : introduced(child.children!)).flatMap(wordsOf)
     const seen = [...new Map(files.map((file) => [fileOf(file), file])).values()]
     if (tight) return [{ ...child, children: [...named, ...seen] }]
     return [{ ...child, children: named }, ...seen.map((file) => ({ type: 'paragraph', children: [file] }))]
   })
+}
+
+// "The script is here:" needs no name after it, because the card right below has it.
+function introduced(nodes: MdNode[]): MdNode[] {
+  const [before, last] = nodes.slice(-2)
+  return last.type === 'inlineCode' && before.type === 'text' && /:\s*$/.test(before.value ?? '') ? nodes.slice(0, -1) : nodes
+}
+
+function splitFiles({ children = [] }: MdNode) {
+  return { files: children.filter(fileOf), rest: children.filter((each) => !fileOf(each) && !(each.type === 'text' && !each.value?.trim())) }
+}
+
+// A card needs no bullet. The files that open a list stand alone, and the rest stays a list, so a half-written item changes nothing above it.
+function cardsFirst(list: MdNode): MdNode[] {
+  const key = list.items ? 'items' : 'children'
+  const items = list[key] ?? []
+  const listed = items.findIndex((item) => !isCard(item))
+  if (listed < 0) return items.flatMap(({ children = [] }) => children)
+  return [...items.slice(0, listed).flatMap(({ children = [] }) => children), { ...list, [key]: items.slice(listed) }]
+}
+
+function isCard({ children = [] }: MdNode): boolean {
+  if (children.length !== 1) return false
+  const { files, rest } = splitFiles(children[0])
+  return files.length > 0 && !rest.length
 }
 
 function fileOf(node: MdNode): string | undefined {

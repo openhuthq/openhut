@@ -23,3 +23,8 @@ test('a column is never narrower than its longest word, and the others give the 
   assert.deepEqual(fitColumns({ widths: [200, 300, 300], words: [110, 60, 60], room: 300 }), [110, 95, 95])
   assert.deepEqual(fitColumns({ widths: [60, 300], words: [60, 120], room: 100 }), [60, 120])
 })
+
+test('a table that scrolls anyway keeps its columns as wide as their words, up to a limit', () => {
+  assert.deepEqual(fitColumns({ widths: [90, 100, 100], natural: [90, 130, 900], whole: [true], room: 200 }), [90, 130, 240])
+  assert.deepEqual(fitColumns({ widths: [90, 40, 200, 60], natural: [90, 40, 700, 60], room: 300 }), [90, 40, 110, 60])
+})
