@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod/mini'
-import { ArrowDown01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, LinkSquare02Icon, MoreHorizontalIcon, Share03Icon } from '@hugeicons/core-free-icons'
+import { ArrowDown01Icon, Cancel01Icon, Copy01Icon, Delete02Icon, Download04Icon, LinkSquare02Icon, MoreHorizontalIcon, Share03Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { AppNote, AppTitle, LiveLink, ManageApp, useAppCard } from '@/components/team-app-card'
 import { useAppForPage, useTeamApps, type TeamApp } from '@/db/team-apps'
@@ -30,6 +30,7 @@ import { ago, personName, sizeOf } from '@/lib/format'
 import { useHash, useOpen } from '@/lib/router'
 import { Feedback } from '@/components/feedback'
 import { Pdf } from '@/components/pdf'
+import { isText, MAX_TEXT, TextView } from '@/components/text-view'
 import { cn } from '@/lib/utils'
 import { ACCESS_WORD, ArtifactView, keptSrc, personNamed, titleParts, type ArtifactAccess, type ShownSrc } from '@/features/artifacts/artifact'
 import { ACCESS_ICON, artifactKey, artifactQuery, KindTile } from '@/features/artifacts/artifact-card'
@@ -119,6 +120,7 @@ function useLiveData(artifact: string, frame: () => HTMLIFrameElement | null | u
 }
 
 const SANDBOX = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals'
+const fileOf = (src: string) => src.split(/[?#]/, 1)[0]!
 const FRAME = 'block size-full border-0 bg-card'
 
 export function Viewer({ view }: { view: Pick<ArtifactView, 'id' | 'kind' | 'src' | 'title'> & { ver?: number; size?: number } }) {
@@ -133,8 +135,8 @@ export function Viewer({ view }: { view: Pick<ArtifactView, 'id' | 'kind' | 'src
     case 'pdf': return <Pdf key={src} title={view.title} src={src + hash} />
     case 'image': return <Picture key={src} src={src} title={view.title} />
     case 'md': return <Notes src={src} />
-    case 'file': return <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center">
-      <KindTile kind="file" title={view.title} large />
+    case 'file': return isText(fileOf(src)) ? <Words src={src} /> : <div className="flex size-full flex-col items-center justify-center gap-3 p-6 text-center">
+      <KindTile kind="file" title={fileOf(src)} large />
       <div className="flex flex-col gap-0.5">
         <span className="text-base break-all text-ink">{view.title}</span>
         {view.size !== undefined && <span className="text-caption text-mute">{sizeOf(view.size)}</span>}
@@ -152,13 +154,22 @@ function Picture({ src, title }: { src: string; title: string }) {
   </div>
 }
 
+const useWords = (src: string) => useQuery({ queryKey: ['artifact-text', src], queryFn: async () => {
+  const response = await openhut.fetch({ path: src })
+  if (!response.ok) throw new Error('This didn’t load. Try again.')
+  return response.text()
+} })
+
+function Words({ src }: { src: string }) {
+  const text = useWords(src)
+  return <div className="size-full overflow-auto">
+    {text.data !== undefined ? <TextView name={fileOf(src)} text={text.data.slice(0, MAX_TEXT)} cut={text.data.length > MAX_TEXT} /> : <PageLoading of={text} />}
+  </div>
+}
+
 function Notes({ src }: { src: string }) {
   const ChatMarkdown = useContext(NotesMarkdown)
-  const text = useQuery({ queryKey: ['artifact-text', src], queryFn: async () => {
-    const response = await openhut.fetch({ path: src })
-    if (!response.ok) throw new Error('These notes didn’t load. Try again.')
-    return response.text()
-  } })
+  const text = useWords(src)
   return <div className="size-full overflow-auto px-7 py-6 phone:px-4 phone:pt-1">
     {text.data !== undefined ? <div className="mx-auto max-w-[720px]"><ChatMarkdown text={text.data} /></div> : <PageLoading of={text} />}
   </div>
@@ -179,7 +190,9 @@ function MoreMenu({ view, onDelete, onCopy }: { view: ArtifactView; onDelete: ()
   return <DropdownMenu>
     <DropdownMenuTrigger render={<Button variant="ghost" size="icon" />} aria-label="More" title="More"><I icon={MoreHorizontalIcon} size={16} /></DropdownMenuTrigger>
     <MenuCard label="More" row>
-      <DropdownMenuItem onClick={() => window.open(withBase(view.src), '_blank', 'noopener')}><I icon={LinkSquare02Icon} />Open in new tab</DropdownMenuItem>
+      {view.kind === 'file'
+        ? <DropdownMenuItem render={<a href={withBase(view.src)} download={view.title} />}><I icon={Download04Icon} />Download</DropdownMenuItem>
+        : <DropdownMenuItem onClick={() => window.open(withBase(view.src), '_blank', 'noopener')}><I icon={LinkSquare02Icon} />Open in new tab</DropdownMenuItem>}
       <DropdownMenuItem onClick={() => void onCopy(link)}><I icon={Copy01Icon} />Copy link</DropdownMenuItem>
       {view.canManage && <>
         <DropdownMenuSeparator />

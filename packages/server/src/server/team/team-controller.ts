@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream'
 import * as z from 'zod/mini'
 import { CreatePass } from '@openhut/common/team/pass.ts'
 import { PASSWORD_MIN, CreateInvite, CreatePasswordReset, CreatePerson, FinishPasswordReset, UpdateMe, UpdatePerson, UpdateInstallSettings } from '@openhut/common/team/team.ts'
@@ -8,6 +9,7 @@ import { deleted, IdParams, listOf } from '../platform/responses.ts'
 import { defineController, RateLimits, securityAccess } from '../platform/security-access.ts'
 import { endSession, isAdmin, passFor, sessionAccount, setSessionCookie } from './identity.ts'
 import { routineService } from '../../plugins/inbox/routines.ts'
+import { exportService } from './export-service.ts'
 import { installSettingsService } from './install-settings-service.ts'
 import { teamService } from './team-service.ts'
 
@@ -67,6 +69,13 @@ export const sessionController = defineController(async (app) => {
 
 export const passController = defineController(async (app) => {
   app.post('/', CreatePassRequest, async (req) => ({ object: 'pass', pass: await passFor({ actor: req.actor, path: req.body.path }) }))
+})
+
+export const exportController = defineController(async (app) => {
+  app.get('/', { config: { security: securityAccess.admin() } }, async (_req, reply) => reply
+    .header('content-type', 'application/json; charset=utf-8').header('cache-control', 'no-store')
+    .header('content-disposition', `attachment; filename="openhut-${new Date().toISOString().slice(0, 10)}.json"`)
+    .send(Readable.from(exportService.file())))
 })
 
 export const inviteController = defineController(async (app) => {

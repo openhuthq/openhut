@@ -1,0 +1,2 @@
+// A page that sets no background is see-through in Safari and in the phone app, so its text can match what is behind it. This puts it on the browser's own paper, white or dark like its text.
+export const PAPER = '<script>addEventListener("DOMContentLoaded",()=>{const root=document.documentElement;if([root,document.body].every((el)=>{const{backgroundColor,backgroundImage}=getComputedStyle(el);return backgroundColor==="rgba(0, 0, 0, 0)"&&backgroundImage==="none"}))root.style.backgroundColor="Canvas"})</script>'

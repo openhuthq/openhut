@@ -6,6 +6,7 @@ import * as z from 'zod/mini'
 import { useTeamApps } from '@/db/team-apps'
 import { CardBody, CardFoot, CardHead, ChatCard } from '@/components/chat-card'
 import { ErrorNote } from '@/components/error-note'
+import { isText } from '@/components/text-view'
 import { TeamAppCard } from '@/components/team-app-card'
 import { I } from '@/components/ui/icon'
 import { Button, Press } from '@/components/ui/button'
@@ -78,6 +79,7 @@ function CardLink({ botId, threadId, card, ver }: { botId: string; threadId: str
   const shown = { ...card, title: known?.title ?? card.title, access: known?.access ?? card.access }
   const { start, end } = titleParts(shown.title)
   const href = artifactPath({ botId, threadId, artifactId: card.id })
+  const opens = card.kind !== 'file' || isText(known?.entry ?? '')
   const open = usePath() === href
   const old = !!app && !!ver && ver < app.version
   const box = useEasedHeight<HTMLDivElement>(`${!!app} ${old}`)
@@ -100,9 +102,9 @@ function CardLink({ botId, threadId, card, ver }: { botId: string; threadId: str
       setFailure('Couldn’t download this file. Try again.')
     }
   }
-  const body = <CardHead icon={<KindTile kind={shown.kind} title={shown.title} />} title={<>{start}{end && <span className="inline-block max-w-full">{end}</span>}</>}
-    status={<>{old ? `Version ${ver} · Opens the newest` : metaOf(shown)}<Feedback error message={failure} /></>} opens={card.kind !== 'file'} aside={card.kind === 'file' && <I icon={Download04Icon} size={16} className="text-mute" />} />
-  if (card.kind === 'file') return <ChatCard className={CARD} render={<Press onClick={() => void download()} aria-label={`Download ${shown.title}`} />}>{body}</ChatCard>
+  const body = <CardHead icon={<KindTile kind={shown.kind} title={known?.entry ?? shown.title} />} title={<>{start}{end && <span className="inline-block max-w-full">{end}</span>}</>}
+    status={<>{old ? `Version ${ver} · Opens the newest` : metaOf(shown)}<Feedback error message={failure} /></>} opens={opens} aside={!opens && <I icon={Download04Icon} size={16} className="text-mute" />} />
+  if (!opens) return <ChatCard className={CARD} render={<Press onClick={() => void download()} aria-label={`Download ${shown.title}`} />}>{body}</ChatCard>
   return <ChatCard ref={box} className={CARD} render={<a href={href} aria-current={open || undefined} aria-label={`Open ${shown.title}`}>{body}</a>} />
 }
 

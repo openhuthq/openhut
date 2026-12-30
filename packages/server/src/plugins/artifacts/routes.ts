@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { UpdateArtifact } from '@openhut/common/artifacts.ts'
+import { PAPER } from '@openhut/common/page-paper.ts'
 import { IdParams } from '../../server/platform/responses.ts'
 import { defineController, RateLimits, securityAccess } from '../../server/platform/security-access.ts'
 import { artifactService } from './service.ts'
@@ -18,7 +19,7 @@ if((init?.method??input.method??'GET').toUpperCase()!=='GET'||parent===window)re
 const id=++last;return new Promise((done)=>{waiting.set(id,done);setTimeout(()=>{if(waiting.delete(id))done(Response.json({error:'The app didn’t answer.'},{status:504}))},35000);parent.postMessage({openhut:'live-data',id,path:url.pathname.slice(8)+url.search},'*')})}})()</script>`
 
 export function withNewTabs(html: string, app = html.includes('/api/app')): string {
-  const added = [NEW_TAB, ...app ? [LIVE_DATA] : []].filter((script) => !html.includes(script)).join('')
+  const added = [NEW_TAB, PAPER, ...app ? [LIVE_DATA] : []].filter((script) => !html.includes(script)).join('')
   const at = /<head[^>]*>|<!doctype[^>]*>/i.exec(html)
   return at ? html.slice(0, at.index + at[0].length) + added + html.slice(at.index + at[0].length) : added + html
 }

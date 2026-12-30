@@ -7,21 +7,18 @@ import { I } from '@/components/ui/icon'
 import { Pdf } from '@/components/pdf'
 import { PaneHead } from '@/components/window'
 import { LoadingState } from '@/components/loading-state'
-import { Md, OutLink } from '@/components/markdown'
+import { extOf, isText, MAX_TEXT, TextView } from '@/components/text-view'
 import { requestBlob, RequestError } from '@/lib/api-client'
 import { homeFileKey, thumbKey } from '@/lib/query-keys'
 import { Feedback } from '@/components/feedback'
 import { cn } from '@/lib/utils'
 import { withBase } from '@/lib/base'
 import { fileUrl, saveFile } from '@/features/threads/api/threads'
-import { FullTable } from '@/features/threads/components/table-pane'
-import { parseCsv } from '@openhut/common/threads/csv.ts'
+import { PAPER } from '@openhut/common/page-paper.ts'
 import { wakeBot } from '@/db/bots'
 import { mediaTypeOf, playable, unplayable } from '@/features/threads/files'
 import { AudioPlayer } from '@/features/threads/components/player'
 
-const TEXT = new Set(['md', 'markdown', 'txt', 'json', 'csv', 'tsv', 'log', 'yaml', 'yml', 'toml', 'xml', 'html', 'css', 'js', 'ts', 'tsx', 'py', 'sh', 'sql'])
-const MAX_TEXT = 200_000
 const TRIES = 2
 
 export const FILE_PREFIX = 'file:'
@@ -33,10 +30,8 @@ const refOf = (id: string) => {
   return { path, messageId }
 }
 
-const extOf = (path: string) => path.slice(path.lastIndexOf('.') + 1).toLowerCase()
-
 export function opensInPane(path: string): boolean {
-  return Boolean(mediaTypeOf(path)) || TEXT.has(extOf(path)) || extOf(path) === 'pdf'
+  return Boolean(mediaTypeOf(path)) || isText(path) || extOf(path) === 'pdf'
 }
 
 export function FilePane({ botId, botName, asleep, threadId, id, sheet, still, enlarged, onEnlarge, onClose }: { botId: string; botName: string; asleep: boolean; threadId: string; id: string; sheet?: boolean; still?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
@@ -93,18 +88,8 @@ export function FilePane({ botId, botName, asleep, threadId, id, sheet, still, e
       {file.error && !waking && <LoadingState failed icon={File01Icon} line={`Couldn’t load ${name}`} sub={file.error.message} onRetry={() => void file.refetch()} />}
       {data?.kind === 'image' && <div className="grid min-h-full place-items-center p-6"><img src={data.url} alt={name} className="block max-h-full max-w-full rounded-lg object-contain" /></div>}
       {data?.kind === 'pdf' && <Pdf title={name} src={data.url} />}
-      {data?.kind === 'page' && <iframe title={name} srcDoc={data.html} sandbox="allow-scripts" className="block size-full border-0 bg-white" />}
-      {data?.kind === 'text' && data.cut && <p role="status" className="m-0 border-b border-hair px-4 py-2.5 text-caption text-mute">Only the start of this file is shown. Download it to see the rest.</p>}
-      {data?.kind === 'text' && <TextView ext={ext} text={data.text} />}
+      {data?.kind === 'page' && <iframe title={name} srcDoc={data.html + PAPER} sandbox="allow-scripts" className="block size-full border-0 bg-white" />}
+      {data?.kind === 'text' && <TextView name={name} text={data.text} cut={data.cut} />}
     </div>
   </div>
-}
-
-function TextView({ ext, text }: { ext: string; text: string }) {
-  if (ext === 'md' || ext === 'markdown') return <div className="mx-auto max-w-[760px] px-8 py-7 phone:px-4 phone:pt-1"><Md text={text} className="doc" /></div>
-  if (ext === 'csv' || ext === 'tsv') {
-    const [head = [], ...rows] = parseCsv(text)
-    return <FullTable><thead><tr>{head.map((cell, index) => <th key={index}>{cell}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{row.map((cell, at) => <td key={at}>{/^https?:\/\/\S+$/.test(cell) ? <OutLink href={cell}>{cell}</OutLink> : cell}</td>)}</tr>)}</tbody></FullTable>
-  }
-  return <pre className="m-0 px-5 py-4 phone:px-4 phone:pt-1 font-mono text-xs/[18px] whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{text}</pre>
 }

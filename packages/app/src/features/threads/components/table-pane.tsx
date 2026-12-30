@@ -1,9 +1,10 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo } from 'react'
 import { renderBlockReact } from '@tanstack/markdown/react'
 import { GridTableIcon } from '@hugeicons/core-free-icons'
 import { PaneHead } from '@/components/window'
 import { LoadingState } from '@/components/loading-state'
 import { EXTENSIONS } from '@/components/markdown'
+import { FullTable } from '@/components/text-view'
 import { useThread } from '@/db/threads'
 import { savedTable, type OpenTable } from '../table'
 import { ChatFiles, REPLY_PARTS } from './messages'
@@ -30,8 +31,4 @@ export function TablePane({ botId, threadId, id, opened, sheet, enlarged, onEnla
       </ChatFiles>
     </div>
   </div>
-}
-
-export function FullTable({ children }: { children: ReactNode }) {
-  return <div className="msg-t table-full p-4 phone:pt-1"><div className="table-scroll phone:my-0"><table>{children}</table></div></div>
 }
