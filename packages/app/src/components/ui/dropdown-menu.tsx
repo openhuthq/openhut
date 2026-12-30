@@ -56,7 +56,7 @@ export function DropdownMenuSubmenu({ icon, label, children }: { icon: ReactNode
   const phone = useMedia(PHONE)
   const [open, setOpen] = useState(false)
   return <Menu.SubmenuRoot open={open} onOpenChange={setOpen}>
-    <Menu.SubmenuTrigger openOnHover={false} className={cn(menuItemVariants(), 'data-popup-open:bg-tint')}>
+    <Menu.SubmenuTrigger openOnHover={!phone} className={cn(menuItemVariants(), 'data-popup-open:bg-tint')}>
       <span className="flex flex-1 items-center gap-2">{icon}{label}</span>
       <Icon icon={ArrowRight01Icon} size={14} className="pointer-coarse:order-first" />
     </Menu.SubmenuTrigger>

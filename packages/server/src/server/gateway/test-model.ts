@@ -28,7 +28,9 @@ export function testModel({ path, body, res }: { path: string; body: unknown; re
   const base = { id: `cmpl-${Date.now()}`, created: Math.floor(Date.now() / 1000), model: request.model ?? 'openhut-test' }
   const calls = reply.tools ?? (reply.tool ? [reply.tool] : [])
   const toolCalls = calls.length ? calls.map((tool, index) => ({ id: `call_${Date.now()}_${index}`, type: 'function', function: { name: tool.name, arguments: tool.args } })) : undefined
-  const finish = toolCalls ? 'tool_calls' : 'stop'
+  const cut = asText(last.content).includes('get cut off') || messages.some((message) => asText(message.content).includes('always cut off'))
+  const ended = toolCalls ? 'tool_calls' : 'stop'
+  const finish = cut ? 'length' : ended
   if (request.stream) {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
     const think = Number(/\bthink:\s*(\d+)/i.exec(lastText(last.content))?.[1] ?? 0)

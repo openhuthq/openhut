@@ -1,7 +1,6 @@
 import { cloneElement, useEffect, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { workLine } from '@openhut/common/threads/destination.ts'
-import type { Command } from '@openhut/common/threads/thread.ts'
 import { Press } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { PhoneHeader } from '@/components/push-list'
@@ -113,9 +112,9 @@ export function WorkingFace({ bot }: { bot: Bot }) {
   return <Face bot={bot} state="activity" size={22} label={bot.name} />
 }
 
-export function CommandLine({ bot, command: { title, startedAt } }: { bot: Bot; command: Command }) {
+export function CommandLine({ bot, command: { title, startedAt } }: { bot: Bot; command: { title: string; startedAt?: string } }) {
   return <span role="status" className="flex min-h-[22px] min-w-0 animate-fade items-center gap-2 text-sm text-mute">
-    <WorkingFace bot={bot} /><span className="min-w-0 truncate"><span className="shimmer">{title}</span></span><ActivityTime from={Date.parse(startedAt)} />
+    <WorkingFace bot={bot} /><span className="min-w-0 truncate"><span className="shimmer">{title}</span></span>{startedAt && <ActivityTime from={Date.parse(startedAt)} />}
   </span>
 }
 

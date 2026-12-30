@@ -10,6 +10,7 @@ import { artifacts } from '../../../src/plugins/artifacts/index.ts'
 import { artifactController, fileController, shareController, withNewTabs } from '../../../src/plugins/artifacts/routes.ts'
 import { artifactService, cleanPath, kindOf, roleOf, sign, verify } from '../../../src/plugins/artifacts/service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
+import { listen } from '../../../src/server/platform/events.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { webApp } from '../../../src/server/platform/web-app.ts'
@@ -147,6 +148,15 @@ test('over HTTP: the owner opens and shares, others get 404 until it is shared, 
 
   assert.equal((await app.inject({ method: 'DELETE', url: `/api/artifacts/${made.id}`, headers: as('own') })).statusCode, 204)
   assert.equal((await app.inject({ url: view.src })).statusCode, 404)
+})
+
+test('sharing and deleting a page tell every open screen', async () => {
+  const made = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }] })
+  const heard: string[] = []
+  listen(({ name, target }) => { if (target?.id === made.id) heard.push(`${name} ${String(target.agentId)}`) })
+  await app.inject({ method: 'PATCH', url: `/api/artifacts/${made.id}`, headers: as('own'), payload: { access: 'team' } })
+  await app.inject({ method: 'DELETE', url: `/api/artifacts/${made.id}`, headers: as('own') })
+  assert.deepEqual(heard, ['artifact.updated ag_artone', 'artifact.deleted ag_artone'])
 })
 
 test('the public /share page is the app, served without sign-in', async () => {

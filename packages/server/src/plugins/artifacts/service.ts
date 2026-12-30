@@ -138,7 +138,9 @@ async function changeAccess({ row, access, add = [], remove = [] }: { row: Row; 
   const gone = new Set(remove.map((email) => email.toLowerCase()))
   const people = [...new Set([...row.people, ...add.map((email) => email.toLowerCase())])].filter((email) => !gone.has(email))
   const shareToken = next === 'link' ? row.share_token ?? newShareToken() : null
-  return db.updateTable('artifact').set({ access: next, people, share_token: shareToken, updated_at: new Date() }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
+  const changed = await db.updateTable('artifact').set({ access: next, people, share_token: shareToken, updated_at: new Date() }).where('id', '=', row.id).returningAll().executeTakeFirstOrThrow()
+  emit({ name: 'artifact.updated', target: { type: 'artifact', id: row.id, agentId: row.agent_id } })
+  return changed
 }
 
 async function versionsOf(row: Row): Promise<ArtifactVersion[]> {
@@ -267,8 +269,9 @@ export const artifactService = {
   },
 
   async remove({ actor, id }: { actor: Caller; id: string }): Promise<void> {
-    await managed({ actor, id })
+    const row = await managed({ actor, id })
     const cleanup = await db.transaction().execute((tx) => artifactService.drop({ tx, id }))
+    emit({ name: 'artifact.deleted', actor, target: { type: 'artifact', id, agentId: row.agent_id } })
     await cleanup?.()
   },
 

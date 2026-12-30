@@ -1,18 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { matching, mentionAt, mentionAfter, mentionBefore, plainText, ROOM_AFTER, ROOM_BEFORE, taggedPeople, mentionParts, withMentions } from '../../../src/features/threads/members.ts'
+import { mentionAt, mentionAfter, mentionBefore, plainText, ROOM_AFTER, ROOM_BEFORE, taggedPeople, mentionParts, withMentions } from '../../../src/features/threads/members.ts'
 
 test('the @ picker opens on a word that starts with @ right before the caret', () => {
   assert.deepEqual(mentionAt({ text: 'hey @ci', caret: 7 }), { query: 'ci', start: 4 })
   assert.deepEqual(mentionAt({ text: '@', caret: 1 }), { query: '', start: 0 })
   assert.equal(mentionAt({ text: 'mo@ci', caret: 5 }), null)
   assert.equal(mentionAt({ text: '@ci fixer', caret: 9 }), null)
-})
-
-test('bots match by name, names whose word starts with the query first', () => {
-  const bots = [{ name: 'Docs Writer' }, { name: 'CI Fixer' }, { name: 'Pipeline Report' }]
-  assert.deepEqual(matching({ bots, query: 'r' }).map((each) => each.name), ['Pipeline Report', 'Docs Writer', 'CI Fixer'])
-  assert.deepEqual(matching({ bots, query: 'ci' }).map((each) => each.name), ['CI Fixer'])
 })
 
 test('tags of known bots become chips with the whole name, the longest name first, any case', () => {

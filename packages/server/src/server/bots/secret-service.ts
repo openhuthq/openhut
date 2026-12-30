@@ -25,6 +25,7 @@ export const secretService = {
     const placement = input.placement ?? 'header'
     await db.insertInto('agent_key').values({ id: newId('sec'), agent_id: botId, name: input.name, hosts: JSON.stringify(input.hosts), placement, header: input.header, value: seal(value) })
       .onConflict((conflict) => conflict.columns(['agent_id', 'name']).doUpdateSet({ hosts: JSON.stringify(input.hosts), placement, header: input.header, value: seal(value) })).execute()
+    emit({ name: 'agent_key.saved', target: { type: 'agent_key', id: input.name, agentId: botId } })
     await reapply(botId)
   },
 

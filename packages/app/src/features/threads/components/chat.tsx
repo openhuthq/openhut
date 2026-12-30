@@ -1,7 +1,8 @@
 import { toast } from 'sonner'
 import { cameFrom, navigate, useOpen } from '@/lib/router'
+import { shownTitle } from '@/features/threads/thread-row'
 import { botPath, threadRoute } from '@/config/paths'
-import { activityRuns, askersOf, botActivity, lateTask, mainTask } from '@openhut/common/threads/activity.ts'
+import { activityRuns, askersOf, botActivity, lateTask, mainTask, runningBelow } from '@openhut/common/threads/activity.ts'
 import { dayStarts, sentAt } from '@openhut/common/threads/days.ts'
 import { workLine } from '@openhut/common/threads/destination.ts'
 import { quoteOf, readsLater } from '@openhut/common/threads/reply.ts'
@@ -417,6 +418,9 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     </> : thread.id === bot.id && <ChatEmpty bot={bot}>{!thread.readOnly && starters?.(fill)}</ChatEmpty>}
     {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={main} unread={!stopping} onRetry={closed || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
     {!busy && thread.commands?.map((command) => <CommandLine key={command.id} bot={bot} command={command} />)}
+    {!busy && thread.id === bot.id && runningBelow({ items: work.items, bot: bot.id, said: stored }).map(({ id, title, startedAt }) => <Press key={id} aria-label={`${shownTitle(title)}, details`} className="flex min-w-0 max-w-full self-start rounded-lg" onClick={() => navigate(threadRoute({ botId: bot.id, threadId: id }))}>
+      <CommandLine bot={bot} command={{ title: shownTitle(title), startedAt }} />
+    </Press>)}
   </>
   return <Replying value={replying}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame covered={covered} bot={bot} thread={thread} working={thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
       <Button variant="action" className="ml-auto" disabled={stop.isPending} onClick={stopAll}>{stop.isPending ? 'Stopping…' : 'Stop'}</Button>

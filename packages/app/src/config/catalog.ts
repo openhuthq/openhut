@@ -128,7 +128,7 @@ export function searchConnections<T>({ rows, query, words, kind }: { rows: T[]; 
 }
 
 export function byName<T>(list: T[], name: (each: T) => string): T[] {
-  return [...list].sort((a, b) => name(a).localeCompare(name(b), undefined, { sensitivity: 'base' }))
+  return [...list].sort((a, b) => name(a).localeCompare(name(b), undefined, { sensitivity: 'base', numeric: true }))
 }
 
 export function kindNote(connection: Pick<Connection, 'kind' | 'name' | 'account'>): string {

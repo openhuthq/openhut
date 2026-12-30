@@ -49,12 +49,6 @@ export function taggedPeople({ text, people }: { text: string; people: { email: 
   return [...new Set(parts.flatMap((part) => typeof part === 'string' ? [] : byName.get(part.chip.slice(1).toLowerCase()) ?? []))]
 }
 
-export function matching<T extends { name: string }>({ bots, query }: { bots: T[]; query: string }): T[] {
-  const word = query.toLowerCase()
-  const starts = (bot: T) => bot.name.toLowerCase().split(/\s+/).some((part) => part.startsWith(word))
-  return bots.filter((bot) => bot.name.toLowerCase().includes(word)).sort((a, b) => Number(starts(b)) - Number(starts(a)))
-}
-
 type Mentionable = { id: string; name: string; discordUserId: string | null }
 
 type Part = string | { chip: string; agentId?: string }

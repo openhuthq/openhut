@@ -41,12 +41,14 @@ export function botActivity(bot: string, board: LiveBotBoard | undefined, thread
   const starts: string[] = []
   const active = new Map<string, string | undefined>()
   const asking = new Map<string, string | undefined>()
+  const began = new Map<string, string>()
   for (const t of board?.threads ?? []) {
     if (t.agent.state === 'idle') continue
     const id = t.taskId ?? t.id.split('.')[0]!
     if (id === bot) continue
     const start = t.startedAt ?? tasks.find(task => task.id === t.id)?.turns.find(turn => turn.state === 'running')?.startedAt
     if (start) starts.push(start)
+    if (start && !began.has(id)) began.set(id, start)
     active.set(id, t.agent.step || active.get(id))
     asking.set(id, t.agent.answering?.at(-1) ?? asking.get(id))
   }
@@ -62,11 +64,17 @@ export function botActivity(bot: string, board: LiveBotBoard | undefined, thread
     const waiting = task?.waiting === true && !active.has(id)
     return {
       id, waiting, title: id === bot ? 'This chat' : task?.title || 'Background work', detail: waiting ? 'Waiting for you' : current || step || 'Working',
-      root: id === bot ? null : task?.root ?? null, askedBy: (id === bot ? undefined : task?.startedBy) ?? asking.get(id) ?? null,
+      root: id === bot ? null : task?.root ?? null, askedBy: (id === bot ? undefined : task?.startedBy) ?? asking.get(id) ?? null, ...began.has(id) && { startedAt: began.get(id) },
     }
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting) || (a.root ?? '').localeCompare(b.root ?? ''))
   const working = active.size ? `Working on ${active.size}` : undefined
   return { label: idle.length ? 'Waiting for you' : working, count: items.length, items, startedAt: starts.sort()[0] }
+}
+
+// A job shows under the message that asked for it. Once the chat has moved on, that line is out of sight and the bot looks busy with nothing.
+export function runningBelow<T extends { id: string; root: string | null; waiting: boolean }>({ items, bot, said }: { items: T[]; bot: string; said: { id: string; role: string }[] }): T[] {
+  const asked = said.filter(({ role }) => role === 'user').at(-1)?.id
+  return items.filter(({ id, root, waiting }) => !waiting && id !== bot && (!root || root !== asked))
 }
 
 export type SlackDraft = { id: string; text: string; channel: string; root: string; name: string }

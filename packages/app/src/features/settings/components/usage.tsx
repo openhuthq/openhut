@@ -1,4 +1,5 @@
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
+import { byName } from '@/config/catalog'
 import { botPath } from '@/config/paths'
 import { Face } from '@/components/bot-face'
 import { LoadError } from '@/components/error-note'
@@ -21,7 +22,7 @@ export function UsageReport() {
   const { agents } = usage.data
   if (!agents.length) return <ListNote>No bots to show yet.</ListNote>
   const known = new Map(roster.data?.map((bot) => [bot.id, bot]))
-  const rows = [...agents].sort((a, b) => (b.tokens?.total ?? 0) - (a.tokens?.total ?? 0))
+  const rows = byName(agents, (row) => row.name).sort((a, b) => (b.tokens?.total ?? 0) - (a.tokens?.total ?? 0) || (b.runtimeSeconds ?? 0) - (a.runtimeSeconds ?? 0))
   const tokens = agents.every((row) => row.tokens) ? agents.reduce((sum, row) => sum + (row.tokens?.total ?? 0), 0) : null
   const seconds = agents.every((row) => row.runtimeSeconds !== null) ? agents.reduce((sum, row) => sum + (row.runtimeSeconds ?? 0), 0) : null
   return <div className="text-sm text-ink">

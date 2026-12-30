@@ -128,8 +128,9 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
   const warning = retry && <div role="alert" className="shrink-0 px-7 py-2 text-caption text-mute phone:px-4">{stale} <Button variant="link" disabled={retrying} onClick={retry}>{retrying ? 'Trying…' : 'Try again'}</Button></div>
   const phone = useMedia(PHONE)
   useScrollMemory({ key: 'sidebar', element: edges.box })
+  useEffect(() => { if (listed) edges.box?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest' }) }, [edges.box, activeId, listed])
   if (collapsed) return <aside aria-label="Bots" className="relative flex w-20 shrink-0 flex-col items-center overflow-hidden bg-sidebar pt-14 pb-4">
-    <nav ref={edges.ref} aria-label="Bots" className={cn('no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto p-4 pt-2', fade)}>
+    <nav ref={edges.ref} aria-label="Bots" className={cn('no-scrollbar scroll-py-12 flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto p-4 pt-2', fade)}>
       {retry && <Button variant="link" title={stale} aria-label={`${stale} Try again`} disabled={retrying} onClick={retry}>{retrying ? 'Trying…' : 'Retry'}</Button>}
       {!contacts && !retry && <div role="status" aria-label="Loading bots" className="flex flex-col gap-1">{[0, 1, 2, 3].map((row) => <span key={row} className="grid size-12 place-items-center"><span className="size-8 rounded-full bg-soft" /></span>)}</div>}
       {ordered.map((contact) => <RailBot key={contact.agent.id} contact={contact} board={boards.get(contact.agent.id)} active={contact.agent.id === activeId} />)}
@@ -158,7 +159,7 @@ export function Sidebar({ shortcuts, contacts, activeId, collapsed, onNew, retry
     </div>
     <RowFeedback value={report}>
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <nav ref={edges.ref} aria-label="Bots" className={cn('no-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-3 phone:px-3 pointer-coarse:overscroll-y-contain pointer-coarse:select-none', fade)}>
+      <nav ref={edges.ref} aria-label="Bots" className={cn('no-scrollbar scroll-py-12 flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-3 phone:px-3 pointer-coarse:overscroll-y-contain pointer-coarse:select-none', fade)}>
         {/* A short list still needs a scroll range for native edge bounce. */}
         <div className="flex shrink-0 flex-col gap-1 pointer-coarse:min-h-[calc(100%+1px)]">
           {!contacts && warning}

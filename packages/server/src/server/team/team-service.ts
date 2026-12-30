@@ -72,7 +72,10 @@ export const teamService = {
   },
 
   async updateMe({ caller, patch: { name, needsModel } }: { caller: Caller; patch: UpdateMe }): Promise<Me> {
-    if (name) await db.updateTable('account').set({ name }).where('id', '=', await accountOf(caller.id)).execute()
+    if (name) {
+      await db.updateTable('account').set({ name }).where('id', '=', await accountOf(caller.id)).execute()
+      emit({ name: 'person.renamed', actor: caller, target: { type: 'person', id: caller.id } })
+    }
     if (needsModel === false && caller.role === 'owner') await db.updateTable('org').set({ needs_model: false }).where('id', '=', orgScope.current()).execute()
     return teamService.me({ caller })
   },

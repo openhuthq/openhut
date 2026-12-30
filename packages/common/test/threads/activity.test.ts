@@ -1,7 +1,7 @@
 import { addressedText } from '../../src/threads/reply.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { answerTo, askersOf, mainTask, taskDetail, executionError, executionSteps, activityRuns, botActivity, historyPath, tasksByRoot } from '../../src/threads/activity.ts'
+import { answerTo, askersOf, mainTask, taskDetail, executionError, executionSteps, activityRuns, botActivity, runningBelow, historyPath, tasksByRoot } from '../../src/threads/activity.ts'
 import type { LiveBotBoard, LiveThreadBoard } from '../../src/live.ts'
 
 const live = (id: string, taskId?: string): LiveThreadBoard => ({ id, taskId, agent: { state: 'working' }, typing: [] })
@@ -46,6 +46,14 @@ test('the chat’s own reply is not on the list, but its open question is', () =
 test('a review in the background is never a row of its own, and counts for the job it is about', () => {
   assert.deepEqual(botActivity('ops', board(live('ops.background')), []).items, [])
   assert.deepEqual(botActivity('ops', board(live('ops.background', 'order')), [task]).items.map((item) => item.id), ['order'])
+})
+
+test('a running job shows at the end of the chat once the message that asked for it is not the last question', () => {
+  const said = [{ id: 'msg_1', role: 'user' }, { id: 'msg_2', role: 'assistant' }]
+  const items = [{ id: 'order', root: 'msg_1', waiting: false }, { id: 'daily', root: null, waiting: false }, { id: 'refund', root: 'msg_0', waiting: true }, { id: 'ops', root: null, waiting: false }]
+  const below = (more: { id: string; role: string }[] = []) => runningBelow({ items, bot: 'ops', said: [...said, ...more] }).map(({ id }) => id)
+  assert.deepEqual(below(), ['daily'])
+  assert.deepEqual(below([{ id: 'msg_3', role: 'user' }]), ['order', 'daily'])
 })
 
 test('typing, other bots and idle tasks never keep Working on', () => {

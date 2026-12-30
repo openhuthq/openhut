@@ -136,6 +136,7 @@ export const routineService = {
 
   async move({ id, to }: { id: string; to: string }): Promise<void> {
     await db.updateTable('routine').set({ agent_id: to, origin: mainOrigin(to) }).where('id', '=', id).returning('id').executeTakeFirstOrThrow()
+    changed({ name: 'routine.moved', botId: to, routineId: id })
   },
 
   async runNow({ actor, botId, id }: { actor?: Caller; botId?: string; id: string }): Promise<Routine> {

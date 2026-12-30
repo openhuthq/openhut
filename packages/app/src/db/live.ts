@@ -35,7 +35,7 @@ const QUERIES: Record<string, string[][]> = {
   person: [ME_KEY],
   webhook: [['webhook-setup']],
   agent_key: [['bot-secrets']],
-  settings: [INSTALL_SETTINGS_KEY],
+  settings: [INSTALL_SETTINGS_KEY, ME_KEY],
   github_app: [GITHUB_APP_KEY],
 }
 const MANY = 8
@@ -92,6 +92,7 @@ export function followEvents(): void {
       if (object === 'connection') void client.invalidateQueries({ queryKey: connectionToolsKey(id) })
     }
     if (object === 'ask') void threads.again()
+    if (object === 'settings') void routines.again()
     if (ids.size > MANY) void store?.again()
     else for (const id of ids) void store?.refresh(id)
   }

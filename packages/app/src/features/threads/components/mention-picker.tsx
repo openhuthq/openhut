@@ -1,11 +1,12 @@
-import { useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { ListRow } from '@/components/rows'
 import { Face } from '@/components/bot-face'
 import { PersonFace } from '@/components/person-face'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import { useBots } from '@/db/bots'
 import { useOwner, usePeople } from '@/db/people'
-import { matching, mentionAfter, mentionAt, mentionBefore, ROOM_AFTER, ROOM_BEFORE, taggedPeople } from '@/features/threads/members'
+import { matching } from '@openhut/common/threads/tag.ts'
+import { mentionAfter, mentionAt, mentionBefore, ROOM_AFTER, ROOM_BEFORE, taggedPeople } from '@/features/threads/members'
 import { cn } from '@/lib/utils'
 
 type Choice =
@@ -14,16 +15,7 @@ type Choice =
 
 type PickGroup = { label: string; picks: Choice[] }
 
-const LIMIT = 6
-
-function limitGroups(groups: PickGroup[], limit = LIMIT): PickGroup[] {
-  let left = limit
-  return groups.map((group) => {
-    const picks = group.picks.slice(0, left)
-    left -= picks.length
-    return { ...group, picks }
-  }).filter((group) => group.picks.length > 0)
-}
+const TALL = 300
 
 function useMentionGroups({ query, members, people = true, skip = [] }: { query: string | null; members: string[]; people?: boolean; skip?: string[] }): PickGroup[] {
   const bots = useBots().data ?? []
@@ -33,25 +25,26 @@ function useMentionGroups({ query, members, people = true, skip = [] }: { query:
   const asPick = (bot: Bot): Choice => ({ kind: 'agent', id: bot.id, name: bot.name, agent: bot })
   const found = matching({ bots: bots.filter((bot) => !skip.includes(bot.id)), query })
   const persons = people ? matching({ bots: team.filter((person) => person.email !== me && !skip.includes(person.email)), query }) : []
-  return limitGroups([
+  return [
     { label: 'In this thread', picks: found.filter((bot) => members.includes(bot.id)).map(asPick) },
     { label: members.length ? 'Add to this thread' : 'Bots', picks: found.filter((bot) => !members.includes(bot.id)).map(asPick) },
     { label: 'People', picks: persons.map((person): Choice => ({ kind: 'person', id: person.email, name: person.name, email: person.email })) },
-  ])
+  ].filter((group) => group.picks.length > 0)
 }
 
 function PickList({ groups, at, label, onPick, onHover, className, style }: { groups: PickGroup[]; at: number; label: string; onPick: (pick: Choice) => void; onHover: (index: number) => void; className?: string; style?: CSSProperties }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { box.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }) }, [at])
   const headed = groups.length > 1
   let index = -1
-  return <div role="listbox" aria-label={label} style={style} className={cn('z-20 flex w-[320px] max-w-full flex-col rounded-lg border border-hair bg-card p-1 text-sm shadow-menu phone:rounded-2xl phone:border-0 phone:p-1.5 phone:text-[16px] phone:shadow-[0_8px_30px_oklch(0%_0_0/.16)]', className)}>
+  return <div ref={box} role="listbox" aria-label={label} style={style} className={cn('z-20 flex w-[320px] max-w-full flex-col rounded-lg border border-hair bg-card p-1 text-sm shadow-menu phone:rounded-2xl phone:border-0 phone:p-1.5 phone:text-[16px] phone:shadow-[0_8px_30px_oklch(0%_0_0/.16)]', className)}>
     {groups.map((group) => <div key={group.label} role="group" aria-label={group.label} className="flex flex-col [&+&]:mt-1.5">
       {headed && <div className="flex h-6 items-center px-2 text-xs font-book text-mute">{group.label}</div>}
       {group.picks.map((pick) => {
         index += 1
         const mine = index
         return <ListRow size="sm" picked={mine === at} key={`${pick.kind}:${pick.id}`} role="option" aria-selected={mine === at}
-         
-          onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => { if (matchMedia("(hover: hover)").matches) onHover(mine) }} onClick={() => onPick(pick)}>
+          onMouseDown={(event) => event.preventDefault()} onMouseMove={() => { if (mine !== at && matchMedia('(hover: hover)').matches) onHover(mine) }} onClick={() => onPick(pick)}>
           {pick.kind === 'agent' ? <Face bot={pick.agent} size={24} className="-my-1" /> : <PersonFace name={pick.name} email={pick.email} size={20} className="mx-1" />}
           <span className="flex min-w-0 flex-1 items-baseline gap-1.5"><span className="shrink-0 font-book text-ink/85 phone:max-w-full phone:truncate">{pick.name}</span>{pick.kind === 'person' && <span className="min-w-0 truncate text-xs font-book text-mute">{pick.email}</span>}</span>
         </ListRow>
@@ -119,7 +112,7 @@ export function useMentions({ members, onPicked, below = false }: { members: str
     return true
   }
   const form = box?.closest('form')?.getBoundingClientRect()
-  const picker = flat.length > 0 && open && <PickList groups={groups} at={open.at} label="Mention" className={cn('absolute left-0 overflow-y-auto overscroll-contain [&>*]:shrink-0', below ? 'top-full mt-1.5 phone:static phone:mt-0 phone:min-h-0 phone:w-full phone:max-h-none!' : 'bottom-full mb-1.5')} style={form && { maxHeight: below ? `calc(100dvh - var(--kb, 0px) - ${form.bottom}px - 12px)` : `calc(${form.top}px - env(safe-area-inset-top) - 72px)` }} onPick={pick} onHover={(at) => setOpen({ ...open, at })} />
+  const picker = flat.length > 0 && open && <PickList groups={groups} at={open.at} label="Mention" className={cn('absolute left-0 scroll-pt-8 overflow-y-auto overscroll-contain [&>*]:shrink-0', below ? 'top-full mt-1.5 phone:static phone:mt-0 phone:min-h-0 phone:w-full phone:max-h-none!' : 'bottom-full mb-1.5')} style={form && { maxHeight: below ? `min(${TALL}px, 100dvh - var(--kb, 0px) - ${form.bottom}px - 12px)` : `min(${TALL}px, ${form.top}px - env(safe-area-inset-top) - 72px)` }} onPick={pick} onHover={(at) => setOpen({ ...open, at })} />
   const tagged = (text: string) => taggedPeople({ text, people: team })
   return { picker, watch, keys, close: () => setOpen(null), tagged }
 }

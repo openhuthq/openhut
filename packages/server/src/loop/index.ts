@@ -211,10 +211,10 @@ export function eventsOf({ live, entries, seen, shown, tools, stopped }: { live:
     }
     if (entry.kind !== 'pi.assistant') continue
     finished = true
-    const blocks = (entry.model?.[0] as { content?: Block[] } | undefined)?.content ?? []
+    const { content: blocks = [], stopReason } = (entry.model?.[0] ?? {}) as { content?: Block[]; stopReason?: string }
     say(blocks)
     for (const block of blocks.filter((each) => each.type === 'toolCall')) {
-      if (!block.id || tools.has(block.id)) continue
+      if (!block.id || tools.has(block.id) || stopReason === 'length') continue
       tools.set(block.id, 'pending')
       events.push({ type: 'tool', progress: progressOf({ block, status: 'pending' }) })
     }

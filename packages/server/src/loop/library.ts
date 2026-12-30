@@ -36,6 +36,9 @@ const CODEX_STAND_IN = `${jwtPart({ alg: 'none' })}.${jwtPart({ 'https://api.ope
 const SERVER_HOST = config.host === '0.0.0.0' ? '127.0.0.1' : config.host
 const CONTEXT_WINDOW = 200_000
 const MAX_TOKENS = 16_000
+const PLAN_MAX_TOKENS = 64_000
+const MAX_CUTS = 3
+const CUT_OFF = 'OpenHut: your last reply was cut off at its length limit. If you were calling a tool, that call did not run: do it in smaller steps, one part at a time. If you were writing your answer, carry on from the exact word where it stopped, without repeating anything.'
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 const WRITE_MAX = 60_000
 const CLAUDE_SEAT = 'sk-ant-oat01-'
@@ -51,6 +54,7 @@ const FULL = 'The server already runs as many scripts as it can. Try again in a 
 
 type Origin = { agent: GatewayBot; session: string; org: string }
 const origins = new Map<ConversationId, Origin>()
+const cuts = new Map<ConversationId, number>()
 let opened: Promise<{ harness: Harness; database: NodeSqliteDatabase }> | undefined
 const models = createModels()
 
@@ -113,7 +117,7 @@ function modelParts(botId: string, token: string, slots: Slots, search?: SearchT
   const key = api === 'anthropic' ? `${CLAUDE_SEAT}${token}` : api === 'codex' ? CODEX_STAND_IN : token
   const spec = {
     id: model, name: model, api: API[api], provider: id, baseUrl,
-    input: ['text', 'image'], cost: COST, reasoning: route !== 'openai', ...api === 'anthropic' && { compat: { forceAdaptiveThinking: true } }, thinkingLevelMap: { xhigh: 'xhigh' }, contextWindow: slot.contextLength ?? CONTEXT_WINDOW, maxTokens: MAX_TOKENS,
+    input: ['text', 'image'], cost: COST, reasoning: route !== 'openai', ...api === 'anthropic' && { compat: { forceAdaptiveThinking: true } }, thinkingLevelMap: { xhigh: 'xhigh' }, contextWindow: slot.contextLength ?? CONTEXT_WINDOW, maxTokens: api === 'anthropic' || api === 'codex' ? PLAN_MAX_TOKENS : MAX_TOKENS,
   } as Model<string>
   const streams = withWebSearch(streamsOf({ api, token }), search)
   return { id, baseUrl, spec, streams, key }
@@ -139,12 +143,20 @@ async function open(): Promise<{ harness: Harness; database: NodeSqliteDatabase 
   registry.install(defineExtension({
     name: 'openhut',
     tools: [...openhutTools(), terminal, writeFile],
-    hooks: [hook(GenerationTask, { beforeRequest: ({ messages }) => ({ messages: messages.map(withCompleteImages) }) })],
+    hooks: [hook(GenerationTask, { beforeRequest: ({ messages }) => ({ messages: messages.map(withCompleteImages) }), onYield: ({ stopReason }, { conversationId }) => carryOn(stopReason, conversationId) })],
   }))
   registry.install(codemode(createCodemodeExtension({ sandbox: scripts, models: false })))
   const harness = await Harness.open(storage, { models, registry, identity: { attribution: null }, settings: { steeringMode: 'all' } }, ctx)
   harness.resume()
   return { harness, database }
+}
+
+// Pi takes a reply that hit its length limit for the answer, and drops the tool call it was writing.
+function carryOn(stopReason: string, id: ConversationId): { kind: 'continue'; continue: string } | undefined {
+  const cut = stopReason === 'length' ? (cuts.get(id) ?? 0) + 1 : 0
+  if (!cut || cut > MAX_CUTS) return void cuts.delete(id)
+  cuts.set(id, cut)
+  return { kind: 'continue', continue: CUT_OFF }
 }
 
 export function codemode(extension: Extension): Extension {

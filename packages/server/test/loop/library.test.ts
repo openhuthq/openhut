@@ -128,6 +128,24 @@ test('code mode', { skip }, async (t) => {
     assert.equal(steer('late'), false, 'a run that ended takes nothing')
   })
 
+  await t.test('a reply cut off at its length limit carries on, its half-written tool call never runs, and it gives up in the end', async (t) => {
+    const exec = t.mock.method(agentd, 'exec', async () => ({ output: '', code: 0, timedOut: false }))
+    const ask = async (content: string) => {
+      const heard: string[] = []
+      for await (const event of loop.chat({ agent: { id: CODER, name: CODER, net: 248, channel_key: 'x' }, session: 'cut', message: { role: 'user', content }, system: '', signal: new AbortController().signal })) {
+        if (event.type === 'text') heard.push(event.delta)
+        if (event.type === 'tool' || event.type === 'error' || event.type === 'done') heard.push(event.type)
+      }
+      return heard
+    }
+    const [said, ...rest] = await ask(`get cut off, call: ${JSON.stringify({ tool: 'terminal', args: { command: 'ls' } })}`)
+    assert.match(said!, /^ECHO: .*without repeating anything/)
+    assert.deepEqual(rest, ['done'])
+    assert.equal(exec.mock.callCount(), 0)
+    const again = await ask('always cut off')
+    assert.deepEqual([again.length, again.at(-1)], [5, 'done'], 'the reply and three more tries')
+  })
+
   const invoke = (name: string) => `tools.call_tool({ description: 'Work on the clusters', name: 'mcp_mcp_invoke_tool', arguments: { name: 'databases/${name}', arguments: {} } })`
 
   await t.test('a script calls the bot\'s apps and only what it prints reaches the model', async () => {
