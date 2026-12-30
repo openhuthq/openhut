@@ -18,7 +18,6 @@ import { ChatCall, homePathsIn, ToolProgress, WAITING, Work, type ChatMessage, t
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { I } from '@/components/ui/icon'
 import { useReply } from '@/features/threads/components/reply'
-import { Details } from '@/features/threads/components/details'
 import { MentionChip } from '@/features/threads/components/mention-layer'
 import { Face } from '@/components/bot-face'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -30,7 +29,7 @@ import { useMe } from '@/db/people'
 import { botPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
 import { useHomeFiles } from '@/features/threads/api/threads'
-import { asidesOf, flowOf, isWriting, replyText, STEP, stoppedText } from '@openhut/common/threads/reply.ts'
+import { asidesOf, flowOf, isCut, isWriting, replyText, STEP, stoppedText } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
@@ -57,7 +56,7 @@ import { SentFile, FileCode, OutMedia, ChatImage, nameOf, ChatTable } from '@/fe
 import { UserMessage } from '@/features/threads/components/user-message'
 import { isSaved } from '@/features/threads/rows'
 
-export type BotMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; tasks: unknown; runs: StartedRun[]; checks: CheckReport[]; step: Record<string, never>; status: TurnStatus }>
+export type BotMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; tasks: unknown; runs: StartedRun[]; checks: CheckReport[]; step: { after?: unknown }; read: { id?: unknown; after?: unknown }; status: TurnStatus }>
 type BotPart = BotMessage['parts'][number]
 
 export const ChatFiles = createContext<{ agentId: string; threadId: string; messageId?: string }>({ agentId: '', threadId: '' })
@@ -85,7 +84,7 @@ function NotifiedRow({ notified }: { notified: Notified }) {
 
 export const Day = ({ label }: { label: string }) => <div className="flex items-center gap-3 text-xs text-mute"><span className="h-px flex-1 bg-hair" />{label}<span className="h-px flex-1 bg-hair" /></div>
 
-export const Message = memo(function Message({ bot, thread, continued, message, done = false, seen, later, entering = false, live, task, step, failure, onRetry, onStop, elsewhere, pagesBefore, unread }: { elsewhere?: string; pagesBefore?: string; unread?: boolean; bot: Bot; thread: SourcedThread; continued?: boolean; message: BotMessage; done?: boolean; seen: boolean; later?: string; entering?: boolean; live: boolean; task?: SourcedThread; step?: string; failure?: string; onRetry?: (message: BotMessage) => unknown; onStop?: (botId: string) => void }) {
+export const Message = memo(function Message({ bot, thread, continued, message, done = false, seen, later, entering = false, live, step, failure, onRetry, onStop, elsewhere, pagesBefore, unread }: { elsewhere?: string; pagesBefore?: string; unread?: boolean; bot: Bot; thread: SourcedThread; continued?: boolean; message: BotMessage; done?: boolean; seen: boolean; later?: string; entering?: boolean; live: boolean; step?: string; failure?: string; onRetry?: (message: BotMessage) => unknown; onStop?: (botId: string) => void }) {
   const bots = useBots().data
   const around = useContext(ChatFiles)
   const { fileThreadId } = (message.metadata ?? {}) as { fileThreadId?: unknown }
@@ -97,7 +96,7 @@ export const Message = memo(function Message({ bot, thread, continued, message, 
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === bot.id ? undefined : bots?.find((each) => each.id === author)
   const startedAt = thread.turns.find((turn) => turn.agentId === author)?.startedAt
-  const reply = <BotReply elsewhere={elsewhere} pagesBefore={pagesBefore} unread={unread} continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={!faceless({ thread, bot }) || !!other} threadId={thread.id} startedAt={startedAt} message={message} done={done} live={live} task={task} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
+  const reply = <BotReply elsewhere={elsewhere} pagesBefore={pagesBefore} unread={unread} continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={!faceless({ thread, bot }) || !!other} threadId={thread.id} startedAt={startedAt} message={message} done={done} live={live} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
   return <ChatFiles value={files}>{reply}</ChatFiles>
 })
 
@@ -127,7 +126,7 @@ export const LineSlot = createContext<HTMLElement | null>(null)
 
 const ByCoder = z.object({ coder: z.enum(CODERS), working: z.optional(z.boolean()) })
 
-export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, continued, inTask, named = false, threadId: liveThread, startedAt, step: given, message, done = false, live: turning, task, failure, onRetry, onStop }: { elsewhere?: string; pagesBefore?: string; unread?: boolean; task?: SourcedThread; bot: Bot; continued?: boolean; inTask?: boolean; named?: boolean; threadId?: string; startedAt?: string; step?: string; message: BotMessage; done?: boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
+export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, continued, inTask, named = false, threadId: liveThread, startedAt, step: given, message, done = false, live: turning, failure, onRetry, onStop }: { elsewhere?: string; pagesBefore?: string; unread?: boolean; bot: Bot; continued?: boolean; inTask?: boolean; named?: boolean; threadId?: string; startedAt?: string; step?: string; message: BotMessage; done?: boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
   const coder = z.safeParse(ByCoder, message.metadata).data
   const live = turning || coder?.working === true
   const name = coder ? CODER_LOOK[coder.coder].name : bot.name
@@ -144,7 +143,8 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const { failed = false, stoppedBy, carriesOn } = metaOf(message)
   const written = failed || failure ? { ...message, parts: message.parts.slice(0, message.parts.map((part) => part.type).lastIndexOf(STEP) + 1) } : message
   const stored = workOf(message)
-  const work = stored && withoutCards(live ? stored : endedWork({ work: stored, carriesOn }))
+  const steps = stored && (live ? stored : endedWork({ work: stored, carriesOn }))
+  const work = steps && withoutCards(steps)
   const asides = !live && work?.calls.length ? asidesOf(message) : new Set<number>()
   const kept = { ...written, parts: written.parts.map((part, at) => part.type === 'text' && asides.has(at) ? { ...part, text: '' } : part) }
   const from = stepAt(kept)
@@ -184,7 +184,9 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   })
   const typed = blocks.reduce((sum, block) => sum + (block.type === 'text' ? block.text.length : 0), 0)
   const words = new Map([...earlier, ...said].map((block) => [block.at, block]))
-  const flow = live && !inTask ? flowOf({ parts: kept.parts, calls: stored?.calls ?? [] }) : [...earlier.map(({ at }) => at), work?.calls ?? [], ...said.map(({ at }) => at)]
+  const cut = isCut(message)
+  const inOrder = !inTask && (live || cut)
+  const flow = inOrder ? flowOf({ parts: kept.parts, calls: steps?.calls ?? [] }) : [...earlier.map(({ at }) => at), work?.calls ?? [], ...said.map(({ at }) => at)]
   const notes = message.parts.flatMap((part, at) => part.type === 'text' && asides.has(at) ? [part.text] : [])
   const [pausedAt, setPausedAt] = useState(coder ? typed : -1)
   const paused = pausedAt === typed
@@ -206,8 +208,6 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   else if (word.current !== LIVE_WORD.replying || description !== LIVE_WORD.thinking) word.current = description
   const pause = shownStep && shownStep !== WAITING ? shownStep : LIVE_WORD.working
   const writing = paused ? pause : LIVE_WORD.replying
-  const details = task && !blocks.length && <Details task={task} />
-  const beside = (details || stop) && <>{details}{stop && <StopButton name={name} onStop={stop} />}</>
   const doing = shownStep === WAITING ? <span className="truncate">Waiting</span>
     : <WorkStatus description={waiting ? word.current || description : writing} from={coder ? born.current : moved.current.at} busy={!!(coder || shownStep || running) || (!waiting && !paused)} />
   const mainReply = !!coder || (bot.id === botId && !named)
@@ -215,7 +215,7 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
     ? <WorkingFace bot={bot} still={shownStep === WAITING} />
     : shownStep !== WAITING && <Orb state={running ? orbOf(running.tool) : 'solving'} size={22} label={name} />
   const line = live && <span role="status" className={cn('flex min-w-0 items-center gap-2.5', !mainReply && 'col-start-2', !(slot && mainReply) && (words.size > 0 || !!stored?.calls.length) && 'mt-3')}>
-    {indicator}<span className={STATUS_LINE}>{doing}{beside}</span>
+    {indicator}<span className={STATUS_LINE}>{doing}{stop && <StopButton name={name} onStop={stop} />}</span>
   </span>
   if (!live && error === 'Stopped.' && isEmpty(message)) return <StoppedLine main={mainReply} unread={unread} by={stoppedBy} onRetry={onRetry} />
   return <div data-reply={message.id} data-author={bot.id} className={cn('relative grid items-start', mainReply ? 'grid-cols-1' : 'grid-cols-[28px_minmax(0,1fr)] gap-2.5 @max-md:[&_.chat-table]:-ml-[38px]', continued && '-mt-3 phone:-mt-2')}>
@@ -224,7 +224,7 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
       {named && !coder && !continued && <b className="-mb-1 text-caption leading-snug font-medium">{name}</b>}
       {flow.map((item, index) => {
         const latest = live && (inTask || index === flow.length - 1)
-        if (Array.isArray(item)) return work && <WorkLine key={item[0]?.id ?? 'work'} compact={inTask} bot={bot} work={live && !inTask ? { calls: item, ms: 0 } : work} notes={notes} live={latest} waiting={waiting} />
+        if (Array.isArray(item)) return work && <WorkLine key={item[0]?.id ?? 'work'} compact={inTask} bot={bot} work={inOrder ? { calls: item, ms: 0 } : work} notes={notes} live={latest} waiting={waiting} />
         const block = words.get(item)
         if (!block) return null
         if (block.type === 'card') return hasSpec && <MessageCard key="card" spec={spec} loading={live} />
@@ -255,7 +255,7 @@ function endOf({ message, work }: { message: BotMessage; work?: Work }): string 
   if (failed) return textOf(message) || CUT_OFF
   if (stopped) return 'Stopped.'
   if (work?.error) return work.error
-  return isEmpty(message) ? 'Didn’t finish.' : undefined
+  return isEmpty(message) && !isCut(message) ? 'Didn’t finish.' : undefined
 }
 
 const Notes = z.object({ notes: z.array(z.object({ text: z.string(), path: z.string().check(z.regex(/^\/(?:settings\/memory\?|bots\/\w+\/skills$)/)) })) })
@@ -388,7 +388,7 @@ export function read(message: ChatMessage): BotMessage {
       case 'data-runs': return [{ type: 'data-runs', data: z.safeParse(z.array(StartedRun), part.data).data ?? [] }]
       case 'data-notified': return z.safeParse(Notified, part.data).data ? [{ type: 'data-notified', data: z.parse(Notified, part.data) }] : []
       case 'data-spec': return [{ type: 'data-spec', data: part.data as SpecDataPart }]
-      case 'data-step': return [{ type: 'data-step', data: {} }]
+      case 'data-step': case 'data-read': return [{ type: kind, data: part.data ?? {} }]
       case 'data-again': return []
       case 'file': return typeof part.url === 'string' && typeof part.mediaType === 'string' ? [{ type: 'file', url: part.url, mediaType: part.mediaType, filename: typeof part.filename === 'string' ? part.filename : undefined }] : []
       default: kind satisfies never

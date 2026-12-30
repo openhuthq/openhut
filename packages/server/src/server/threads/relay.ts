@@ -2,7 +2,7 @@ import { type UIMessage, type UIMessageChunk } from 'ai'
 import { applySpecPatch, pipeJsonRender, SPEC_DATA_PART_TYPE, type JsonPatch } from '@json-render/core'
 import * as z from 'zod/mini'
 import { ChatMessage, fileInHome, MAX_FILES, ToolProgress, UPLOADS, uploadName, Work, type ChatCall } from '@openhut/common/threads/thread.ts'
-import { AGAIN, STEP } from '@openhut/common/threads/reply.ts'
+import { AGAIN, READ, STEP } from '@openhut/common/threads/reply.ts'
 import { PROVIDERS } from '@openhut/common/models/provider.ts'
 import { bot as autonomous } from '../../core/bot.ts'
 import { log } from '../platform/events.ts'
@@ -19,7 +19,7 @@ import { SILENT, toLive, TEXT_MS, CHAT_NOTE, MAX_IMAGE_BASE64, MAX_IMAGES_BASE64
 const SILENT_PART = 'data-silent'
 const SILENT_SIGNS = ['[SILENT]', '[NO_REPLY]', '[NO REPLY]', 'SILENT', 'NO_REPLY', 'NO REPLY']
 
-type AnswerInput = { agent: BotRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; from?: string; onTokens?: (tokens: number) => void; onTaken?: (id: string) => void }
+type AnswerInput = { agent: BotRow; session: string; message: ChatMessage; signal: AbortSignal; work: TurnWork; from?: string; onTokens?: (tokens: number) => void }
 
 export async function* answerStream({ live, ...input }: AnswerInput & { live: LiveTurnHandle }): AsyncGenerator<UIMessageChunk> {
   let failed: unknown
@@ -77,6 +77,8 @@ export function showSilent(message: UIMessage): UIMessage {
 }
 
 export function foldCard(message: UIMessage): UIMessage {
+  const cut = message.parts.findIndex(({ type }) => type === READ)
+  if (cut >= 0) return { ...message, parts: [...foldCard({ ...message, parts: message.parts.slice(0, cut) }).parts, message.parts[cut]!, ...foldCard({ ...message, parts: message.parts.slice(cut + 1) }).parts] }
   const patches = message.parts.flatMap((part) => part.type === SPEC_DATA_PART_TYPE ? z.safeParse(SpecPatch, part.data).data ?? [] : [])
   if (!patches.length) return message
   const spec = { root: '', elements: {} }
@@ -88,7 +90,7 @@ export function foldCard(message: UIMessage): UIMessage {
   }) }
 }
 
-export async function relay({ agent: bot, session, message, writer, signal, work, from, onTokens, onTaken }: Omit<AnswerInput, 'work'> & { writer: { write: (chunk: UIMessageChunk) => void }; work?: TurnWork }): Promise<string | undefined> {
+export async function relay({ agent: bot, session, message, writer, signal, work, from, onTokens }: Omit<AnswerInput, 'work'> & { writer: { write: (chunk: UIMessageChunk) => void }; work?: TurnWork }): Promise<string | undefined> {
   const asked = await openAiOf({ botId: bot.id, message })
   let text = 0
   let open = false
@@ -131,7 +133,7 @@ export async function relay({ agent: bot, session, message, writer, signal, work
     if (event.type === 'error') throw new Error(modelFailure({ bot, message: event.message }))
     if (event.type === 'done') ({ finish, ended } = event)
     if (event.type === 'status') say(event.text)
-    if (event.type === 'taken') onTaken?.(event.id)
+    if (event.type === 'taken') writer.write({ type: READ, data: { id: event.id, after } })
     if (event.type === 'tool' || event.type === 'text' || event.type === 'reasoning') say('')
     if (thinking && event.type !== 'reasoning' && event.type !== 'status') {
       writer.write({ type: 'reasoning-end', id: `r${thought}`, providerMetadata: { openhut: { ms: Date.now() - thinking } } })

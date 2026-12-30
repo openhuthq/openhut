@@ -201,7 +201,7 @@ function RailBot({ contact, board, active }: { contact: Contact; board: LiveBotB
 
 function RailCard({ face, name, access, line }: { face: ReactNode; name: string; access: string; line: string }) {
   return <>
-    <span className="flex min-w-0 items-center gap-2">{face}<span className="truncate text-sm text-ink">{name}</span><span className="ml-auto shrink-0 text-xs text-mute">{access}</span></span>
+    <span className="flex min-w-0 items-center gap-2">{face}<span className="min-w-0 text-sm text-ink [overflow-wrap:anywhere]">{name}</span><span className="ml-auto shrink-0 text-xs text-mute">{access}</span></span>
     {line && <p className="m-0 flex items-start gap-1.5 text-caption text-body"><span className="line-clamp-2 [overflow-wrap:anywhere]">{line}</span></p>}
   </>
 }
@@ -295,7 +295,7 @@ function Tile({ contact, board, active }: { contact: Contact; board: LiveBotBoar
     <RowMenu bot={bot} href={contact.href}><HoverCard offset={8} card={<>
       <span className="flex min-w-0 items-center gap-2">
         <span className="relative flex shrink-0"><Face bot={bot} state={pose} size={20} still />{dot && <i aria-hidden className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-unread shadow-[0_0_0_1.5px_var(--card)]" />}</span>
-        <span className="truncate text-sm text-ink">{bot.name}</span>
+        <span className="min-w-0 text-sm text-ink [overflow-wrap:anywhere]">{bot.name}</span>
       </span>
       <p className="m-0 line-clamp-2 text-sm text-body [overflow-wrap:anywhere]">{line}</p>
     </>}>

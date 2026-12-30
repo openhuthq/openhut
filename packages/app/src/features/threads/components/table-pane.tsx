@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef } from 'react'
 import { renderBlockReact } from '@tanstack/markdown/react'
 import { GridTableIcon } from '@hugeicons/core-free-icons'
 import { PaneHead } from '@/components/window'
@@ -11,23 +11,34 @@ import { ChatFiles, REPLY_PARTS } from './messages'
 
 type TableRef = { botId: string; threadId: string; id: string }
 
-function SavedTable({ botId, threadId, id }: TableRef) {
+type Enlarge = { onEnlarge?: (enlarged: boolean) => void }
+
+function Fitted({ onEnlarge, children }: Enlarge & { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const table = box.current?.querySelector('.table-scroll')
+    if (table && table.scrollWidth > table.clientWidth) onEnlarge?.(true)
+  }, [])
+  return <div ref={box}>{children}</div>
+}
+
+function SavedTable({ botId, threadId, id, onEnlarge }: TableRef & Enlarge) {
   const thread = useThread({ botId, threadId })
   const messages = thread.data?.messages
   const table = useMemo(() => messages && savedTable(messages, id, EXTENSIONS), [messages, id])
-  if (table) return renderBlockReact(table, { components: { ...REPLY_PARTS, table: FullTable } })
+  if (table) return <Fitted onEnlarge={onEnlarge}>{renderBlockReact(table, { components: { ...REPLY_PARTS, table: FullTable } })}</Fitted>
   if (thread.isPending || thread.isPlaceholderData) return <LoadingState icon={GridTableIcon} line="Opening table…" />
   if (thread.error) return <LoadingState failed icon={GridTableIcon} line="Couldn’t open the table" onRetry={() => void thread.refetch()} />
   return <LoadingState failed icon={GridTableIcon} line="This table is no longer in the chat" />
 }
 
-export function TablePane({ botId, threadId, id, opened, sheet, enlarged, onEnlarge, onClose }: TableRef & { opened?: OpenTable; sheet?: boolean; enlarged?: boolean; onEnlarge?: (enlarged: boolean) => void; onClose: () => void }) {
+export function TablePane({ botId, threadId, id, opened, sheet, enlarged, onEnlarge, onClose }: TableRef & Enlarge & { opened?: OpenTable; sheet?: boolean; enlarged?: boolean; onClose: () => void }) {
   const selected = opened?.id === id && opened.botId === botId && opened.threadId === threadId
   return <div className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
     <PaneHead sheet={sheet} title={<span className="font-medium">Table</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} />
     <div className="relative min-h-0 flex-1 overflow-auto">
       <ChatFiles value={{ agentId: botId, threadId }}>
-        {selected ? <FullTable>{opened.table}</FullTable> : <SavedTable botId={botId} threadId={threadId} id={id} />}
+        {selected ? <Fitted onEnlarge={onEnlarge}><FullTable>{opened.table}</FullTable></Fitted> : <SavedTable onEnlarge={onEnlarge} botId={botId} threadId={threadId} id={id} />}
       </ChatFiles>
     </div>
   </div>

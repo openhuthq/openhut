@@ -13,6 +13,8 @@ export const STEP = 'data-step'
 
 export const AGAIN = 'data-again'
 
+export const READ = 'data-read'
+
 type Part = { type: string }
 
 // A model that fails half way writes its answer again from the start, so the words it left behind go.
@@ -53,7 +55,70 @@ export function flowOf({ parts, calls }: { parts: Part[]; calls: ToolCall[] }): 
   return flow
 }
 
-const afterOf = (part: Part): unknown => 'data' in part && part.data && typeof part.data === 'object' && 'after' in part.data ? part.data.after : undefined
+const dataOf = (part?: Part) => (part && 'data' in part && part.data && typeof part.data === 'object' ? part.data : {}) as { id?: unknown; after?: unknown; calls?: ToolCall[]; error?: unknown }
+const afterOf = (part?: Part): unknown => dataOf(part).after
+
+type Message = { id: string; role: string; parts: Part[]; metadata?: unknown }
+type Row = { kind?: string; message?: Message; live?: boolean; queued?: boolean }
+
+// A message that came while the bot worked stays where it was sent: what the bot had done by then is above it, and the rest is below.
+export function inPlace<R extends Row>(rows: R[]): R[] {
+  const asked = new Map(rows.flatMap(({ message }, at) => message?.role === 'user' ? [[message.id, at] as const] : []))
+  const placed = new Set<number>()
+  const spots = rows.map((row) => [row])
+  rows.forEach((row, at) => {
+    const { message } = row
+    if (message?.role !== 'assistant') return
+    const heard = message.parts.flatMap((part, end) => {
+      const to = part.type === READ ? asked.get(String(dataOf(part).id)) : undefined
+      return to === undefined ? [] : [{ end, to }]
+    })
+    if (!heard.length) return
+    const read = heard.filter(({ to }) => !placed.has(to))
+    const pieces = piecesOf({ message, ends: read.map(({ end }) => end) })
+    spots[at] = []
+    read.forEach(({ to }, index) => {
+      placed.add(to)
+      spots[to] = [{ ...rows[to]!, queued: false }]
+      const above = !index && at < to ? spots[at]! : spots[to]!
+      if (isShown(pieces[index]!)) above.unshift({ ...row, live: false, message: pieces[index]! })
+    })
+    spots[Math.max(at, ...heard.map(({ to }) => to))]!.push({ ...row, message: pieces.at(-1)! })
+  })
+  return spots.flat()
+}
+
+const isShown = ({ parts }: Message): boolean => parts.some((part) => !!textIn(part).trim() || part.type === 'data-spec' || part.type === 'data-work')
+
+const pieces = new WeakMap<Message, { key: string; made: Message[] }>()
+
+function piecesOf({ message, ends }: { message: Message; ends: number[] }): Message[] {
+  const key = ends.join()
+  const known = pieces.get(message)
+  if (known?.key === key) return known.made
+  const { parts } = message
+  const meta = (message.metadata ?? {}) as { agentId?: unknown; coder?: unknown }
+  const work = parts.filter(({ type }) => type === 'data-work').at(-1)
+  const { calls = [], error } = dataOf(work)
+  let from = 0
+  let done = 0
+  const made = [...ends, parts.length].map((end, at): Message => {
+    const last = at === ends.length
+    const upTo = last ? calls.length : Math.max(done, calls.findIndex(({ id }) => id === afterOf(parts[end])) + 1)
+    const own = calls.slice(done, upTo)
+    const said = parts.slice(from, end).filter(({ type }) => type !== 'data-work' && type !== READ)
+    const step = said.findIndex(({ type }) => type === STEP)
+    const opening = own.some(({ id }) => id === afterOf(said[step])) ? 0 : step + 1
+    from = end
+    done = upTo
+    if (work && (own.length || last && error)) said.splice(opening, 0, { ...work, data: { ...dataOf(work), calls: last ? own : own.map((call) => call.status === 'running' ? { ...call, status: 'done' } : call), ...!last && { ms: 0, error: undefined } } } as Part)
+    return last ? { ...message, parts: said, metadata: { ...meta, cut: true } } : { id: `${at}-${message.id}`, role: message.role, parts: said, metadata: { agentId: meta.agentId, coder: meta.coder, cut: true } }
+  })
+  pieces.set(message, { key, made })
+  return made
+}
+
+export const isCut = (message: object): boolean => 'metadata' in message && !!message.metadata && typeof message.metadata === 'object' && 'cut' in message.metadata
 
 // Nothing is being written once the bot thinks or starts a step after its last words.
 export function isWriting(parts: Part[]): boolean {
@@ -74,7 +139,7 @@ export function asidesOf({ id, parts, metadata }: { id: string; parts: Part[]; m
   const late = [answers, inputIds].flat().some((each) => typeof each === 'string' && sentAt(each) > sentAt(id) + SAME_THOUGHT)
   const types = parts.map((part) => part.type)
   const [first, last] = [types.indexOf(STEP), types.lastIndexOf(STEP)]
-  if (failed || late || !replyText(parts).trim()) return new Set()
+  if (failed || late || isCut({ metadata }) || !replyText(parts).trim()) return new Set()
   return new Set(parts.flatMap((part, at) => {
     const text = textIn(part).trim()
     return at < last && text && text.length <= LINE_MAX && !FOR_YOU.test(text) && (at > first || PLAN.test(text)) ? [at] : []

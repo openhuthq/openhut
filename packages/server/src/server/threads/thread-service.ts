@@ -11,7 +11,7 @@ import { webhookLine } from '@openhut/common/webhooks/summary.ts'
 import { WebhookCallMeta } from '@openhut/common/webhooks/webhook.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
 import { isCoder } from '@openhut/common/bots/coder.ts'
-import { STEP, plainLine, quoteOf, replyText } from '@openhut/common/threads/reply.ts'
+import { READ, STEP, plainLine, quoteOf, replyText } from '@openhut/common/threads/reply.ts'
 import { taggedIn } from '@openhut/common/threads/tag.ts'
 import { rangeOf } from '@openhut/common/range.ts'
 import type { Deleted } from '@openhut/common/api.ts'
@@ -948,11 +948,12 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
       if (chunk.type === 'text-delta' || chunk.type === SPEC_DATA_PART_TYPE) spoke = true
       if (chunk.type === 'data-work') workFeed.show({ threadId: chat.id, botId: bot.id, work: chunk.data as Work })
       send(chunk)
+      if (chunk.type === READ) taken((chunk.data as { id: string }).id)
       if (chunk.type === 'data-work') void steering.get(key)?.()
     } }
     const attempt = async () => {
       const message = await seeded({ said, chat, session, message: asked, botId: bot.id, names, waiting })
-      for await (const chunk of answerStream({ agent: bot, session, from: chat.id, message, signal, work, live, onTokens: (count) => { tokens = count }, onTaken: taken })) writer.write(chunk)
+      for await (const chunk of answerStream({ agent: bot, session, from: chat.id, message, signal, work, live, onTokens: (count) => { tokens = count } })) writer.write(chunk)
     }
     talking.set(`${bot.id}:${session}`, turn)
     if (web && !background) steering.set(key, steer)
@@ -968,7 +969,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
       const done = work.done({ error: aborted ? STOPPED : error, stopped: aborted })
       if (done) writer.write({ type: 'data-work', id: 'work', data: done })
       if (failed !== undefined && !aborted) {
-        if (spoke) writer.write({ type: STEP, data: {} })
+        if (spoke) writer.write({ type: STEP, data: { after: done?.calls.at(-1)?.id } })
         stopped({ writer, reason: error ?? '' })
         throw failed
       }
@@ -1498,7 +1499,7 @@ async function mentionedPeople({ text, given = [] }: { text: string; given?: str
 function previewOf(said: Said[]): string {
   for (const { message } of said.toReversed()) {
     if (message.role === 'user' && isWake(message) || metaOf(message).silent || (metaOf(message).failed && message !== said.at(-1)?.message)) continue
-    const preview = plainLine(textOf(message).split(/\n(?=\s*\|[^\n]+\|\s*\n\s*\|\s*:?-{3,})/, 1)[0]!).slice(0, 200)
+    const preview = plainLine(textOf(message).split(/\n(?=\s*\|[^\n]+\|\s*\n\s*\|\s*:?-+)/, 1)[0]!).slice(0, 200)
     if (preview) return preview
   }
   return ''

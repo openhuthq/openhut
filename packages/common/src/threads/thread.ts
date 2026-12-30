@@ -11,7 +11,7 @@ export const ChatMessage = z.looseObject({
 })
 export type ChatMessage = z.infer<typeof ChatMessage>
 
-export type OldPart = 'data-tool' | 'data-calls' | 'data-changes' | 'data-step' | 'data-again'
+export type OldPart = 'data-tool' | 'data-calls' | 'data-changes' | 'data-step' | 'data-again' | 'data-read'
 export type ReplyPart = 'data-work' | 'data-spec' | 'data-asks' | 'data-artifact' | 'data-runs' | 'data-checks' | 'data-notified' | 'data-webhook-setup'
 export type PartKind = 'text' | 'reasoning' | 'file' | ReplyPart | OldPart
 

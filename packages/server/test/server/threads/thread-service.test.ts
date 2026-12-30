@@ -768,7 +768,7 @@ test('a message sent while the bot works joins the running reply at its next ste
   }
   t.after(() => { working = undefined })
   const post = (text: string) => app.inject({ method: 'POST', url: '/api/threads/ag_chatjoin/messages', headers: as(), payload: { trigger: 'submit-message', message: { id: `m${text.length}${Date.now()}`, role: 'user', parts: [{ type: 'text', text }] } } })
-  const view = async () => (await messagesOf('ag_chatjoin')) as unknown as { id: string; role: string; metadata: { read?: boolean; answers?: string[]; answered?: string } }[]
+  const view = async () => (await messagesOf('ag_chatjoin')) as unknown as { id: string; role: string; parts: { type: string; data?: unknown }[]; metadata: { read?: boolean; answers?: string[]; answered?: string } }[]
   const rounds = async (first: string, second: string) => {
     const running = post(first)
     while (!threadService.currentTurn('ag_chatjoin')) await new Promise((resolve) => setTimeout(resolve, 5))
@@ -789,6 +789,8 @@ test('a message sent while the bot works joins the running reply at its next ste
   assert.match(handed[0]!.text, /^Sent while you were working\.[\s\S]*and merge it$/)
   assert.deepEqual(joined.map((each) => each.role), ['user', 'user', 'assistant'], 'one reply, below both')
   assert.deepEqual(joined[2]!.metadata.answers, [joined[0]!.id, joined[1]!.id])
+  const parts = joined[2]!.parts.filter(({ type }) => ['data-work', 'data-read', 'text'].includes(type))
+  assert.deepEqual(parts.map(({ type, data }) => type === 'data-read' ? data : type), ['data-work', { id: joined[1]!.id, after: 'r' }, 'text'], 'the reply keeps where the message came')
   assert.deepEqual(asked.length, 1, 'nothing is asked twice')
 
   taking = false

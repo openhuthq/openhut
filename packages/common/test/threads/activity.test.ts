@@ -54,9 +54,9 @@ test('a chat has one live line for all that runs in the background, and it stays
   const job = (id: string, root: string | null, waiting = false) => ({ id, title: id, root, waiting, startedAt: 'then' })
   const order = job('Order', 'msg_1')
   const below = (more: object) => liveBelow({ jobs: [order, job('Refund', 'msg_0', true), job('ops', null)], bot: 'ops', said, ...more })
-  assert.deepEqual(below({}), { id: 'Order', title: 'Working', startedAt: 'then' })
-  assert.deepEqual(below({ said: [said[0]] }), { id: 'Order', title: 'Order', startedAt: 'then' })
-  assert.deepEqual(below({ said: [...said, { id: 'msg_3', role: 'user', parts: [] }] }), { id: 'Order', title: 'Order', startedAt: 'then' })
+  assert.deepEqual(below({}), { title: 'Working', startedAt: 'then' })
+  assert.deepEqual(below({ said: [said[0]] }), { title: 'Order', startedAt: 'then' })
+  assert.deepEqual(below({ said: [...said, { id: 'msg_3', role: 'user', parts: [] }] }), { title: 'Order', startedAt: 'then' })
   assert.deepEqual(below({ jobs: [order, job('Daily', null), job('Weekly', null)], said: [said[0]], commands: [{ title: 'Deploy', startedAt: 'now' }] }), { title: 'Working on 4 jobs', startedAt: 'now' })
 })
 

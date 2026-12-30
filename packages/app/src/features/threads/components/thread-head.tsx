@@ -38,7 +38,7 @@ export function ThreadHead({ thread }: { thread: ThreadWithMessages }) {
 export function ContinueBar({ thread }: { thread: SourcedThread }) {
   const place = thread.place
   const where = place ? PLATFORM_WORD[place.platform] ?? place.platform : 'the other app'
-  return <div className="shrink-0 px-8 pb-5 @max-md:px-4 phone:px-3 phone:pb-3">
+  return <div className="shrink-0 px-8 pb-5 group-data-pane/drop:px-4 @max-md:px-4 phone:px-3 phone:pb-3">
     <div className="mx-auto flex max-w-[840px] items-center gap-2.5 rounded-xl bg-sidebar py-2.5 pr-2.5 pl-3.5 text-sm text-body phone:flex-wrap">
       {place && <PlaceIcon platform={place.platform} size={16} />}
       <span className="min-w-0 flex-1">This conversation continues in {place?.chat_name ? placeName(place) : where}</span>
@@ -61,7 +61,7 @@ export function WorkingOn({ bot, work }: { bot: Bot; work: Omit<Activity, 'items
   const me = useOwner()
   const nameOf = usePersonName()
   if (!work.label) return null
-  return <Peek title={work.label} trigger={<Button variant="quiet" size="xs" className="shrink-0 animate-fade phone:min-h-11">{work.label}</Button>}>{(close) => work.items.map(({ id, title, detail, root, askedBy, ask }) => {
+  return <Peek title={work.label} trigger={<Button variant="quiet" size="xs" className="shrink-0 animate-fade phone:min-h-11">{work.label}</Button>}>{(close) => work.items.map(({ id, title, detail, root, waiting, askedBy, ask }) => {
     const asked = askedBy && `Asked by ${askedBy === me ? 'you' : nameOf(askedBy)}`
     return <ListRow key={ask ?? id} onClick={() => {
       close()
@@ -69,7 +69,7 @@ export function WorkingOn({ bot, work }: { bot: Bot; work: Omit<Activity, 'items
         navigate(`${botPath({ botId: bot.id })}?ask=${ask}`, true)
         return requestAnimationFrame(() => show())
       }
-      if (!(root || id === bot.id) || !show(root ?? undefined)) navigate(threadRoute({ botId: bot.id, threadId: id }))
+      if (!waiting || !root || !show(root)) navigate(threadRoute({ botId: bot.id, threadId: id }))
     }}>
       <span className="flex min-w-0 flex-1 flex-col py-1">
         <span className="truncate">{shownTitle(title)}</span>

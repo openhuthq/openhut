@@ -161,6 +161,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
     return (props: PaneProps) => <ArtifactPane key={id} bot={data} artifactId={id} {...props} />
   }
   const threadOpen = shownArtifact?.startsWith(THREAD_PREFIX)
+  const untitled = [COMPUTER_PANE, FILE_PREFIX, TABLE_PREFIX, THREAD_PREFIX].some((prefix) => shownArtifact?.startsWith(prefix))
   const float = watched && !computerMounted && <BrowserFloat bot={data} forced={floating} onClearForced={clearFloating} onBrowsing={setBrowsing} onDock={() => pick(COMPUTER_PANE)} onFull={() => { setFull(COMPUTER_PANE); pick(COMPUTER_PANE) }} />
   const chat = (id: string) => <ErrorBoundary key={id}><Chat covered={modal || coveredByPreview} bot={data} threadId={id} about={coveredByPreview ? undefined : about} asks={ASKS} actions={actions} float={float} starters={(fill) => <Starters about={data.about} onPick={fill} />}
     onTitle={phone ? () => navigate(botPath({ botId, dialog: 'setup' })) : undefined} /></ErrorBoundary>
@@ -169,7 +170,7 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
   </>
   return <>
     <SyncFace bot={bot.data} />
-    {modal && <title>{`${data.name} · OpenHut`}</title>}
+    {(modal || (coveredByPreview && untitled)) && <title>{`${data.name} · OpenHut`}</title>}
     <NotesMarkdown value={ChatMarkdown}><ChatParts value={parts}><div ref={phone && !artifactPane.mounted ? undefined : setRow} className="relative flex min-w-0 flex-1">
     <div className={cn('group/chat flex min-w-0 flex-1 overflow-hidden', enlarged ? 'invisible absolute inset-0' : 'relative')}>
       {chat(botId)}

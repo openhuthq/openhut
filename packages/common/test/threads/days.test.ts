@@ -8,4 +8,5 @@ test('a line names the day where it changes, and what is not saved yet belongs t
   const ids = [at(24, 9), at(24, 18), at(27, 23), at(28, 8), 'q1', '']
   assert.deepEqual([...dayStarts({ ids, now })], [[0, 'Thursday, Dec 24'], [2, 'Yesterday'], [3, 'Today']])
   assert.deepEqual([...dayStarts({ ids: ['q1'], now })], [[0, 'Today']])
+  assert.deepEqual([...dayStarts({ ids: [at(24, 9), `0-${at(24, 10)}`, at(24, 11)], now })], [[0, 'Thursday, Dec 24']], 'a part of a reply has the day of its reply')
 })

@@ -34,7 +34,7 @@ import { Hint } from '@/components/rows'
 
 // Stop takes Send's place, so the second click of a double click on Send must not stop the reply.
 const DOUBLE_CLICK_MS = 500
-const DOCK = 'composer-dock shrink-0 px-8 pb-5 @max-md:px-4 phone:px-3 phone:pb-2'
+const DOCK = 'composer-dock shrink-0 px-8 pb-5 group-data-pane/drop:px-4 @max-md:px-4 phone:px-3 phone:pb-2'
 const BOX = 'relative mx-auto flex max-w-[840px] flex-col justify-end gap-2 rounded-[10px] border border-mid focus-within:border-ink/24 bg-card px-3 pt-3 pb-2.5 transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2'
 
 const A_LINE_PX = 40

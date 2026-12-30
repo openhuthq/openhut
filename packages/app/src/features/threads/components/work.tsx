@@ -22,8 +22,7 @@ import { durationOf, hintOf, inputShown, kindOf, plainStep, splitLive, toolsOf, 
 export const PauseFollow = createContext<(() => void) | undefined>(undefined)
 
 export function WorkLine({ bot, compact, work: all, notes = [], live, waiting }: { bot: Bot; compact?: boolean; work: Work; notes?: string[]; live: boolean; waiting?: boolean }) {
-  const pause = useContext(PauseFollow)
-  const onExpand = live ? undefined : pause
+  const onExpand = useContext(PauseFollow)
   const [open, setOpen] = useState(false)
   const [unfolded, setUnfolded] = useState(false)
   const { finished, running } = splitLive({ work: all, live })

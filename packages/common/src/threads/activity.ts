@@ -78,12 +78,12 @@ type Job = { id: string; title: string; root: string | null; waiting: boolean; s
 
 // A chat has one live line, there for as long as anything works. While no reply is being written, it is this one, for everything
 // that runs in the background. A Claude Code, Codex or Gemini card that ends the chat already names the job. The header lists each of several.
-export function liveBelow({ commands = [], jobs, bot, said }: { commands?: { title: string; startedAt?: string }[]; jobs: Job[]; bot: string; said: (Said & { parts: { type: string }[] })[] }): Pick<Job, 'title' | 'startedAt' | 'teammate'> & { id?: string } | undefined {
+export function liveBelow({ commands = [], jobs, bot, said }: { commands?: { title: string; startedAt?: string }[]; jobs: Job[]; bot: string; said: (Said & { parts: { type: string }[] })[] }): Pick<Job, 'title' | 'startedAt' | 'teammate'> | undefined {
   const last = said.at(-1)
   const carded = last?.parts.some(({ type }) => type === 'data-runs') && workOf(last).taskId
   const running = [...commands.map(({ title, startedAt }) => ({ id: undefined, title, startedAt, teammate: undefined })), ...jobs.filter(({ id, waiting }) => !waiting && id !== bot)]
   const [first] = running
-  if (!first || running.length === 1) return first && { id: first.id, title: first.id && first.id === carded ? 'Working' : first.title, startedAt: first.startedAt, ...first.teammate && { teammate: first.teammate } }
+  if (!first || running.length === 1) return first && { title: first.id && first.id === carded ? 'Working' : first.title, startedAt: first.startedAt, ...first.teammate && { teammate: first.teammate } }
   return { title: `Working on ${running.length} jobs`, startedAt: first.startedAt }
 }
 

@@ -1,14 +1,15 @@
 import { isCoder, type Coder } from '@openhut/common/bots/bot.ts'
 import { answerTo } from '@openhut/common/threads/activity.ts'
 import { sentAt } from '@openhut/common/threads/days.ts'
+import { inPlace } from '@openhut/common/threads/reply.ts'
 import { workLine } from '@openhut/common/threads/destination.ts'
 
-type Said = { id: string; role: string; metadata?: unknown }
+type Said = { id: string; role: string; parts: { type: string }[]; metadata?: unknown }
 type Turn = { agentId: string; state: 'queued' | 'running' }
 
 export type ThreadRow<T extends Said> = { kind: 'message'; message: T; live: boolean; queued?: boolean } | { kind: 'pending'; agentId: string; state: 'queued' | 'starting' }
 
-const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown; taskId?: unknown; routine?: unknown; stopped?: unknown; failed?: unknown; followUp?: unknown; read?: unknown; answers?: unknown; answered?: unknown }
+const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown; taskId?: unknown; routine?: unknown; stopped?: unknown; failed?: unknown; followUp?: unknown; read?: unknown; inputIds?: unknown; answers?: unknown; answered?: unknown }
 export const authorOf = ({ message, lead }: { message: Said; lead: string }): string => typeof metaOf(message).agentId === 'string' ? String(metaOf(message).agentId) : lead
 
 export function continuesReply(previous: ThreadRow<Said> | undefined, current: Said, lead: string) {
@@ -44,7 +45,7 @@ export function neverStarted({ message, said }: { message: Said; said: Said[] })
   return stopped === true && asked.every((id) => said.some((each) => each.id === id && metaOf(each).followUp === true))
 }
 
-// A job that runs without an answer yet opens from the live line.
+// A job that runs without an answer yet opens from Working on.
 export function detailsBy<T extends { id: string; root?: string | null; activeWork?: boolean }>({ said, tasks, current, open }: { said: Said[]; tasks: Iterable<T>; current?: string; open: (task: T) => boolean }): Map<string, T[]> {
   const places = new Map<string, T[]>()
   for (const task of tasks) {
@@ -70,12 +71,15 @@ export function messageRef(message: Said): string {
 
 export function threadRows<T extends Said>({ stored, live, runId, optimistic, queued = [], lead, turns, busy }: { stored: T[]; runId?: string; live?: T; optimistic: T[]; queued?: T[]; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
   const anchor = live?.id ?? runId
-  const later = anchor ? stored.filter((message) => message.role === 'user' && message.id > anchor && metaOf(message).read !== true) : []
+  // The bot can have read a message whose place in the reply is still on its way here.
+  const inputs = live && metaOf(live).inputIds
+  const heard = ({ id }: T) => !live || Array.isArray(inputs) && inputs.includes(id)
+  const later = anchor ? stored.filter((message) => message.role === 'user' && message.id > anchor && !(metaOf(message).read === true && heard(message))) : []
   // A refetch can land a frame before the effect which clears the local queue.
   const saved = new Set(stored.filter((message) => message.role === 'user').map(messageRef))
   const unsaved = (messages: T[]) => messages.filter((message) => !saved.has(messageRef(message)))
   const after = [...later, ...unsaved(queued)].map((message) => ({ kind: 'message' as const, message, live: false, queued: true }))
-  return [...answering({ base: [...stored.filter((message) => !later.includes(message)), ...unsaved(optimistic)], live, lead, turns, busy }), ...after]
+  return inPlace([...answering({ base: [...stored.filter((message) => !later.includes(message)), ...unsaved(optimistic)], live, lead, turns, busy }), ...after])
 }
 
 function answering<T extends Said>({ base, live, lead, turns, busy }: { base: T[]; live?: T; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
