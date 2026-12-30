@@ -29,7 +29,7 @@ test('the terminal finds the longest sleep anywhere in a command', () => {
 
 test('the code mode tool asks for a description for the owner', () => {
   const tool = described(createCodemodeExtension({ sandbox: {} as never, models: false })).tools!.find((each) => each.name === 'codemode')!
-  assert.deepEqual(Object.keys((tool.parameters as { properties: object }).properties), ['code', 'description'])
+  assert.deepEqual(Object.keys((tool.parameters as { properties: object }).properties), ['description', 'code'])
   assert.match(tool.description, /one short sentence for your owner/)
 })
 

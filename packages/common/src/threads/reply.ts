@@ -30,11 +30,11 @@ const FOR_YOU = /[\n?]|:$|https?:|\]\(|MEDIA:|~\/|\/home\/|^(?:[-*#>|]|\d+\.) /
 // and an opening that only says what it will do, join the steps. An opening that answers stays, and so does anything
 // long or with a question, a link, a file or a list. A message that came while the bot worked may be answered in between.
 export function asidesOf({ id, parts, metadata }: { id: string; parts: Part[]; metadata?: unknown }): Set<number> {
-  const { failed, stopped, answers, inputIds } = (metadata ?? {}) as { failed?: unknown; stopped?: unknown; answers?: unknown; inputIds?: unknown }
+  const { failed, answers, inputIds } = (metadata ?? {}) as { failed?: unknown; answers?: unknown; inputIds?: unknown }
   const late = [answers, inputIds].flat().some((each) => typeof each === 'string' && sentAt(each) > sentAt(id) + SAME_THOUGHT)
   const types = parts.map((part) => part.type)
   const [first, last] = [types.indexOf(STEP), types.lastIndexOf(STEP)]
-  if (failed || stopped || late || !replyText(parts).trim()) return new Set()
+  if (failed || late || !replyText(parts).trim()) return new Set()
   return new Set(parts.flatMap((part, at) => {
     const text = textIn(part).trim()
     return at < last && text && text.length <= LINE_MAX && !FOR_YOU.test(text) && (at > first || PLAN.test(text)) ? [at] : []
@@ -63,6 +63,10 @@ export function quoteOf(parts: Part[]): string {
   return text.slice(0, QUOTE_MAX) || (file && 'filename' in file && typeof file.filename === 'string' ? file.filename : 'An attachment')
 }
 
-export const stoppedText = (by: unknown): string => typeof by === 'string' ? `${by} stopped this reply.` : 'Stopped.'
+// Someone with no name yet is saved by their email.
+export const stoppedText = ({ by, me }: { by: unknown; me?: { name?: string; email?: string } }): string => {
+  if (typeof by !== 'string') return 'Stopped.'
+  return `${by === me?.name || by === me?.email ? 'You' : by.split('@')[0]} stopped this reply.`
+}
 
 export const readsLater = ({ bot, same }: { bot: string; same: boolean }): string => same ? `${bot} reads this after the current step` : `${bot} answers this after the current reply`

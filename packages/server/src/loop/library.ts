@@ -162,7 +162,7 @@ function carryOn(stopReason: string, id: ConversationId): { kind: 'continue'; co
 export function codemode(extension: Extension): Extension {
   const described = (tool: ToolRegistration) => {
     const parameters = tool.parameters as { properties: object }
-    return { ...tool, description: `${tool.description}\n\n${DESCRIBE_SCRIPT}`, parameters: { ...parameters, properties: { ...parameters.properties, description: { type: 'string', description: DESCRIBE_SCRIPT } } } }
+    return { ...tool, description: `${tool.description}\n\n${DESCRIBE_SCRIPT}`, parameters: { ...parameters, properties: { description: { type: 'string', description: DESCRIBE_SCRIPT }, ...parameters.properties } } }
   }
   return { ...extension, tools: extension.tools?.map((tool) => tool.name === 'codemode' ? described(tool) : tool) }
 }

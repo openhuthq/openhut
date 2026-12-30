@@ -189,7 +189,7 @@ export function eventsOf({ live, entries, seen, shown, tools, stopped }: { live:
   const events: ChatEvent[] = []
   const say = (blocks: Block[]) => {
     const text = blocks.filter((block) => block.type === 'text').map((block) => block.text ?? '').join('')
-    const thinking = blocks.filter((block) => block.type === 'thinking').map((block) => block.thinking ?? '').join('')
+    const thinking = blocks.filter((block) => block.type === 'thinking').map((block) => block.thinking).filter(Boolean).join('\n\n')
     if (thinking.length > shown.thinking) events.push({ type: 'reasoning', delta: thinking.slice(shown.thinking) })
     if (text.length > shown.text) events.push({ type: 'text', delta: text.slice(shown.text) })
     shown.thinking = Math.max(shown.thinking, thinking.length)
@@ -223,6 +223,8 @@ export function eventsOf({ live, entries, seen, shown, tools, stopped }: { live:
   }
   const partial = live?.generation?.message as { content?: Block[] } | undefined
   if (partial?.content && !finished) say(partial.content)
+  const writing = finished ? undefined : writingOf(partial?.content?.at(-1))
+  if (writing) events.push({ type: 'status', text: writing })
   if (live?.generation?.retry) events.push({ type: 'status', text: 'Trying the model again' })
   for (const slot of live?.tools ?? []) {
     const status = slot.status === 'done' ? 'completed' : 'in_progress'
@@ -232,6 +234,16 @@ export function eventsOf({ live, entries, seen, shown, tools, stopped }: { live:
     events.push({ type: 'tool', progress: { tool: slot.name, toolCallId: slot.callId, status } })
   }
   return events
+}
+
+const WRITING: Record<string, string> = { codemode: 'Writing a script', write_file: 'Writing a file' }
+
+// A long script takes a minute to write and nothing else shows it. Its description is whole once another argument follows it.
+function writingOf(block?: Block): string | undefined {
+  if (block?.type !== 'toolCall') return undefined
+  const { description } = block.arguments ?? {}
+  const whole = typeof description === 'string' && Object.keys(block.arguments ?? {}).at(-1) !== 'description'
+  return whole ? description : WRITING[block.name ?? '']
 }
 
 // What a command or a script printed can hold a secret, so that stays with the bot. Every other tool fails in our own words, which Pi puts after [error].

@@ -1,9 +1,8 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useState } from 'react'
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { ToolCall, Work } from '@openhut/common/threads/thread.ts'
 import { Button } from '@/components/ui/button'
-import { ActivityTime } from '@/features/threads/components/live'
 import { Spinner } from '@/components/ui/spinner'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Glyph } from '@/components/glyph'
@@ -22,13 +21,14 @@ import { durationOf, hintOf, inputShown, kindOf, plainStep, splitLive, toolsOf, 
 
 export const PauseFollow = createContext<(() => void) | undefined>(undefined)
 
-export function WorkLine({ bot, compact, work, notes = [], live, activity }: { bot: Bot; compact?: boolean; work: Work; activity?: { indicator: ReactNode; from: number; stop: ReactNode }; notes?: string[]; live: boolean }) {
+export function WorkLine({ bot, compact, work, notes = [], live, waiting }: { bot: Bot; compact?: boolean; work: Work; notes?: string[]; live: boolean; waiting?: boolean }) {
   const pause = useContext(PauseFollow)
   const onExpand = live ? undefined : pause
   const [open, setOpen] = useState(false)
   const [unfolded, setUnfolded] = useState(false)
   const { running: now } = splitLive({ work, live })
   if (!work.calls.length) return null
+  if (live && !compact) return <LiveSteps bot={bot} calls={waiting ? work.calls.filter((call) => call !== now) : work.calls} />
   const only = work.calls.length === 1 && !notes.length && !now ? work.calls[0] : undefined
   if (only) return <>
     <ul className="m-0 -ml-1 list-none p-0 pl-1 text-sm text-body"><Row onExpand={onExpand} call={only} ms={work.ms} /></ul>
@@ -36,31 +36,24 @@ export function WorkLine({ bot, compact, work, notes = [], live, activity }: { b
   </>
   const { title, count, duration, trouble, label } = workSummary(work, now)
   const summary = compact && work.calls.length > 1 && !live && !open
-  const elapsed = activity && (!open || !duration)
-  const compactCount = activity?.stop ? '@max-[360px]/work:sr-only' : '@max-[300px]/work:sr-only'
+  const counted = summary || (open && !now && work.calls.length > 1)
   const folded = unfolded || work.calls.length <= 8 ? 0 : work.calls.length - 5
   return <>
     <Collapsible open={open} onOpenChange={(next) => { setOpen(next); if (next) onExpand?.() }} className="@container/work text-sm text-body">
-      <div className="flex min-w-0 items-center gap-2">
-        {activity && <span className="sr-only" role="status">{bot.name} is working · {title}</span>}
-        <CollapsibleTrigger aria-label={elapsed ? undefined : label} title={label} className={cn(STEP_LINE, 'group/work', STEP_FOCUS)}>
-          {activity?.indicator}
+        <CollapsibleTrigger aria-label={label} title={label} className={cn(STEP_LINE, 'group/work', STEP_FOCUS)}>
           {!summary && <Stack live={live} calls={work.calls} max={5} className="hidden @min-[420px]/work:flex" />}
-          {!summary && !activity && (now ? <Square call={now} className="@min-[420px]/work:hidden" />
+          {!summary && (now ? <Square call={now} className="@min-[420px]/work:hidden" />
             : <Stack live={live} calls={work.calls} max={1} className="@min-[420px]/work:hidden" />)}
           <span className="flex min-w-0 items-center gap-x-2 group-data-panel-open/work:block group-data-panel-open/work:*:mr-1.5 group-data-panel-open/work:*:inline">
-            <span key={now?.id} role={now && !activity ? 'status' : undefined} className={cn('min-w-0 truncate group-data-panel-open/work:whitespace-normal group-data-panel-open/work:wrap-anywhere', now && 'animate-fade')}>
-              <span className={now && 'shimmer'}>{summary ? `${work.calls.length} steps` : title}</span>
+            <span key={now?.id} role={now ? 'status' : undefined} className={cn('min-w-0 truncate group-data-panel-open/work:whitespace-normal group-data-panel-open/work:wrap-anywhere', now && 'animate-fade')}>
+              <span className={now && 'shimmer'}>{counted ? `${work.calls.length} steps` : title}</span>
             </span>
-            {!summary && count && <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums', elapsed && !open && compactCount)}>· {count}</span>}
-            {elapsed ? <ActivityTime from={activity.from} />
-              : duration && <span className={cn('shrink-0 whitespace-nowrap text-mute', count && NARROW_META, trouble && '@max-[420px]/work:group-not-data-panel-open/work:hidden')}>· {duration}</span>}
+            {!summary && count && <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums')}>· {count}</span>}
+            {duration && <span className={cn('shrink-0 whitespace-nowrap text-mute', count && NARROW_META, trouble && '@max-[420px]/work:group-not-data-panel-open/work:hidden')}>· {duration}</span>}
             {trouble && !live && <span className="shrink-0 whitespace-nowrap text-fail">· {trouble}</span>}
           </span>
           <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute-2 [transition:transform_.15s] group-data-panel-open/work:rotate-90" />
         </CollapsibleTrigger>
-        {activity?.stop}
-      </div>
       <CollapsibleContent><ul className="mt-1.5 mb-0.5 flex list-none flex-col gap-0.5 rounded-lg border border-hair px-3 py-1.5">
         {notes.map((note, index) => <li key={`note-${index}`} className="py-[3px] text-mute"><Md text={note} compact className="text-sm text-mute" /></li>)}
         {folded > 0 && <li><Button variant="quiet" className="phone:min-h-11 pointer-coarse:min-h-11" onClick={() => { onExpand?.(); setUnfolded(true) }}>{folded} earlier steps</Button></li>}
@@ -68,6 +61,21 @@ export function WorkLine({ bot, compact, work, notes = [], live, activity }: { b
       </ul></CollapsibleContent>
     </Collapsible>
     {work.calls.filter((call) => call.status === 'blocked').map((call) => <Blocked key={call.id} bot={bot} call={call} />)}
+  </>
+}
+
+const LIVE_STEPS = 3
+
+function LiveSteps({ bot, calls }: { bot: Bot; calls: ToolCall[] }) {
+  const [all, setAll] = useState(false)
+  const earlier = all ? 0 : Math.max(0, calls.length - LIVE_STEPS)
+  if (!calls.length) return null
+  return <>
+    <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm text-body">
+      {earlier > 0 && <li><Button variant="quiet" className="phone:min-h-11 pointer-coarse:min-h-11" onClick={() => setAll(true)}>{earlier} earlier {earlier === 1 ? 'step' : 'steps'}</Button></li>}
+      {calls.slice(earlier).map((call) => <Row key={call.id} call={call} />)}
+    </ul>
+    {calls.filter((call) => call.status === 'blocked').map((call) => <Blocked key={call.id} bot={bot} call={call} />)}
   </>
 }
 
@@ -125,8 +133,8 @@ function Row({ call, ms, onExpand }: { call: ToolCall; ms?: number; onExpand?: (
     </span>
   </span>
   const error = (call.status === 'failed' || (call.status === 'blocked' && !call.connectionId)) && call.error && <p className="m-0 pt-1 pl-[30px] wrap-anywhere text-body">{call.error}</p>
-  if (!input && !call.output) return <li className="py-1">{head}{error}</li>
-  return <li className="py-0.5"><Collapsible onOpenChange={(open) => { if (open) onExpand?.() }}>
+  if (!input && !call.output) return <li className="animate-fade py-1">{head}{error}</li>
+  return <li className="animate-fade py-0.5"><Collapsible onOpenChange={(open) => { if (open) onExpand?.() }}>
     <CollapsibleTrigger title={compact ? label : undefined} className={cn(STEP_FOCUS, 'group/row -ml-1 flex phone:min-h-11 pointer-coarse:min-h-11 w-full min-w-0 cursor-pointer items-center rounded-md border-0 bg-transparent px-1 py-0.5 text-left text-inherit hover:bg-tint')}>{head}<I icon={ArrowRight01Icon} size={11} className="ml-1.5 shrink-0 text-mute group-data-panel-open/row:rotate-90" /></CollapsibleTrigger>
     {error}
     <CollapsibleContent><div className="mt-1.5 mb-1 ml-[30px] flex flex-col gap-1.5">

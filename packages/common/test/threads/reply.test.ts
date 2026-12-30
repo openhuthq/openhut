@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { asidesOf, replyOf, replyText, plainLine, wordsOf } from '../../src/threads/reply.ts'
+import { asidesOf, replyOf, replyText, stoppedText, plainLine, wordsOf } from '../../src/threads/reply.ts'
 
 test('the reply is the text after the last tool step; text before a step belongs to the work', () => {
   const parts = [{ type: 'text', text: 'I need X' }, { type: 'data-work', data: { calls: [] } }, { type: 'data-step', data: {} }, { type: 'text', text: 'answer' }]
@@ -26,6 +26,11 @@ test('copying a reply gives its words, lines and links without the marks, and co
   assert.equal(wordsOf(reply), 'Plan\n\nShip it, see the docs (https://a.example/x) and Ops.\n\n- one\n- 2 * 3\n\n# run **all**\nnpm test `x`\nDone.')
 })
 
+test('a stopped reply says You to the one who stopped it, by name or by email', () => {
+  const me = { name: 'Maya', email: 'maya@acme.example' }
+  assert.deepEqual(['Maya', 'maya@acme.example', 'Omar', 'omar@acme.example', undefined].map((by) => stoppedText({ by, me })), ['You stopped this reply.', 'You stopped this reply.', 'Omar stopped this reply.', 'omar stopped this reply.', 'Stopped.'])
+})
+
 test('once a reply is done, the short lines between its steps join the steps, and what is for the person stays', () => {
   const step = { type: 'data-step', data: {} }
   const say = (text: string) => ({ type: 'text', text })
@@ -37,6 +42,6 @@ test('once a reply is done, the short lines between its steps join the steps, an
   const parts = [say('Hi.'), step, say('Two tests left.'), step, say('Done.')]
   assert.deepEqual(folded(parts), [2])
   assert.deepEqual(folded(parts.slice(0, -1)), [], 'nothing else was said')
-  for (const metadata of [{ failed: true }, { stopped: true }, { answers: [at(-1), at(30)] }, { inputIds: [at(-1), at(30)] }]) assert.deepEqual(folded(parts, metadata), [])
+  for (const metadata of [{ failed: true }, { answers: [at(-1), at(30)] }, { inputIds: [at(-1), at(30)] }]) assert.deepEqual(folded(parts, metadata), [])
   assert.deepEqual(folded(parts, { answers: [at(-9), at(-1), at(2)] }), [2], 'two messages in a row are one request')
 })

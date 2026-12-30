@@ -113,8 +113,8 @@ const STAGE_GRACE_MS = 1500
 const STATUS_LINE = 'flex h-[22px] min-w-0 flex-1 items-center gap-2 text-sm text-ink'
 
 export function StoppedLine({ onRetry, main, unread, by }: { main?: boolean; unread?: boolean; by?: unknown; onRetry?: () => unknown }) {
-  const me = useMe().data?.user.name
-  const stopped = by && by === me ? 'You stopped this reply.' : stoppedText(by)
+  const me = useMe().data?.user
+  const stopped = stoppedText({ by, me })
   return <span role="status" className={cn('flex h-6 items-center text-sm text-mute', !main && 'pl-[38px]')}><span className="flex min-w-0 items-center gap-2">{unread ? 'Not answered' : stopped}{onRetry && <RetryButton onRetry={onRetry} />}</span></span>
 }
 
@@ -143,7 +143,8 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const earlier = failure ? [] : earlierText(kept)
   const ids = changesOf(message).filter((id) => !elsewhere.split(' ').includes(id))
   const thoughts = message.parts.flatMap((part) => part.type === 'reasoning' ? [part.text] : [])
-  const thought = live ? headingOf(thoughts.at(-1) ?? '') : undefined
+  const musing = message.parts.filter((part) => part.type === 'reasoning').at(-1)
+  const thought = live && musing?.state !== 'done' ? headingOf(musing?.text) : undefined
   const error = failure ?? endOf({ message, work })
   const { spec, hasSpec } = useJsonRenderMessage(message.parts)
   const paths = live ? [] : homePathsIn(blocks.flatMap((block) => block.type === 'text' ? [block.text] : []).join('\n'))
@@ -184,8 +185,8 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
     return () => clearTimeout(timer)
   }, [typed, live])
   const presence = usePresence(waiting ? liveThread : undefined).agent
-  const { description, inline } = liveActivity({
-    step: shownStep, thought, presence: liveThread ? presence : undefined, botId: bot.id,
+  const description = liveActivity({
+    step: shownStep, thought, presence: liveThread ? presence : undefined,
     running: waiting && !stopping && shownStep !== WAITING ? running : undefined,
   })
   const word = useRef('')
@@ -201,7 +202,7 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const mainReply = !!coder || (bot.id === botId && !named)
   const indicator = waiting && (mainReply && !coder
     ? <WorkingFace bot={bot} />
-    : <Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={inline ? undefined : name} />)
+    : <Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={name} />)
   const working = live && paused && blocks.length > 0 && !running && <span role="status" className={cn('pointer-events-none absolute top-full right-0 truncate text-xs/4 text-mute', mainReply ? 'left-0' : 'left-[38px]')}><span className="shimmer">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span></span>
   if (!live && error === 'Stopped.' && isEmpty(message)) return <StoppedLine main={mainReply} unread={unread} by={stoppedBy} onRetry={onRetry} />
   return <div data-reply={message.id} data-author={bot.id} className={cn('relative grid items-start', mainReply ? 'grid-cols-1' : 'grid-cols-[28px_minmax(0,1fr)] gap-2.5 @max-md:[&_.chat-table]:-ml-[38px]', continued && '-mt-3 phone:-mt-2')}>
@@ -209,8 +210,8 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
     <CopyMenu text={textOf(message)} message={live ? undefined : message}><div className="flex min-w-0 flex-col gap-2 rounded-xl [&>.msg-t+.msg-t]:mt-2 [&>.msg-t+:not(.msg-t)]:mt-1 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && !coder && !continued && <b className="-mb-1 text-caption leading-snug font-medium">{name}</b>}
       {earlier.map(({ text, at }) => <ReplyText key={`text-${at}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), bots, mentions })} />)}
-      {work && <WorkLine compact={inTask} bot={bot} work={work} notes={message.parts.flatMap((part, at) => part.type === 'text' && asides.has(at) ? [part.text] : [])} activity={inline ? { indicator, from: moved.current.at, stop: beside } : undefined} live={live} />}
-      {waiting && !inline && <span role="status" className="flex min-w-0 items-center gap-2">{indicator}{statusLine}</span>}
+      {work && <WorkLine compact={inTask} bot={bot} work={work} notes={message.parts.flatMap((part, at) => part.type === 'text' && asides.has(at) ? [part.text] : [])} live={live} waiting={waiting} />}
+      {waiting && <span role="status" className="flex min-w-0 items-center gap-2">{indicator}{statusLine}</span>}
       {said.map((block, index) => block.type === 'text'
         ? <ReplyText key={`text-${block.at}`} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), bots, mentions })} />
         : hasSpec && <MessageCard key="card" spec={spec} loading={live} />)}
@@ -259,7 +260,11 @@ export const USER_EXTENSIONS = [...EXTENSIONS, tree({ name: 'file-names', change
 
 const NO_HTML: NonNullable<StreamdownProps['rehypePlugins']> = []
 
-const ReplyText = memo(function ReplyText({ text, found, live }: { text: string; found: Set<string> | undefined; live: boolean }) {
+// A source is drawn as a chip, which needs no brackets around it: "([docs.github.com](https://…))".
+const BRACKETED_SOURCE = /\((\[[\w-]+(?:\.[\w-]+)+\]\([^()\s]+\))\)/g
+
+const ReplyText = memo(function ReplyText({ text: written, found, live }: { text: string; found: Set<string> | undefined; live: boolean }) {
+  const text = written.replace(BRACKETED_SOURCE, '$1')
   const plugins = useMemo(() => found?.size ? [remarkGfm, linkHomeFiles(found), fileLines] : [remarkGfm, fileLines], [found])
   const extensions = useMemo(() => [...EXTENSIONS, ...found?.size ? [tree({ name: 'home-files', change: linkHomeFiles(found)() })] : [], tree({ name: 'file-lines', change: fileLines() })], [found])
   // Match Streamdown's inner wrapper so the same first/last block margins

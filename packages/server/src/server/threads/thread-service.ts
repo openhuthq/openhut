@@ -1101,6 +1101,7 @@ export function cleanName(text: string): string | undefined {
 export function toLive({ live, chunk }: { live: LiveTurnHandle; chunk: UIMessageChunk }): void {
   if (chunk.type === 'data-status' ? !(chunk.data as { text?: string }).text : chunk.type !== 'start' && chunk.type !== 'start-step') live.thinking()
   if (chunk.type === 'text-delta') return live.replying()
+  if (chunk.type === 'reasoning-start') return live.between()
   if (chunk.type !== 'data-work') return
   const calls = z.safeParse(Work, chunk.data).data?.calls ?? []
   // A finished step shown with "…" reads as stuck while the model thinks about the next one, so between calls it's Thinking.

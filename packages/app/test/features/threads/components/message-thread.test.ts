@@ -35,15 +35,15 @@ test('one line under a message: Working only while something runs, Details where
     const run = { type: 'data-runs', data: [{ id: 'th_run', coder: 'codex', title: 'Fix the build' }] }
     const reply = (metadata: object) => ({ message: { id: 'a1', role: 'assistant', parts: [run], metadata } })
     assert.match(render(MessageThread, { bot, details: [], askers: [], turned: false, live: false, other: false, linked: false, children: 'Done', ...reply({ answered: 'old' }) }), /href="[^"]*\/bots\/ops\/threads\/th_run"/)
-    assert.equal(label({ ...reply({ answered: 'q1' }), details: [task] }), '|Said|Details|')
+    assert.equal(label({ ...reply({ answered: 'q1' }), details: [task] }), '|Said|Fix the build|Codex|Details|')
     assert.equal(label({ ...reply({ answered: 'q1' }), turned: true }), '|Ops|Said|Fix the build|Codex|')
     assert.equal(label({ ...reply({ answered: 'q1' }), live: true, askers: ['maya.ross@example.test', 'sam.lee@example.test'] }), '|Answer to Maya and Sam|Said|')
-    assert.equal(label({ ...reply({ mainWork: 'th_1', by: 'sam.lee@example.test' }), late: task }), '|Invoices · asked by Sam|Said|')
+    assert.equal(label({ ...reply({ mainWork: 'th_1', by: 'sam.lee@example.test' }), late: task }), '|Invoices · asked by Sam|Said|Fix the build|Codex|')
 
     const routine = reply({ mainWork: 'ru_rt_1_x', routine: 'rt_1' })
-    assert.equal(label(routine), '|Routine|Said|')
+    assert.equal(label(routine), '|Routine|Said|Fix the build|Codex|')
     db.setQueryData(['routines', 'ops'], [{ id: 'rt_1', agentId: 'ops', name: 'Weekly review', cron: '0 9 * * 1' }])
-    assert.equal(label(routine), '|Weekly review · Mondays at 9:00 AM|Said|')
+    assert.equal(label(routine), '|Weekly review · Mondays at 9:00 AM|Said|Fix the build|Codex|')
     db.clear()
 
     const { WorkingOn } = await vite.ssrLoadModule('/src/features/threads/components/thread-head.tsx')

@@ -2,9 +2,9 @@ import type { ChatCall, ToolCall, ToolProgress, Work } from '@openhut/common/thr
 import type { BotLive } from '@openhut/common/live.ts'
 import { LIVE_WORD } from './stage.ts'
 import { toolLabel } from '../../lib/tool-label.ts'
-import { durationOf, plainStep, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
+import { durationOf, headingOf, plainStep, summaryOf, troubleOf } from '@openhut/common/threads/summary.ts'
 
-export { durationOf, plainStep, summaryOf, troubleOf }
+export { durationOf, headingOf, plainStep, summaryOf, troubleOf }
 
 type Step = { key: string; tool: string; title: string; detail?: string; count: number; done: boolean; call?: ChatCall }
 export type StepKind = 'code' | 'web' | 'file' | 'memory' | 'connection' | 'find' | 'task' | 'other'
@@ -89,9 +89,11 @@ export function splitLive({ work, live }: { work: Work; live: boolean }): { fini
   return { finished: running ? { ...work, calls: work.calls.filter((call) => call.status !== 'running') } : work, running }
 }
 
+const LINE_ROOM = 80
+
 export function workSummary(work: Work, now?: ToolCall) {
   const { failed, blocked } = troubleOf(work)
-  const title = now ? plainStep(now).label : summaryOf({ ...work, calls: work.calls.map(plainStep) })
+  const title = now ? plainStep(now).label : summaryOf({ ...work, calls: work.calls.map(plainStep) }, LINE_ROOM)
   const count = now && work.calls.length > 1 ? `${work.calls.length} steps` : undefined
   const duration = work.ms >= 1000 ? durationOf(work.ms) : undefined
   const trouble = [failed && `${failed} failed`, blocked && `${blocked} blocked`].filter(Boolean).join(' · ')
@@ -157,19 +159,7 @@ export function inputShown(input: string) {
   return text && text !== '{}' && text !== hintOf(input) ? input : undefined
 }
 
-// The model's latest thinking step, as the status line shows it: its last line, without Markdown marks.
-export function headingOf(text: string): string | undefined {
-  const line = text.split('\n').map((each) => each.replace(/[*#_`]/g, '').trim()).filter(Boolean).at(-1)
-  return line?.replace(/[.…:]+$/, '').slice(0, 120) || undefined
-}
-
-export function liveActivity({ step, thought, presence, botId, running }: {
-  step?: string; thought?: string; presence?: BotLive; botId: string; running?: ToolCall
-}) {
-  const update = presence && presence.state !== 'thinking' ? presence.step : thought ?? presence?.step
-  const description = step || update || LIVE_WORD[presence?.state ?? 'idle']
-  const clean = (text: string) => text.trim().replace(/\s+/g, ' ')
-  const sameBot = !presence?.agentId || presence.agentId === botId
-  const inline = !!running && sameBot && !!(step || update) && !!clean(description) && clean(description) === clean(running.label)
-  return { description, inline }
+export function liveActivity({ step, thought, presence, running }: { step?: string; thought?: string; presence?: BotLive; running?: ToolCall }): string {
+  const now = running && plainStep(running).label
+  return step || now || thought || presence?.step || LIVE_WORD[presence?.state ?? 'idle']
 }

@@ -102,7 +102,7 @@ export const delegations = {
       threadService.view({ actor, id }), threadService.whereOf(rows[0].parent_id),
     ])
     const threadId = place ? rows[0].parent_id : agentId
-    await threadService.note({ threadId, id: threadService.newMessageId(), text: `${person} stopped "${title}".` })
+    await threadService.note({ threadId, id: threadService.newMessageId(), text: `${person.split('@')[0]} stopped "${title}".` })
     await chat.flush(threadId)
   },
 

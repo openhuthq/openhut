@@ -26,6 +26,13 @@ test('a streamed reply becomes deltas, tool calls and finished tools, each once'
   assert.deepEqual(step({}, [{ id: 5, kind: 'pi.assistant', model: [] }]), [])
 })
 
+test('each block of thinking starts on its own line, so its title can be read', () => {
+  const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map<string, string>() }
+  const think = (...blocks: string[]) => eventsOf({ ...state, live: { generation: { message: { content: blocks.map((thinking) => ({ type: 'thinking', thinking })) } } } as never, entries: [] })
+  assert.deepEqual(think('**Reading**'), [{ type: 'reasoning', delta: '**Reading**' }])
+  assert.deepEqual(think('**Reading**', '**Comp'), [{ type: 'reasoning', delta: '\n\n**Comp' }])
+})
+
 test('a tool whose result is an error is reported as failed, never as completed', () => {
   const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map([['c1', 'in_progress'], ['c2', 'in_progress']]) }
   const slot = (callId: string) => ({ callId, name: 'terminal', status: 'done' })
@@ -113,4 +120,14 @@ test('a used-up plan says when it is back, in the team\'s time', (t) => {
   latest.mock.mockImplementation(() => windows.map((window) => ({ ...window, percent: 100 })))
   assert.match(claude(), /until Saturday, January 2 at 3:00 AM\./)
   assert.match(modelFailure({ bot: { name: 'Rawi', model: 'codex:gpt-6-sol' }, message: 'You have hit your ChatGPT usage limit (plus plan). Try again in ~90 min.', now }), /^Your ChatGPT plan is used up until 1:30 PM\./)
+})
+
+test('while a script is being written the chat says so, with its description once that is whole', () => {
+  const state = { seen: new Set<number>(), shown: { text: 0, thinking: 0 }, tools: new Map<string, string>() }
+  const said = (block: object) => eventsOf({ ...state, live: { generation: { message: { content: [{ type: 'toolCall', id: 'c1', ...block }] } } } as never, entries: [] })
+  const status = (text: string) => [{ type: 'status', text }]
+  assert.deepEqual(said({ name: 'codemode', arguments: {} }), status('Writing a script'))
+  assert.deepEqual(said({ name: 'codemode', arguments: { description: 'Compare the t' } }), status('Writing a script'))
+  assert.deepEqual(said({ name: 'codemode', arguments: { description: 'Compare the two plans', code: 'con' } }), status('Compare the two plans'))
+  assert.deepEqual(said({ name: 'terminal', arguments: {} }), [])
 })

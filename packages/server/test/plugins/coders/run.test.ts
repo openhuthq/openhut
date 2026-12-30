@@ -325,7 +325,7 @@ test('stopping a task stops its coder and says so once in Main, without waking t
   assert.deepEqual([(await row(id)).status, (await row(other.match(/(th_\w+)/)![1]!)).status], ['paused', 'paused'])
   const view = await threadService.view({ actor, id: parentId })
   assert.deepEqual([view.activeWork, view.progress?.state, view.progress?.waitingOn], [false, 'blocked', null])
-  assert.equal((await threadService.messages(PARENT)).filter((each) => textOf(each.message) === 'coderown@example.com stopped "Ship the button".').length, 1, 'one note, by the name of the work')
+  assert.equal((await threadService.messages(PARENT)).filter((each) => textOf(each.message) === 'coderown stopped "Ship the button".').length, 1, 'one note, by the name of the work')
   assert.equal(((await replies(id)).at(-1)!.metadata as { stoppedBy?: string }).stoppedBy, 'coderown@example.com')
   assert.equal(woken.length, 0)
 })

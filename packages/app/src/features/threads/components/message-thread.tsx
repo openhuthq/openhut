@@ -17,7 +17,7 @@ import { shownTitle } from '@/features/threads/thread-row'
 import type { SourcedThread } from '@/lib/places'
 import { cn } from '@/lib/utils'
 
-const Meta = z.object({ by: z.optional(z.string()), mainWork: z.optional(z.string()) })
+const Meta = z.object({ by: z.optional(z.string()) })
 
 const PREVIEW_MAX = 200
 
@@ -25,8 +25,7 @@ type Labels = { bot: Bot; message: BotMessage; late?: SourcedThread; turned: boo
 
 export function MessageThread({ work, details, live, other, linked, children, ...labels }: Labels & { work?: SourcedThread; details: SourcedThread[]; live: boolean; other: boolean; linked: boolean; children: ReactNode }) {
   const { bot, message } = labels
-  const { mainWork } = z.safeParse(Meta, message.metadata).data ?? {}
-  const runs = mainWork || details.length || live ? [] : message.parts.flatMap((part) => part.type === 'data-runs' ? part.data : [])
+  const runs = live ? [] : message.parts.flatMap((part) => part.type === 'data-runs' ? part.data : [])
   const reply = message.role === 'assistant' && !live
   const saved = message.role === 'user' && !work && details.find((task) => task.replies && task.preview)
   const indent = other || (message.role === 'user' && !saved && !!messageSource(message.metadata))

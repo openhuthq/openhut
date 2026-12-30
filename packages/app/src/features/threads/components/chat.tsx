@@ -455,6 +455,7 @@ function ChatFrame({ covered = false, bot, thread, working, composer, float, too
   const glides = loaded && !phone && !instantMotion()
   const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll, state } = useStickToBottom({ ...FOLLOW, initial: place === undefined && 'instant', resize: glides ? 'smooth' : 'instant' })
   const pinned = useRef(place === undefined)
+  const was = useRef({ top: 0, height: 0, view: 0 })
   const stay = useCallback(() => void scrollToBottom({ animation: 'instant', ignoreEscapes: !phone, duration: HOLD_MS }), [phone, scrollToBottom])
   // The stick-to-bottom hook observes messages, but the keyboard can resize the viewport.
   const followLatest = useCallback(() => {
@@ -569,8 +570,12 @@ function ChatFrame({ covered = false, bot, thread, working, composer, float, too
     <div className="@container flex min-h-0 flex-1 flex-col phone:[container-type:normal]">
     <div className="relative flex min-h-0 flex-1 flex-col">
     {!loaded && <div className="absolute inset-0 flex flex-col overflow-hidden px-8 pt-5 pb-9 @max-md:px-4 phone:px-4 phone:pt-4"><ThreadSkeleton /></div>}
-    <div ref={scrollRef} className={cn(!loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-9 @max-md:px-4 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-4')} aria-live="polite" onWheel={({ deltaY }) => { if (deltaY < 0) stopScroll() }} onScroll={({ currentTarget }) => {
-        if (phone) pinned.current = currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop <= 2
+    <div ref={scrollRef} className={cn(!loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 pb-9 @max-md:px-4 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-4')} aria-live="polite" onWheel={({ deltaY }) => { if (deltaY < 0) stopScroll() }} onScroll={({ currentTarget: { scrollTop: top, scrollHeight: height, clientHeight: view } }) => {
+        if (phone) pinned.current = height - view - top <= 2
+        // Rows above are measured as they come into view, and the hook ignores scrolling while a size changes.
+        // Moving up in a chat that kept its size is always the person.
+        else if (top < was.current.top - 1 && height === was.current.height && view === was.current.view && height - view - top > AT_END_PX) stopScroll()
+        was.current = { top, height, view }
       }}>
       <div ref={contentRef} className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-5 phone:gap-4">{source && !(source.kind === 'Webhook' && source.name === thread.title) && <SourceLine source={source} title={thread.title} at={thread.createdAt} />}<PauseFollow value={stopScroll}>{children}</PauseFollow></div>
     </div>

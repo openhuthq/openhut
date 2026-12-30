@@ -82,6 +82,16 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
       started.current = false
     })
   }, [covered, touch])
+  // Focus moves before the key acts, so the first letter lands in the box too.
+  useEffect(() => {
+    if (covered || touch) return
+    const type = (event: globalThis.KeyboardEvent) => {
+      if (event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.defaultPrevented) return
+      if (event.target === document.body && !overlayOpen()) box.current?.focus({ preventScroll: true })
+    }
+    addEventListener('keydown', type)
+    return () => removeEventListener('keydown', type)
+  }, [covered, touch])
   const picked = replyTo?.kind === 'message' ? replyTo.id : undefined
   const focused = useRef(picked)
   useEffect(() => {

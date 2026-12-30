@@ -56,6 +56,11 @@ test('the summary is past tense, grouped, changes first, at most two clauses and
   assert.equal(summaryOf({ calls: [call('Deleted branch in GitHub', { kind: 'delete' }), call('Updated issue in Linear', { kind: 'change' })], ms: 0 }), 'Deleted branch in GitHub and updated issue in Linear')
 })
 
+test('a line too long for the chat keeps its first step whole and counts the rest', () => {
+  const calls = [call('Create the privacy pull request with desktop and phone pictures'), call('Merge the approved privacy change'), call('Check it is live')]
+  assert.equal(workSummary({ calls, ms: 71_000 }).label, 'Create the privacy pull request with desktop and phone pictures and 2 more · 1m 11s')
+})
+
 test('failed and blocked calls are counted apart and left out of the sentence; a turn of only those says what it tried', () => {
   const work = { calls: [call('Listed projects in DigitalOcean'), call('Listed droplets in DigitalOcean', { status: 'blocked', label: 'List droplets in DigitalOcean', error: 'Set to Never in DigitalOcean.' }), call('Queried Postgres', { status: 'failed', error: 'connect ETIMEDOUT' })], ms: 0 }
   assert.equal(summaryOf(work), 'Listed projects in DigitalOcean')
@@ -121,10 +126,14 @@ test('a web, browser or search step shows the searching orb, anything else the w
   assert.deepEqual(['web_search', 'browser_navigate', 'mcp__openhut__list_tools', 'terminal', 'write_file'].map(orbOf), ['searching', 'searching', 'searching', 'working', 'working'])
 })
 
-test('the status line shows the latest thinking step, without Markdown marks', () => {
+test('the status line shows the title of the latest thinking, never a half-written sentence', () => {
   assert.equal(headingOf('**Locating older sources**'), 'Locating older sources')
-  assert.equal(headingOf('**Planning**\n\nI should check the demo first.\n'), 'I should check the demo first')
-  assert.equal(headingOf('  \n'), undefined)
+  assert.equal(headingOf('**Planning**\n\nI should check the demo first.\n\n## Creating a `visual`…\n\nIt needs **two** col'), 'Creating a visual')
+  assert.equal(headingOf('**Planning**\n\n**Writing the co'), 'Planning')
+  assert.equal(headingOf('I should check the demo first. Then I can wri'), 'I should check the demo first')
+  assert.equal(headingOf('Let me look.\nThe totals are off by one\nSo'), 'The totals are off by one')
+  assert.equal(headingOf('I should ch'), undefined)
+  assert.equal(headingOf(), undefined)
 })
 
 test('a line of steps shows each app or kind of work once, as its last step ended', () => {
@@ -146,21 +155,15 @@ test('a finished reply whose step was still running shows that step as failed an
   assert.deepEqual(endedWork({ work: { ms: 9, calls: [done, cut] }, carriesOn: true }), { ms: 9, calls: [done, { ...cut, status: 'done' }] }, 'after a restart the next reply carries on, so nothing failed')
 })
 
-test('only the same running step and actor share one activity line', () => {
-  const label = 'Compare the two schedules'
-  const running = call('Compared schedules', { status: 'running', label })
-  const botId = 'scout'
-  const presence = { agentId: botId, state: 'working' as const, step: label }
-  assert.equal(liveActivity({ botId, running, presence }).inline, true)
-  assert.equal(liveActivity({ botId, running, step: '  Compare the\ntwo schedules ' }).inline, true)
-  assert.equal(liveActivity({ botId, running, thought: label }).inline, true)
-  assert.equal(liveActivity({ botId, presence }).inline, false)
-  assert.equal(liveActivity({ botId: 'other', running, presence }).inline, false)
-  for (const step of ['Stopping…', 'Waiting', label + ' for June']) {
-    assert.deepEqual(liveActivity({ botId, running, presence, step }), { description: step, inline: false })
-  }
-  assert.deepEqual(liveActivity({ botId, running, thought: 'Checking dates', presence: { ...presence, state: 'thinking' } }), { description: 'Checking dates', inline: false })
-  assert.deepEqual(liveActivity({ botId, running: { ...running, label: 'Thinking' } }), { description: 'Thinking', inline: false })
+test('the status line says what the server says, then the running step, then the thought', () => {
+  const running = call('Compared schedules', { status: 'running', label: 'Compare the two schedules' })
+  const presence = { agentId: 'scout', state: 'thinking' as const, step: 'Reading' }
+  assert.equal(liveActivity({ step: 'Stopping…', running, thought: 'Checking dates', presence }), 'Stopping…')
+  assert.equal(liveActivity({ running, thought: 'Checking dates', presence }), 'Compare the two schedules')
+  assert.equal(liveActivity({ thought: 'Checking dates', presence }), 'Checking dates')
+  assert.equal(liveActivity({ thought: 'Checking dates', presence: { ...presence, state: 'working' } }), 'Checking dates', 'this reply is newer than what the socket last said')
+  assert.equal(liveActivity({ presence: { ...presence, state: 'working' } }), 'Reading')
+  assert.equal(liveActivity({}), 'Thinking')
 })
 
 test('the accessible work summary keeps the full title and metadata when space is limited', () => {

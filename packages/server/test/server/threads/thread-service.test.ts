@@ -691,7 +691,7 @@ test('a reply stopped before it said anything is kept as a stopped reply, so it 
   const last = (await messagesOf('ag_chathush')).at(-1)
   assert.equal(last?.role, 'assistant')
   assert.deepEqual(last?.parts.filter((part) => part.type === 'text'), [])
-  assert.equal(stoppedText((last?.metadata as { stoppedBy?: string }).stoppedBy), 'Olive stopped this reply.')
+  assert.equal(stoppedText({ by: (last?.metadata as { stoppedBy?: string }).stoppedBy }), 'Olive stopped this reply.')
 })
 
 test('a turn that starts after Stop, like a Retry tapped just before it, ends as a stopped reply without asking the bot; a later Retry runs', async () => {
