@@ -66,6 +66,8 @@ const stops = new Map<string, Stop>()
 const covering = new Map<string, string>()
 const resumed = new Map<string, number>()
 let stopClock = 0
+// A bot that has nothing to say writes one of these, so shorter words could still be the start of one.
+const QUIET_LENGTH = '[NO_REPLY]'.length
 export const SILENT = /^\s*(\[(SILENT|NO[_ ]REPLY)\]|(SILENT|NO[_ ]REPLY)\s*$)/i
 const Authored = z.object({ metadata: z.object({ author: z.string() }) })
 const Woken = z.object({ metadata: z.object({ wake: z.literal(true) }) })
@@ -227,6 +229,7 @@ export const threadService = {
     const asked = (await saidOf(chat)).findLast((each) => each.message.role === 'user')?.id
     if (asked) stops.set(botId ? `${chat.id}:${botId}` : chat.id, { cut: asked, at, time: Date.now(), busy: turns.states(chat.id).map((turn) => turn.agentId), ...!byBot && { by: await personName(actor), personId: actor.id } })
     turns.stop(chat.id, botId)
+    if (turns.showing(chat.id)) turns.stop(backgroundOf(chat.id), botId)
     const lead = chat.agent.id
     if (chat.row && !botId) for (const [key, talk] of talking) if (key.startsWith(`${lead}:`) && talk.taskId === id) turns.stop(talk.lane, lead)
     return threadService.view({ actor, id })
@@ -888,7 +891,8 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
   let tokens: number | undefined
   let activeContext: Talk | undefined
   let receipt: ReturnType<typeof mainTurns.receipt>
-  const run = async ({ signal, write: send }: TurnRun): Promise<void> => {
+  let shownAs: string | undefined
+  const run = async ({ signal, write: send, show }: TurnRun): Promise<void> => {
     const said = await saidOf(chat)
     waiting = waitingFor({ said, botId: bot.id, lead, background, web })
     if (!waiting.length || answeredHere.get(key) === waiting.at(-1)?.id) return
@@ -918,6 +922,9 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     if (turn.taskId && chat.id === bot.id) liveThreads.task({ thread: lane, botId: bot.id, taskId: turn.taskId })
     await runAgain(waiting)
     let spoke = false
+    let words = ''
+    // A routine that finds nothing new ends quietly, so it says nothing until it is done.
+    const streams = !!receipt && !!mainTurns.fallback(waiting, { failed: false, approval: false })
     const handed: Said[] = []
     const hand = async () => {
       const held = new Set([...waiting, ...handed].map((each) => each.id))
@@ -948,6 +955,10 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
       if (chunk.type === 'text-delta' || chunk.type === SPEC_DATA_PART_TYPE) spoke = true
       if (chunk.type === 'data-work') workFeed.show({ threadId: chat.id, botId: bot.id, work: chunk.data as Work })
       send(chunk)
+      if (streams && !shownAs && !turn.privateTask && chunk.type === 'text-delta') {
+        words += chunk.delta
+        if (words.trim().length > QUIET_LENGTH && !SILENT.test(words)) show(shownAs = place === undefined ? nextId() : id)
+      }
       if (chunk.type === READ) taken((chunk.data as { id: string }).id)
       if (chunk.type === 'data-work') void steering.get(key)?.()
     } }
@@ -958,7 +969,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     talking.set(`${bot.id}:${session}`, turn)
     if (web && !background) steering.set(key, steer)
     try {
-      writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: bot.id, inputIds: waiting.map(each => each.id) } })
+      writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: bot.id, inputIds: waiting.map(each => each.id), ...receipt && { mainWork: receipt.mainWork, taskId: turn.taskId } } })
       const caught = await attempt().then(() => undefined, (err: unknown) => err)
       const broke = signal.reason instanceof HttpError
       const failed: unknown = broke ? signal.reason : caught
@@ -991,7 +1002,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     retryIn = failed && unavailable && waiting.every((each) => isWake(each.message)) ? laterRetry(key) : undefined
     if (!retryIn) unavailableTries.delete(key)
     if (!answered || retryIn || (failed && !web && !final && !noAnswer)) return
-    if (receipt && place === undefined) replyId = nextId()
+    if (receipt && place === undefined) replyId = shownAs ?? nextId()
     const answer = foldCard(showSilent(message))
     if (failed && reason && textOf(answer) !== reason) answer.parts.push(...answer.parts.length ? [{ type: STEP, data: {} } as const] : [], { type: 'text', text: reason })
     const words = textOf(answer)
@@ -1642,9 +1653,10 @@ function threadOf({ chat: { id, agent: bot, row }, said, view }: { chat: Chat; s
   const source = origin.platform as ThreadSource
   const saved = !!row && isSavedChat(row)
   const startedBy = typeof author === 'string' && [...view.people.values()].includes(author) ? author : null
+  const showing = turns.showing(id)
   const progress = progressOf({ row: row ?? view.mains.get(id), worker: row && view.workers.get(id), links: view.links.get(id) ?? [], working: !!turns.current(id) || view.busy.has(id) })
   return {
-    id, object: 'thread', ...saved && { savedChat: true }, ...commands.length && { commands }, root: row?.root_id ?? null, replies, agentId: bot.id, lead: bot.id, members, title: row?.root_id && row.title_by === 'auto' && taskTitle ? taskTitle : row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, ...waitOf({ id, setups, view, asker: progress?.state === 'needs_you' ? startedBy : null }), activeTurn: turns.current(id), turns: turns.states(id), ends, sends, preview, archivedAt: saved && row.archived_at ? new Date(row.archived_at).toISOString() : null,
+    id, object: 'thread', ...saved && { savedChat: true }, ...commands.length && { commands }, root: row?.root_id ?? null, replies, agentId: bot.id, lead: bot.id, members, title: row?.root_id && row.title_by === 'auto' && taskTitle ? taskTitle : row?.title ?? bot.name, origin, place: placeOf(row?.place), readOnly: !!row && row.channel !== 'web', continueUrl: (row?.place && (JSON.parse(row.place) as ThreadPlace).url) || null, ...waitOf({ id, setups, view, asker: progress?.state === 'needs_you' ? startedBy : null }), activeTurn: showing?.id ?? turns.current(id), turns: [...showing ? [showing.turn] : [], ...turns.states(id)], ends, sends, preview, archivedAt: saved && row.archived_at ? new Date(row.archived_at).toISOString() : null,
     activeWork: !!turns.current(id) || view.busy.has(id),
     archived: saved, startedBy, status: statusOf({ id, last, view, member }),
     seenAt: member?.seen_at ? new Date(member.seen_at).toISOString() : null, source, progress,

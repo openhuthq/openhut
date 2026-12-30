@@ -30,7 +30,7 @@ export function SplitPanel({ activity = false, fitVisible, onSheet, row, label =
   }, [sheet, onSheet])
   useEffect(() => { if (sheet) onEnlarge(false) }, [sheet, onEnlarge])
   if (!split.total || (sheet && closing)) return null
-  if (drawer) return <Dialog size="sheet" className="flex w-[min(62vw,34rem)] min-w-[340px] max-w-[92vw] flex-col overflow-hidden" label={label} onClose={onClose}>
+  if (drawer) return <Dialog size="sheet" className="flex w-[min(62vw,34rem)] has-data-wide:w-[92vw] min-w-[340px] max-w-[92vw] flex-col overflow-hidden" label={label} onClose={onClose}>
     {children({ sheet: true, onClose })}
   </Dialog>
   if (phone) return <Dialog size="full" fitVisible={fitVisible} className={fitVisible ? 'phone:flex-col [container-type:size]' : 'phone:flex-col'} label={label} onClose={onClose}>

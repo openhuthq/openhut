@@ -114,8 +114,9 @@ export function WorkingFace({ bot, still }: { bot: Bot; still?: boolean }) {
 }
 
 export function CommandLine({ bot, command: { title, startedAt } }: { bot: Bot; command: { title: string; startedAt?: string } }) {
+  const word = useSteady(title)
   return <span role="status" className="flex min-h-[22px] min-w-0 items-center gap-2.5 text-sm text-mute">
-    <WorkingFace bot={bot} /><span className="min-w-0 truncate"><span className="shimmer">{title}</span></span>{startedAt && <ActivityTime from={Date.parse(startedAt)} />}
+    <WorkingFace bot={bot} /><span className="min-w-0 truncate"><span className="shimmer">{word}</span></span>{startedAt && <ActivityTime from={Date.parse(startedAt)} />}
   </span>
 }
 
@@ -141,12 +142,12 @@ function useSteady(word: string): string {
 
 const HOLD_MS = 1000
 
-// The answer to a job starts a moment after the job ends. The line stays until then, unless it was stopped.
-export function useHeld<T>({ line, off }: { line: T | undefined; off: boolean }): T | undefined {
+// The answer to a job starts a moment after the job ends. The line stays until then, unless it was stopped. When the bot itself was on it, nothing comes after.
+export function useHeld<T extends { own?: boolean }>({ line, off }: { line: T | undefined; off: boolean }): T | undefined {
   const on = !!line
   const [kept, setKept] = useState(on)
   const last = useRef(line)
-  useEffect(() => { if (line) last.current = line })
+  useEffect(() => { if (line) last.current = line.own ? undefined : line })
   useEffect(() => {
     if (on || off) return setKept(on)
     const timer = setTimeout(() => setKept(false), HOLD_MS)

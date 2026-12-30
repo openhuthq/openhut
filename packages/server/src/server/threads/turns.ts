@@ -16,8 +16,8 @@ const ABANDONED = 'This reply stopped responding, so OpenHut ended it. Ask again
 const NO_COMPUTER = 'The bot’s computer restarted or was disconnected before this was finished. Ask again.'
 
 type Listener = (chunk?: UIMessageChunk) => void
-type Turn = { id: string; thread: string; agentId: string; chunks: UIMessageChunk[]; saved: number; saving: Promise<void>; ended: boolean; running: boolean; abort: AbortController; listeners: Set<Listener>; startedAt: string }
-export type TurnRun = { signal: AbortSignal; write: (chunk: UIMessageChunk) => void }
+type Turn = { id: string; thread: string; agentId: string; chunks: UIMessageChunk[]; saved: number; saving: Promise<void>; ended: boolean; running: boolean; abort: AbortController; listeners: Set<Listener>; startedAt: string; shown?: { id: string; at: string } }
+export type TurnRun = { signal: AbortSignal; write: (chunk: UIMessageChunk) => void; show: (id: string) => void }
 export type TurnRead = { chunks: UIMessageChunk[]; next: number; closed: boolean }
 export type TurnEnd = { message: UIMessage; failed: boolean; hung?: boolean; reason?: string }
 
@@ -31,6 +31,8 @@ const slots = { held: new Map<string, number>(), queue: [] as (() => void)[] }
 
 export const backgroundOf = (thread: string): string => `${thread}.background`
 const chatOf = (lane: string): string => lane.split('.')[0]!
+const named = ({ thread, id }: { thread: string; id: string }): Turn | undefined =>
+  [thread, backgroundOf(thread)].flatMap((lane) => active.get(lane) ?? []).find((turn) => turn.id === id || turn.shown?.id === id) ?? finished.get(id)
 
 export const turns = {
   start({ id, thread, botId, run, save, deadlineMs = DEADLINE_MS, graceMs = GRACE_MS }: { id: string; thread: string; botId: string; run: (turn: TurnRun) => Promise<void>; save: (end: TurnEnd) => Promise<void>; deadlineMs?: number; graceMs?: number }): Promise<void> {
@@ -57,7 +59,7 @@ export const turns = {
   },
 
   subscribe({ thread, id, signal }: { thread: string; id?: string; signal?: AbortSignal }): ReadableStream<UIMessageChunk> | null {
-    const turn = id ? active.get(thread)?.find((each) => each.id === id) ?? finished.get(id) : active.get(thread)?.[0]
+    const turn = id ? named({ thread, id }) : active.get(thread)?.[0]
     if (!turn) return null
     let listener: Listener | undefined
     return new ReadableStream<UIMessageChunk>({
@@ -80,7 +82,7 @@ export const turns = {
   },
 
   async read({ thread, id, offset, wait, signal }: { thread: string; id: string; offset: number; wait: boolean; signal?: AbortSignal }): Promise<TurnRead> {
-    const turn = active.get(thread)?.find((each) => each.id === id) ?? finished.get(id)
+    const turn = named({ thread, id })
     if (!turn) return { chunks: [], next: offset, closed: true }
     if (wait && offset >= turn.chunks.length && !turn.ended) await arrival({ turn, signal })
     const chunks = turn.chunks.slice(offset)
@@ -108,6 +110,14 @@ export const turns = {
   any: (): boolean => active.size > 0,
 
   current: (thread: string, botId?: string): string | null => active.get(thread)?.find((turn) => !botId || turn.agentId === botId)?.id ?? null,
+
+  // Background work is written out of sight until it has words for the person. A reply that was there first ends first.
+  showing(thread: string): { id: string; turn: BotTurn } | undefined {
+    const turn = active.get(backgroundOf(thread))?.find((each) => each.shown)
+    const own = active.get(thread)?.[0]
+    if (!turn?.shown || (own && own.startedAt < turn.shown.at)) return undefined
+    return { id: turn.shown.id, turn: { agentId: turn.agentId, state: 'running', startedAt: turn.startedAt } }
+  },
 
   states: (thread: string): BotTurn[] => (active.get(thread) ?? []).map((turn) => ({ agentId: turn.agentId, state: turn.running ? 'running' : 'queued', startedAt: turn.startedAt })),
 
@@ -199,7 +209,7 @@ async function go({ turn, run, save, deadlineMs, graceMs }: { turn: Turn; run: (
   abandoned.catch(() => undefined)
   if (turn.chunks.length) send({ turn, chunk: statusChunk('') })
   try {
-    await Promise.race([run({ signal: turn.abort.signal, write: (chunk) => { if (!turn.ended) send({ turn, chunk }) } }), abandoned])
+    await Promise.race([run({ signal: turn.abort.signal, write: (chunk) => { if (!turn.ended) send({ turn, chunk }) }, show: (id) => show({ turn, id }) }), abandoned])
   } catch (err) {
     failed = true
     reason = messageOf(err)
@@ -212,6 +222,12 @@ async function go({ turn, run, save, deadlineMs, graceMs }: { turn: Turn; run: (
     turn.running = false
     await end({ turn, save, failed, hung, reason })
   }
+}
+
+function show({ turn, id }: { turn: Turn; id: string }): void {
+  turn.shown = { id, at: new Date().toISOString() }
+  for (const chunk of turn.chunks) if (chunk.type === 'start') chunk.messageId = id
+  changed(turn)
 }
 
 function send({ turn, chunk: given }: { turn: Turn; chunk: UIMessageChunk }): void {
@@ -236,8 +252,9 @@ async function end({ turn, save, ...ended }: { turn: Turn; save: (end: TurnEnd) 
 
 function close(turn: Turn) {
   turn.ended = true
-  finished.set(turn.id, turn)
-  setTimeout(() => finished.delete(turn.id), KEPT_MS).unref()
+  const ids = [turn.id, ...turn.shown ? [turn.shown.id] : []]
+  for (const id of ids) finished.set(id, turn)
+  setTimeout(() => ids.forEach((id) => finished.delete(id)), KEPT_MS).unref()
   const left = (active.get(turn.thread) ?? []).filter((each) => each !== turn)
   if (left.length) active.set(turn.thread, left)
   else active.delete(turn.thread)

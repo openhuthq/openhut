@@ -199,10 +199,10 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   }, [stored, thread.activeTurn, chat.status === 'ready'])
   useEffect(() => {
     const id = thread.activeTurn
-    if (covered || !ready || !id || stopping || !shouldResume({ turn: id, completed: completed.current, resuming: resuming.current, stored: storedIds })) return
+    if (!ready || !id || stopping || !shouldResume({ turn: id, completed: completed.current, resuming: resuming.current, stored: storedIds })) return
     resuming.current = id
     void chat.resumeStream().finally(() => { if (resuming.current === id) resuming.current = null })
-  }, [covered, thread.activeTurn, fetchedAt, ready, stopping])
+  }, [thread.activeTurn, fetchedAt, ready, stopping])
   useSeen({ covered, botId: bot.id, threadId: thread.id, count: thread.messages.length })
   useEffect(() => unsent.forget(thread.messages.map(messageRef)), [thread.messages])
   const [sent, setSent] = useState(0)
@@ -373,9 +373,12 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   </div>
   const asked = rows.filter((row) => row.kind === 'message' && row.message.role === 'user' && !row.queued).at(-1)
   const flush = faceless({ thread, bot })
+  const end = rows.at(-1)
+  const waitingLast = end?.kind === 'message' && end.queued
+  const above = rows.slice(0, -1).some((row) => row.kind === 'message' && row.live)
   const waits = main && asked?.kind === 'message' && rows.some((row) => row.kind === 'pending' && row.agentId === bot.id) && !thread.turns.some((turn) => turn.agentId === bot.id)
   const helper = waits ? helperIn({ text: textOf(asked.message), bots: bots ?? [], lead: bot.id }) : undefined
-  const working = (answering && !helper) || thread.id !== bot.id ? undefined : liveBelow({ commands: thread.commands, jobs: work.items, bot: bot.id, said: stored })
+  const working = (answering && !helper) || thread.id !== bot.id ? undefined : liveBelow({ commands: thread.commands, jobs: work.items, checking: work.checking, bot: bot.id, said: stored })
   const begun = asked?.kind === 'message' && work.items.some((job) => job.root === asked.message.id)
   const doingNow = helper && !begun ? { title: 'Thinking', teammate: helper.id } : working
   const below = useHeld({ line: doingNow, off: answering || !!stopping || Date.now() - stoppedAt < STOPPED_MS })
@@ -442,12 +445,12 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     </> : thread.id === bot.id && <ChatEmpty bot={bot}>{!thread.readOnly && starters?.(fill)}</ChatEmpty>}
     {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={flush} by={me} unread={!stopping} onRetry={closed || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
   </>
-  return <LineSlot value={slot}><Replying value={replying}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame covered={covered} bot={bot} thread={thread} working={thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
+  return <LineSlot value={slot}><Replying value={replying}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame covered={covered} still={!!waitingLast || above} bot={bot} thread={thread} working={thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
       <Button variant="action" className="ml-auto" disabled={stop.isPending} onClick={stopAll}>{stop.isPending ? 'Stopping…' : 'Stop'}</Button>
     </div> : thread.readOnly ? <ContinueBar thread={thread} /> : <Composer key={filled} covered={covered} bot={bot} threadId={thread.id} busy={busy || helped.length > 0} quiet={!rows.length} attachments={attachments} archive={archive} placeholder={picked?.agentId ? `Message ${picked.name}` : many} members={thread.members} replyTo={picked ?? app} onDropReply={() => picked ? choose(undefined) : setDropped(true)} onSend={send} onStop={stopAll} />}</>}>
     {thread.root ? <TaskHistory bot={bot} thread={{ ...thread, progress }} doing={doing}>{conversation}</TaskHistory> : conversation}
     <asks.Pending bot={bot} threadId={thread.id} shown={carded} here={(ask, linked) => linked || askedAt(ask) < 0} />
-    <div ref={setSlot} data-line className="empty:before:hidden relative bottom-0 z-1 mt-1.5 flex min-h-9.5 flex-col bg-canvas pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:bg-linear-to-t before:from-canvas before:from-50% before:to-transparent group-not-data-away/log:sticky">{belowLine}</div>
+    <div ref={setSlot} data-line className={cn(waitingLast ? 'mt-6' : 'mt-1.5', 'empty:before:hidden relative bottom-0 z-1 flex min-h-9.5 flex-col bg-canvas pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-5 before:bg-linear-to-t before:from-canvas before:from-50% before:to-transparent group-not-data-away/log:sticky')}>{belowLine}</div>
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className={cn('mb-4 w-auto', !flush && 'ml-10')}><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
   </ChatFrame></CardReply></ChatFiles></ChatAsks></Replying></LineSlot>
 }
@@ -465,14 +468,14 @@ const AT_END_PX = 70
 const FOLLOW = { damping: 0.7, stiffness: 0.1, mass: 1.25 }
 const SEND = { damping: 0.5, stiffness: 0.2, mass: 1.25 }
 
-function ChatFrame({ covered = false, bot, thread, working, composer, float, tools, onTitle, onFiles, sent, children }: { covered?: boolean; bot: Bot; thread?: ThreadWithMessages; working?: ReactNode; composer?: ReactNode; float?: ReactNode; tools?: ReactNode; onTitle?: () => void; onFiles?: Attachments['add']; sent?: number; children: ReactNode }) {
+function ChatFrame({ covered = false, still = false, bot, thread, working, composer, float, tools, onTitle, onFiles, sent, children }: { covered?: boolean; still?: boolean; bot: Bot; thread?: ThreadWithMessages; working?: ReactNode; composer?: ReactNode; float?: ReactNode; tools?: ReactNode; onTitle?: () => void; onFiles?: Attachments['add']; sent?: number; children: ReactNode }) {
   const phone = useMedia(PHONE)
   const back = usePhoneBack()
   const pose = useBotPose(bot)
   const [place] = useState(() => thread && seenAt(thread.id)?.place)
   const [loaded, setLoaded] = useState(!thread)
   const glides = loaded && !phone && !instantMotion()
-  const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll, state } = useStickToBottom({ ...FOLLOW, initial: place === undefined && 'instant', resize: glides ? 'smooth' : 'instant' })
+  const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll, state } = useStickToBottom({ ...FOLLOW, initial: place === undefined && 'instant', resize: glides && !still ? 'smooth' : 'instant' })
   const pinned = useRef(place === undefined)
   const was = useRef({ top: 0, height: 0, view: 0 })
   const stay = useCallback(() => void scrollToBottom({ animation: 'instant', ignoreEscapes: !phone, duration: HOLD_MS }), [phone, scrollToBottom])
@@ -492,6 +495,13 @@ function ChatFrame({ covered = false, bot, thread, working, composer, float, too
     resize.observe(scrollRef.current)
     return () => resize.disconnect()
   }, [scrollRef, followLatest])
+  // The hook follows a new line one frame late, which makes the messages waiting under it jump.
+  useLayoutEffect(() => {
+    if (!still || !contentRef.current) return
+    const resize = new ResizeObserver(() => { if (state.isAtBottom) state.scrollTop = state.targetScrollTop })
+    resize.observe(contentRef.current)
+    return () => resize.disconnect()
+  }, [still, contentRef, state])
   // Keep readers on the same line while the split changes the wrapping width.
   // Rows are measured again a frame later, so the line is held until they settle.
   // A pinned chat remains owned by useStickToBottom.

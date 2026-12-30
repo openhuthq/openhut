@@ -9,6 +9,7 @@ import { personName } from '@/lib/format'
 import { easeHeight } from '@/lib/motion'
 import { PersonFace } from '@/components/person-face'
 import { sentAt } from '@openhut/common/threads/days.ts'
+import { withFences } from '@openhut/common/threads/fences.ts'
 import { addressedText } from '@openhut/common/threads/reply.ts'
 import { useBots } from '@/db/bots'
 import { Addressed, withMentions } from '@/features/threads/members'
@@ -36,13 +37,13 @@ export function UserMessage({ message, seen, later, entering }: { message: BotMe
   const files = [...message.parts.flatMap((part) => part.type === 'file' ? [part] : []), ...mentioned]
   const call = callOf(message.metadata)
   const bots = useBots().data ?? []
-  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text, bots, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said" extensions={USER_EXTENSIONS} components={USER_PARTS} />
   const user = useMe().data?.user
   const me = user?.email
   const people = usePeople().data
   const author = senderOf({ message, people: [...user ? [user] : [], ...people ?? []] })
   const named = (email: string) => people?.find((person) => person.email === email)?.name || personName(email)
   const steerer = bots.find((each) => each.id === askerOf(message))
+  const body = call ? <CallText label={call.label} text={text} /> : <Md text={withMentions({ text: source || steerer ? text : withFences(text), bots, mentions: z.safeParse(Addressed, message.metadata).data?.mentions })} className="said" extensions={USER_EXTENSIONS} components={USER_PARTS} />
   // A bot's brief to a coder is the bot's message, even when you own the bot.
   const other = steerer ? author ?? steerer.id : author && me && author !== me ? author : undefined
   const replyTo = (message.metadata as { replyTo?: ReplyTo } | undefined)?.replyTo

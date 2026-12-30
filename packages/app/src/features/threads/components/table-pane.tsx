@@ -34,7 +34,7 @@ function SavedTable({ botId, threadId, id, onEnlarge }: TableRef & Enlarge) {
 
 export function TablePane({ botId, threadId, id, opened, sheet, enlarged, onEnlarge, onClose }: TableRef & Enlarge & { opened?: OpenTable; sheet?: boolean; enlarged?: boolean; onClose: () => void }) {
   const selected = opened?.id === id && opened.botId === botId && opened.threadId === threadId
-  return <div className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
+  return <div data-wide className="flex min-h-0 w-full flex-1 flex-col bg-card phone:bg-canvas">
     <PaneHead sheet={sheet} title={<span className="font-medium">Table</span>} enlarged={enlarged} onEnlarge={onEnlarge} onClose={onClose} />
     <div className="relative min-h-0 flex-1 overflow-auto">
       <ChatFiles value={{ agentId: botId, threadId }}>

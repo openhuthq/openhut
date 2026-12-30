@@ -1,6 +1,7 @@
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { setTimeout as pause } from 'node:timers/promises'
+import { replyText } from '@openhut/common/threads/reply.ts'
 import { briefing } from '../../../src/plugins/inbox/briefing.ts'
 import { db, migrate, store } from '../../../src/server/platform/db.ts'
 import { config } from '../../../src/server/platform/config.ts'
@@ -8,13 +9,13 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { startDurable, stopDurable } from '../../../src/core/durable.ts'
 import { chat } from '../../../src/plugins/chat/flush.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
-import { backgroundOf } from '../../../src/server/threads/turns.ts'
+import { backgroundOf, turns } from '../../../src/server/threads/turns.ts'
 import { inboxService } from '../../../src/plugins/inbox/inbox-service.ts'
 import { routineService } from '../../../src/plugins/inbox/routines.ts'
 import { activity } from '../../../src/plugins/chat/activity.ts'
 import { main } from '../../../src/plugins/inbox/main.ts'
 import { runs } from '../../../src/plugins/coders/run.ts'
-import { chatIn, fakeLoop, gate } from '../../helpers/fake-loop.ts'
+import { chatIn, fakeLoop, gate, say } from '../../helpers/fake-loop.ts'
 import { addPeople } from '../../server/people.ts'
 
 config.durableInline = false
@@ -245,6 +246,58 @@ test('a message is answered while a review of background work still runs, and th
   assert.deepEqual(await said(), ['Hello', 'Hello back.', 'The backup is done.'])
   assert.equal(new Set(sessions).size, 2, 'the two never write in one conversation at once')
   assert.equal(sessions[1], id)
+})
+
+test('an answer about background work shows as it is written, under the ID it is saved with', { timeout: 20000 }, async (t) => {
+  const id = 'ag_showqabt'
+  await db.insertInto('agent').values({ id, name: 'Shows', owner_id: actor.id, instructions: '# Shows', model: 'sonnet', net: 28, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  await startDurable()
+  t.after(() => stopDurable())
+  const [checked, written] = [gate(), gate()]
+  const loop = fakeLoop(({ session }) => chatIn(session) !== id ? 'Shows' : async function* () {
+    yield say('[SIL')
+    await checked.opened
+    yield say('VER] The backup')
+    await written.opened
+    yield say(' is done.')
+    yield { type: 'done', finish: 'stop', ended: true } as const
+  }())
+  t.after(() => loop.mock.restore())
+  const now = () => threadService.get({ id })
+  await main.receive({ kind: 'job', botId: id, jobId: 'job_shows', at: new Date(), legacyThread: id, summary: 'Backup complete' })
+  for (let n = 0; n < 200 && !threadService.currentTurn(backgroundOf(id)); n++) await pause(20)
+  await pause(100)
+  assert.equal((await now()).activeTurn, null, 'it could still have nothing to say')
+  checked.open()
+  for (let n = 0; n < 200 && !(await now()).activeTurn; n++) await pause(20)
+  const { activeTurn, turns: working } = await now()
+  assert.deepEqual(working.map((turn) => [turn.agentId, turn.state]), [[id, 'running']])
+  const { chunks } = await turns.read({ thread: id, id: activeTurn!, offset: 0, wait: false })
+  assert.equal(chunks.find((chunk) => chunk.type === 'start')?.messageId, activeTurn)
+  written.open()
+  for (let n = 0; n < 200 && (await now()).activeTurn; n++) await pause(20)
+  assert.deepEqual((await now()).messages.map((each) => [each.id, replyText(each.parts)]), [[activeTurn, '[SILVER] The backup is done.']])
+})
+
+test('a routine that ends quietly never shows what it said on the way', { timeout: 20000 }, async (t) => {
+  const id = 'ag_hushqabt'
+  await db.insertInto('agent').values({ id, name: 'Hush', owner_id: actor.id, instructions: '# Hush', model: 'sonnet', net: 29, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  await startDurable()
+  t.after(() => stopDurable())
+  const [said, finish] = [gate(), gate()]
+  const loop = fakeLoop(({ session }) => chatIn(session) !== id ? 'Hush' : async function* () {
+    yield say('One order failed. Let me look for more.')
+    said.open()
+    await finish.opened
+    yield say('[SILENT]')
+    yield { type: 'done', finish: 'stop', ended: true } as const
+  }())
+  t.after(() => loop.mock.restore())
+  await main.receive({ kind: 'routine', botId: id, routineId: 'rt_hush', scheduledAt: new Date(), plan: 'Look for failed orders', claim: async () => true })
+  await said.opened
+  await pause(100)
+  assert.equal((await threadService.get({ id })).activeTurn, null)
+  finish.open()
 })
 
 test('a quiet review says nothing while the next command for the same work still runs', { timeout: 20000 }, async (t) => {

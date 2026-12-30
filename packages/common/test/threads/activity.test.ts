@@ -60,6 +60,15 @@ test('a chat has one live line for all that runs in the background, and it stays
   assert.deepEqual(below({ jobs: [order, job('Daily', null), job('Weekly', null)], said: [said[0]], commands: [{ title: 'Deploy', startedAt: 'now' }] }), { title: 'Working on 4 jobs', startedAt: 'now' })
 })
 
+test('the live line says what the bot does once it checks a finished job itself', () => {
+  const line = (agent: LiveThreadBoard['agent']) => liveBelow({ jobs: botActivity('ops', board({ ...live('ops.background', 'order'), agent }), [task]).items, bot: 'ops', said: [] })?.title
+  assert.equal(line({ state: 'working', step: 'Run the tests' }), 'Run the tests')
+  assert.deepEqual([line({ state: 'thinking' }), line({ state: 'replying' })], ['Thinking', 'Writing'])
+  assert.equal(liveBelow({ jobs: botActivity('ops', board(live('codex', 'order')), [task]).items, bot: 'ops', said: [] })?.title, 'Order')
+  const { items, checking } = botActivity('ops', board({ ...live('ops.background'), agent: { state: 'working', step: 'Read the log' } }), [])
+  assert.equal(liveBelow({ jobs: items, checking, bot: 'ops', said: [] })?.title, 'Read the log', 'a job of the chat itself has no row')
+})
+
 test('the live line wears the teammate who works on the job', () => {
   const turns = [{ agentId: 'scout', state: 'running' as const, startedAt: 'now' }]
   const { items } = botActivity('ops', board(), [{ ...task, turns }])

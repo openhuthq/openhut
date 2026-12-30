@@ -58,6 +58,7 @@ type Open = { query: string; start: number; at: number }
 export function useMentions({ members, onPicked, below = false }: { members: string[]; onPicked: (box: HTMLTextAreaElement) => void; below?: boolean }) {
   const [open, setOpen] = useState<Open | null>(null)
   const [box, setBox] = useState<HTMLTextAreaElement | null>(null)
+  const closed = useRef<number>(undefined)
   const me = useOwner()
   const team = (usePeople().data ?? []).filter((person) => person.email !== me)
   const everyone = [...(useBots().data ?? []).map((bot) => ({ id: bot.id, name: bot.name })), ...team.map((person) => ({ id: person.email, name: person.name }))]
@@ -94,7 +95,8 @@ export function useMentions({ members, onPicked, below = false }: { members: str
   const watch = (element: HTMLTextAreaElement) => {
     setBox(element)
     const found = mentionAt({ text: element.value, caret: element.selectionStart })
-    setOpen(found && { ...found, at: found.query === open?.query ? open.at : 0 })
+    if (found?.start !== closed.current) closed.current = undefined
+    setOpen(found && closed.current === undefined ? { ...found, at: found.query === open?.query ? open.at : 0 } : null)
   }
   const keys = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
     const plain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.nativeEvent.isComposing
@@ -106,8 +108,10 @@ export function useMentions({ members, onPicked, below = false }: { members: str
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     if (step) setOpen({ ...open, at: (open.at + step + flat.length) % flat.length })
     else if (event.key === 'Enter' || event.key === 'Tab') pick(flat[open.at] ?? flat[0])
-    else if (event.key === 'Escape') setOpen(null)
-    else return false
+    else if (event.key === 'Escape') {
+      closed.current = open.start
+      setOpen(null)
+    } else return false
     event.preventDefault()
     return true
   }

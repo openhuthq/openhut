@@ -42,14 +42,22 @@ export function botActivity(bot: string, board: LiveBotBoard | undefined, thread
   const active = new Map<string, string | undefined>()
   const asking = new Map<string, string | undefined>()
   const began = new Map<string, string>()
+  const doing = new Map<string, string>()
+  let checking: { title: string; startedAt?: string } | undefined
   for (const t of board?.threads ?? []) {
     if (t.agent.state === 'idle') continue
     const id = t.taskId ?? t.id.split('.')[0]!
-    if (id === bot) continue
+    // The bot itself is on the job, like when it checks what Claude Code did and answers.
+    const own = t.id.startsWith(`${bot}.`) ? t.agent.step || (t.agent.state === 'replying' ? 'Writing' : 'Thinking') : undefined
+    if (id === bot) {
+      if (own) checking = { title: own, ...t.startedAt && { startedAt: t.startedAt } }
+      continue
+    }
     const start = t.startedAt ?? tasks.find(task => task.id === t.id)?.turns.find(turn => turn.state === 'running')?.startedAt
     if (start) starts.push(start)
     if (start && !began.has(id)) began.set(id, start)
     active.set(id, t.agent.step || active.get(id))
+    if (own) doing.set(id, own)
     asking.set(id, t.agent.answering?.at(-1) ?? asking.get(id))
   }
   // The board has this bot's own work. A teammate working on one of its jobs is on another board.
@@ -67,23 +75,24 @@ export function botActivity(bot: string, board: LiveBotBoard | undefined, thread
     const worker = task?.turns[0]?.agentId
     return {
       id, waiting, title: id === bot ? 'This chat' : task?.title || 'Background work', detail: waiting ? 'Waiting for you' : current || step || 'Working',
-      root: id === bot ? null : task?.root ?? null, askedBy: (id === bot ? undefined : task?.startedBy) ?? asking.get(id) ?? null, ...began.has(id) && { startedAt: began.get(id) }, ...worker && worker !== bot && { teammate: worker },
+      root: id === bot ? null : task?.root ?? null, askedBy: (id === bot ? undefined : task?.startedBy) ?? asking.get(id) ?? null, ...began.has(id) && { startedAt: began.get(id) }, ...doing.has(id) && { doing: doing.get(id) }, ...worker && worker !== bot && { teammate: worker },
     }
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting) || (a.root ?? '').localeCompare(b.root ?? ''))
   const working = active.size ? `Working on ${active.size}` : undefined
-  return { label: idle.length ? 'Waiting for you' : working, count: items.length, items, startedAt: starts.sort()[0] }
+  return { label: idle.length ? 'Waiting for you' : working, count: items.length, items, checking, startedAt: starts.sort()[0] }
 }
 
-type Job = { id: string; title: string; root: string | null; waiting: boolean; startedAt?: string; teammate?: string }
+type Job = { id: string; title: string; doing?: string; root: string | null; waiting: boolean; startedAt?: string; teammate?: string }
 
 // A chat has one live line, there for as long as anything works. While no reply is being written, it is this one, for everything
 // that runs in the background. A Claude Code, Codex or Gemini card that ends the chat already names the job. The header lists each of several.
-export function liveBelow({ commands = [], jobs, bot, said }: { commands?: { title: string; startedAt?: string }[]; jobs: Job[]; bot: string; said: (Said & { parts: { type: string }[] })[] }): Pick<Job, 'title' | 'startedAt' | 'teammate'> | undefined {
+export function liveBelow({ commands = [], jobs, checking, bot, said }: { commands?: { title: string; startedAt?: string }[]; jobs: Job[]; checking?: { title: string; startedAt?: string }; bot: string; said: (Said & { parts: { type: string }[] })[] }): Pick<Job, 'title' | 'startedAt' | 'teammate'> & { own?: boolean } | undefined {
   const last = said.at(-1)
   const carded = last?.parts.some(({ type }) => type === 'data-runs') && workOf(last).taskId
-  const running = [...commands.map(({ title, startedAt }) => ({ id: undefined, title, startedAt, teammate: undefined })), ...jobs.filter(({ id, waiting }) => !waiting && id !== bot)]
+  const running = [...commands.map(({ title, startedAt }) => ({ id: undefined, title, startedAt, doing: undefined, teammate: undefined })), ...jobs.filter(({ id, waiting }) => !waiting && id !== bot)]
   const [first] = running
-  if (!first || running.length === 1) return first && { title: first.id && first.id === carded ? 'Working' : first.title, startedAt: first.startedAt, ...first.teammate && { teammate: first.teammate } }
+  if (!first) return checking && { ...checking, own: true }
+  if (running.length === 1) return { title: first.doing ?? (first.id && first.id === carded ? 'Working' : first.title), startedAt: first.startedAt, ...first.doing && { own: true }, ...first.teammate && { teammate: first.teammate } }
   return { title: `Working on ${running.length} jobs`, startedAt: first.startedAt }
 }
 

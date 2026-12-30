@@ -242,7 +242,7 @@
   & a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in oklch, currentColor 45%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px }
   & a[data-chip] { text-decoration: none }
   @media (hover: hover) and (pointer: fine) { & a:hover { text-decoration-color: currentColor } }
-  & a.link-chip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -3px; max-width: 100%; padding: 0 8px 0 6px; border-radius: 6px; background: var(--soft); font-size: .875em; line-height: 1.6; text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  & a.link-chip { display: inline-flex; align-items: center; gap: 5px; vertical-align: -3px; max-width: 100%; padding: 0 8px 0 6px; border-radius: 6px; background: var(--soft); font-size: .875em; line-height: 1.6; text-decoration: none; white-space: nowrap }
   @media (hover: hover) and (pointer: fine) { & a.link-chip:hover { background: var(--mid) } }
   & blockquote { border-inline-start: 2px solid color-mix(in oklch, var(--ink) 16%, transparent); padding-inline-start: 14px; color: var(--mute) }
   & hr { border: 0; border-top: 1px solid var(--hair); margin: 24px 0 }
@@ -252,9 +252,10 @@
   & pre code { background: transparent; color: inherit; padding: 0; border-radius: 0; font-size: inherit }
   & .code-block { background: var(--wash); border: 1px solid var(--hair); border-radius: 8px; overflow: hidden }
   & .code-head { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 4px 0 14px; font-size: 12px; line-height: 1; color: var(--mute); border-bottom: 1px solid var(--hair) }
-  & .code-block pre { margin: 0; border: 0; border-radius: 0; padding: 12px 14px 14px; background: transparent; mask-image: linear-gradient(to left, transparent, #000 var(--more)); animation: at-end linear; animation-timeline: scroll(self inline) }
+  & .code-block pre { margin: 0; border: 0; border-radius: 0; padding: 12px 14px 14px; background: transparent }
   & .table-scroll { width: fit-content; max-width: 100%; overflow-x: auto; border: 1px solid var(--hair); border-radius: 8px }
   & .table-scroll > table { margin: 0; width: 100% }
+  & :is(.code-block pre, .table-scroll) { mask-image: linear-gradient(to left, transparent, #000 var(--more)); animation: at-end linear; animation-timeline: scroll(self inline) }
   & .thumb { margin: 8px 0 }
   & .chat-table { margin: 16px 0 }
   & .chat-table > .table-scroll { margin: 0 }

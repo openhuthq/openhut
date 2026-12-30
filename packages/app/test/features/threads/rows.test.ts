@@ -52,6 +52,12 @@ test('messages sent while a reply streams show after it, saved ones first, then 
   assert.deepEqual(rows.map((row) => row.kind === 'message' ? `${row.message.id}${row.live ? ':live' : ''}${row.queued ? ':queued' : ''}` : row.agentId), ['m1', 'm2:live', 'm3:queued', 'qlocal:queued'])
 })
 
+test('a message sent while background work is answered keeps its place, and its own answer under it', () => {
+  const live = { ...chief('m2'), metadata: { mainWork: 'wrk_1' } }
+  const rows = threadRows({ stored: [{ id: 'm1', role: 'user', parts: [] }, { id: 'm3', role: 'user', parts: [] }, chief('m4')], live, optimistic: [], lead: 'chief', turns: [{ agentId: 'chief', state: 'running' }], busy: true })
+  assert.deepEqual(rows.map((row) => row.kind === 'message' ? `${row.message.id}${row.live ? ':live' : ''}${row.queued ? ':queued' : ''}` : row.agentId), ['m1', 'm2:live', 'm3', 'm4'])
+})
+
 test('a bot that already answered and is woken again (an approval, a routine) still shows its running turn', () => {
   const stored = [{ id: 'm1', role: 'user', parts: [] }, { id: 'm2', role: 'assistant', parts: [] }]
   const live = { id: 'm3', role: 'assistant', parts: [] }

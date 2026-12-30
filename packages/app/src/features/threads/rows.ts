@@ -9,7 +9,7 @@ type Turn = { agentId: string; state: 'queued' | 'running' }
 
 export type ThreadRow<T extends Said> = { kind: 'message'; message: T; live: boolean; queued?: boolean } | { kind: 'pending'; agentId: string; state: 'queued' | 'starting' }
 
-const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown; taskId?: unknown; routine?: unknown; stopped?: unknown; failed?: unknown; followUp?: unknown; read?: unknown; inputIds?: unknown; answers?: unknown; answered?: unknown }
+const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown; taskId?: unknown; routine?: unknown; stopped?: unknown; failed?: unknown; followUp?: unknown; read?: unknown; inputIds?: unknown; answers?: unknown; answered?: unknown; mainWork?: unknown }
 export const authorOf = ({ message, lead }: { message: Said; lead: string }): string => typeof metaOf(message).agentId === 'string' ? String(metaOf(message).agentId) : lead
 
 export function continuesReply(previous: ThreadRow<Said> | undefined, current: Said, lead: string) {
@@ -74,11 +74,13 @@ export function threadRows<T extends Said>({ stored, live, runId, optimistic, qu
   // The bot can have read a message whose place in the reply is still on its way here.
   const inputs = live && metaOf(live).inputIds
   const heard = ({ id }: T) => !live || Array.isArray(inputs) && inputs.includes(id)
-  const later = anchor ? stored.filter((message) => message.role === 'user' && message.id > anchor && !(metaOf(message).read === true && heard(message))) : []
+  // The answer to background work doesn't hold a new message back, so what came after it can be answered already.
+  const background = !!live && !!metaOf(live).mainWork
+  const later = anchor ? stored.filter((message) => message.id > anchor && (background || message.role === 'user' && !(metaOf(message).read === true && heard(message)))) : []
   // A refetch can land a frame before the effect which clears the local queue.
   const saved = new Set(stored.filter((message) => message.role === 'user').map(messageRef))
   const unsaved = (messages: T[]) => messages.filter((message) => !saved.has(messageRef(message)))
-  const after = [...later, ...unsaved(queued)].map((message) => ({ kind: 'message' as const, message, live: false, queued: true }))
+  const after = [...later.map((message) => ({ message, queued: !background })), ...unsaved(queued).map((message) => ({ message, queued: true }))].map((row) => ({ kind: 'message' as const, live: false, ...row }))
   return inPlace([...answering({ base: [...stored.filter((message) => !later.includes(message)), ...unsaved(optimistic)], live, lead, turns, busy }), ...after])
 }
 

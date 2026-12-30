@@ -1,4 +1,5 @@
 import * as z from 'zod/mini'
+import { FENCED } from '@openhut/common/threads/fences.ts'
 import { MessageMention } from '@openhut/common/threads/thread.ts'
 
 export const Addressed = z.object({ agentId: z.optional(z.string()), to: z.optional(z.array(z.string())), mentions: z.optional(z.array(MessageMention)) })
@@ -89,5 +90,5 @@ export function mentionParts({ text, bots, mentions = [], typed = false }: { tex
 }
 
 export function withMentions({ text, bots, mentions }: { text: string; bots: Mentionable[]; mentions?: MessageMention[] }): string {
-  return mentionParts({ text, bots, mentions }).map((part) => typeof part === 'string' ? part : `[${part.chip}](#@${part.agentId ?? ''})`).join('')
+  return text.split(FENCED).map((said, at) => at % 2 ? said : mentionParts({ text: said, bots, mentions }).map((part) => typeof part === 'string' ? part : `[${part.chip}](#@${part.agentId ?? ''})`).join('')).join('')
 }
