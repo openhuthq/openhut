@@ -89,8 +89,9 @@ export const inboxService = {
   },
 
   async updateWebhook({ actor, id, name, threads }: { actor: Caller; id: string; name?: string; threads?: WebhookThreads }): Promise<Webhook> {
-    await webhookRow({ actor, id })
+    const row = await webhookRow({ actor, id })
     const next = await db.updateTable('webhook').set({ ...name && { name: name.trim() }, ...threads && { threads } }).where('id', '=', id).returningAll().executeTakeFirstOrThrow()
+    emit({ name: 'inbox.source_updated', actor, target: { type: 'webhook', id, agentId: row.agent_id } })
     return (await listed([next]))[0]
   },
 

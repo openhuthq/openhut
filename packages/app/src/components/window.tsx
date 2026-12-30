@@ -8,7 +8,7 @@ import { Dialog, DialogTitle, type PhoneHeading } from '@/components/ui/dialog'
 import { I } from '@/components/ui/icon'
 import { DesktopNav, PageHeader } from '@/components/ui/page-header'
 import type { BrandName } from '@/config/brand-icons'
-import { PHONE, useMedia } from '@/lib/media'
+import { PHONE, TOUCH, useMedia } from '@/lib/media'
 import { cn } from '@/lib/utils'
 
 export const InWindow = createContext('')
@@ -98,8 +98,14 @@ export function SetupSheet({ brand, icon, title, blurb, eta, safe, error, foot, 
     </div>
   </>
   const content = onSubmit ? <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>{body}</form> : body
-  if (inWindow) return <div className="flex min-h-0 flex-1 flex-col">{content}</div>
+  if (inWindow) return <div ref={phone ? undefined : focusEmpty} className="flex min-h-0 flex-1 flex-col">{content}</div>
   return <DialogCard phoneTitle={title} phoneAction={action} onClose={onClose} className={cn('max-h-[min(640px,calc(100vh-48px))] w-[540px] gap-0 overflow-hidden p-0', className)}>{content}</DialogCard>
+}
+
+function focusEmpty(page: HTMLElement | null) {
+  if (matchMedia(TOUCH).matches) return
+  const fields = page?.querySelectorAll<HTMLInputElement>('input:enabled:not([type=hidden], [aria-hidden])') ?? []
+  Array.from(fields).find((field) => !field.value && field.checkVisibility())?.focus({ preventScroll: true })
 }
 
 const DOT = { done: 'bg-pass/12 text-pass', now: 'bg-ink text-card', next: 'bg-soft text-body' }

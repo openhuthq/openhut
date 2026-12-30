@@ -20,7 +20,7 @@ import { DialogCard } from '@/components/window'
 import { Details } from '@/components/request-card'
 import { PreviewCard } from '@/components/call-card'
 import { masked, oneLink } from '@openhut/common/webhooks/setup.ts'
-import { pretty } from '@/lib/webhook-call'
+import { pretty } from '@openhut/common/threads/json.ts'
 import { useCreateWebhook, useDeleteWebhook, useRotateWebhook, useUpdateWebhook, useWebhooks, type Webhook } from '@/db/webhooks'
 import { ago } from '@/lib/format'
 import { formValues } from '@/lib/form'
@@ -134,10 +134,16 @@ function PhoneWebhooks({ bot, id, items, onClose, none, onAdd, children }: {
 function WebhookItem({ bot, webhook, onRemoved }: { bot: Bot; webhook: Webhook; onRemoved?: () => void }) {
   const update = useUpdateWebhook(bot.id)
   const remove = useDeleteWebhook(bot.id)
+  function rename(field: HTMLInputElement) {
+    const name = field.value.trim()
+    field.value = name || webhook.name
+    if (name && name !== webhook.name) update.mutate({ id: webhook.id, name })
+  }
   return <section data-autofocus tabIndex={-1} className="flex flex-col gap-3 py-4 outline-none phone:min-h-0 phone:flex-1 phone:overflow-y-auto phone:px-4 phone:pt-0 phone:[&>*]:shrink-0">
     <div className="flex min-w-0 items-center gap-2">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
-        <span className="min-w-0 flex-auto text-sm font-medium text-ink wrap-anywhere">{webhook.name}</span>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        <Input key={webhook.name} aria-label="Name" defaultValue={webhook.name} maxLength={60} autoComplete="off" className="flex-1 font-medium phone:flex-none"
+          onBlur={(event) => rename(event.currentTarget)} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
         <span className="text-xs text-mute">{webhook.lastAt ? `Last received ${ago(webhook.lastAt)} ago` : 'Nothing received yet'}</span>
       </div>
       <ConfirmButton size="icon-sm" label={`Delete ${webhook.name}`} question={`Delete ${webhook.name}?`} detail={`Calls to this address stop reaching ${bot.name}.`} action="Delete" onConfirm={() => { remove.mutate(webhook.id); onRemoved?.() }}><I icon={Delete02Icon} size={16} /></ConfirmButton>
@@ -145,7 +151,7 @@ function WebhookItem({ bot, webhook, onRemoved }: { bot: Bot; webhook: Webhook; 
     <Field label="Address"><code className="min-w-0 flex-1 truncate font-mono text-xs text-ink phone:order-last phone:basis-full phone:whitespace-normal phone:overflow-visible" title={webhook.url}>{webhook.url}</code><CopyButton text={webhook.url} label="Copy" className="phone:ml-auto" variant="ghost" /></Field>
     <WebhookSecret botId={bot.id} webhook={webhook} />
     <Field label="Events"><EventsPicker value={webhook.threads} onPick={(threads) => update.mutate({ id: webhook.id, threads })} /></Field>
-    <Feedback error={update.error} message="Couldn’t save the Events choice. Check it and try again." />
+    <Feedback error={update.error} message="Couldn’t save that. Try again." />
     {webhook.refusedAt && <Feedback error message={`A call came ${ago(webhook.refusedAt)} ago without the right secret, so ${bot.name} didn’t get it. Check the secret in the service that calls it.`} />}
     {(!webhook.lastAt || webhook.refusedAt) && <div className="flex flex-col gap-2 text-caption text-body text-pretty">
       <p className="m-0">Paste the address and secret into the service that calls it, then <AskBot variant="link" bot={bot} label={`tell ${bot.name}`} text={`When “${webhook.name}” calls, `} /> what to do with each call.</p>

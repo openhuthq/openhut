@@ -218,10 +218,8 @@ function ConnectKey({ provider, onConnected, onBack }: { provider: Provider; onC
   const info = providerInfo(provider.id)
   const connect = useConnectProvider()
   const [problem, setProblem] = useState<string>()
-  const keyField = useRef<HTMLInputElement>(null)
   const baseError = fieldError(connect.error, 'baseUrl')
   const keyError = baseError === undefined ? connect.error?.message : undefined
-  useEffect(() => { if (!matchMedia(PHONE).matches) keyField.current?.focus() }, [])
   return <SetupSheet brand={provider.id} title={onBack ? `Replace the ${info.short} key` : `Connect ${info.short}`} blurb={info.keysAt ? `Paste an API key from ${info.keysAt}. OpenHut finds the models you can use.` : 'Any API that speaks OpenAI’s chat completions, like xAI, Groq, Mistral or your own server. OpenHut finds the models.'} safe="Takes a few seconds." onClose={back}
     onSubmit={(event) => {
       const field = formValues(event)
@@ -238,7 +236,7 @@ function ConnectKey({ provider, onConnected, onBack }: { provider: Provider; onC
       {(control) => <Input {...control} mono type="url" name="baseUrl" required defaultValue={provider.baseUrl ?? ''} maxLength={300} autoComplete="off" spellCheck={false} placeholder="e.g. https://api.x.ai/v1" onInput={() => connect.reset()} />}
     </Field>}
     <Field label="API key" strong hint="Stays on this server. Bots never see it." error={problem ?? keyError}>
-      {(control) => <Input {...control} ref={keyField} mono type="password" name="key" maxLength={MAX_KEY} autoComplete="off" spellCheck={false} placeholder={info.keyHint ?? undefined} onInput={() => { setProblem(undefined); connect.reset() }} />}
+      {(control) => <Input {...control} mono type="password" name="key" maxLength={MAX_KEY} autoComplete="off" spellCheck={false} placeholder={info.keyHint ?? undefined} onInput={() => { setProblem(undefined); connect.reset() }} />}
     </Field>
   </SetupSheet>
 }

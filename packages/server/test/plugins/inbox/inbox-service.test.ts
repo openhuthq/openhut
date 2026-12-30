@@ -12,6 +12,7 @@ import { channelService } from '../../../src/plugins/channels/channel-service.ts
 import { chat } from '../../../src/plugins/chat/flush.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
+import { listen } from '../../../src/server/platform/events.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { botService } from '../../../src/server/bots/bot-service.ts'
@@ -282,6 +283,14 @@ test('a crash after a call is claimed but before its message is saved heals on t
   const item = await db.selectFrom('delivery').select(['seen', 'thread_id', 'message_id']).where('id', '=', 'hd_crashed1').executeTakeFirstOrThrow()
   assert.equal(item.seen, 3)
   assert.ok(item.thread_id && item.message_id)
+})
+
+test('renaming a webhook tells every open screen', async () => {
+  const hook = await inboxService.createSource({ actor: owner, agentId: 'ag_hookpuls', name: 'Old name' })
+  const heard: unknown[] = []
+  listen(({ name, target }) => { if (name === 'inbox.source_updated') heard.push(target) })
+  assert.equal((await inboxService.updateWebhook({ actor: owner, id: hook.id, name: ' Stripe ' })).name, 'Stripe')
+  assert.deepEqual(heard, [{ type: 'webhook', id: hook.id, agentId: 'ag_hookpuls' }])
 })
 
 test('X-Group-Key picks the thread even in each mode, where a call without it starts a new thread', async () => {

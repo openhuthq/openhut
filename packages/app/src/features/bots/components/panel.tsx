@@ -23,6 +23,7 @@ export function SyncFace({ bot }: { bot: Bot }) {
 
 export function DoesDialog({ bot, tab: first = 'instructions', onClose }: { bot: Bot; tab?: 'instructions' | 'soul'; onClose: () => void }) {
   const phone = useMedia(PHONE)
+  const start = !phone && bot.canEdit ? first : undefined
   const formId = useId()
   const updateBot = useUpdateBot(bot.id)
   const [tab, setTab] = useState(first)
@@ -48,7 +49,7 @@ export function DoesDialog({ bot, tab: first = 'instructions', onClose }: { bot:
       else onClose()
     }}>
       {!phone && <PageHeader as={DialogTitle} trailing={<DesktopNav onClick={leave} />} title={<><Face bot={bot} size={36} />What it does</>} className="mb-0 w-full px-0 text-left" />}
-      <Input autoFocus={!phone && bot.canEdit} className={cn('phone:h-11 phone:shrink-0', PLAIN)} name="summary" aria-label="What it does, in one line" maxLength={200} readOnly={!bot.canEdit} defaultValue={bot.summary} placeholder={bot.canEdit ? 'One line, like: Fixes red builds on main.' : 'No one-line job yet'} autoComplete="off" />
+      <Input autoFocus={start === 'instructions'} className={cn('phone:h-11 phone:shrink-0', PLAIN)} name="summary" aria-label="What it does, in one line" maxLength={200} readOnly={!bot.canEdit} defaultValue={bot.summary} placeholder={bot.canEdit ? 'One line, like: Fixes red builds on main.' : 'No one-line job yet'} autoComplete="off" />
       <div className="flex shrink-0 flex-wrap items-center">
         <ToggleGroup className="phone:[&>button]:h-11" variant="segmented" aria-label="Show" value={tab} onPick={(value) => setTab(value as 'instructions' | 'soul')}>
           <ToggleGroupItem value="instructions">Instructions</ToggleGroupItem>
@@ -58,7 +59,7 @@ export function DoesDialog({ bot, tab: first = 'instructions', onClose }: { bot:
       </div>
       <Textarea name="instructions" aria-label="Instructions" hidden={tab !== 'instructions'} maxLength={20000} readOnly={!bot.canEdit} defaultValue={bot.instructions} placeholder={bot.canEdit ? `What does ${bot.name} do? Who does it answer, and what must it never do?` : 'No instructions yet'}
         className={cn(BOX, PLAIN)} />
-      <Textarea ref={soulRef} name="soul" aria-label="Soul" hidden={tab !== 'soul'} maxLength={SOUL_MAX} readOnly={!bot.canEdit} defaultValue={soulOf(bot.soul)} className={cn(BOX, PLAIN)} />
+      <Textarea ref={soulRef} autoFocus={start === 'soul'} name="soul" aria-label="Soul" hidden={tab !== 'soul'} maxLength={SOUL_MAX} readOnly={!bot.canEdit} defaultValue={soulOf(bot.soul)} className={cn(BOX, PLAIN)} />
       <p className={cn('m-0 -mt-1 text-xs text-mute phone:in-data-keyboard:hidden', tab !== 'soul' && 'invisible phone:hidden')}>Who {bot.name} is and how it sounds, in every chat.{bot.canEdit && ' It can change this itself when you ask; you’ll see each change and can undo it.'}</p>
       <Feedback error={updateBot.error} message={updateBot.error?.message} />
       {!phone && <div className="flex shrink-0 items-center gap-2">

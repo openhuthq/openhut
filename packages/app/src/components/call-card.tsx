@@ -12,7 +12,8 @@ import { I } from '@/components/ui/icon'
 import { cn } from '@/lib/utils'
 import { CardBody, CardFoot, CardHead, ChatCard, type CardTone } from '@/components/chat-card'
 import { initialsOf } from '@/lib/format'
-import { brandColor, clockOf, payloadOf, pretty, statusLabel, toneOf, visibleOn, type Call, type CallCard, type CallRow, type Tone } from '@/lib/webhook-call'
+import { pretty } from '@openhut/common/threads/json.ts'
+import { brandColor, clockOf, payloadOf, statusLabel, toneOf, visibleOn, type Call, type CallCard, type CallRow, type Tone } from '@/lib/webhook-call'
 
 const DOT: Record<Tone, string> = { green: 'bg-pass', red: 'bg-fail', amber: 'bg-wait', grey: 'bg-mute-2' }
 

@@ -29,12 +29,14 @@ test('copying a reply gives its words, lines and links without the marks, and co
 test('once a reply is done, the short lines between its steps join the steps, and what is for the person stays', () => {
   const step = { type: 'data-step', data: {} }
   const say = (text: string) => ({ type: 'text', text })
-  const folded = (parts: { type: string }[], metadata?: object) => [...asidesOf({ parts, metadata })]
+  const at = (seconds: number) => `msg_${(1_798_000_000_000 + seconds * 1000).toString(36).padStart(9, '0')}abcdef`
+  const folded = (parts: { type: string }[], metadata?: object) => [...asidesOf({ id: at(0), parts, metadata })]
   assert.deepEqual(folded([say('I’ll check the logs.'), step, say('All 79 tests passed. Merging now.'), step, say('Merged.')]), [0, 2])
   assert.deepEqual(folded([say('Yes, it failed before it published.'), step, say('Found it.'), step, say('Fixed.')]), [2], 'an opening that answers')
   for (const kept of ['Which branch do you want?', 'See https://a.example', 'Saved ~/report.pdf', '- one', 'Here it is:', 'x'.repeat(201), 'One.\nTwo.']) assert.deepEqual(folded([say('Hi.'), step, say(kept), step, say('Done.')]), [], kept)
   const parts = [say('Hi.'), step, say('Two tests left.'), step, say('Done.')]
   assert.deepEqual(folded(parts), [2])
   assert.deepEqual(folded(parts.slice(0, -1)), [], 'nothing else was said')
-  for (const metadata of [{ failed: true }, { stopped: true }, { answers: ['a', 'b'] }, { inputIds: ['a', 'b'] }]) assert.deepEqual(folded(parts, metadata), [])
+  for (const metadata of [{ failed: true }, { stopped: true }, { answers: [at(-1), at(30)] }, { inputIds: [at(-1), at(30)] }]) assert.deepEqual(folded(parts, metadata), [])
+  assert.deepEqual(folded(parts, { answers: [at(-9), at(-1), at(2)] }), [2], 'two messages in a row are one request')
 })

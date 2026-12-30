@@ -1,3 +1,5 @@
+import { sentAt } from './days.ts'
+
 // The current bot is already named in the header. Preserve all other mentions.
 export function addressedText(text: string, bot: string, metadata: unknown) {
   if (!text.startsWith('@') || !metadata || typeof metadata !== 'object' || !('mentions' in metadata) || !Array.isArray(metadata.mentions)) return text
@@ -20,18 +22,19 @@ export function replyOf<P extends Part>(parts: P[]): { notes: string[]; reply: P
 export const replyText = (parts: Part[]): string => replyOf(parts).reply.map(textIn).filter(Boolean).join('\n\n')
 
 const LINE_MAX = 200
+const SAME_THOUGHT = 10_000
 const PLAN = /^(?:(?:now|next|first),? )?(?:i['’]ll|i['’]m going to|let me)\b/i
 const FOR_YOU = /[\n?]|:$|https?:|\]\(|MEDIA:|~\/|\/home\/|^(?:[-*#>|]|\d+\.) /
 
 // Everything a bot writes while it works shows as it comes. Once the reply is done, the short lines between its steps,
 // and an opening that only says what it will do, join the steps. An opening that answers stays, and so does anything
-// long or with a question, a link, a file or a list. A turn that took a second message may have answered it in between.
-export function asidesOf({ parts, metadata }: { parts: Part[]; metadata?: unknown }): Set<number> {
+// long or with a question, a link, a file or a list. A message that came while the bot worked may be answered in between.
+export function asidesOf({ id, parts, metadata }: { id: string; parts: Part[]; metadata?: unknown }): Set<number> {
   const { failed, stopped, answers, inputIds } = (metadata ?? {}) as { failed?: unknown; stopped?: unknown; answers?: unknown; inputIds?: unknown }
-  const several = !!answers || (Array.isArray(inputIds) && inputIds.length > 1)
+  const late = [answers, inputIds].flat().some((each) => typeof each === 'string' && sentAt(each) > sentAt(id) + SAME_THOUGHT)
   const types = parts.map((part) => part.type)
   const [first, last] = [types.indexOf(STEP), types.lastIndexOf(STEP)]
-  if (failed || stopped || several || !replyText(parts).trim()) return new Set()
+  if (failed || stopped || late || !replyText(parts).trim()) return new Set()
   return new Set(parts.flatMap((part, at) => {
     const text = textIn(part).trim()
     return at < last && text && text.length <= LINE_MAX && !FOR_YOU.test(text) && (at > first || PLAN.test(text)) ? [at] : []
