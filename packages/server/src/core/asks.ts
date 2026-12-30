@@ -83,7 +83,8 @@ export const asks = {
     const late = row.carry_on_at ? ' If nobody answers in 30 minutes, OpenHut tells you to carry on without it; they can still answer for 24 hours.' : ''
     const replies = kindOf(kind).replies
     const sent = replies ? `Sent "${row.title}" (${row.id}).` : `Asked for approval (${row.id}): ${row.title}. Nothing has changed yet.`
-    const whose = anyone(row) && (row.member_id || !replies) ? 'their' : 'your owner\'s'
+    const { owner_id } = await db.selectFrom('agent').select('owner_id').where('id', '=', botId).executeTakeFirstOrThrow()
+    const whose = person === owner_id || (anyone(row) && (row.member_id || !replies)) ? 'their' : 'your owner\'s'
     return `${sent}${late} Tell the person in one line that it waits for ${whose} ${replies ? 'answer' : 'approval'} on the card below or in OpenHut, then stop. ${ANSWER_LATER}`
   },
 

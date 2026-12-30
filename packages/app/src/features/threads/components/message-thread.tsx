@@ -4,7 +4,7 @@ import type { Bot } from '@openhut/common/bots/bot.ts'
 import { scheduleOf } from '@openhut/common/routines/schedule.ts'
 import { workLine } from '@openhut/common/threads/destination.ts'
 import { useOwner, usePersonName } from '@/db/people'
-import { namesLine, usePresence } from '@/db/presence'
+import { namesLine } from '@/db/presence'
 import { routines } from '@/db/routines'
 import { Details } from '@/features/threads/components/details'
 import { LiveLine } from '@/features/threads/components/live'
@@ -27,7 +27,7 @@ export function MessageThread({ work, details, live, other, linked, children, ..
   const { bot, message } = labels
   const runs = live ? [] : message.parts.flatMap((part) => part.type === 'data-runs' ? part.data : [])
   const reply = message.role === 'assistant' && !live
-  const saved = message.role === 'user' && !work && details.find((task) => task.replies && task.preview)
+  const saved = message.role === 'user' && !work && details.find((task) => !task.activeWork && task.replies && task.preview)
   const indent = other || (message.role === 'user' && !saved && !!messageSource(message.metadata))
   const start = other ? 'left-8' : '-left-1.5'
   return <div className="group/said relative flex min-w-0 flex-col gap-1">
@@ -46,8 +46,7 @@ export function MessageThread({ work, details, live, other, linked, children, ..
 }
 
 function TaskLine({ bot, task }: { bot: Bot; task: SourcedThread }) {
-  const { step } = usePresence(task.id).agent
-  const line = workLine({ thread: task, step, nameOf: usePersonName() })
+  const line = workLine({ thread: task, nameOf: usePersonName() })
   return line && <LiveLine bot={bot} threadId={task.id} line={line} />
 }
 

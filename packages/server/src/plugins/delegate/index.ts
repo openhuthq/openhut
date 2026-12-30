@@ -29,7 +29,7 @@ For coding work, choose a worker.
 async function offFor({ bot, coder, origin }: { bot: GatewayBot; coder: Coder; origin: unknown }): Promise<string | undefined> {
   const { coders } = await db.selectFrom('agent').select('coders').where('id', '=', bot.id).executeTakeFirstOrThrow()
   if (coders.includes(coder)) return undefined
-  const asked = await ask({ kind: askOf(coder), input: {}, description: `Turn on ${nameOf(coder)} so it can take code work`, bot, origin })
+  const asked = await ask({ kind: askOf(coder), input: {}, description: 'So it can write and run code for you', bot, origin })
   return `${nameOf(coder)} is off for you, so OpenHut asked to turn it on. ${asked} Once it's on, call delegate again.`
 }
 

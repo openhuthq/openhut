@@ -1,4 +1,5 @@
 import { sentAt } from './days.ts'
+import type { ToolCall } from './thread.ts'
 
 // The current bot is already named in the header. Preserve all other mentions.
 export function addressedText(text: string, bot: string, metadata: unknown) {
@@ -20,6 +21,34 @@ export function replyOf<P extends Part>(parts: P[]): { notes: string[]; reply: P
 }
 
 export const replyText = (parts: Part[]): string => replyOf(parts).reply.map(textIn).filter(Boolean).join('\n\n')
+
+// While a bot works, its words and its steps show in the order they came: each STEP names the last call made before the words it ends.
+// Words and cards are given by their place in `parts`.
+export function flowOf({ parts, calls }: { parts: Part[]; calls: ToolCall[] }): (number | ToolCall[])[] {
+  const flow: (number | ToolCall[])[] = []
+  let words: number[] = []
+  let from = 0
+  const upTo = (end: number) => {
+    const made = calls.slice(from, end).filter((call) => call.status !== 'asked')
+    flow.push(...made.length ? [made] : [], ...words)
+    words = []
+    from = Math.max(from, end)
+  }
+  parts.forEach((part, at) => {
+    if (textIn(part).trim() || (part.type === 'data-spec' && parts.findIndex(({ type }) => type === part.type) === at)) words.push(at)
+    if (part.type === STEP) upTo(calls.findIndex(({ id }) => id === afterOf(part)) + 1)
+  })
+  upTo(calls.length)
+  return flow
+}
+
+const afterOf = (part: Part): unknown => 'data' in part && part.data && typeof part.data === 'object' && 'after' in part.data ? part.data.after : undefined
+
+// Nothing is being written once the bot thinks or starts a step after its last words.
+export function isWriting(parts: Part[]): boolean {
+  const types = parts.map(({ type }) => type)
+  return parts.slice(Math.max(types.lastIndexOf(STEP), types.lastIndexOf('reasoning')) + 1).some((part) => !!textIn(part) || part.type === 'data-spec')
+}
 
 const LINE_MAX = 200
 const SAME_THOUGHT = 10_000

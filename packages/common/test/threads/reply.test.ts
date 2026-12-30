@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { asidesOf, replyOf, replyText, stoppedText, plainLine, wordsOf } from '../../src/threads/reply.ts'
+import { asidesOf, flowOf, isWriting, replyOf, replyText, stoppedText, plainLine, wordsOf } from '../../src/threads/reply.ts'
+import type { ToolCall } from '../../src/threads/thread.ts'
 
 test('the reply is the text after the last tool step; text before a step belongs to the work', () => {
   const parts = [{ type: 'text', text: 'I need X' }, { type: 'data-work', data: { calls: [] } }, { type: 'data-step', data: {} }, { type: 'text', text: 'answer' }]
@@ -29,6 +30,21 @@ test('copying a reply gives its words, lines and links without the marks, and co
 test('a stopped reply says You to the one who stopped it, by name or by email', () => {
   const me = { name: 'Maya', email: 'maya@acme.example' }
   assert.deepEqual(['Maya', 'maya@acme.example', 'Omar', 'omar@acme.example', undefined].map((by) => stoppedText({ by, me })), ['You stopped this reply.', 'You stopped this reply.', 'Omar stopped this reply.', 'omar stopped this reply.', 'Stopped.'])
+})
+
+test('while a bot works, its words and steps show in the order they came', () => {
+  const call = (id: string, status = 'done') => ({ id, status }) as ToolCall
+  const step = (after?: string) => ({ type: 'data-step', data: { after } })
+  const say = (text: string) => ({ type: 'text', text })
+  const work = { type: 'data-work' }
+  const calls = [call('a'), call('b'), call('ask', 'asked'), call('c', 'running')]
+  const order = (parts: { type: string }[], made = calls) => flowOf({ parts, calls: made }).map((item) => Array.isArray(item) ? item.map(({ id }) => id).join('') : item)
+  assert.deepEqual(order([say('On it.'), step(), work, say('Found it.'), step('b')]), [0, 'ab', 3, 'c'])
+  assert.deepEqual(order([work, say('Found it.')], calls.slice(0, 2)), ['ab', 1], 'the next step has not started')
+  assert.deepEqual(order([work, say('Asked you.'), step('ask'), say('Done.')]), ['ab', 1, 'c', 3])
+  assert.deepEqual(order([]), ['abc'])
+  const thought = { type: 'reasoning' }
+  assert.deepEqual([[say('Hi')], [say('Hi'), thought], [say('Hi'), step('a'), work], [thought, say('Hi')], []].map(isWriting), [true, false, false, true, false])
 })
 
 test('once a reply is done, the short lines between its steps join the steps, and what is for the person stays', () => {

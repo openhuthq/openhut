@@ -21,14 +21,15 @@ import { durationOf, hintOf, inputShown, kindOf, plainStep, splitLive, toolsOf, 
 
 export const PauseFollow = createContext<(() => void) | undefined>(undefined)
 
-export function WorkLine({ bot, compact, work, notes = [], live, waiting }: { bot: Bot; compact?: boolean; work: Work; notes?: string[]; live: boolean; waiting?: boolean }) {
+export function WorkLine({ bot, compact, work: all, notes = [], live, waiting }: { bot: Bot; compact?: boolean; work: Work; notes?: string[]; live: boolean; waiting?: boolean }) {
   const pause = useContext(PauseFollow)
   const onExpand = live ? undefined : pause
   const [open, setOpen] = useState(false)
   const [unfolded, setUnfolded] = useState(false)
-  const { running: now } = splitLive({ work, live })
+  const { finished, running } = splitLive({ work: all, live })
+  const [work, now] = waiting ? [finished, undefined] : [all, running]
   if (!work.calls.length) return null
-  if (live && !compact) return <LiveSteps bot={bot} calls={waiting ? work.calls.filter((call) => call !== now) : work.calls} />
+  if (live && !compact) return <LiveSteps bot={bot} calls={work.calls.filter(({ status }) => status !== 'running')} />
   const only = work.calls.length === 1 && !notes.length && !now ? work.calls[0] : undefined
   if (only) return <>
     <ul className="m-0 -ml-1 list-none p-0 pl-1 text-sm text-body"><Row onExpand={onExpand} call={only} ms={work.ms} /></ul>

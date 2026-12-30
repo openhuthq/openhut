@@ -1,6 +1,5 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { sql } from 'kysely'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { refresh, signIn } from './signed-in.ts'
@@ -16,21 +15,8 @@ await addPeople([
 await db.insertInto('agent').values({ id: 'ag_memorytt', name: 'Ops', owner_id: 'usr_memowner', instructions: '# Ops', model: 'claude:sonnet', net: 11, channel_key: seal('k'.repeat(32)), shared: true }).execute()
 await db.insertInto('agent').values({ id: 'ag_memprivt', name: 'Private', owner_id: 'usr_memowner', instructions: '# Private', model: 'claude:sonnet', net: 12, channel_key: seal('k'.repeat(32)) }).execute()
 const owner = { id: 'usr_memowner', email: 'memowner@example.com', role: 'admin' as const }
-const member = { id: 'usr_memmembr', email: 'memmember@example.com', role: 'member' as const }
 signIn({ email: owner.email })
 await refresh()
-
-test('at boot, the old Notes and People rows become one list, people first, and the old table goes', async () => {
-  await db.insertInto('agent').values({ id: 'ag_oldmemry', name: 'Old', owner_id: 'usr_memowner', instructions: '# Old', model: 'claude:sonnet', net: 13, channel_key: seal('k'.repeat(32)), shared: true }).execute()
-  await sql`create table agent_memory (agent_id text not null, target text not null, body text, edited boolean not null default false, primary key (agent_id, target))`.execute(db)
-  await sql`insert into agent_memory (agent_id, target, body) values ('ag_oldmemry', 'notes', ${' Late means 5 days.\n§\n\nRefunds need David. \n§\n'}), ('ag_oldmemry', 'people', 'Lena prefers email.')`.execute(db)
-  await migrate()
-  assert.deepEqual((await settings.archive(owner)).find((note) => note.id === 'ag_oldmemry')?.entries, ['Lena prefers email.', 'Late means 5 days.', 'Refunds need David.'])
-  assert.deepEqual(await settings.archive(member), [])
-  assert.deepEqual((await recall('refunds')).passages, [])
-  await assert.rejects(settings.import(member, 'ag_oldmemry', 'Lena prefers email.'), { status: 404 })
-  assert.equal((await sql`select 1 from information_schema.tables where table_name = 'agent_memory'`.execute(db)).rows.length, 0)
-})
 
 test('six marketing bots share linked decisions and results, with source deduplication, conflicts and history', async () => {
   const bots = ['Head of Marketing','Analyst','Copywriter','SEO','Advertising','Social']

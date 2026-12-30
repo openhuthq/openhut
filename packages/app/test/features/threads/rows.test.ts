@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { answeredLater, asCoder, askerOf, coderOf, detailsBy, messageRef, neverStarted, leadAsked, senderOf, threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
+import { answeredLater, asCoder, askerOf, coderOf, detailsBy, hasLine, messageRef, neverStarted, leadAsked, senderOf, threadRows, type ThreadRow } from '../../../src/features/threads/rows.ts'
 import { lateTask } from '@openhut/common/threads/activity.ts'
 
 type Said = { id: string; role: string; metadata?: unknown }
@@ -145,4 +145,10 @@ test('a stopped reply to messages that only waited was never started', () => {
   assert.equal(never({ stopped: true, answered: 'q1' }), false)
   assert.equal(never({ stopped: true }), false)
   assert.equal(never({ answered: 'q2' }), false)
+})
+
+test('a message has a line only when its job waits or went wrong, never while it runs', () => {
+  const task = { id: 'th_1', activeWork: false, waiting: false, waitingFor: null, status: null, progress: null }
+  const has = (more: object, asking = false) => hasLine({ task: { ...task, ...more } as Parameters<typeof hasLine>[0]['task'], ended: new Set(['th_1']), asking })
+  assert.deepEqual([has({}), has({ activeWork: true }), has({ waiting: true }), has({ waiting: true }, true), has({ status: 'stopped' }), has({ status: 'failed' })], [false, false, true, false, false, false])
 })

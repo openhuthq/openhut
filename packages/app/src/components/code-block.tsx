@@ -36,9 +36,8 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const [lit, setLit] = useState<Lit>()
   useEffect(() => {
     if (!lang) return
-    let current = true
-    tokens({ code, lang, look }).then((lines) => { if (current && lines) setLit({ code, look, lines }) }, () => {})
-    return () => { current = false }
+    // While code streams in, colors for a slightly older text still fit its start, so an answer that comes late counts.
+    tokens({ code, lang, look }).then((lines) => { if (lines) setLit({ code, look, lines }) }, () => {})
   }, [code, lang, look])
   const ready = lit && lit.look === look && code.startsWith(lit.code) ? lit : undefined
   const copy = <CopyButton text={code} label="Copy" variant="ghost" className="text-mute" />

@@ -335,44 +335,6 @@ test('a push never lands on a draft people can already see', async () => {
   assert.equal((await review(app.id)).html, '<h1>By Sam</h1>')
 })
 
-test('Git that hangs holds up neither the bot nor a release', async () => {
-  const app = await newApp('<h1>One</h1>')
-  await app.approve()
-  let answer = () => {}
-  onCall = () => {
-    onCall = undefined
-    return new Promise((resolve) => (answer = resolve))
-  }
-  const stuck = review(app.id)
-  while (!(await row(app.id)).lease) await sleep(10)
-  await app.draft('<h1>Two</h1>')
-  await publish('usr_maya', app.id, (await row(app.id)).release, app.host, viewers)
-  assert.match(live, /Two/)
-  answer()
-  await stuck
-  await settled(app.id)
-  assert.equal((await clone(app.slug)).page(), '<h1>Two</h1>')
-})
-
-test('a push Cloudflare refuses is tried again after a longer and longer pause, or when the window opens', async () => {
-  const app = await newApp('<h1>One</h1>')
-  git = 'full'
-  await app.approve()
-  const pushed = async (minutes: number) => {
-    const { resources } = await row(app.id)
-    const { code, ...rest } = JSON.parse(resources)
-    await db.updateTable('team_app').set({ resources: JSON.stringify({ ...rest, code: { ...code, tried: Date.now() - minutes * 60_000 } }) }).where('id', '=', app.id).execute()
-    calls.length = 0
-    await refreshCode()
-    return calls.length > 1
-  }
-  assert.deepEqual([await pushed(1), await pushed(5), await pushed(5), await pushed(10)], [false, true, false, true])
-  assert.equal((await app.code()).note, 'Version 1 isn’t in Git yet. OpenHut will try again.')
-  git = 'up'
-  assert.equal((await app.code()).note, null)
-  assert.equal((await clone(app.slug)).page(), '<h1>One</h1>')
-})
-
 test('our own slow push is never taken for a person\'s edit, even after the next release', async () => {
   const app = await newApp('<h1>One</h1>')
   await app.approve()

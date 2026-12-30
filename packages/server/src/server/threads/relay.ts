@@ -92,6 +92,8 @@ export async function relay({ agent: bot, session, message, writer, signal, work
   const asked = await openAiOf({ botId: bot.id, message })
   let text = 0
   let open = false
+  let spoke = false
+  let after: string | undefined
   let held = ''
   let thought = 0
   let thinking = 0
@@ -105,6 +107,7 @@ export async function relay({ agent: bot, session, message, writer, signal, work
   const write = (delta: string) => {
     if (!open) writer.write({ type: 'text-start', id: `t${++text}` })
     open = true
+    spoke = true
     writer.write({ type: 'text-delta', id: `t${text}`, delta })
   }
   const release = () => {
@@ -137,10 +140,12 @@ export async function relay({ agent: bot, session, message, writer, signal, work
     since = Date.now()
     if (event.type === 'tool') {
       if (open) writer.write({ type: 'text-end', id: `t${text}` })
-      if (open) writer.write({ type: STEP, data: {} })
+      if (spoke) writer.write({ type: STEP, data: { after } })
       open = false
+      spoke = false
       const shown = await work?.tool(z.safeParse(ToolProgress, event.progress).data ?? {})
       if (shown) writer.write({ type: 'data-work', id: 'work', data: shown })
+      after = shown?.calls.at(-1)?.id ?? after
     }
     if (event.type !== 'text') continue
     held += event.delta

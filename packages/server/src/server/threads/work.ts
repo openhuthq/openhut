@@ -114,13 +114,14 @@ export function connectionCall(call: ConnectionCall): Omit<ToolCall, 'id'> {
 
 export function joinCalls({ chips, records }: { chips: Chip[]; records: ConnectionCall[] }): ToolCall[] {
   const free = [...records]
-  const calls = chips.map((chip): ToolCall => {
-    const index = chip.app ? free.findIndex((record) => record.name === chip.name) : -1
-    if (index < 0) return chip.call
+  const calls = chips.map(({ app, name, call, start }): Pick<Chip, 'start' | 'call'> => {
+    const index = app ? free.findIndex((record) => record.name === name) : -1
+    if (index < 0) return { start, call }
     const [record] = free.splice(index, 1)
-    return { ...connectionCall(record), id: chip.call.id }
+    return { start, call: { ...connectionCall(record), id: call.id } }
   })
-  return [...calls, ...free.map((record, index) => ({ ...connectionCall(record), id: `call${index}` }))].slice(0, MAX_CALLS)
+  const inScripts = free.map((record, index) => ({ start: record.at, call: { ...connectionCall(record), id: `call${index}` } }))
+  return [...calls, ...inScripts].slice(0, MAX_CALLS).sort((a, b) => a.start - b.start).map(({ call }) => call)
 }
 
 export function turnWork({ bot, session, started }: { bot: { id: string; owner_id: string }; session: string; started: number }) {

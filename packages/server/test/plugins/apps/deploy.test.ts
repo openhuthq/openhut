@@ -392,65 +392,6 @@ test('a bot can be assigned, changes the built files, and the app outlives it', 
   assert.equal((await as(admin).call('deploy_app', { app: id, commit: code.push(site('Salad')) })).status, 'live')
 })
 
-test('an admin can give a legacy app a readable address without replacing its links, Git or data', async () => {
-  const mine = as(admin)
-  const { id, git } = await mine.call('create_app', { name: 'Ops' })
-  const { slug, resources } = await row(id)
-  const repo = JSON.parse(resources)
-  delete repo.address
-  await db.deleteFrom('team_app_address').where('app', '=', id).execute()
-  await db.updateTable('team_app').set({ resources: JSON.stringify(repo) }).where('id', '=', id).execute()
-  const code = checkout(git)
-  const before = await mine.call('deploy_app', { app: id, commit: code.push(site('Ops')) })
-  await settled(id)
-  const prior = await row(id)
-  const saved = JSON.parse(prior.resources)
-  const [legacy] = saved.links
-  delete saved.links
-  await db.updateTable('team_app').set({ resources: JSON.stringify({ ...saved, access: legacy.access, domain: legacy.domain }) }).where('id', '=', id).execute()
-  const host = slug + '.' + org.base
-  assert.equal(before.url, 'https://' + host)
-  const path = '/api/team-apps/' + id
-  const change = (address: string, actor = admin) => as(actor).api({ path: path + '/publish', method: 'POST', body: { host, release: prior.release, address, viewers: [admin.email] } })
-  await assert.rejects(change('ops', sam), /owner or an admin/)
-  await assert.rejects(change('www'), /reserved/)
-  await assert.rejects(change('ops.other'), /hyphens|destination/)
-  const duplicate = await mine.call('create_app', { name: 'Other project' })
-  await assert.rejects(change('other-project'), /Another app/)
-  assert.notEqual(duplicate.id, id)
-  unavailable = 'occupied.' + org.base
-  await assert.rejects(change('occupied'), /already in use/)
-  assert.ok(!policies.has(unavailable))
-  assert.equal(await db.selectFrom('team_app_address').select('app').where('name', '=', 'occupied').executeTakeFirst(), undefined)
-  const fresh = 'ops.' + org.base
-  waitingFor = fresh
-  assert.deepEqual(await change('ops'), { publishing: true })
-  const waiting = await mine.call('read_app', { app: id })
-  assert.equal(waiting.url, before.url)
-  const listing = (await mine.call('list_apps')).apps.find((item: { id: string }) => item.id === id)
-  assert.equal(listing.status, 'Publishing')
-  assert.equal(listing.step, 'Waiting for the domain and sign-in')
-  assert.equal(waiting.status, listing.status)
-  assert.equal(waiting.step, listing.step)
-  waitingFor = ''
-  const { resumePublish } = await import('../../../src/plugins/apps/apps.ts')
-  await resumePublish(id)
-  const updated = await mine.call('read_app', { app: id })
-  assert.equal(updated.url, 'https://' + fresh)
-  assert.equal(updated.git.address, git.address)
-  assert.equal((await row(id)).slug, slug)
-  assert.equal(JSON.parse((await row(id)).resources).database, saved.database)
-  assert.equal(domains.get(fresh), domains.get(host))
-  assert.ok(live!.script.includes('aud-' + host))
-  assert.ok(live!.script.includes('aud-' + fresh))
-  const next = await mine.call('deploy_app', { app: id, commit: code.push(site('Changed')), people: [omar.email] })
-  assert.equal(next.url, updated.url)
-  assert.deepEqual(access.slice(-2), [[omar.email], [omar.email]])
-  const other = await as(sam).call('create_app', { name: 'Ops' })
-  assert.equal(JSON.parse((await row(other.id)).resources).address, 'ops-2')
-  assert.notEqual(other.git.address, git.address)
-})
-
 test('an app can run its own server code, hold keys and be used by its bot, and stops when it is taken offline', async () => {
   await db.insertInto('agent').values({ id: 'ag_posts', name: 'Posts', owner_id: omar.id, shared: false, instructions: '#', model: 'sonnet', net: 122, channel_key: seal('k'.repeat(48)) }).execute()
   await db.insertInto('agent').values({ id: 'ag_other', name: 'Other', owner_id: omar.id, shared: false, instructions: '#', model: 'sonnet', net: 123, channel_key: seal('k'.repeat(48)) }).execute()

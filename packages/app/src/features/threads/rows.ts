@@ -1,6 +1,7 @@
 import { isCoder, type Coder } from '@openhut/common/bots/bot.ts'
 import { answerTo } from '@openhut/common/threads/activity.ts'
 import { sentAt } from '@openhut/common/threads/days.ts'
+import { workLine } from '@openhut/common/threads/destination.ts'
 
 type Said = { id: string; role: string; metadata?: unknown }
 type Turn = { agentId: string; state: 'queued' | 'running' }
@@ -52,6 +53,12 @@ export function detailsBy<T extends { id: string; root?: string | null }>({ said
     places.set(at, [...places.get(at) ?? [], task])
   }
   return places
+}
+
+// What runs shows in the one live line at the end of the chat, never under a message.
+export function hasLine({ task, ended, asking }: { task: Parameters<typeof workLine>[0]['thread'] & { id: string }; ended: Set<unknown>; asking: boolean }): boolean {
+  const line = workLine({ thread: task, carded: asking })
+  return !!line && line.state !== 'working' && (line.state !== 'stopped' || !!line.reason || !ended.has(task.id))
 }
 
 export function messageRef(message: Said): string {

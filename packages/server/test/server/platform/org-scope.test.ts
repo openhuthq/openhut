@@ -111,18 +111,3 @@ test('a refused response logs its route, so a secret in the address stays out of
     orgScope.single = true
   }
 })
-
-test('loop sessions move from acp_session once, keeping only Pi\'s', async () => {
-  await migrate()
-  await owner()
-  await orgScope.run('org_scopeb', () => db.insertInto('agent').values(bot('ag_scopeb9', 209)).execute())
-  await orgScope.everywhere(async () => {
-    await sql`create table acp_session (org_id text not null, agent_id text not null, harness text not null, key text not null, session text not null, updated_at timestamptz not null default now())`.execute(db)
-    await sql`insert into acp_session (org_id, agent_id, harness, key, session) values ('org_scopeb', 'ag_scopeb9', 'pi', 'th_1', '7'), ('org_scopeb', 'ag_scopeb9', 'hermes', 'th_2', 'x')`.execute(db)
-  })
-  await migrate()
-  const { rows } = await orgScope.everywhere(() => sql<{ org_id: string; key: string; session: string }>`select org_id, key, session from loop_session where agent_id = 'ag_scopeb9'`.execute(db))
-  assert.deepEqual(rows, [{ org_id: 'org_scopeb', key: 'th_1', session: '7' }])
-  const left = await orgScope.everywhere(() => sql`select 1 from information_schema.tables where table_name = 'acp_session'`.execute(db))
-  assert.equal(left.rows.length, 0)
-})

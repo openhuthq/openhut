@@ -52,8 +52,10 @@ export function botActivity(bot: string, board: LiveBotBoard | undefined, thread
     active.set(id, t.agent.step || active.get(id))
     asking.set(id, t.agent.answering?.at(-1) ?? asking.get(id))
   }
-  if (!board) for (const t of tasks) {
-    if (t.id !== bot && (t.activeWork || t.turns.some(turn => turn.state === 'running'))) active.set(t.id, undefined)
+  // The board has this bot's own work. A teammate working on one of its jobs is on another board.
+  for (const t of tasks) {
+    const running = t.turns.some(turn => turn.state === 'running' && (!board || turn.agentId !== bot))
+    if (t.id !== bot && !active.has(t.id) && (running || !board && t.activeWork)) active.set(t.id, undefined)
   }
   const waits = tasks.filter(t => t.waiting)
   const jobs = waits.filter(t => t.id !== bot)
@@ -71,10 +73,17 @@ export function botActivity(bot: string, board: LiveBotBoard | undefined, thread
   return { label: idle.length ? 'Waiting for you' : working, count: items.length, items, startedAt: starts.sort()[0] }
 }
 
-// A job shows under the message that asked for it. Once the chat has moved on, that line is out of sight and the bot looks busy with nothing.
-export function runningBelow<T extends { id: string; root: string | null; waiting: boolean }>({ items, bot, said }: { items: T[]; bot: string; said: { id: string; role: string }[] }): T[] {
-  const asked = said.filter(({ role }) => role === 'user').at(-1)?.id
-  return items.filter(({ id, root, waiting }) => !waiting && id !== bot && (!root || root !== asked))
+type Job = { id: string; title: string; root: string | null; waiting: boolean; startedAt?: string }
+
+// A chat has one live line. While no reply is being written, it is this one, for everything that runs in the background.
+// A job whose Claude Code, Codex or Gemini card ends the chat is already said there. The header lists each of several.
+export function liveBelow({ commands = [], jobs, bot, said }: { commands?: { title: string; startedAt?: string }[]; jobs: Job[]; bot: string; said: (Said & { parts: { type: string }[] })[] }): { id?: string; title: string; startedAt?: string } | undefined {
+  const last = said.at(-1)
+  const carded = last?.parts.some(({ type }) => type === 'data-runs') && workOf(last).taskId
+  const running = [...commands.map(({ title, startedAt }) => ({ id: undefined, title, startedAt })), ...jobs.filter(({ id, waiting }) => !waiting && id !== bot && id !== carded)]
+  const [first] = running
+  if (!first || running.length === 1) return first && { id: first.id, title: first.title, startedAt: first.startedAt }
+  return { title: `Working on ${running.length} jobs`, startedAt: first.startedAt }
 }
 
 export type SlackDraft = { id: string; text: string; channel: string; root: string; name: string }

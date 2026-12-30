@@ -29,7 +29,7 @@ import { useMe } from '@/db/people'
 import { botPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
 import { useHomeFiles } from '@/features/threads/api/threads'
-import { asidesOf, replyText, STEP, stoppedText } from '@openhut/common/threads/reply.ts'
+import { asidesOf, flowOf, isWriting, replyText, STEP, stoppedText } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
@@ -124,7 +124,7 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const coder = z.safeParse(ByCoder, message.metadata).data
   const live = turning || coder?.working === true
   const name = coder ? CODER_LOOK[coder.coder].name : bot.name
-  const face = (size: number) => coder ? <CoderMark coder={coder.coder} size={size} /> : <Face bot={bot} size={size} state={live ? 'working' : 'idle'} />
+  const face = (size: number) => coder ? <CoderMark coder={coder.coder} size={size} /> : <Face bot={bot} size={size} state={live && step !== WAITING ? 'working' : 'idle'} />
   const { agentId: botId, threadId } = useContext(ChatFiles)
   const asks = useContext(ChatAsks)
   const parts = useContext(ChatParts)
@@ -139,8 +139,9 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const work = stored && withoutCards(live ? stored : endedWork({ work: stored, carriesOn }))
   const asides = !live && work?.calls.length ? asidesOf(message) : new Set<number>()
   const kept = { ...written, parts: written.parts.map((part, at) => part.type === 'text' && asides.has(at) ? { ...part, text: '' } : part) }
-  const blocks = failure ? [] : blocksOf(kept)
-  const earlier = failure ? [] : earlierText(kept)
+  const from = stepAt(kept)
+  const all = failure ? [] : blocksOf(kept)
+  const [earlier, blocks] = [all.filter(({ at }) => at < from), all.filter(({ at }) => at >= from)]
   const ids = changesOf(message).filter((id) => !elsewhere.split(' ').includes(id))
   const thoughts = message.parts.flatMap((part) => part.type === 'reasoning' ? [part.text] : [])
   const musing = message.parts.filter((part) => part.type === 'reasoning').at(-1)
@@ -163,7 +164,7 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   const finished = !live && (blocks.length > 0 || error !== undefined)
   useEffect(() => { if (finished) forget(key) }, [finished, key])
   const shownStep = stage.current === 'thinking' && stageOf({ step, spoke: false }) !== 'thinking' ? undefined : step
-  const waiting = live && !blocks.length
+  const waiting = live && !isWriting(written.parts)
   const running = stored && splitLive({ work: stored, live }).running
   const artifacts = message.parts.flatMap((part) => part.type === 'data-artifact' ? [part.data] : [])
   const posted = message.parts.flatMap((part) => part.type === 'data-notified' ? part.data : [])
@@ -174,6 +175,9 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
     return text ? { ...block, text } : []
   })
   const typed = blocks.reduce((sum, block) => sum + (block.type === 'text' ? block.text.length : 0), 0)
+  const words = new Map([...earlier, ...said].map((block) => [block.at, block]))
+  const flow = live && !inTask ? flowOf({ parts: kept.parts, calls: stored?.calls ?? [] }) : [...earlier.map(({ at }) => at), work?.calls ?? [], ...said.map(({ at }) => at)]
+  const notes = message.parts.flatMap((part, at) => part.type === 'text' && asides.has(at) ? [part.text] : [])
   const [pausedAt, setPausedAt] = useState(-1)
   const paused = pausedAt === typed
   useEffect(() => {
@@ -194,27 +198,32 @@ export function BotReply({ elsewhere = '', pagesBefore = '', unread, bot, contin
   else if (word.current !== LIVE_WORD.replying || description !== LIVE_WORD.thinking) word.current = description
   const details = waiting && task && <Details task={task} />
   const beside = (details || stop) && <>{details}{stop && <StopButton name={name} onStop={stop} />}</>
-  const doing = shownStep === WAITING ? <span className="shimmer truncate">Waiting</span>
+  const doing = shownStep === WAITING ? <span className="truncate">Waiting</span>
     : <WorkStatus description={word.current || description} from={moved.current.at} busy={!!(shownStep || running)} />
   const statusLine = <span className={STATUS_LINE}>{doing}{beside}</span>
   // Keep a pause in the gap below the reply. Even an invisible flex child
   // changes the measured row height and pulls a pinned chat down on finish.
   const mainReply = !!coder || (bot.id === botId && !named)
   const indicator = waiting && (mainReply && !coder
-    ? <WorkingFace bot={bot} />
-    : <Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={name} />)
-  const working = live && paused && blocks.length > 0 && !running && <span role="status" className={cn('pointer-events-none absolute top-full right-0 truncate text-xs/4 text-mute', mainReply ? 'left-0' : 'left-[38px]')}><span className="shimmer">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span></span>
+    ? <WorkingFace bot={bot} still={shownStep === WAITING} />
+    : shownStep !== WAITING && <Orb state={running ? orbOf(running.tool) : 'solving'} size={20} label={name} />)
+  const working = live && !waiting && paused && blocks.length > 0 && !running && <span role="status" className={cn('pointer-events-none absolute top-full right-0 truncate text-xs/4 text-mute', mainReply ? 'left-0' : 'left-[38px]')}><span className="shimmer">{shownStep && shownStep !== WAITING ? shownStep : 'Working'}</span></span>
   if (!live && error === 'Stopped.' && isEmpty(message)) return <StoppedLine main={mainReply} unread={unread} by={stoppedBy} onRetry={onRetry} />
   return <div data-reply={message.id} data-author={bot.id} className={cn('relative grid items-start', mainReply ? 'grid-cols-1' : 'grid-cols-[28px_minmax(0,1fr)] gap-2.5 @max-md:[&_.chat-table]:-ml-[38px]', continued && '-mt-3 phone:-mt-2')}>
-    {mainReply ? <span className="sr-only">{name}</span> : continued ? <span><span className="sr-only">{name}</span></span> : <Tooltip label={name} side="bottom"><span className={cn('-mt-1 grid size-7 shrink-0 place-items-center', live && !blocks.length && 'talking')}>{face(coder ? 22 : 28)}</span></Tooltip>}
+    {mainReply ? <span className="sr-only">{name}</span> : continued ? <span><span className="sr-only">{name}</span></span> : <Tooltip label={name} side="bottom"><span className={cn('-mt-1 grid size-7 shrink-0 place-items-center', live && step !== WAITING && !blocks.length && 'talking')}>{face(coder ? 22 : 28)}</span></Tooltip>}
     <CopyMenu text={textOf(message)} message={live ? undefined : message}><div className="flex min-w-0 flex-col gap-2 rounded-xl [&>.msg-t+.msg-t]:mt-2 [&>.msg-t+:not(.msg-t)]:mt-1 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && !coder && !continued && <b className="-mb-1 text-caption leading-snug font-medium">{name}</b>}
-      {earlier.map(({ text, at }) => <ReplyText key={`text-${at}`} live={false} found={found} text={withMentions({ text: bullets(media(text)), bots, mentions })} />)}
-      {work && <WorkLine compact={inTask} bot={bot} work={work} notes={message.parts.flatMap((part, at) => part.type === 'text' && asides.has(at) ? [part.text] : [])} live={live} waiting={waiting} />}
+      {flow.map((item, index) => {
+        const latest = live && (inTask || index === flow.length - 1)
+        if (Array.isArray(item)) return work && <WorkLine key={item[0]?.id ?? 'work'} compact={inTask} bot={bot} work={live && !inTask ? { calls: item, ms: 0 } : work} notes={notes} live={latest} waiting={waiting} />
+        const block = words.get(item)
+        if (!block) return null
+        if (block.type === 'card') return hasSpec && <MessageCard key="card" spec={spec} loading={live} />
+        const text = bullets(media(block.text))
+        const writing = live && index === flow.length - 1
+        return <ReplyText key={`text-${item}`} live={writing} found={found} text={withMentions({ text: writing ? settled(text) : text, bots, mentions })} />
+      })}
       {waiting && <span role="status" className="flex min-w-0 items-center gap-2">{indicator}{statusLine}</span>}
-      {said.map((block, index) => block.type === 'text'
-        ? <ReplyText key={`text-${block.at}`} live={live && index === blocks.length - 1} found={found} text={withMentions({ text: live ? settled(bullets(media(block.text))) : bullets(media(block.text)), bots, mentions })} />
-        : hasSpec && <MessageCard key="card" spec={spec} loading={live} />)}
       {ids.length > 0 && <asks.Cards bot={bot} ids={ids} />}
       {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} botId={botId} card={part.data} done={done} />)}
       {[...artifacts, ...linked].map((data, index) => <NotAsked key={idOf(data) ?? index} botId={bot.id} ids={ids} artifact={idOf(data)}><parts.Artifact botId={botId} threadId={threadId} data={data} /></NotAsked>)}
@@ -288,7 +297,7 @@ export function CopyMenu({ text, message, children }: { text: string; message?: 
   </>}>{children}</LongPressMenu>{feedback}</>
 }
 
-type Block = { type: 'text'; text: string; at: number } | { type: 'card' }
+type Block = { type: 'text'; text: string; at: number } | { type: 'card'; at: number }
 
 const STEP_PARTS = new Set(['data-work', 'data-tool', 'data-calls'])
 
@@ -297,20 +306,14 @@ function stepAt(message: BotMessage): number {
   return at < 0 ? 0 : at
 }
 
-export const spoke = (message: BotMessage): boolean => blocksOf(message).length > 0
-
-function earlierText(message: BotMessage): { text: string; at: number }[] {
-  return message.parts.slice(0, stepAt(message)).flatMap((part, at) => part.type === 'text' && part.text.trim() ? [{ text: part.text, at }] : [])
-}
+export const spoke = (message: BotMessage): boolean => blocksOf(message).some(({ at }) => at >= stepAt(message))
 
 function blocksOf(message: BotMessage): Block[] {
-  const blocks: Block[] = []
-  const from = stepAt(message)
-  message.parts.slice(from).forEach((part, index) => {
-    if (part.type === 'data-spec' && !blocks.some((block) => block.type === 'card')) blocks.push({ type: 'card' })
-    if (part.type === 'text' && part.text) blocks.push({ type: 'text', text: part.text, at: from + index })
+  const card = message.parts.findIndex(({ type }) => type === 'data-spec')
+  return message.parts.flatMap((part, at): Block[] => {
+    if (at === card) return [{ type: 'card', at }]
+    return part.type === 'text' && part.text.trim() ? [{ type: 'text', text: part.text, at }] : []
   })
-  return blocks
 }
 
 export function workOf(message: BotMessage): Work | undefined {

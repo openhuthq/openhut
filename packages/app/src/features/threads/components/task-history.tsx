@@ -42,6 +42,8 @@ export function TaskHistory({ bot, thread, doing, children }: { bot: Bot; thread
   const line = workLine({ thread: now, step: doing, nameOf: usePersonName() })
   const open = progress?.steps.some((step) => !step.done)
   const planned = !!progress?.steps.length && (doing === 'Working' || progress.steps.some((step) => step.text === doing))
+  const latest = useThread({ botId: bot.id, threadId: runs.at(-1)?.id ?? thread.id }).data
+  const shown = !!thread.activeTurn || planned || latest?.messages.some(({ metadata }) => (metadata as { working?: unknown } | undefined)?.working === true)
   const told = !line?.reason && !runs.length && (thread.status === 'stopped' || thread.status === 'failed')
   return <>
     {prompt && prompt !== shownTitle(thread.title) && <div className="text-sm text-body wrap-anywhere"><Md text={withMentions({ text: prompt, bots, mentions: z.safeParse(Addressed, asked.metadata).data?.mentions })} className="said" extensions={USER_EXTENSIONS} components={USER_PARTS} /></div>}
@@ -53,7 +55,7 @@ export function TaskHistory({ bot, thread, doing, children }: { bot: Bot; thread
       {(runs.length > 1 || thread.source !== 'app') && <div className="flex items-center gap-2 text-sm font-medium"><CoderMark coder={run.coder} size={16} />{run.title}</div>}
       <Execution bot={bot} id={run.id} plan={progress?.steps} />
     </div>)}
-    {line && (line.state === 'working' ? doing && !planned : !open && !told) && <LiveLine bot={bot} threadId={thread.id} line={line} />}
+    {line && (line.state === 'working' ? doing && !shown : !open && !told) && <LiveLine bot={bot} threadId={thread.id} line={line} />}
     {progress?.links.map(link => <LinkLine main key={link.url} link={link} />)}
     {draft && <ReviewReply key={draft.id} thread={thread} draft={draft} />}
     {thread.source === 'slack' && thread.continueUrl && <a className="self-start text-caption text-hue-blue" href={thread.continueUrl} target="_blank" rel="noreferrer">Open in Slack</a>}

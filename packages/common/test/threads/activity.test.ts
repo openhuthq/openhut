@@ -1,7 +1,7 @@
 import { addressedText } from '../../src/threads/reply.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { answerTo, askersOf, mainTask, taskDetail, executionError, executionSteps, activityRuns, botActivity, runningBelow, historyPath, tasksByRoot } from '../../src/threads/activity.ts'
+import { answerTo, askersOf, mainTask, taskDetail, executionError, executionSteps, activityRuns, botActivity, liveBelow, historyPath, tasksByRoot } from '../../src/threads/activity.ts'
 import type { LiveBotBoard, LiveThreadBoard } from '../../src/live.ts'
 
 const live = (id: string, taskId?: string): LiveThreadBoard => ({ id, taskId, agent: { state: 'working' }, typing: [] })
@@ -20,6 +20,7 @@ test('one visible task across the owner turn, handoff, and worker, even with an 
   assert.deepEqual(botActivity('ops', board(worker, routine), items).items.map((item) => item.id), ['refund', 'order', 'daily'])
   assert.equal(botActivity('ops', board(), items).label, 'Waiting for you')
   assert.equal(botActivity('ops', board(), [task]).label, undefined)
+  assert.deepEqual(['mate', 'ops'].map((agentId) => botActivity('ops', board(), [{ ...task, turns: [{ agentId, state: 'running' as const, startedAt: 'now' }] }]).count), [1, 0], 'a teammate on its job')
 })
 test('the list says who asked, the step and where the job is in the chat, and names a waiting job once', () => {
   const progress = { state: 'working' as const, waitingOn: null, links: [], steps: [{ text: 'Read it', done: true }, { text: 'Fix it', done: false }] }
@@ -48,12 +49,15 @@ test('a review in the background is never a row of its own, and counts for the j
   assert.deepEqual(botActivity('ops', board(live('ops.background', 'order')), [task]).items.map((item) => item.id), ['order'])
 })
 
-test('a running job shows at the end of the chat once the message that asked for it is not the last question', () => {
-  const said = [{ id: 'msg_1', role: 'user' }, { id: 'msg_2', role: 'assistant' }]
-  const items = [{ id: 'order', root: 'msg_1', waiting: false }, { id: 'daily', root: null, waiting: false }, { id: 'refund', root: 'msg_0', waiting: true }, { id: 'ops', root: null, waiting: false }]
-  const below = (more: { id: string; role: string }[] = []) => runningBelow({ items, bot: 'ops', said: [...said, ...more] }).map(({ id }) => id)
-  assert.deepEqual(below(), ['daily'])
-  assert.deepEqual(below([{ id: 'msg_3', role: 'user' }]), ['order', 'daily'])
+test('a chat has one live line for all that runs in the background, and none for a job its last card shows', () => {
+  const said = [{ id: 'msg_1', role: 'user', parts: [] }, { id: 'msg_2', role: 'assistant', parts: [{ type: 'data-runs' }], metadata: { taskId: 'Order' } }]
+  const job = (id: string, root: string | null, waiting = false) => ({ id, title: id, root, waiting, startedAt: 'then' })
+  const order = job('Order', 'msg_1')
+  const below = (more: object) => liveBelow({ jobs: [order, job('Refund', 'msg_0', true), job('ops', null)], bot: 'ops', said, ...more })
+  assert.equal(below({}), undefined)
+  assert.deepEqual(below({ said: [said[0]] }), { id: 'Order', title: 'Order', startedAt: 'then' })
+  assert.deepEqual(below({ said: [...said, { id: 'msg_3', role: 'user', parts: [] }] }), { id: 'Order', title: 'Order', startedAt: 'then' })
+  assert.deepEqual(below({ jobs: [order, job('Daily', null), job('Weekly', null)], said: [said[0]], commands: [{ title: 'Deploy', startedAt: 'now' }] }), { title: 'Working on 4 jobs', startedAt: 'now' })
 })
 
 test('typing, other bots and idle tasks never keep Working on', () => {

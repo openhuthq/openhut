@@ -104,6 +104,17 @@ fakeLoop(async function* ({ session, text, message, system, signal, onTokens }) 
     yield speak('Late.')
     return yield done
   }
+  if (text === 'two steps') {
+    yield speak('On it.')
+    yield tool({ tool: 'web_search', label: 'orders', toolCallId: 'one', status: 'running' })
+    yield tool({ tool: 'web_search', toolCallId: 'one', status: 'completed' })
+    yield speak('Found it.')
+    yield { type: 'reasoning', delta: 'One more look.' }
+    yield tool({ tool: 'web_search', label: 'refunds', toolCallId: 'two', status: 'running' })
+    yield tool({ tool: 'web_search', toolCallId: 'two', status: 'completed' })
+    yield speak('Done.')
+    return yield done
+  }
   if (text === 'card') {
     for (const piece of ['Deploy is ready.\n\n```spec\n{"op":"add","path":"/root","value":"c"}\n', '{"op":"add","path":"/elements/c","value":{"type":"Card","props":{"title":"Deploy"}}}\n', '```\n\nApprove?']) yield speak(piece)
     return yield done
@@ -150,6 +161,13 @@ const wake = async ({ botId, threadId = botId, text, meta = {} }: { botId: strin
 }
 
 const POSTGRES = { name: 'postgres_query', connection: { id: 'cn_chatpgsql', kind: 'postgres' as const, name: 'Postgres' }, spec: { name: 'query', description: 'Run SQL', schema: {}, annotations: { readOnlyHint: true } } }
+
+test('each step says which call came before the words it ends, also when the bot thinks in between', async () => {
+  const res = await say('ag_chatrunn', 'two steps')
+  const chunks = res.body.split('\n\n').filter((line) => line.startsWith('data: {')).map((line) => JSON.parse(line.slice(6)))
+  assert.deepEqual(chunks.filter(({ type }) => type === 'data-step').map(({ data }) => data), [{}, { after: 'one' }])
+  await db.deleteFrom('message').where('thread_id', '=', 'ag_chatrunn').execute()
+})
 
 test('a turn streams the bot\'s reply in order, with one work part that stores each call\'s outcome and real error, and is saved', async () => {
   const thread = { id: 'ag_chatrunn' }

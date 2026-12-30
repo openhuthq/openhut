@@ -35,3 +35,10 @@ test('only the person who can answer reads Waiting for you', () => {
   assert.equal(workLine({ thread: { ...thread, waitingFor: null } })?.text, 'Waiting for an answer')
   assert.equal(workLine({ thread: { ...thread, waiting: true }, nameOf: () => 'Maya' })?.text, 'Waiting for you')
 })
+
+test('a request whose card is in the chat needs no line, unless the line says more', () => {
+  const task = { activeWork: false, waiting: true, waitingFor: null, status: null, progress: null } as never as Parameters<typeof workLine>[0]['thread']
+  assert.equal(workLine({ thread: task })?.text, 'Waiting for you')
+  assert.equal(workLine({ thread: task, carded: true }), undefined)
+  assert.equal(workLine({ thread: { ...task, progress: { waitingOn: 'Pick a date' } as never }, carded: true })?.reason, 'Pick a date')
+})

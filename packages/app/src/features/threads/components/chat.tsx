@@ -2,9 +2,8 @@ import { toast } from 'sonner'
 import { cameFrom, navigate, useOpen } from '@/lib/router'
 import { shownTitle } from '@/features/threads/thread-row'
 import { botPath, threadRoute } from '@/config/paths'
-import { activityRuns, askersOf, botActivity, lateTask, mainTask, runningBelow } from '@openhut/common/threads/activity.ts'
+import { activityRuns, askersOf, botActivity, lateTask, liveBelow, mainTask } from '@openhut/common/threads/activity.ts'
 import { dayStarts, sentAt } from '@openhut/common/threads/days.ts'
-import { workLine } from '@openhut/common/threads/destination.ts'
 import { quoteOf, readsLater } from '@openhut/common/threads/reply.ts'
 import type { ReplyTo } from '@openhut/common/threads/thread.ts'
 import { useBotsLive } from '@/db/presence'
@@ -44,7 +43,6 @@ import { saidAfter } from '@/features/threads/said-after'
 import { CardReply } from '@/features/threads/components/card'
 import { Feedback } from '@/components/feedback'
 import { plainError } from '@/lib/toast'
-import type { SourcedThread } from '@/lib/places'
 import { cn } from '@/lib/utils'
 import { isLater, useAsks } from '@/db/asks'
 import { mayAnswer } from '@/lib/asks'
@@ -67,7 +65,7 @@ import { CommandLine } from '@/features/threads/components/live'
 import { Composer, ComposerSkeleton, ArchiveChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop, type Attachments } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
-import { answeredLater, asCoder, authorOf, coderOf, continuesReply, detailsBy, endedTasks, isSaved, neverStarted, sameAsker, messageRef, senderOf, threadRows } from '@/features/threads/rows'
+import { answeredLater, asCoder, authorOf, coderOf, continuesReply, detailsBy, endedTasks, hasLine, isSaved, neverStarted, sameAsker, messageRef, senderOf, threadRows } from '@/features/threads/rows'
 import { pendingStep, shouldResume, unsavedReply } from '@/features/threads/wake'
 import { LinkLine, PlanCard } from '@/features/threads/components/progress-bar'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -313,7 +311,8 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const current = [...tasks.values()].find((task) => task.id === onTask)
   const answering = rows.some((row) => row.kind === 'pending' || row.live)
   const ended = useMemo(() => endedTasks(stored), [stored])
-  const places = useMemo(() => detailsBy({ said: stored, tasks: tasks.values(), current: answering ? onTask : undefined, open: (task) => hasLine({ task, ended }) }), [stored, tasks, ended, answering, onTask])
+  const asking = openAsks.length > 0
+  const places = useMemo(() => detailsBy({ said: stored, tasks: tasks.values(), current: answering ? onTask : undefined, open: (task) => hasLine({ task, ended, asking }) }), [stored, tasks, ended, asking, answering, onTask])
   const doing = onTask === thread.id ? work.items.find(item => item.id === thread.id)?.detail : undefined
   const placeOf = (iso?: string) => {
     const time = Date.parse(iso ?? '') || Infinity
@@ -358,6 +357,8 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     <Feedback error={stop.error} message={`Couldn’t confirm the stop${stop.variables?.only ? ` for ${nameOf(stop.variables.only) ?? 'this bot'}` : ''}. Check the latest reply and try again.`} />
     <Feedback error={retryErrors.length} message="Couldn’t retry the reply. Check the latest message and try again." />
   </div>
+  const below = busy || thread.id !== bot.id ? undefined : liveBelow({ commands: thread.commands, jobs: work.items, bot: bot.id, said: stored })
+  const belowLine = below && <CommandLine bot={bot} command={{ ...below, title: shownTitle(below.title) }} />
   const conversation = <>
     {codingTask ? null : rows.length ? <>
       {thread.id === bot.id && <Welcome bot={bot} />}
@@ -408,7 +409,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
           {day && <Day label={day} />}
           {nested ? <div className="group/said min-w-0">{shownMessage}</div> : <MessageThread bot={bot} message={message} live={live} other={other} linked={lines.length > 0} turned={turned}
             late={index < 0 ? undefined : lateTask({ said: shown, at: index, tasks: thread.tasks })} askers={askersOf({ message, said: shown, senderOf: emailOf })}
-            work={task && places.get(message.id)?.includes(task) && hasLine({ task, ended }) ? task : undefined}
+            work={task && places.get(message.id)?.includes(task) && hasLine({ task, ended, asking }) ? task : undefined}
             details={live ? ongoing : places.get(message.id) ?? []}>{shownMessage}</MessageThread>}
           {lines.map(({ link }) => <LinkLine main={main} key={link.url} link={link} />)}
           {at === plan && inline && <PlanCard main={main} thread={{ ...thread, progress }} />}
@@ -417,10 +418,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
       }}</Rows>
     </> : thread.id === bot.id && <ChatEmpty bot={bot}>{!thread.readOnly && starters?.(fill)}</ChatEmpty>}
     {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={main} unread={!stopping} onRetry={closed || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
-    {!busy && thread.commands?.map((command) => <CommandLine key={command.id} bot={bot} command={command} />)}
-    {!busy && thread.id === bot.id && runningBelow({ items: work.items, bot: bot.id, said: stored }).map(({ id, title, startedAt }) => <Press key={id} aria-label={`${shownTitle(title)}, details`} className="flex min-w-0 max-w-full self-start rounded-lg" onClick={() => navigate(threadRoute({ botId: bot.id, threadId: id }))}>
-      <CommandLine bot={bot} command={{ title: shownTitle(title), startedAt }} />
-    </Press>)}
+    {below && (below.id ? <Press aria-label={`${shownTitle(below.title)}, details`} className="flex min-w-0 max-w-full self-start rounded-lg" onClick={() => navigate(threadRoute({ botId: bot.id, threadId: below.id! }))}>{belowLine}</Press> : belowLine)}
   </>
   return <Replying value={replying}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame covered={covered} bot={bot} thread={thread} working={thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
       <Button variant="action" className="ml-auto" disabled={stop.isPending} onClick={stopAll}>{stop.isPending ? 'Stopping…' : 'Stop'}</Button>
@@ -429,11 +427,6 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     <asks.Pending bot={bot} threadId={thread.id} shown={carded} here={(ask, linked) => linked || askedAt(ask) < 0} />
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className={thread.id === bot.id ? 'w-auto' : 'ml-10 w-auto'}><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
   </ChatFrame></CardReply></ChatFiles></ChatAsks></Replying>
-}
-
-function hasLine({ task, ended }: { task: SourcedThread; ended: Set<unknown> }): boolean {
-  const line = workLine({ thread: task })
-  return !!line && (line.state !== 'stopped' || !!line.reason || !ended.has(task.id))
 }
 
 const STREAM_THROTTLE_MS = 50

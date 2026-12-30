@@ -108,8 +108,8 @@ export function ActivityTime({ from, className }: { from: number; className?: st
   return seconds >= 5 ? <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums', className)}>· {elapsed(seconds)}</span> : null
 }
 
-export function WorkingFace({ bot }: { bot: Bot }) {
-  return <Face bot={bot} state="activity" size={22} label={bot.name} />
+export function WorkingFace({ bot, still }: { bot: Bot; still?: boolean }) {
+  return <Face bot={bot} state={still ? 'idle' : 'activity'} size={22} label={bot.name} />
 }
 
 export function CommandLine({ bot, command: { title, startedAt } }: { bot: Bot; command: { title: string; startedAt?: string } }) {

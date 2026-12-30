@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createServer } from 'vite'
 
-test('one line under a message: Working only while something runs, Details where it belongs, and a late answer says what it answers', async () => {
+test('one line under a message, Details where it belongs, and a late answer says what it answers', async () => {
   const root = new URL('../../../../', import.meta.url).pathname
   const vite = await createServer({
     root, configFile: false, resolve: { alias: { '@': root + 'src' } },
@@ -23,8 +23,6 @@ test('one line under a message: Working only while something runs, Details where
     const line = (change: object, props: object = {}) => words(render(MessageThread, { bot, message: { id: 'q1', role: 'user', parts: [] }, work: { ...task, ...change }, details: [task], askers: [], turned: false, live: false, other: false, linked: false, children: 'Said', ...props }))
     const label = (props: object) => line({}, { work: undefined, details: [], ...props })
     assert.equal(line({}), '|Said|Details|')
-    assert.equal(line({ activeWork: true }), '|Said|Check the invoices|Details|')
-    assert.equal(line({ activeWork: true, progress: null }), '|Said|Working|Details|')
     assert.equal(line({ waiting: true, progress: { ...plan, waitingOn: 'Your approval' } }), '|Said|Waiting for you| · Your approval|Details|')
     assert.equal(line({ progress: { ...plan, state: 'blocked', waitingOn: 'The computer is off' } }), '|Said|Didn’t finish| · The computer is off|Details|')
     assert.equal(line({ status: 'stopped', progress: null }), '|Said|Stopped|Details|')
@@ -45,6 +43,22 @@ test('one line under a message: Working only while something runs, Details where
     db.setQueryData(['routines', 'ops'], [{ id: 'rt_1', agentId: 'ops', name: 'Weekly review', cron: '0 9 * * 1' }])
     assert.equal(label(routine), '|Weekly review · Mondays at 9:00 AM|Said|Fix the build|Codex|')
     db.clear()
+
+    const { BotReply } = await vite.ssrLoadModule('/src/features/threads/components/messages.tsx')
+    const call = (id: string, status = 'done') => ({ id, tool: 'terminal', app: null, kind: 'other', label: `Step ${id}`, past: `Step ${id}`, ms: 0, status })
+    const steps = (...calls: object[]) => ({ type: 'data-work', id: 'work', data: { calls, ms: 0 } })
+    const say = { type: 'text', text: 'Found it.' }
+    const step = { type: 'data-step', data: { after: 'a' } }
+    const states: Record<string, object[]> = {
+      thinking: [], 'one step': [steps(call('a', 'running'))], 'two at once': [steps(call('a', 'running'), call('b', 'running'))],
+      'a step after words': [steps(call('a'), call('b', 'running')), say, step], writing: [steps(call('a')), say],
+    }
+    for (const [state, parts] of Object.entries(states)) for (const inTask of [false, true]) {
+      const moving = render(BotReply, { bot, inTask, live: true, message: { id: 'r1', role: 'assistant', parts } }).match(/shimmer/g)?.length ?? 0
+      assert.equal(moving, state === 'writing' ? 0 : 1, `${state}${inTask ? ' in a task' : ''}: one thing moves`)
+    }
+    const shown = words(render(BotReply, { bot, live: true, message: { id: 'r1', role: 'assistant', parts: states['a step after words'] } }))
+    assert.ok(shown.indexOf('Step a') < shown.indexOf('Found it.') && shown.indexOf('Found it.') < shown.indexOf('Step b'), shown)
 
     const { WorkingOn } = await vite.ssrLoadModule('/src/features/threads/components/thread-head.tsx')
     assert.equal(render(WorkingOn, { bot, work: { count: 0, items: [] } }), '')
