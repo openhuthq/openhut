@@ -1,3 +1,4 @@
+import { shortUrl } from '@openhut/common/threads/plain-links.ts'
 import { isBrand, type BrandName } from '../config/brand-icons.ts'
 
 type LinkRef = { brand: BrandName | undefined; label: string }
@@ -19,9 +20,4 @@ const GOOGLE: Record<string, BrandName> = { mail: 'gmail', drive: 'drive', chat:
 function googleBrand({ host, parts }: { host: string; parts: string[] }): BrandName {
   if (host === 'docs.google.com' && parts[0] === 'spreadsheets') return 'google_sheets'
   return GOOGLE[host.split('.')[0] ?? ''] ?? 'google_sign_in'
-}
-
-function shortUrl(href: string) {
-  const short = href.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
-  return short.length > 40 ? `${short.slice(0, 38)}…` : short
 }

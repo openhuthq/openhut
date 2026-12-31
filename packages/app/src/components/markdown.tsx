@@ -12,6 +12,8 @@ import { Glyph } from '@/components/glyph'
 import { I } from '@/components/ui/icon'
 import { ICONS } from '@/components/icons'
 import { BASE as HUT_BASE, hutPage } from '@/lib/base'
+import { linkPlain } from '@openhut/common/threads/plain-links.ts'
+import { bareSources } from '@/lib/bare-sources'
 import { bullets } from '@/lib/markdown'
 import { cn } from '@/lib/utils'
 
@@ -25,7 +27,7 @@ export function Code({ node, children, 'data-lang': lang }: ExtraProps & { child
   return <CodeBlock {...fence} />
 }
 
-export const EXTENSIONS: MarkdownExtension[] = [autolinksExtension(), streamingMarkdownExtension()]
+export const EXTENSIONS: MarkdownExtension[] = [autolinksExtension(), streamingMarkdownExtension(), tree({ name: 'plain-links', change: linkPlain }), tree({ name: 'bare-sources', change: bareSources })]
 
 export function tree({ name, change }: { name: string; change: (node: { type: string }) => void }): MarkdownExtension {
   return { name, transformDocument: (document) => { change(document) } }
@@ -39,12 +41,17 @@ export function WideTable({ children }: { children?: ReactNode }) {
   return <div className="table-scroll"><table>{children}</table></div>
 }
 
+const InlineCode = ({ children }: { children?: ReactNode }) => <code dir="ltr">{children}</code>
+
 export function TaskBox({ checked }: { checked?: boolean }) {
   return <span className={cn('task-box', checked && 'done')} role="img" aria-label={checked ? 'Done' : 'Not done'}>{checked && ICONS.check}</span>
 }
 
+// The live reader puts each word in a span of its own, and the other one gives a list of words.
+export const wordsIn = (node: ReactNode): string => Children.toArray(node).map((each) => isValidElement<{ children?: ReactNode }>(each) ? wordsIn(each.props.children) : each).join('')
+
 export function OutLink({ href, children }: { href?: string; children?: ReactNode }) {
-  const bare = href !== undefined && children === href
+  const bare = href !== undefined && wordsIn(children) === href
   const ref = href === undefined ? undefined : linkRef(href)
   const inside = href !== undefined && hutPage({ url: href, here: location.href, base: HUT_BASE })
   const away = inside ? {} : { target: '_blank', rel: 'noreferrer' }
@@ -58,7 +65,7 @@ export const SIDES = {
   ol: ({ start, children }: { start?: number; children?: ReactNode }) => <ol dir="auto" start={start}>{children}</ol>,
   blockquote: ({ children }: { children?: ReactNode }) => <blockquote dir="auto">{children}</blockquote>,
 }
-const BASE: MarkdownComponents = { ...SIDES, a: OutLink, pre: Code, input: TaskBox, table: WideTable }
+const BASE: MarkdownComponents = { ...SIDES, a: OutLink, code: InlineCode, pre: Code, input: TaskBox, table: WideTable }
 const INLINE: MarkdownComponents = { ...BASE, p: ({ children }: { children?: ReactNode }) => <Fragment>{children}</Fragment> }
 
 export const Md = memo(function Md({ text, compact, inline, components, extensions, className }: { text: string; compact?: boolean; inline?: boolean; components?: MarkdownComponents; extensions?: MarkdownExtension[]; className?: string }) {

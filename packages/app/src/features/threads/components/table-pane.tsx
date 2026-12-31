@@ -3,11 +3,15 @@ import { renderBlockReact } from '@tanstack/markdown/react'
 import { GridTableIcon } from '@hugeicons/core-free-icons'
 import { PaneHead } from '@/components/window'
 import { LoadingState } from '@/components/loading-state'
-import { EXTENSIONS } from '@/components/markdown'
+import { EXTENSIONS, tree } from '@/components/markdown'
+import { withoutTags } from '@openhut/common/threads/tags.ts'
 import { FullTable } from '@/components/text-view'
 import { useThread } from '@/db/threads'
 import { savedTable, type OpenTable } from '../table'
 import { ChatFiles, REPLY_PARTS, ShownFiles } from './messages'
+
+// A table is found again by its words, so it is read here just like in its reply.
+const AS_SAID = [...EXTENSIONS, tree({ name: 'tagless', change: withoutTags })]
 
 type TableRef = { botId: string; threadId: string; id: string }
 
@@ -25,7 +29,7 @@ function Fitted({ onEnlarge, children }: Enlarge & { children: ReactNode }) {
 function SavedTable({ botId, threadId, id, onEnlarge }: TableRef & Enlarge) {
   const thread = useThread({ botId, threadId })
   const messages = thread.data?.messages
-  const table = useMemo(() => messages && savedTable(messages, id, EXTENSIONS), [messages, id])
+  const table = useMemo(() => messages && savedTable(messages, id, AS_SAID), [messages, id])
   if (table) return <Fitted onEnlarge={onEnlarge}>{renderBlockReact(table, { components: { ...REPLY_PARTS, table: FullTable } })}</Fitted>
   if (thread.isPending || thread.isPlaceholderData) return <LoadingState icon={GridTableIcon} line="Opening table…" />
   if (thread.error) return <LoadingState failed icon={GridTableIcon} line="Couldn’t open the table" onRetry={() => void thread.refetch()} />

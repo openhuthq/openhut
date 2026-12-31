@@ -46,8 +46,8 @@ export function Colored({ code, lang }: { code: string; lang: string }) {
 
 export function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const named = lang && !PLAIN.includes(lang)
-  return <div data-words={WORDS.includes(lang) || undefined} className={cn('code-block', !named && 'flex flex-row-reverse items-start [&>pre]:min-w-0 [&>pre]:flex-1')}>
+  return <div dir="ltr" data-words={WORDS.includes(lang) || undefined} className={cn('code-block', !named && 'flex flex-row-reverse items-start [&>pre]:min-w-0 [&>pre]:flex-1')}>
     {named ? <div className="code-head"><span>{lang}</span><CopyButton text={code} label="Copy" variant="ghost" className="text-mute" /></div> : <CopyButton text={code} name="Copy" variant="ghost" size="icon-sm" className="m-1 text-mute" />}
-    <pre><code><Colored code={code} lang={lang} /></code></pre>
+    <pre dir={named && !WORDS.includes(lang) ? undefined : 'auto'}><code><Colored code={code} lang={lang} /></code></pre>
   </div>
 }

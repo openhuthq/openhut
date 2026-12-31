@@ -48,7 +48,8 @@ import { CODER_LOOK, CODERS } from '@openhut/common/bots/bot.ts'
 import { CoderMark } from '@/components/coder-mark'
 import { CheckReport, StartedRun } from '@openhut/common/threads/delegation.ts'
 import { CheckCard } from '@/features/threads/components/check-card'
-import { Code, EXTENSIONS, Md, OutLink, Rendered, SIDES, TaskBox, tree } from '@/components/markdown'
+import { bareSources } from '@/lib/bare-sources'
+import { Code, EXTENSIONS, Md, OutLink, Rendered, SIDES, TaskBox, tree, wordsIn } from '@/components/markdown'
 import { usePresence } from '@/db/presence'
 import { WorkingFace, WorkStatus } from '@/features/threads/components/live'
 import { webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
@@ -281,16 +282,14 @@ export const USER_PARTS = { a: ChatLink, code: FileCode, table: ChatTable }
 export const USER_EXTENSIONS = [...EXTENSIONS, tree({ name: 'file-names', change: fileNames() })]
 
 const NO_HTML: NonNullable<StreamdownProps['rehypePlugins']> = []
+const sources = () => bareSources
+
 // A line that starts with a tag is read like any other, or its *words* would show their marks until the reply ends.
 function tagless(this: { data: () => object }) {
   const data: { micromarkExtensions?: object[] } = this.data()
   data.micromarkExtensions = [...data.micromarkExtensions ?? [], { disable: { null: ['htmlFlow'] } }]
   return withoutTags
 }
-
-
-// A source is drawn as a chip, which needs no brackets around it: "([docs.github.com](https://…))".
-const BRACKETED_SOURCE = /\((\[[\w-]+(?:\.[\w-]+)+\]\([^()\s]+\))\)/g
 
 // A finished reply is drawn anew, which would drop the words someone is selecting in it, so it waits until they let go.
 function useSelecting({ box, live }: { box: RefObject<HTMLDivElement | null>; live: boolean }): boolean {
@@ -309,10 +308,9 @@ function useSelecting({ box, live }: { box: RefObject<HTMLDivElement | null>; li
   return held
 }
 
-const ReplyText = memo(function ReplyText({ text: written, found, missing, streaming, live }: { text: string; found: Set<string> | undefined; missing?: string[]; streaming: boolean; live: boolean }) {
+const ReplyText = memo(function ReplyText({ text: said, found, missing, streaming, live }: { text: string; found: Set<string> | undefined; missing?: string[]; streaming: boolean; live: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const drawing = useSelecting({ box, live }) || live
-  const said = written.replace(BRACKETED_SOURCE, '$1')
   const { agentId: botId, threadId } = useContext(ChatFiles)
   // The saved reply says which files the bot doesn't have. One that was watched live keeps what it looked up until then.
   const watched = useRef(false)
@@ -321,7 +319,7 @@ const ReplyText = memo(function ReplyText({ text: written, found, missing, strea
   const named = useHomeFiles({ botId, threadId, paths: looksUp ? filesNamedIn(said) : NONE })
   const shows = useMemo<Shows>(() => (path) => looksUp ? !!named?.has(path) : !missing?.includes(fileInHome(path) ?? ''), [looksUp, missing, named])
   const text = carriedOnce({ text: said, shows })
-  const plugins = useMemo(() => found?.size ? [remarkGfm, linkHomeFiles(found), fileLines(shows), tagless] : [remarkGfm, fileLines(shows), tagless], [found, shows])
+  const plugins = useMemo(() => found?.size ? [remarkGfm, sources, linkHomeFiles(found), fileLines(shows), tagless] : [remarkGfm, sources, fileLines(shows), tagless], [found, shows])
   const extensions = useMemo(() => [...EXTENSIONS, ...found?.size ? [tree({ name: 'home-files', change: linkHomeFiles(found)() })] : [], tree({ name: 'file-lines', change: fileLines(shows)() }), tree({ name: 'tagless', change: withoutTags })], [found, shows])
   // Match Streamdown's inner wrapper so the same first/last block margins
   // apply to code fences, tables, and quotes after the stream finishes.
@@ -377,7 +375,7 @@ function ChatLink({ href, children }: { href?: string; children?: ReactNode }) {
   if (path) return <SentFile name={nameOf(path)} path={path} mediaType={mediaTypeOf(path)} />
   const outMedia = href?.startsWith('https://') ? mediaTypeOf(href) : ''
   if (href && playable(outMedia)) return <OutMedia href={href} mediaType={outMedia}>{children}</OutMedia>
-  const artifact = href && children === href && linkedPage(href)
+  const artifact = href && wordsIn(children) === href && linkedPage(href)
   if (artifact) return <LinkedName id={artifact} href={href!} fallback={<OutLink href={href}>{children}</OutLink>} />
   return <OutLink href={href}>{children}</OutLink>
 }

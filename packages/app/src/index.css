@@ -233,7 +233,9 @@
   & .task-box svg { width: 12px; height: 12px }
   & :is(h1, h2, h3, h4, h5, h6) { margin: 24px 0 8px; font-weight: 600; line-height: 1.4 }
   & :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 0 }
-  & :is(h1, h2, h3, h4, h5, h6) { font-size: var(--text-base) }
+  & h1 { font-size: 1.286em }
+  & h2 { font-size: 1.143em }
+  & :is(h3, h4, h5, h6) { font-size: 1em }
   &.compact :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; font-size: 14px }
   &.doc { font-size: 15px; line-height: 1.55 }
   &.doc h1 { font-size: 20px }
