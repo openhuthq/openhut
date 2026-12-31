@@ -1,15 +1,15 @@
 import { isCoder, type Coder } from '@openhut/common/bots/bot.ts'
-import { answerTo } from '@openhut/common/threads/activity.ts'
+import { answerTo, didMore } from '@openhut/common/threads/activity.ts'
 import { sentAt } from '@openhut/common/threads/days.ts'
-import { inPlace } from '@openhut/common/threads/reply.ts'
-import { workLine } from '@openhut/common/threads/destination.ts'
+import { inPlace, jobsOf, joinWakes } from '@openhut/common/threads/reply.ts'
+import type { Thread } from '@openhut/common/threads/thread.ts'
 
 type Said = { id: string; role: string; parts: { type: string }[]; metadata?: unknown }
 type Turn = { agentId: string; state: 'queued' | 'running' }
 
 export type ThreadRow<T extends Said> = { kind: 'message'; message: T; live: boolean; queued?: boolean } | { kind: 'pending'; agentId: string; state: 'queued' | 'starting' }
 
-const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown; taskId?: unknown; routine?: unknown; stopped?: unknown; failed?: unknown; followUp?: unknown; read?: unknown; inputIds?: unknown; answers?: unknown; answered?: unknown; mainWork?: unknown }
+const metaOf = (message: Said) => (message.metadata ?? {}) as { to?: unknown; agentId?: unknown; taskId?: unknown; routine?: unknown; stopped?: unknown; followUp?: unknown; read?: unknown; inputIds?: unknown; answers?: unknown; answered?: unknown; mainWork?: unknown; from?: string }
 export const authorOf = ({ message, lead }: { message: Said; lead: string }): string => typeof metaOf(message).agentId === 'string' ? String(metaOf(message).agentId) : lead
 
 export function continuesReply(previous: ThreadRow<Said> | undefined, current: Said, lead: string) {
@@ -24,10 +24,9 @@ export function routineOf(message: Said): string | undefined {
   return message.role === 'assistant' && !taskId && typeof routine === 'string' ? routine : undefined
 }
 
-export const endedTasks = (said: Said[]) => new Set(said.flatMap((message) => {
-  const { taskId, stopped, failed } = metaOf(message)
-  return stopped || failed ? [taskId] : []
-}))
+// A reply an answer joined started with its first words.
+export const firstOf = (message: Said): string => metaOf(message).from ?? message.id
+export const beganAt = (message: Said): number => sentAt(firstOf(message))
 
 export const isSaved = (id: string) => sentAt(id) !== Infinity
 
@@ -45,23 +44,17 @@ export function neverStarted({ message, said }: { message: Said; said: Said[] })
   return stopped === true && asked.every((id) => said.some((each) => each.id === id && metaOf(each).followUp === true))
 }
 
-// A job that runs without an answer yet opens from Working on.
-export function detailsBy<T extends { id: string; root?: string | null; activeWork?: boolean }>({ said, tasks, current, open }: { said: Said[]; tasks: Iterable<T>; current?: string; open: (task: T) => boolean }): Map<string, T[]> {
+// What a job did opens from the answer it led to. One that runs without an answer yet opens from Working on.
+export function detailsBy<T extends Pick<Thread, 'id' | 'root' | 'activeWork' | 'replies' | 'source'>>({ said, tasks, current, open }: { said: Said[]; tasks: Iterable<T>; current?: string; open: (task: T) => boolean }): Map<string, T[]> {
   const places = new Map<string, T[]>()
   for (const task of tasks) {
-    if (!task.root || task.id === current) continue
+    if (!task.root || task.id === current || !(open(task) || didMore(task))) continue
     const answer = open(task) ? undefined : answerTo({ said, task })
     if (!answer && task.activeWork && !open(task)) continue
     const at = answer?.id ?? task.root
     places.set(at, [...places.get(at) ?? [], task])
   }
   return places
-}
-
-// What runs shows in the one live line at the end of the chat, never under a message.
-export function hasLine({ task, ended, asking }: { task: Parameters<typeof workLine>[0]['thread'] & { id: string }; ended: Set<unknown>; asking: boolean }): boolean {
-  const line = workLine({ thread: task, carded: asking })
-  return !!line && line.state !== 'working' && (line.state !== 'stopped' || !!line.reason || !ended.has(task.id))
 }
 
 export function messageRef(message: Said): string {
@@ -81,7 +74,7 @@ export function threadRows<T extends Said>({ stored, live, runId, optimistic, qu
   const saved = new Set(stored.filter((message) => message.role === 'user').map(messageRef))
   const unsaved = (messages: T[]) => messages.filter((message) => !saved.has(messageRef(message)))
   const after = [...later.map((message) => ({ message, queued: !background })), ...unsaved(queued).map((message) => ({ message, queued: true }))].map((row) => ({ kind: 'message' as const, live: false, ...row }))
-  return inPlace([...answering({ base: [...stored.filter((message) => !later.includes(message)), ...unsaved(optimistic)], live, lead, turns, busy }), ...after])
+  return joinWakes({ lead, rows: inPlace([...answering({ base: [...stored.filter((message) => !later.includes(message)), ...unsaved(optimistic)], live, lead, turns, busy }), ...after]) })
 }
 
 function answering<T extends Said>({ base, live, lead, turns, busy }: { base: T[]; live?: T; lead: string; turns: Turn[]; busy: boolean }): ThreadRow<T>[] {
@@ -100,6 +93,8 @@ function answering<T extends Said>({ base, live, lead, turns, busy }: { base: T[
     if ((answered.has(botId) && !working.has(botId)) || (streamed && speaker === botId)) continue
     const mine = turns.filter((turn) => turn.agentId === botId)
     if (!busy && !mine.length) continue
+    // Nobody asked since its last reply, so it reads what its own job did, and that reply says so.
+    if (answered.has(botId) && replies.at(-1) && jobsOf(replies.at(-1)!).length) continue
     const state = mine.length && mine.every((turn) => turn.state === 'queued') ? 'queued' : 'starting'
     tail.push({ kind: 'pending', agentId: botId, state })
   }

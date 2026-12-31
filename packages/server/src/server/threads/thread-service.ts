@@ -185,7 +185,7 @@ export const threadService = {
     const mainHistory = !chat.row || isSavedChat(chat.row)
     const messages = said.filter(({ message }) => {
       const meta = metaOf(message)
-      if (meta.silent) return false
+      if (meta.silent) return message.role === 'assistant' && message.parts.some(({ type }) => type === 'data-runs')
       // A scheduled check is an internal prompt, even in its own thread.
       return message.role !== 'user' || !isWake(message) || (!mainHistory && !meta.routine)
     }).map((each) => {
@@ -970,7 +970,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     talking.set(`${bot.id}:${session}`, turn)
     if (web && !background) steering.set(key, steer)
     try {
-      writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: bot.id, inputIds: waiting.map(each => each.id), ...receipt && { mainWork: receipt.mainWork, taskId: turn.taskId } } })
+      writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: bot.id, inputIds: waiting.map(each => each.id), ...receipt && { mainWork: receipt.mainWork, taskId: turn.taskId, ...receipt.news && { news: true } } } })
       const caught = await attempt().then(() => undefined, (err: unknown) => err)
       const broke = signal.reason instanceof HttpError
       const failed: unknown = broke ? signal.reason : caught
@@ -1033,7 +1033,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     const tags = silent || receipt ? [] : taggedIn({ text, names: await teamNames() }).filter((each) => each !== bot.id)
     const metadata = {
       ...activeContext?.briefing && !failed && !aborted && !silent && !fallback && !approval && !activeContext.privateTask && { briefing: activeContext.briefing },
-      ...activeContext && tasksOf(activeContext).length && { taskId: tasksOf(activeContext)[0] },
+      ...activeContext && tasksOf(activeContext).length && { taskId: tasksOf(activeContext)[0], ...tasksOf(activeContext).length > 1 && { jobs: tasksOf(activeContext) } },
       ...activeContext?.privateTask && { privateDraft: true },
       ...activeContext?.notes.length && { notes: activeContext.notes },
       ...bot.id !== lead && { agentId: bot.id }, answered, ...answersOf({ waiting, receipt }), hops, ...by && { by }, ...personId && { personId },
@@ -1047,7 +1047,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
       ...!silent && !empty && !web && { delivery: 'pending' },
       ...tags.length && { handoff: 'pending' },
     }
-    const stored = z.safeParse(ChatMessage, { ...answer, ...silent && { parts: [] }, id: replyId, metadata }).data
+    const stored = z.safeParse(ChatMessage, { ...answer, ...silent && { parts: goesOn ? runsIn(answer) : [] }, id: replyId, metadata }).data
     if (!stored) throw new Error('Cannot save invalid chat reply.')
     if (failed || aborted) await cutShort({ waiting, taskId: activeContext?.taskId, reason })
     await write({ chat, message: stored, session })
@@ -1058,6 +1058,9 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
   }
   return { done: turns.start({ id, thread: lane, botId: bot.id, run, save }), replyId: () => replyId, text: () => text, saved: () => saved, retryIn: () => retryIn }
 }
+
+// A turn that says nothing but starts Claude Code still shows that run.
+const runsIn = ({ parts }: { parts: ChatMessage['parts'] }) => parts.some(({ type }) => type === 'data-runs') ? parts.filter(({ type }) => type === 'data-runs' || type === 'data-work') : []
 
 // Words written before a step can name files too.
 const spokenIn = ({ parts }: { parts: { type: string; text?: unknown }[] }): string => parts.flatMap((part) => part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n')

@@ -6,6 +6,8 @@ import { db } from '../platform/db.ts'
 
 const PREFIX = 'main-work:'
 const COPY = '-main'
+// These tell what happened later, not what the work itself led to.
+const NEWS = ['progress', 'webhook']
 const LOG = ['reasoning', 'data-work', 'data-calls', 'step-start']
 type Entry = { id: string; message: { role: string; metadata?: unknown } }
 const meta = (entry: Entry) => (entry.message.metadata ?? {}) as Record<string, unknown>
@@ -97,7 +99,7 @@ export const mainTurns = {
 
   receipt(waiting: Entry[]) {
     const mainWork = waiting.length ? meta(waiting[0]).mainWork : undefined
-    if (typeof mainWork === 'string') return { mainWork, routine: mainTurns.routineOf(mainWork), mainAnswers: waiting.map((e) => e.id) }
+    if (typeof mainWork === 'string') return { mainWork, routine: mainTurns.routineOf(mainWork), mainAnswers: waiting.map((e) => e.id), ...waiting.every((e) => NEWS.includes(String(meta(e).state))) && { news: true } }
   },
 
   alreadySaved(history: Entry[], botId: string, ids: string[]) {

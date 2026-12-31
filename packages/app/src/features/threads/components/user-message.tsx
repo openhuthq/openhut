@@ -105,7 +105,7 @@ function Folded({ children }: { children: ReactNode }) {
   const toggle = ({ currentTarget: button }: MouseEvent<HTMLButtonElement>) => {
     const from = box.current?.offsetHeight ?? 0
     const top = button.getBoundingClientRect().top
-    if (!open) pause?.()
+    pause?.(!open)
     flushSync(() => setOpen(!open))
     if (!open) return box.current && easeHeight({ el: box.current, from })
     // Folding takes away what is above the button, so keep the button under the pointer.

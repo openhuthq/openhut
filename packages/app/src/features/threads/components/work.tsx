@@ -1,7 +1,10 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useContext, useReducer, useState, type ReactNode } from 'react'
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { Steps } from '@openhut/common/threads/reply.ts'
+import { elapsed } from '@openhut/common/threads/summary.ts'
+import type { Coder } from '@openhut/common/bots/bot.ts'
+import { CoderMark } from '@/components/coder-mark'
 import type { ToolCall } from '@openhut/common/threads/thread.ts'
 import { Button, Press } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -19,31 +22,39 @@ import { Md } from '@/components/markdown'
 import { useBotTools, useConnections, useSetToolPermission } from '@/db/connections'
 import { connectionBrand } from '@/config/catalog'
 import { didLine, headingOf, hintOf, inputShown, kindOf, labelOf, liveCall, toolsOf, triedOnly, troubleLine, type StepKind } from '@/features/threads/steps'
-import { elapsed, Seconds } from '@/features/threads/components/live'
+import { Seconds } from '@/features/threads/components/live'
 
-export const PauseFollow = createContext<(() => void) | undefined>(undefined)
+// Told each time a person opens or closes something in the chat, so that it stops following the bottom.
+export const PauseFollow = createContext<((open: boolean) => void) | undefined>(undefined)
 
 // A clock that ticks from Send until the reply is done. Then it is the fold with everything the bot did.
-export function WorkHead({ from, ms, trouble, open, onOpen, children }: { from?: number; ms: number; trouble?: string; open: boolean; onOpen: (open: boolean) => void; children?: ReactNode }) {
+export function WorkHead({ from, ms, stopped, trouble, coders, open, onOpen, children }: { coders: Coder[]; from?: number; ms: number; stopped?: boolean; trouble?: string; open: boolean; onOpen: (open: boolean) => void; children?: ReactNode }) {
+  const marks = coders.length > 0 && <span className="ml-1.5 inline-flex gap-1 align-[-2px]">{coders.map((coder) => <CoderMark key={coder} coder={coder} size={14} />)}</span>
   return <div className="flex min-h-8 items-center justify-between gap-2 border-b border-hair pb-1.5 text-sm text-mute tabular-nums">
     {from === undefined
-      ? <Fold open={open} onOpen={onOpen}>{ms ? `Worked for ${elapsed(Math.max(1, Math.round(ms / 1000)))}` : 'Worked'}{!open && trouble && <span className="text-fail"> · {trouble}</span>}</Fold>
-      : <span>Working for <Seconds from={from} /></span>}
+      ? <Fold open={open} onOpen={onOpen}>{ms ? `${stopped ? 'Stopped after' : 'Worked for'} ${elapsed(Math.max(1, Math.round(ms / 1000)))}` : 'Worked'}{marks}{!open && trouble && <span className="text-fail"> · {trouble}</span>}</Fold>
+      : <span>Working for <Seconds from={from} />{marks}</span>}
     {children}
   </div>
 }
 
 const opened = new Map<string, boolean>()
 
-// What a person opened stays open, also after its row left the list.
-export function useOpened(id: string): [boolean | undefined, (open: boolean) => void] {
-  const [open, setOpen] = useState(() => opened.get(id))
-  return [open, (next) => { opened.set(id, next); setOpen(next) }]
+// What a person opened stays open, also after its row left the list. A group goes by its steps, because its place in the reply moves.
+export function useOpened(...ids: string[]): [boolean | undefined, (open: boolean | undefined) => void] {
+  const [, draw] = useReducer((times: number) => times + 1, 0)
+  const set = (open: boolean | undefined) => {
+    for (const id of ids) if (open === undefined) opened.delete(id); else opened.set(id, open)
+    draw()
+  }
+  return [ids.map((id) => opened.get(id)).find((open) => open !== undefined), set]
 }
+
+export const anyOpen = (group: string): boolean => [...opened].some(([id, open]) => open && id.startsWith(group))
 
 export function Fold({ open, onOpen, children }: { open: boolean; onOpen: (open: boolean) => void; children: ReactNode }) {
   const pause = useContext(PauseFollow)
-  return <Press aria-expanded={open} onClick={() => { if (!open) pause?.(); onOpen(!open) }} className="-ml-1 flex min-h-6 max-w-full min-w-0 items-center gap-1 rounded-md px-1 hover:text-ink phone:-my-2.5 phone:min-h-11 pointer-coarse:-my-2.5 pointer-coarse:min-h-11">
+  return <Press aria-expanded={open} onClick={() => { onOpen(!open); pause?.(!open) }} className="-ml-1 flex min-h-6 max-w-full min-w-0 items-center gap-1 rounded-md px-1 hover:text-ink phone:-my-2.5 phone:min-h-11 pointer-coarse:-my-2.5 pointer-coarse:min-h-11">
     <span className="truncate">{children}</span><Chevron open={open} />
   </Press>
 }
@@ -51,13 +62,13 @@ export function Fold({ open, onOpen, children }: { open: boolean; onOpen: (open:
 const Chevron = ({ open }: { open: boolean }) => <I icon={ArrowRight01Icon} size={12} className={cn('shrink-0 text-mute-2 [transition:transform_.15s]', open && 'rotate-90')} />
 
 // One row for the steps between two texts. While they run it is the live row: it stays in place and only its words change. After, it says what was done.
-export function WorkSteps({ id, bot, steps: { calls, thoughts }, live, word, face, hidden }: { id: string; bot: Bot; steps: Steps; live?: boolean; word?: string; face?: ReactNode; hidden?: boolean }) {
+export function WorkSteps({ reply, bot, steps: { calls, thoughts }, live, word, face, hidden }: { reply: string; bot: Bot; steps: Steps; live?: boolean; word?: string; face?: ReactNode; hidden?: boolean }) {
   const pause = useContext(PauseFollow)
-  const [open = false, setOpen] = useOpened(id)
+  const [open = false, setOpen] = useOpened(...calls.map((call) => `${reply}.with.${call.id}`))
   const blocked = calls.filter((call) => call.status === 'blocked').map((call) => <Blocked key={call.id} bot={bot} call={call} />)
   if (!live && (hidden || !calls.length)) return blocked
   if (!live && calls.length === 1) return <>
-    <ul className="m-0 list-none p-0 text-sm text-body"><Row id={`${id}.0`} call={calls[0]} single opens={open} onExpand={pause} /></ul>
+    <ul className="m-0 list-none p-0 text-sm text-body"><Row ids={[`${reply}.${calls[0].id}`, `${reply}.with.${calls[0].id}`]} call={calls[0]} single onOpen={pause} /></ul>
     {blocked}
   </>
   const call = live && !word ? liveCall(calls) : undefined
@@ -66,16 +77,17 @@ export function WorkSteps({ id, bot, steps: { calls, thoughts }, live, word, fac
   const trouble = !live && troubleLine(calls)
   return <div className="flex flex-col gap-1">
     {thought && <p className="m-0 flex animate-fade items-start gap-2.5 py-0.5 text-sm text-mute"><ThoughtMark /><span className="line-clamp-4 min-w-0 wrap-anywhere">{thought}</span></p>}
-    <Collapsible open={open} onOpenChange={(next) => { setOpen(next); if (next) pause?.() }} className="@container/work text-sm text-body">
+    <Collapsible open={open} onOpenChange={(next) => { setOpen(next); pause?.(next) }} className="@container/work text-sm text-body">
       <CollapsibleTrigger disabled={!calls.length} title={label} className={cn(STEP_LINE, STEP_FOCUS)}>
-        {call ? <Square call={call} /> : live ? face : <Stack calls={calls} />}
+        {live && (call ? <Square call={call} /> : face)}
+        {!live && <Stack calls={calls} />}
         <span role={live ? 'status' : undefined} className="min-w-0 truncate"><span className={cn(live && 'shimmer')}>{label}</span></span>
         {trouble && <span className="shrink-0 text-fail">{trouble}</span>}
         {calls.length > 0 && <Chevron open={open} />}
       </CollapsibleTrigger>
       <CollapsibleContent><ul className="m-0 mt-0.5 flex max-h-[min(18rem,50dvh)] list-none flex-col overflow-y-auto p-0 pl-4">
         {thoughts.map((text, index) => <li key={`thought-${index}`} className="flex gap-2.5 py-0.5"><ThoughtMark /><Md text={text} compact className="min-w-0 text-sm text-mute" /></li>)}
-        {calls.map((each, index) => <Row key={each.id} id={`${id}.${index}`} call={each} onExpand={pause} />)}
+        {calls.map((each) => <Row key={each.id} ids={[`${reply}.${each.id}`]} call={each} onOpen={pause} />)}
       </ul></CollapsibleContent>
     </Collapsible>
     {blocked}
@@ -117,8 +129,8 @@ function Square({ call, className }: { call: ToolCall; className?: string }) {
 
 const STATUS: Partial<Record<ToolCall['status'], [string, Mark, string]>> = { failed: ['Failed', 'failed', 'text-fail'], blocked: ['Blocked', 'stopped', 'text-fail'], stopped: ['Stopped', 'stopped', 'text-mute'] }
 
-function Row({ id, call, single = false, opens = false, onExpand }: { id: string; call: ToolCall; single?: boolean; opens?: boolean; onExpand?: () => void }) {
-  const [open = opens, setOpen] = useOpened(id)
+function Row({ ids, call, single = false, onOpen }: { ids: string[]; call: ToolCall; single?: boolean; onOpen?: (open: boolean) => void }) {
+  const [open = false, setOpen] = useOpened(...ids)
   const status = STATUS[call.status]
   const given = call.input?.trim() === '{}' ? undefined : call.input
   const described = call.tool === 'codemode' || (kindOf(call.tool) === 'code' && call.label === call.past)
@@ -137,7 +149,7 @@ function Row({ id, call, single = false, opens = false, onExpand }: { id: string
   </span>
   const error = (call.status === 'failed' || (call.status === 'blocked' && !call.connectionId)) && call.error && <p className="m-0 pt-1 pl-[30px] wrap-anywhere text-body">{call.error}</p>
   if (!input && !call.output) return <li className="animate-fade py-1">{head}{error}</li>
-  return <li className="animate-fade py-0.5"><Collapsible open={open} onOpenChange={(next) => { setOpen(next); if (next) onExpand?.() }}>
+  return <li className="animate-fade py-0.5"><Collapsible open={open} onOpenChange={(next) => { setOpen(next); onOpen?.(next) }}>
     <CollapsibleTrigger title={compact ? label : undefined} className={cn(STEP_FOCUS, 'group/row -ml-1 flex phone:min-h-11 pointer-coarse:min-h-11 w-full min-w-0 cursor-pointer items-center rounded-md border-0 bg-transparent px-1 py-0.5 text-left text-inherit hover:bg-tint')}>{head}<I icon={ArrowRight01Icon} size={11} className="ml-1.5 shrink-0 text-mute group-data-panel-open/row:rotate-90" /></CollapsibleTrigger>
     {error}
     <CollapsibleContent><div className="mt-1.5 mb-1 ml-[30px] flex flex-col gap-1.5">

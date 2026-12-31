@@ -25,16 +25,18 @@ const RESTARTS = 1
 const TRIES_ALONE = 2
 const SETTLE_MS = 10 * 60_000
 const LOST_MS = 30 * 60_000
+// The watcher counts the minutes in which nothing was written, so time the computer slept isn't silence.
+const SILENT_MS = 2 * 60 * 60_000
 const READ_BYTES = 4 << 20
 const ROOM = 50_000
 const STOPPED = 'Stopped.'
 export const GO_ON = 'Your session was cut off, most likely because the computer restarted. Check where things stand, then carry on with the task and finish it.'
 
 export type Run = Selectable<Database['delegation']> & { coder: Coder }
-type Ended = { reason?: string; status: 'paused' | 'done' | 'failed'; text: string }
+type Ended = { stuck?: boolean; reason?: string; status: 'paused' | 'done' | 'failed'; text: string }
 
 const READER = `const fs=require("fs");const [file,pidFile,from]=process.argv.slice(1);let alive=false;try{const p=Number(fs.readFileSync(pidFile,"utf8"));try{process.kill(-p,0)}catch{process.kill(p,0)}alive=!fs.existsSync(file+".exit")}catch{}
-let size=0;try{size=fs.statSync(file).size}catch{}const start=Number(from);const buf=Buffer.alloc(Math.max(0,Math.min(size-start,${READ_BYTES})));
+let size=0,quiet=0;try{const s=fs.statSync(file);size=s.size;quiet=Date.now()-s.mtimeMs;quiet=Number(fs.readFileSync(file+".still","utf8"))*60000}catch{}const start=Number(from);const buf=Buffer.alloc(Math.max(0,Math.min(size-start,${READ_BYTES})));
 if(buf.length){const fd=fs.openSync(file,"r");fs.readSync(fd,buf,0,buf.length,start);fs.closeSync(fd)}
 const said=(c)=>typeof c==="string"?c:Array.isArray(c)?c.map((x)=>x.text||"").join("\\n"):"";
 const brief=(raw)=>{try{const e=JSON.parse(raw);const c=e.message&&Array.isArray(e.message.content)?e.message.content:[];return JSON.stringify({type:"user",timestamp:e.timestamp,parent:e.parent_tool_use_id||null,results:c.filter((b)=>b.type==="tool_result").map((b)=>({id:b.tool_use_id,error:b.is_error===true,text:said(b.content).slice(0,${NOTE_CHARS})}))})}catch{return ""}};
@@ -42,13 +44,13 @@ let at=0,room=${ROOM};const out=[];for(;;){const end=buf.indexOf(10,at);if(end<0
 const user=bytes[0]===123&&bytes.subarray(0,40).toString().includes("\\"type\\":\\"user\\"");const line=user?brief(bytes.toString()):bytes[0]===123&&bytes.length<=${ROOM}?bytes.toString():"";
 if(line){if(line.length>room)break;out.push(line);room-=line.length+1}at=end+1}
 if(at===0&&buf.length===${READ_BYTES})at=buf.length;let died="";if(!alive&&size){const n=Math.min(size,600),b=Buffer.alloc(n),fd=fs.openSync(file,"r");fs.readSync(fd,b,0,n,size-n);fs.closeSync(fd);const t=b.toString().trim();if(!t.endsWith("}"))died=t}
-console.log(JSON.stringify({alive,size,next:start+at,died}));if(out.length)console.log(out.join("\\n"))`
+console.log(JSON.stringify({alive,size,quiet,next:start+at,died}));if(out.length)console.log(out.join("\\n"))`
 
 export const NEEDS_NODE = 'command -v node >/dev/null || { echo "This needs Node.js on the computer."; exit 1; }; '
 export const WATCH = `const {spawn}=require("child_process"),fs=require("fs");const [id,log,line]=process.argv.slice(1);const {OPENHUT_GATEWAY:gw,OPENHUT_AGENT_TOKEN:token}=process.env;
 const ping=(kind,tries=0)=>gw?fetch(gw+"/coder/"+id+"/"+kind,{method:"POST",headers:{authorization:"Agent "+token},signal:AbortSignal.timeout(10000)}).then((r)=>{if(!r.ok)throw 0}).catch(()=>{if(tries<5)return new Promise((ok)=>setTimeout(ok,2000*2**tries)).then(()=>ping(kind,tries+1))}):Promise.resolve();
 const out=fs.openSync(log,"a");const cli=spawn("sh",["-c",line],{stdio:["ignore",out,out]});let soon;const watcher=fs.watch(log,()=>{soon??=setTimeout(()=>{soon=undefined;void ping("changed")},2000)});
-const beat=setInterval(()=>void ping("alive"),60000);setTimeout(()=>clearInterval(beat),216e5).unref();
+let beats=0,still=0,at=0;const hush=()=>{try{const now=fs.statSync(log).mtimeMs;still=now===at?still+1:0;at=now;fs.writeFileSync(log+".still",String(still))}catch{}};hush();const beat=setInterval(()=>{hush();if(beats++<360)void ping("alive")},60000);
 cli.on("exit",(code)=>{watcher.close();clearTimeout(soon);clearInterval(beat);fs.writeFileSync(log+".exit",String(code??1));void ping("ended")})`
 
 export const folder = (cwd: string): string => cwd === '~' || cwd.startsWith('~/') ? `"$HOME"${quoted(cwd.slice(1))}` : quoted(cwd)
@@ -60,7 +62,7 @@ function launch({ row, prompt, resume, append = false, env = '' }: { row: Run; p
   const install = `command -v ${row.coder} >/dev/null 2>&1 || { npm i -g --prefix ~/.local ${adapter.npm} && s=~/.local/lib/node_modules/${adapter.npm}/install.cjs && { [ ! -f $s ] || node $s; }; }`
   const line = `export PATH="$HOME/.local/bin:$PATH"; ${install}; ${env}${adapter.line({ args: [...JSON.parse(row.flags) as string[], prompt], session: row.session, resume, threadId: row.thread_id })}`
   const file = `${DIR}/${row.thread_id}.jsonl`
-  const start = `${append ? '' : `: > ${file}; `}rm -f ${file}.exit; command -v setsid >/dev/null && S=setsid || set -m; nohup $S node -e ${quoted(WATCH)} ${row.thread_id} ${file} ${quoted(line)} > /dev/null 2>&1 < /dev/null & echo $! > ${DIR}/${row.thread_id}.pid && echo ${quoted(row.reply_id ?? '')} > ${file}.attempt`
+  const start = `${append ? '' : `: > ${file}; `}rm -f ${file}.exit ${file}.still; command -v setsid >/dev/null && S=setsid || set -m; nohup $S node -e ${quoted(WATCH)} ${row.thread_id} ${file} ${quoted(line)} > /dev/null 2>&1 < /dev/null & echo $! > ${DIR}/${row.thread_id}.pid && echo ${quoted(row.reply_id ?? '')} > ${file}.attempt`
   return agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `${NEEDS_NODE}mkdir -p ${DIR} && cd ${folder(row.cwd ?? '~')} && (${start})` })
 }
 
@@ -212,7 +214,7 @@ async function follow(row: Run): Promise<void> {
   const ready = row.read_to < 0 ? `[ "$(cat ${file}.attempt 2>/dev/null)" = ${quoted(row.reply_id ?? '')} ] && ` : ''
   const ran = await agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `${ready}node -e ${quoted(READER)} ${file} ${DIR}/${row.thread_id}.pid ${Math.max(0, row.read_to)}` }).catch((err: unknown) => ({ code: -1, output: messageOf(err) }))
   const [head = '', ...lines] = ran.output.split('\n')
-  const read = ran.code === 0 && head.startsWith('{') ? JSON.parse(head) as { alive: boolean; size: number; next: number; died?: string } : undefined
+  const read = ran.code === 0 && head.startsWith('{') ? JSON.parse(head) as { alive: boolean; size: number; quiet: number; next: number; died?: string } : undefined
   if (!read) {
     if (Date.now() - new Date(row.answered_at).getTime() > LOST_MS) await end({ row, ended: { status: 'paused', text: 'Its computer stopped answering for 30 minutes.' } })
     return
@@ -233,6 +235,11 @@ async function follow(row: Run): Promise<void> {
     }
     const again = retry ? await launch({ row: { ...row, session }, prompt: GO_ON, resume: true, append: true, env: adapters[row.coder].resumeEnv }).catch(() => undefined) : undefined
     if (again?.code !== 0) ended = read.died ? { status: 'failed', text: read.died.includes('already has an active writer') ? `${nameOf(row.coder)} is still finishing its last turn in this thread. Try again in a moment.` : `It stopped with an error: ${read.died}` } : { status: 'paused', text: 'Its computer restarted while it worked.' }
+  }
+  const stuck = status === 'working' && read.alive && read.next >= read.size && read.quiet > SILENT_MS
+  if (stuck) {
+    await kill(row)
+    ended = { status: 'paused', text: 'It did nothing for 2 hours, so OpenHut stopped it.', stuck }
   }
   const quiet = read.next > row.read_to || !row.finished_at ? new Date() : new Date(row.finished_at)
   const more = read.next > row.read_to && read.next < read.size
@@ -269,7 +276,8 @@ async function end({ row, ended }: { row: Run; ended: Ended }): Promise<void> {
   if (!row.reply_id) return
   const asks = await openAsks(row)
   const message = await closeReply({ row, text: ended.text, asks: asks.map(ask => ask.id) })
-  if (ended.status === 'done' && await answer(row)) return
+  // What was sent while it was stuck is what it goes on with.
+  if ((ended.status === 'done' || ended.stuck) && await answer(row)) return
   const held = ended.status === 'done' ? asks.map(ask => ask.title).join('; ') : ''
   const status = held ? 'paused' : ended.status
   const said = textsOf(message).at(-1)

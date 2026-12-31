@@ -17,11 +17,13 @@ test('one line under a message, a job opens in place where it belongs, and a lat
     const { client: db } = await vite.ssrLoadModule('/src/db/client.ts')
     const bot = { id: 'ops', name: 'Ops', canEdit: true }
     const plan = { state: 'working', waitingOn: null, steps: [{ text: 'Check the invoices', done: false }], links: [] }
-    const task = { id: 'th_1', agentId: 'ops', title: '📊 Invoices', startedBy: 'sam.lee@example.test', status: null, waiting: false, progress: plan }
+    const task = { id: 'th_1', agentId: 'ops', title: '📊 Invoices', startedBy: 'sam.lee@example.test', status: null, waiting: false, source: 'app', replies: 0, progress: plan }
     const render = (component: unknown, props: object) => renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(component as never, props as never)))
     const words = (html: string) => html.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|')
     const line = (change: object, props: object = {}) => words(render(MessageThread, { bot, message: { id: 'q1', role: 'user', parts: [] }, work: { ...task, ...change }, details: [task], askers: [], turned: false, live: false, other: false, linked: false, children: 'Said', ...props }))
     const label = (props: object) => line({}, { work: undefined, details: [], ...props })
+    assert.equal(line({}), '|Said|', 'a job that only made a plan has nothing of its own to show')
+    task.replies = 1
     assert.equal(line({}), '|Said|Worked on Invoices|')
     assert.equal(line({ waiting: true, progress: { ...plan, waitingOn: 'Your approval' } }), '|Said|Waiting for you| · Your approval|Worked on Invoices|')
     assert.equal(line({ progress: { ...plan, state: 'blocked', waitingOn: 'The computer is off' } }), '|Said|Didn’t finish| · The computer is off|Worked on Invoices|')
@@ -33,18 +35,17 @@ test('one line under a message, a job opens in place where it belongs, and a lat
 
     const run = { type: 'data-runs', data: [{ id: 'th_run', coder: 'codex', title: 'Fix the build' }] }
     const reply = (metadata: object) => ({ message: { id: 'a1', role: 'assistant', parts: [run], metadata } })
-    assert.match(render(MessageThread, { bot, details: [], askers: [], turned: false, live: false, other: false, linked: false, children: 'Done', ...reply({ answered: 'old' }) }), /href="[^"]*\/bots\/ops\/threads\/th_run"/)
-    assert.equal(label({ ...reply({ answered: 'q1' }), details: [task] }), '|Said|Fix the build|Codex|Worked on Invoices|')
-    assert.equal(label({ ...reply({ answered: 'q1' }), turned: true }), '|Ops|Said|Fix the build|Codex|')
+    assert.equal(label({ ...reply({ answered: 'q1' }), turned: true }), '|Ops|Said|')
     assert.equal(label({ ...reply({ answered: 'q1' }), live: true, askers: ['maya.ross@example.test', 'sam.lee@example.test'] }), '|Answer to Maya and Sam|Said|')
-    assert.equal(label({ ...reply({ mainWork: 'th_1', by: 'sam.lee@example.test' }), late: task }), '|Invoices · asked by Sam|Said|Fix the build|Codex|')
+    assert.equal(label({ ...reply({ mainWork: 'th_1', by: 'sam.lee@example.test' }), late: task }), '|Invoices · asked by Sam|Said|')
 
     const routine = reply({ mainWork: 'ru_rt_1_x', routine: 'rt_1' })
-    assert.equal(label(routine), '|Routine|Said|Fix the build|Codex|')
+    assert.equal(label(routine), '|Routine|Said|')
     db.setQueryData(['routines', 'ops'], [{ id: 'rt_1', agentId: 'ops', name: 'Weekly review', cron: '0 9 * * 1' }])
-    assert.equal(label(routine), '|Weekly review · Mondays at 9:00 AM|Said|Fix the build|Codex|')
+    assert.equal(label(routine), '|Weekly review · Mondays at 9:00 AM|Said|')
     db.clear()
 
+    const { threadKey } = await vite.ssrLoadModule('/src/lib/query-keys.ts')
     const { BotReply } = await vite.ssrLoadModule('/src/features/threads/components/messages.tsx')
     const call = (id: string, status = 'done') => ({ id, tool: 'terminal', app: null, kind: 'other', label: `Step ${id}`, past: `Step ${id}`, ms: 0, status })
     const steps = (...calls: object[]) => ({ type: 'data-work', id: 'work', data: { calls, ms: 65_000 } })
@@ -91,6 +92,20 @@ test('one line under a message, a job opens in place where it belongs, and a lat
     assert.match(words(reply1([steps(call('a')), text('It broke.')], { last: true, failure: 'It broke.' })), /Step a/, 'a failed reply stays open')
     const blocked = { ...call('b', 'blocked'), connectionId: 'cn_1' }
     assert.match(words(reply1([steps(call('a'), blocked), text('I can’t.')])), /Blocked · Set to Never/, 'what needs the person never folds')
+
+    const codex = (change: object, ...parts: object[]) => ({ ...task, id: 'th_run', title: 'Fix the build', turns: [], members: ['ops'], lead: 'ops', progress: null, ...change, messages: [{ id: 'msg_a', role: 'assistant', parts, metadata: { coder: 'codex', working: 'activeWork' in change } }] })
+    const coding = (thread: object, props: object = {}) => {
+      client.setQueryData(threadKey('th_run'), thread)
+      return words(reply1([steps(call('a')), text('Codex is on it.'), run], { last: true, ...props }))
+    }
+    const busy = codex({ activeWork: true, status: 'working' }, text('Two tests fail.'), { ...step, data: {} }, steps(call('b', 'running')))
+    assert.match(coding(busy), /^\|Working for [^|]+\|Step a\|Codex is on it\.\|Fix the build\|[^|]+\|Two tests fail\.\|Step b\|$/, 'a reply works for as long as Codex does, with its words and steps in it')
+    assert.match(coding(busy, { last: false }), /\|Fix the build\|Two tests fail\.\|[^|]+\|$/, 'its row says its latest words once the chat goes on')
+    const ended = codex({}, text('Two tests fail.'), { ...step, data: {} }, steps(call('b')), text('Both pass now.'))
+    assert.equal(coding(ended), '|Worked for 2m 10s|Codex is on it.|', 'once it is done, all of it is the one fold')
+    assert.match(coding({ ...ended, waiting: true }), /Fix the build\|Waiting for you\|/, 'a run that waits for you stays open')
+    assert.match(coding({ ...ended, status: 'stopped' }, { doing: 'Thinking' }), /^\|Stopped after 2m 10s\|Step a\|Codex is on it\.\|Fix the build\|Both pass now\.\|[^|]+\|$/, 'a stopped run leaves its reply open')
+    assert.match(coding(ended, { doing: 'Checking the fix' }), /^\|Working for [^|]+\|Step a\|Codex is on it\.\|Fix the build\|.*\|Checking the fix\|$/, 'the reply goes on while the bot reads what Codex did')
 
     const { WorkingOn } = await vite.ssrLoadModule('/src/features/threads/components/thread-head.tsx')
     assert.equal(render(WorkingOn, { bot, work: { count: 0, items: [] } }), '')

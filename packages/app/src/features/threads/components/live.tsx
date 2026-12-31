@@ -1,6 +1,7 @@
 import { cloneElement, useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { workLine } from '@openhut/common/threads/destination.ts'
+import { elapsed } from '@openhut/common/threads/summary.ts'
 import { Press } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { PhoneHeader } from '@/components/push-list'
@@ -140,11 +141,4 @@ export function useHeld<T extends { own?: boolean }>({ line, off }: { line: T | 
     return () => clearTimeout(timer)
   }, [on, off])
   return line ?? (kept && !off ? last.current : undefined)
-}
-
-export function elapsed(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
 }

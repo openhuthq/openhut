@@ -2,9 +2,10 @@ import { toast } from 'sonner'
 import { cameFrom, navigate, useOpen } from '@/lib/router'
 import { shownTitle } from '@/features/threads/thread-row'
 import { botPath, threadRoute } from '@/config/paths'
-import { activityRuns, askersOf, botActivity, lateTask, liveBelow, mainTask } from '@openhut/common/threads/activity.ts'
+import { heldLine, toldTasks } from '@openhut/common/threads/destination.ts'
+import { activityRuns, askersOf, botActivity, lateTask, liveBelow, mainTask, runSpans } from '@openhut/common/threads/activity.ts'
 import { dayStarts, sentAt } from '@openhut/common/threads/days.ts'
-import { quoteOf, readsLater, withoutCut } from '@openhut/common/threads/reply.ts'
+import { jobsOf, quoteOf, readsLater, STARTING, withoutCut } from '@openhut/common/threads/reply.ts'
 import { helperIn } from '@openhut/common/threads/tag.ts'
 import type { ReplyTo } from '@openhut/common/threads/thread.ts'
 import { useBotsLive } from '@/db/presence'
@@ -58,17 +59,17 @@ import { onceLoaded } from '@/lib/loaded'
 import { useBotPose, useJoinThread, usePresence } from '@/db/presence'
 import { doneText } from '@openhut/common/webhooks/setup.ts'
 import { webhookOf } from '@/features/threads/components/webhook-message'
+import { ChatRuns } from '@/features/threads/components/run-line'
 import { MessageThread } from '@/features/threads/components/message-thread'
 import { Replying } from '@/features/threads/components/reply'
 import { TaskHistory } from './task-history'
-import { StoppedLine, faceless, ChatAsks, ChatFiles, Day, Message, cardPlaces, changesOf, pagesBefore, isEmpty, spoke, textOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
+import { StoppedLine, faceless, ChatAsks, ChatFiles, Day, Message, cardPlaces, changesOf, pagesBefore, isEmpty, textOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
 import { CommandLine, useHeld } from '@/features/threads/components/live'
 import { Composer, ComposerSkeleton, ArchiveChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop, type Attachments } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
-import { answeredLater, asCoder, authorOf, coderOf, continuesReply, detailsBy, endedTasks, hasLine, isSaved, neverStarted, sameAsker, messageRef, senderOf, threadRows } from '@/features/threads/rows'
+import { answeredLater, asCoder, authorOf, beganAt, coderOf, continuesReply, detailsBy, firstOf, isSaved, neverStarted, sameAsker, messageRef, senderOf, threadRows } from '@/features/threads/rows'
 import { furthest, pendingStep, shouldResume, unsavedReply } from '@/features/threads/wake'
-import { COMPUTER_STARTING } from '@/features/threads/stage'
 import { LinkLine, PlanCard } from '@/features/threads/components/progress-bar'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ThreadHead, ContinueBar, PanelButton, WorkingOn } from '@/features/threads/components/thread-head'
@@ -326,17 +327,17 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const inline = thread.root ? undefined : progress
   const pane = useContext(InPane)
   const onTask = mainTask(board)
-  const current = [...tasks.values()].find((task) => task.id === onTask)
   const answering = retrying > 0 || (!stopping && rows.some((row) => row.kind === 'pending' || row.live))
-  const ended = useMemo(() => endedTasks(stored), [stored])
+  const told = useMemo(() => toldTasks(stored), [stored])
   const asking = openAsks.length > 0
-  const places = useMemo(() => detailsBy({ said: stored, tasks: tasks.values(), current: answering ? onTask : undefined, open: (task) => hasLine({ task, ended, asking }) }), [stored, tasks, ended, asking, answering, onTask])
+  const spans = useMemo(() => runSpans(shown), [stored, live])
+  const places = useMemo(() => detailsBy({ said: stored, tasks: tasks.values(), current: answering ? onTask : undefined, open: (task) => !!heldLine({ task, told, carded: asking }) }), [stored, tasks, told, asking, answering, onTask])
   const doing = onTask === thread.id ? work.items.find(item => item.id === thread.id)?.detail : undefined
   const placeOf = (iso?: string) => {
     const time = Date.parse(iso ?? '') || Infinity
     for (let at = rows.length - 1; at >= 0; at--) {
       const row = rows[at]
-      if (row.kind !== 'pending' && !row.queued && sentAt(row.message.id) <= time) return at
+      if (row.kind !== 'pending' && !row.queued && beganAt(row.message) <= time) return at
     }
     return -1
   }
@@ -383,11 +384,13 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const above = rows.slice(0, -1).some((row) => row.kind === 'message' && row.live)
   const waits = main && asked?.kind === 'message' && rows.some((row) => row.kind === 'pending' && row.agentId === bot.id) && !thread.turns.some((turn) => turn.agentId === bot.id)
   const helper = waits ? helperIn({ text: textOf(asked.message), bots: bots ?? [], lead: bot.id }) : undefined
-  const working = (answering && !helper) || thread.id !== bot.id ? undefined : liveBelow({ commands: thread.commands, jobs: work.items, checking: work.checking, bot: bot.id, said: stored })
+  const working = (answering && !helper) || thread.id !== bot.id ? undefined : liveBelow({ commands: thread.commands, jobs: work.items, checking: work.checking, bot: bot.id, said: shown })
   const begun = asked?.kind === 'message' && work.items.some((job) => job.root === asked.message.id)
   const doingNow = helper && !begun ? { title: 'Thinking', teammate: helper.id } : working
   const below = useHeld({ line: doingNow, off: answering || !!stopping || Date.now() - stoppedAt < STOPPED_MS })
-  const belowLine = below && <CommandLine bot={bots?.find((each) => each.id === below.teammate) ?? bot} command={{ ...below, title: stopCommands.isPending ? 'Stopping…' : shownTitle(below.title) }} />
+  // The bot reads what its own job did and answers in the reply that started it.
+  const carriesOn = below?.job && end?.kind === 'message' && !end.live && end.message.role === 'assistant' && jobsOf(end.message).includes(below.job) ? shownTitle(below.title) : undefined
+  const belowLine = below && !carriesOn && <CommandLine bot={bots?.find((each) => each.id === below.teammate) ?? bot} command={{ ...below, title: stopCommands.isPending ? 'Stopping…' : shownTitle(below.title) }} />
   const conversation = <>
     {codingTask ? null : rows.length ? <>
       {thread.id === bot.id && <Welcome bot={bot} />}
@@ -396,7 +399,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
         if (row.kind === 'pending' && helper) return []
         if (row.kind === 'pending' && row.agentId !== bot.id && !bots?.some((each) => each.id === row.agentId)) return []
         const key = row.kind === 'message' && row.message.role === 'user' ? `user-${messageRef(row.message)}` : `row-${at}`
-        return [{ at, key, size: sizeOf(row), id: row.kind === 'message' ? row.message.id : undefined, apart: at > 0 && isQuestion(row) && !isQuestion(rows[at - 1]!) }]
+        return [{ at, key, size: sizeOf(row), id: row.kind === 'message' ? row.message.id : undefined, from: row.kind === 'message' ? firstOf(row.message) : undefined, apart: at > 0 && isQuestion(row) && !isQuestion(rows[at - 1]!) }]
       })}>{(at) => {
         const row = rows[at]!
         const message = row.kind === 'pending' ? asCoder<BotMessage>({ id: `pending-${row.agentId}`, role: 'assistant', parts: [], metadata: { agentId: row.agentId } }, coder) : row.message
@@ -426,13 +429,12 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
         const task = tasks.get(message.id)
         const lines = links.filter((each) => each.at === at)
         const day = main && days.get(at)
-        const ongoing = current && !other && spoke(message) ? [current] : []
         const step = () => {
-          const now = thread.computerStarting && !other ? COMPUTER_STARTING : status
+          const now = thread.computerStarting && !other ? STARTING : status
           if (row.kind !== 'pending') return (live && now) || (retried ? 'Thinking' : undefined)
           return pendingStep({ queued: row.state === 'queued', watched: livePresence.agentId === row.agentId && livePresence.state !== 'idle', status: now })
         }
-        const shownMessage = <Message bot={bot} thread={thread} elsewhere={changesOf(message).filter((id) => cards.get(id) !== message.id).join(' ')} pagesBefore={pages.get(message.id)} unread={isEmpty(message) && neverStarted({ message, said: shown })} message={live ? asShown(message) : message} continued={nested && continuesReply(before, message, thread.lead)}
+        const shownMessage = <Message bot={bot} thread={thread} doing={at === rows.length - 1 ? carriesOn : undefined} jobs={live || message.role === 'user' ? undefined : places.get(message.id)} elsewhere={changesOf(message).filter((id) => cards.get(id) !== message.id).join(' ')} pagesBefore={pages.get(message.id)} unread={isEmpty(message) && neverStarted({ message, said: shown })} message={live ? asShown(message) : message} continued={nested && continuesReply(before, message, thread.lead)}
           done={index >= 0 && setupsDone({ message, index })} seen={message === mine} later={queued && (answeredLater(message) || !isSaved(message.id)) ? readsLater({ bot: bot.name, same: sameAsker({ rows, at, senderOf: (each) => emailOf(each) ?? me }) }) : undefined} entering={queued || optimistic.includes(message)}
           last={message === last} live={(live && !stopping) || retried} step={step()} failure={message === last && streamFailure ? streamFailure : undefined}
           onRetry={!closed && !live && !queued && !retried && retryFor(message) ? onRetryRow : undefined} onStop={stopOf({ message, going: live || retried })} />
@@ -440,8 +442,8 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
           {day && <Day label={day} />}
           {nested ? <div className="group/said min-w-0">{shownMessage}</div> : <MessageThread bot={bot} message={message} live={live} other={other} linked={lines.length > 0} turned={turned}
             late={index < 0 ? undefined : lateTask({ said: shown, at: index, tasks: thread.tasks })} askers={askersOf({ message, said: shown, senderOf: emailOf })}
-            work={task && places.get(message.id)?.includes(task) && hasLine({ task, ended, asking }) ? task : undefined}
-            details={live ? ongoing : places.get(message.id) ?? []}>{shownMessage}</MessageThread>}
+            work={task && places.get(message.id)?.includes(task) && heldLine({ task, told, carded: asking }) ? task : undefined}
+            details={message.role === 'user' ? places.get(message.id) ?? [] : []}>{shownMessage}</MessageThread>}
           {lines.map(({ link }) => <LinkLine main={flush} key={link.url} link={link} />)}
           {at === plan && inline && <PlanCard main={flush} thread={{ ...thread, progress }} />}
           <asks.Pending bot={bot} threadId={thread.id} shown={carded} here={(ask, linked) => !linked && askedAt(ask) === at} />
@@ -450,14 +452,14 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     </> : thread.id === bot.id && <ChatEmpty bot={bot}>{!thread.readOnly && starters?.(fill)}</ChatEmpty>}
     {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={flush} by={me} unread={!stopping} onRetry={closed || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
   </>
-  return <Replying value={replying}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame covered={covered} still={!!waitingLast || above} bot={bot} thread={thread} working={thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
+  return <Replying value={replying}><ChatRuns value={spans}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame covered={covered} still={!!waitingLast || above} bot={bot} thread={thread} working={thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
       <Button variant="action" className="ml-auto" disabled={stop.isPending} onClick={stopAll}>{stop.isPending ? 'Stopping…' : 'Stop'}</Button>
     </div> : thread.readOnly ? <ContinueBar thread={thread} /> : <Composer key={filled} covered={covered} bot={bot} threadId={thread.id} busy={busy || behind} quiet={!rows.length} attachments={attachments} archive={archive} placeholder={picked?.agentId ? `Message ${picked.name}` : many} members={thread.members} replyTo={picked ?? app} onDropReply={() => picked ? choose(undefined) : setDropped(true)} onSend={send} onStop={stopAll} />}</>}>
     {thread.root ? <TaskHistory bot={bot} thread={{ ...thread, progress }} doing={doing}>{conversation}</TaskHistory> : conversation}
     <asks.Pending bot={bot} threadId={thread.id} shown={carded} here={(ask, linked) => linked || askedAt(ask) < 0} />
     <div data-line className={cn(waitingLast ? 'mt-6' : 'mt-1.5', 'min-h-9.5 pb-4')}>{belowLine}</div>
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className={cn('mb-4 w-auto', !flush && 'ml-10')}><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
-  </ChatFrame></CardReply></ChatFiles></ChatAsks></Replying>
+  </ChatFrame></CardReply></ChatFiles></ChatAsks></ChatRuns></Replying>
 }
 
 const leftOff = new Map<string, BotMessage>()
@@ -481,6 +483,7 @@ function ChatFrame({ covered = false, still = false, bot, thread, working, compo
   const [loaded, setLoaded] = useState(!thread)
   const glides = loaded && !phone && !instantMotion()
   const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll, state } = useStickToBottom({ ...FOLLOW, initial: place === undefined && 'instant', resize: glides && !still ? 'smooth' : 'instant' })
+  const pause = useCallback((open: boolean) => { if (open) stopScroll() }, [stopScroll])
   const pinned = useRef(place === undefined)
   const was = useRef({ top: 0, height: 0, view: 0 })
   const stay = useCallback(() => void scrollToBottom({ animation: 'instant', ignoreEscapes: !phone, duration: HOLD_MS }), [phone, scrollToBottom])
@@ -632,7 +635,7 @@ function ChatFrame({ covered = false, still = false, bot, thread, working, compo
         else if (top < was.current.top - 1 && height === was.current.height && view === was.current.view && height - view - top > AT_END_PX) stopScroll()
         was.current = { top, height, view }
       }}>
-      <div ref={contentRef} className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-5 phone:gap-4">{source && !(source.kind === 'Webhook' && source.name === thread.title) && <SourceLine source={source} title={thread.title} at={thread.createdAt} />}<PauseFollow value={stopScroll}>{children}</PauseFollow></div>
+      <div ref={contentRef} className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-5 phone:gap-4">{source && !(source.kind === 'Webhook' && source.name === thread.title) && <SourceLine source={source} title={thread.title} at={thread.createdAt} />}<PauseFollow value={pause}>{children}</PauseFollow></div>
     </div>
     <div className="relative h-0 px-8 phone:px-3"><div className="relative mx-auto max-w-[840px]">
       <Button variant="float" size="icon" round aria-label="Scroll to the latest message" aria-hidden={!away} tabIndex={away ? 0 : -1} title="Scroll to bottom" className={cn('absolute -top-12 left-1/2 -translate-x-1/2 transition-[opacity,scale] duration-150', !away && 'pointer-events-none scale-90 opacity-0')}
@@ -677,7 +680,10 @@ const sizeOf = (row: { kind: string; message?: { parts: readonly object[] } }) =
 
 const isQuestion = (row: { kind: string; message?: { role: string } }) => row.message?.role === 'user'
 
-type Entry = { at: number; key: string; size: number; id?: string; apart: boolean }
+// A reply holds every answer that joined it. Ids sort by time.
+const holds = ({ first, last, id }: { first?: string; last?: string; id: string }) => !!first && !!last && first <= id && id <= last
+
+type Entry = { at: number; key: string; size: number; id?: string; from?: string; apart: boolean }
 type Jump = (id?: string) => boolean
 type RenderRow = (at: number) => ReactNode
 
@@ -738,9 +744,9 @@ function Rows({ id, jump, wanted, entries, children }: { id: string; jump: RefOb
         scroller?.scrollTo({ top: scroller.scrollHeight })
         return true
       }
-      const index = entries.findIndex((each) => each.id === target)
+      const index = entries.findIndex((each) => each.id === target || (each.id !== each.from && holds({ first: each.from, last: each.id, id: target })))
       if (index < 0) return false
-      pause?.()
+      pause?.(true)
       rows.scrollToIndex(index, { align: 'center' })
       mark({ box, index, tries: MARK_TRIES })
       return true

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -39,6 +39,7 @@ if (!session) tool('TodoWrite', { todos: [{ content: 'Find the button', status: 
 if (mode === 'crash' && !session || mode === 'always') process.exit(1)
 if (mode === 'killed' && !session) { say({ type: 'assistant', message: { content: [{ type: 'text', text: 'y'.repeat(2000) }] } }); process.exit(1) }
 if (mode === 'hang') { (await import('node:fs')).writeFileSync(process.env.HOME + '/coder.pid', String(process.pid)); setInterval(() => {}, 1000) }
+if (mode === 'silent') { (await import('node:fs')).writeFileSync(process.env.HOME + '/coder.pid', String(process.pid)); await new Promise(() => setInterval(() => {}, 1000)) }
 if (mode === 'writer') { console.log('Error: thread/resume: thread/resume failed: thread 01a2 already has an active writer (code -32600)'); process.exit(1) }
 if (mode === 'refused') { say({ type: 'result', subtype: 'error', is_error: true, result: 'No access to the repository.' }); process.exit(1) }
 if (mode === 'broken') { console.log('Error: claude native binary not installed.'); process.exit(1) }
@@ -369,6 +370,37 @@ test('stop ends the coder itself, not only the watcher, so its session is free t
   const alive = () => { try { process.kill(pid, 0); return true } catch { return false } }
   for (let i = 0; i < 40 && alive(); i++) await new Promise((resolve) => setTimeout(resolve, 25))
   assert.equal(alive(), false)
+})
+
+test('a run that does nothing for two hours is stopped, and goes on with what was sent to it meanwhile', async () => {
+  const pidFile = join(home, 'coder.pid')
+  const parentId = await threadService.open({ botId: PARENT, title: 'Stuck', origin: { platform: 'app', label: 'OpenHut' } })
+  const hang = async (brief: string) => {
+    rmSync(pidFile, { force: true })
+    const { id } = await start('silent', brief, parentId)
+    for (let i = 0; i < 200 && !existsSync(pidFile); i++) await new Promise((resolve) => setTimeout(resolve, 25))
+    await runs.round()
+    assert.equal((await row(id)).status, 'working')
+    return id
+  }
+  const log = (id: string) => join(home, '.openhut/coder', `${id}.jsonl`)
+  const silent = (id: string) => writeFileSync(`${log(id)}.still`, '180')
+  const stuck = await hang('Fix the stuck button')
+  const then = new Date(Date.now() - 8 * 60 * 60_000)
+  utimesSync(log(stuck), then, then)
+  await runs.round()
+  assert.equal((await row(stuck)).status, 'working', 'its computer slept')
+  silent(stuck)
+  await settle(stuck)
+  assert.equal((await row(stuck)).status, 'paused')
+  assert.match(workOf((await replies(stuck)).at(-1)!)?.error ?? '', /It did nothing for 2 hours/)
+  const sent = await hang('Fix the stuck form')
+  await delegations.steer({ botId: PARENT, id: sent, message: 'Try the other file' })
+  writeFileSync(join(home, 'mode'), 'ok')
+  silent(sent)
+  await settle(sent)
+  assert.equal((await row(sent)).status, 'done')
+  assert.equal((await replies(sent)).length, 2)
 })
 
 test('a resume refused because the old process still holds the session says so plainly', async () => {
