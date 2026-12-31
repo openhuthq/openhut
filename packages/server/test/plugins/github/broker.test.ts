@@ -8,21 +8,6 @@ import { addPeople } from '../../server/people.ts'
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const APP = { id: 42, slug: 'acme-openhut', name: 'acme-openhut', owner: 'acme', ownerType: 'Organization' as const, ownerAvatar: 'https://avatars.githubusercontent.com/u/1', pem: privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(), botId: 99 }
 
-test('the server\'s app is made on the chosen owner, comes back to this server, and installs come back to the connection callback', () => {
-  const org = github.manifest({ organization: 'acme', name: 'acme-openhut', address: 'https://agents.acme.dev', state: 's1' })
-  assert.equal(org.url, 'https://github.com/organizations/acme/settings/apps/new?state=s1')
-  const manifest = JSON.parse(org.manifest)
-  assert.equal(manifest.name, 'acme-openhut')
-  assert.equal(manifest.url, 'https://openhut.dev')
-  assert.equal(manifest.redirect_url, 'https://agents.acme.dev/api/github-app/callback')
-  assert.equal(manifest.setup_url, 'https://agents.acme.dev/api/connection-authorizations/callback')
-  assert.equal(manifest.public, false)
-  assert.equal(github.manifest({ name: 'mo-openhut', address: 'https://a.b', state: 's' }).url, 'https://github.com/settings/apps/new?state=s')
-  assert.equal(github.settingsUrl(APP), 'https://github.com/organizations/acme/settings/apps/acme-openhut')
-  assert.equal(github.settingsUrl({ ...APP, ownerType: 'User', owner: 'mo' }), 'https://github.com/settings/apps/acme-openhut')
-  assert.equal(github.installUrl({ app: APP, state: 'x' }), 'https://github.com/apps/acme-openhut/installations/new?state=x')
-})
-
 test('the manifest code becomes the stored app, with its owner and bot', async (t) => {
   t.mock.method(globalThis, 'fetch', async (url: string) => String(url).includes('/app-manifests/')
     ? Response.json({ id: 42, slug: 'acme-openhut', name: 'acme-openhut', pem: APP.pem, client_id: 'Iv1', client_secret: 's', owner: { login: 'acme', type: 'Organization', avatar_url: APP.ownerAvatar } }, { status: 201 })

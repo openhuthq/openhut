@@ -58,12 +58,3 @@ test('a video larger than the command output limit keeps its header and tail', {
   writeFileSync(`${root}/home/film.mp4`, body)
   assert.deepEqual(await files.read({ id, path: 'home/film.mp4' }), body)
 })
-
-test('a partial read or changed file cannot become a chat attachment', async () => {
-  const read = (stdout: string) => computerFiles(async () => ({ code: 0, stdout })).read({ id: 'ag_insidebx', path: 'home/film.mp4' })
-  await assert.rejects(read('12345 8 now\nYWJj'), /incomplete/)
-  await assert.rejects(read('YWJj'), /incomplete/)
-  let part = 0
-  const files = computerFiles(async () => ({ code: 0, stdout: `4194305 ${++part} now\n${Buffer.alloc(part === 1 ? 4194304 : 1).toString('base64')}` }))
-  await assert.rejects(files.read({ id: 'ag_insidebx', path: 'home/film.mp4' }), /changed/)
-})

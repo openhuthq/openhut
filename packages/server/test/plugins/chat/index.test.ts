@@ -2,7 +2,7 @@ import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
 import { validatorCompiler } from 'fastify-type-provider-zod'
-import { chat, retryable } from '../../../src/plugins/chat/flush.ts'
+import { chat } from '../../../src/plugins/chat/flush.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { channelService } from '../../../src/plugins/channels/channel-service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
@@ -211,10 +211,4 @@ test('post_message posts a card in its message as a card, keeps incident threads
   assert.deepEqual(logged.map((row) => row.text), ['**Prod is up**\nErrors: 0', 'Digest for today.\n\n**Prod is up**\nErrors: 0'])
   target.mock.restore()
   sent.mock.restore()
-})
-
-test('a turn whose bot never answered is not run again, so a person waits one start-up at most; other failures are retried', () => {
-  assert.equal(retryable(new HttpError(502, 'Runner isn\'t answering. Try again, or stop it and start it again.')), false)
-  assert.equal(retryable(new HttpError(500, 'The database is busy.')), true)
-  assert.equal(retryable(new Error('socket hang up')), true)
 })

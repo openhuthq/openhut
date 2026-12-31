@@ -9,6 +9,40 @@ export function plainStep(call: ToolCall): ToolCall {
   return command ? { ...call, label: 'Run a command', past: 'Ran a command' } : { ...call, label: plain(call.label), past: plain(call.past) }
 }
 
+const DOUBLED = /^(?:run|get|set|stop|put|cut)$/i
+
+// What a step says while it runs: "Running a command", then "Ran a command". The bot's own words stay as they are.
+// Once done it says what it did, and one that didn't end well keeps what it tried to do.
+export function labelOf(call: ToolCall): string {
+  const { label, past } = plainStep(call)
+  if (call.status !== 'running') return call.status === 'done' ? past : label
+  const [verb = '', ...rest] = label.split(' ')
+  if (/ing$/i.test(verb) || label === past && verb !== 'Read') return label
+  const stem = DOUBLED.test(verb) ? verb + verb.at(-1) : verb.replace(/(?<=[^e])e$/, '')
+  return [`${stem}ing`, ...rest].join(' ')
+}
+
+export type StepKind = 'code' | 'web' | 'file' | 'memory' | 'connection' | 'find' | 'task' | 'other'
+
+export function kindOf(tool: string): StepKind {
+  if (/(^|_)(create|update|list|get)_tasks?$/.test(tool)) return 'task'
+  if (/call_tool/.test(tool)) return 'connection'
+  if (/code|terminal|process|shell/.test(tool)) return 'code'
+  if (/web|browser|url|fetch/.test(tool)) return 'web'
+  if (/list_tools|describe_tool|search/.test(tool)) return 'find'
+  if (/file|patch|read|write/.test(tool)) return 'file'
+  if (/memory|skill|todo|session/.test(tool)) return 'memory'
+  return 'other'
+}
+
+// The step the live row names: the latest one running, but a read beside real work gives way to it. Between two steps the last one stays.
+// After one that failed there is none, and the bot is thinking.
+export function liveCall(calls: ToolCall[]): ToolCall | undefined {
+  const running = calls.filter(({ status }) => status === 'running')
+  const last = calls.at(-1)
+  return running.filter(({ kind }) => kind !== 'read').at(-1) ?? running.at(-1) ?? (last?.status === 'done' ? last : undefined)
+}
+
 // A command keeps the words it was given: "Run the tests". Beside "Wrote a file" those would mix two tenses in one line.
 const described = (call: ToolCall) => call.tool === 'terminal' && call.label === call.past
 
@@ -44,6 +78,12 @@ export function troubleOf(work: Work) {
 
 // A command that answered no, like a check for a missing tool, isn't red either. Red is for a step that says what went wrong.
 export const triedOnly = ({ status, error }: ToolCall) => status === 'failed' && !error
+
+// Steps that failed or were blocked, for the line that sums them up.
+export function troubleLine(calls: ToolCall[]): string {
+  const { failed, blocked } = troubleOf({ calls: calls.filter((call) => !triedOnly(call)), ms: 0 })
+  return [failed && `${failed} failed`, blocked && `${blocked} blocked`].filter(Boolean).join(' · ')
+}
 
 // Some models open each stretch of thinking with a bold or # title. For the rest it's the last whole sentence, never a half-written one.
 export function headingOf(thought = ''): string | undefined {

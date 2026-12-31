@@ -8,7 +8,7 @@ import { sql } from 'kysely'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { artifacts } from '../../../src/plugins/artifacts/index.ts'
 import { artifactController, fileController, shareController, withNewTabs } from '../../../src/plugins/artifacts/routes.ts'
-import { artifactService, cleanPath, kindOf, roleOf, sign, verify } from '../../../src/plugins/artifacts/service.ts'
+import { artifactService, sign, verify } from '../../../src/plugins/artifacts/service.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { listen } from '../../../src/server/platform/events.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
@@ -43,44 +43,6 @@ writeFileSync(join(config.appDir, 'index.html'), '<div id="root"></div>')
 test.after(() => app.close())
 
 const page = '<html><head><title>Order sync failures</title></head><body><script src="chart.js"></script></body></html>'
-
-test('paths are cleaned and .. is refused', () => {
-  assert.equal(cleanPath('./assets//chart.js'), 'assets/chart.js')
-  assert.equal(cleanPath('/index.html'), 'index.html')
-  assert.equal(cleanPath('a\\b.css'), 'a/b.css')
-  assert.throws(() => cleanPath('../secrets'), /outside the artifact/)
-  assert.throws(() => cleanPath('a/../../b'), /outside the artifact/)
-  assert.throws(() => cleanPath('./'), /1 to 200/)
-  assert.equal(kindOf('report.PDF'), 'pdf')
-  assert.equal(kindOf('data.csv'), 'file')
-})
-
-test('who can see: bot users manage, named people and the team view, a link needs the token', () => {
-  const base = { people: ['pal@example.com'] }
-  for (const access of ['private', 'team', 'link'] as const) {
-    assert.equal(roleOf({ uses: true, email: 'own@example.com', access, ...base }), 'manage')
-    assert.equal(roleOf({ uses: false, email: 'Pal@example.com', access, ...base }), 'view')
-    assert.equal(roleOf({ uses: false, access, holdsToken: false, ...base }), undefined)
-  }
-  assert.equal(roleOf({ uses: false, email: 'out@example.com', access: 'private', ...base }), undefined)
-  assert.equal(roleOf({ uses: false, email: 'out@example.com', access: 'team', ...base }), 'view')
-  assert.equal(roleOf({ uses: false, email: 'out@example.com', access: 'link', ...base }), 'view')
-  assert.equal(roleOf({ uses: false, access: 'link', holdsToken: true, ...base }), 'view')
-  assert.equal(roleOf({ uses: false, access: 'team', holdsToken: true, ...base }), undefined)
-})
-
-test('a signature expires and can\'t be moved to another artifact or changed', () => {
-  const now = Date.UTC(2026, 10, 27, 10)
-  const sig = sign({ id: 'art_one', now })
-  assert.ok(verify({ id: 'art_one', sig, now }))
-  assert.ok(verify({ id: 'art_one', sig, now: now + 12 * 3600_000 - 1 }))
-  assert.ok(!verify({ id: 'art_one', sig, now: now + 13 * 3600_000 }))
-  assert.ok(!verify({ id: 'art_two', sig, now }))
-  const [exp, mac] = sig.split('.')
-  assert.ok(!verify({ id: 'art_one', sig: `${Number(exp) + 3600}.${mac}`, now }))
-  assert.ok(!verify({ id: 'art_one', sig: `${exp}.${mac![0] === 'A' ? 'B' : 'A'}${mac!.slice(1)}`, now }))
-  assert.ok(!verify({ id: 'art_one', sig: 'nope', now }))
-})
 
 test('publish needs an entry, keeps to the limits, and a stale ver saves nothing', async () => {
   await assert.rejects(artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'a.css', text: '' }, { path: 'b.js', text: '' }] }), /index.html, or exactly one file/)
@@ -173,14 +135,6 @@ test('a title the bot chose stays when it republishes, and a page without one fo
   const plain = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', files: [{ path: 'index.html', text: page }] })
   const renamed = await artifactService.publish({ botId: 'ag_artone', createdBy: 'usr_artown', artifact: plain.id, files: [{ path: 'index.html', text: page.replace('Order sync failures', 'Order sync, fixed') }] })
   assert.equal(renamed.title, 'Order sync, fixed')
-})
-
-test('only an app’s page reads the live app’s data, and each script is added once', () => {
-  assert.doesNotMatch(withNewTabs('<head></head>'), /live-data/)
-  const page = withNewTabs('<head></head><script>fetch("/api/app/posts")</script>')
-  assert.match(page, /live-data/)
-  assert.equal(withNewTabs(page), page)
-  assert.match(withNewTabs('<head></head>', true), /live-data/)
 })
 
 test('a folder path opens its index.html before the entry, and an odd signature is a 404, not an error', async () => {

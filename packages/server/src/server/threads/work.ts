@@ -121,7 +121,7 @@ export function joinCalls({ chips, records }: { chips: Chip[]; records: Connecti
     return { start, call: { ...connectionCall(record), id: call.id } }
   })
   const inScripts = free.map((record, index) => ({ start: record.at, call: { ...connectionCall(record), id: `call${index}` } }))
-  return [...calls, ...inScripts].slice(0, MAX_CALLS).sort((a, b) => a.start - b.start).map(({ call }) => call)
+  return [...calls, ...inScripts].sort((a, b) => a.start - b.start).slice(-MAX_CALLS).map(({ call }) => call)
 }
 
 export function turnWork({ bot, session, started }: { bot: { id: string; owner_id: string }; session: string; started: number }) {

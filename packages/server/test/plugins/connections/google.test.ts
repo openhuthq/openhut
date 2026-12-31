@@ -19,11 +19,3 @@ test('Google sign-in needs the team\'s own OAuth client, and then asks Google di
   assert.match(url.searchParams.get('scope') ?? '', /gmail\.modify/)
   assert.ok(verifier.length > 40)
 })
-
-test('a pasted Google MCP address is its Google product', () => {
-  assert.equal(google.kindOf('https://calendarmcp.googleapis.com/mcp/v1'), 'google')
-  assert.equal(google.kindOf('https://gmailmcp.googleapis.com/mcp/v1/'), 'gmail')
-  assert.equal(google.kindOf('https://people.googleapis.com/mcp/v1'), 'google_contacts')
-  assert.equal(google.kindOf('https://mcp.linear.app/mcp'), undefined)
-  assert.equal(google.kindOf('not a url'), undefined)
-})

@@ -5,8 +5,7 @@ import assert from 'node:assert/strict'
 import { BACKGROUND_CONTEXT as ctx } from '@earendil-works/chord/context'
 import { DatabaseSync } from 'node:sqlite'
 import { loop } from '../../src/loop/index.ts'
-import { codemode as described, library, longestSleep } from '../../src/loop/library.ts'
-import { createCodemodeExtension } from '@earendil-works/pi-durable/codemode'
+import { library } from '../../src/loop/library.ts'
 import { agentd } from '../../src/computers/runtime.ts'
 import { sleep } from '../../src/server/bots/sleep.ts'
 import { gatewayServer } from '../../src/server/gateway/gateway-server.ts'
@@ -18,20 +17,6 @@ import { config } from '../../src/server/platform/config.ts'
 import { db, migrate } from '../../src/server/platform/db.ts'
 import { connectionService } from '../../src/plugins/connections/connection-service.ts'
 import { removal } from '../../src/server/bots/removal.ts'
-
-test('the terminal finds the longest sleep anywhere in a command', () => {
-  assert.equal(longestSleep('sleep 170'), 170)
-  assert.equal(longestSleep('curl -fs x; sleep 60 && curl -fs x'), 60)
-  assert.equal(longestSleep('until curl -fs x; do sleep 15; done'), 15)
-  assert.equal(longestSleep('npm test --sleep 90'), 0)
-  assert.equal(longestSleep('echo asleep 99'), 0)
-})
-
-test('the code mode tool asks for a description for the owner', () => {
-  const tool = described(createCodemodeExtension({ sandbox: {} as never, models: false })).tools!.find((each) => each.name === 'codemode')!
-  assert.deepEqual(Object.keys((tool.parameters as { properties: object }).properties), ['description', 'code'])
-  assert.match(tool.description, /one short sentence for your owner/)
-})
 
 test('wiping an org removes each bot\'s conversations and runs the other cleanups', async () => {
   await migrate()

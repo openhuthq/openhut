@@ -135,7 +135,7 @@ export async function relay({ agent: bot, session, message, writer, signal, work
     if (event.type === 'done') ({ finish, ended } = event)
     if (event.type === 'status') say(event.text)
     if (event.type === 'taken') writer.write({ type: READ, data: { id: event.id, after } })
-    if (event.type === 'tool' || event.type === 'text' || event.type === 'reasoning') say('')
+    if (event.type === 'text' || event.type === 'reasoning') say('')
     if (thinking && event.type !== 'reasoning' && event.type !== 'status') {
       writer.write({ type: 'reasoning-end', id: `r${thought}`, providerMetadata: { openhut: { ms: Date.now() - thinking } } })
       thinking = 0
@@ -166,6 +166,7 @@ export async function relay({ agent: bot, session, message, writer, signal, work
       const shown = await work?.tool(z.safeParse(ToolProgress, event.progress).data ?? {})
       if (shown) writer.write({ type: 'data-work', id: 'work', data: shown })
       after = shown?.calls.at(-1)?.id ?? after
+      say('')
     }
     if (event.type !== 'text') continue
     held += event.delta

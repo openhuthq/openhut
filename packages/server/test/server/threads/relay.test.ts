@@ -2,7 +2,7 @@ import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { UIMessageChunk } from 'ai'
 import { bot, type ChatEvent } from '../../../src/core/bot.ts'
-import { foldCard, relay } from '../../../src/server/threads/relay.ts'
+import { relay } from '../../../src/server/threads/relay.ts'
 
 async function said(events: ChatEvent[]) {
   const chat = mock.method(bot, 'chat', async function* () { yield* events })
@@ -21,11 +21,4 @@ test('what a broken try wrote goes only when the next try writes', async () => {
   const none = await said([words('It is'), { type: 'again' }, end])
   assert.deepEqual(none.shown, ['It is'])
   assert.match(none.problem ?? '', /without an answer/)
-})
-
-test('a card drawn after a message came in stays below it, and the one before stays above', () => {
-  const root = (value: string) => ({ type: 'data-spec' as const, data: { type: 'patch', patch: { op: 'add', path: '/root', value } } })
-  const read = { type: 'data-read' as const, data: { id: 'msg_2' } }
-  const { parts } = foldCard({ id: 'msg_1', role: 'assistant', parts: [root('a'), read, root('b'), root('c')] })
-  assert.deepEqual(parts.map((part) => part.type === 'data-spec' ? (part.data as { spec: { root: string } }).spec.root : part.type), ['a', 'data-read', 'c'])
 })

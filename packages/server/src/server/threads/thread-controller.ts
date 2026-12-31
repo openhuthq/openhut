@@ -6,6 +6,7 @@ import { asks } from '../../core/asks.ts'
 import { ApproveReply, draftFor, publishReply } from '../../plugins/channels/thread-reply.ts'
 import { chat } from '../../plugins/chat/flush.ts'
 import { runOf } from '../../plugins/coders/run.ts'
+import { jobs } from '../../plugins/computer/jobs.ts'
 import { delegations } from '../../plugins/delegations/service.ts'
 import { inbox } from '../../plugins/inbox/inbox.ts'
 import { emit, log } from '../platform/events.ts'
@@ -66,6 +67,10 @@ export const threadController = defineController(async (app) => {
 
   app.post('/:id/stops', StopRequest, async (req) => {
     const target = { actor: req.actor, id: req.params.id }
+    if (req.query.commands) {
+      await jobs.stop({ botId: target.id, by: req.actor })
+      return threadService.view(target)
+    }
     if (!await runOf({ threadId: target.id })) await threadService.stop({ ...target, botId: req.query.agentId, at: arrived.get(req) })
     if (!req.query.agentId) await delegations.stopRuns(target)
     return threadService.view(target)

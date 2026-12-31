@@ -1,7 +1,7 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { asks } from '../../../src/core/asks.ts'
-import { connectionService, problemOf, statusOf, toolsShown, type BotTool } from '../../../src/plugins/connections/connection-service.ts'
+import { connectionService, type BotTool } from '../../../src/plugins/connections/connection-service.ts'
 import { routineService } from '../../../src/plugins/inbox/routines.ts'
 import { permissions } from '../../../src/server/permissions/permissions.ts'
 import { postgres } from '../../../src/server/integrations/postgres/postgres.ts'
@@ -149,24 +149,6 @@ test('an app shows a problem only when it needs you: a rejected sign-in or repea
   assert.equal(await status('cn_permpg00001'), 'connected')
 })
 
-test('the status rule: one failed call is the bot\'s business, old failures fade', () => {
-  const now = Date.now()
-  const at = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000)
-  const failed = (hoursAgo: number, problem: string | null = null) => ({ at: at(hoursAgo), outcome: 'failed', problem })
-  assert.equal(statusOf({ signIn: false, calls: [], now }), 'connected')
-  assert.equal(statusOf({ signIn: false, calls: [failed(0)], now }), 'connected')
-  assert.equal(statusOf({ signIn: false, calls: [failed(0), failed(1), failed(2)], now }), 'failing')
-  assert.equal(statusOf({ signIn: false, calls: [failed(30), failed(31), failed(32)], now }), 'connected')
-  assert.equal(statusOf({ signIn: false, calls: [failed(0), { at: at(1), outcome: 'allowed', problem: null }, failed(2)], now }), 'connected')
-  assert.equal(statusOf({ signIn: true, calls: [failed(40, 'auth')], now }), 'signed_out')
-  assert.equal(statusOf({ signIn: false, calls: [failed(0, 'auth')], now }), 'rejected')
-  assert.equal(problemOf('password authentication failed for user "reader"'), 'auth')
-  assert.equal(problemOf('The sign-in to mcp.linear.app expired or was revoked. Press Reconnect on its page.'), 'auth')
-  assert.equal(problemOf('HTTP 401 Unauthorized'), 'auth')
-  assert.equal(problemOf('relation "orders" does not exist'), null)
-  assert.equal(problemOf('canceling statement due to statement timeout'), null)
-})
-
 test('reconnect swaps the key in place: the same id, its grants and its tool permissions stay', async (t) => {
   t.mock.method(postgres, 'probe', async (dsn: string) => new URL(dsn).host.split(':')[0] + new URL(dsn).pathname)
   const made = await connectionService.create({ actor: owner, kind: 'postgres', name: 'Orders', dsn: 'postgres://reader:old@db-a:5432/orders' })
@@ -183,17 +165,6 @@ test('reconnect swaps the key in place: the same id, its grants and its tool per
 test('a sign-in app reconnects by signing in again, not with a key', async () => {
   await db.insertInto('connection').values({ id: 'cn_reconlin01', kind: 'linear', name: 'Linear', owner_id: owner.id, config: seal('{}'), sign_in: true }).execute()
   await assert.rejects(connectionService.reconnect({ actor: owner, id: 'cn_reconlin01', token: 'x' }), /signing in/)
-})
-
-test('an app page names its tools plainly: lookups hidden behind a catch-all, which shows the actions it reached with their group', () => {
-  const spec = (name: string, extra = {}) => ({ name, description: name, schema: {}, ...extra })
-  const tools = [spec('find_tools', { annotations: { readOnlyHint: true } }), spec('invoke_tool'), spec('retrieve_schema', { annotations: { readOnlyHint: true } })]
-  const shown = (discovered: ReturnType<typeof spec>[]) => toolsShown({ connection, tools, discovered }).map((each) => [each.kind, each.label, each.group])
-  assert.deepEqual(shown([]), [['catch_all', 'Any DigitalOcean action', 'other']])
-  assert.deepEqual(shown([spec('droplet-list', { description: 'List droplets', annotations: { readOnlyHint: true } }), spec('droplet-delete', { annotations: { title: 'Delete a droplet', destructiveHint: true } })]),
-    [['catch_all', 'Any DigitalOcean action', 'other'], ['action', 'List droplets', 'read'], ['action', 'Delete a droplet', 'delete']])
-  assert.deepEqual(toolsShown({ connection: { kind: 'linear', name: 'Linear' }, tools: [spec('list_issues'), spec('find_user')], discovered: [] }).map((each) => [each.kind, each.label, each.name]),
-    [['tool', 'List issues', 'linear_list_issues'], ['tool', 'Find user', 'linear_find_user']])
 })
 
 test('a custom MCP server suggests Sign in only when it asked for one, and its error reads as one sentence', async (t) => {

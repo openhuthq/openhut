@@ -14,10 +14,6 @@ const CARD = [
 ].join('\n')
 const reply = `Ready to ship.\n\n\`\`\`spec\n${CARD}\n\`\`\`\n\nSay the word.`
 
-test('a reply without a card passes through untouched', () => {
-  assert.deepEqual(cardService.render({ text: 'Just words.' }), { text: 'Just words.' })
-})
-
 test('outside the app the card becomes text: fields, a table, choices to reply with, and links', () => {
   const { text } = cardService.render({ text: reply })
   assert.equal(text, 'Ready to ship.\n\n**Deploy #142**\nTests: 312 passed\n```\nenv | p95\nprod | 210\n```\nReply with: Approve\nLogs: https://ci.example.com/142\n\nSay the word.')

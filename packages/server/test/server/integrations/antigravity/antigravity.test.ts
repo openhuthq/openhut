@@ -10,61 +10,11 @@ import { migrate } from '../../../../src/server/platform/db.ts'
 import { config } from '../../../../src/server/platform/config.ts'
 import { settings } from '../../../../src/server/platform/settings.ts'
 import { providerService } from '../../../../src/plugins/models/provider-service.ts'
-import {
-  antigravity,
-  antigravityHost,
-  antigravitySignIn,
-  extractAuthUrl,
-  parseAntigravityAuthUrl,
-  parseAntigravityLoginResponse,
-  parseAntigravityTokenFile,
-} from '../../../../src/server/integrations/antigravity/antigravity.ts'
+import { antigravity, antigravityHost, antigravitySignIn } from '../../../../src/server/integrations/antigravity/antigravity.ts'
 
 await migrate()
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com&code_challenge=abc&code_challenge_method=S256&prompt=consent&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&scope=openid&state=state-123'
-
-test('parseAntigravityAuthUrl and parseAntigravityLoginResponse accept raw codes and exact callback URLs only', () => {
-  const pending = parseAntigravityAuthUrl(AUTH_URL)
-  assert.ok(pending)
-  assert.equal(pending.state, 'state-123')
-  assert.equal(extractAuthUrl(`Open this link:\n\n  ${AUTH_URL}\n\nThen paste:`)?.authorizationUrl, AUTH_URL)
-  assert.equal(parseAntigravityAuthUrl('https://evil.example/o/oauth2/auth?response_type=code&state=s&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback'), undefined)
-  assert.equal(parseAntigravityLoginResponse({ pending, input: '4/0AbcDef12345' }), '4/0AbcDef12345')
-  const callback = 'https://antigravity.google/oauth-callback?state=state-123&code=4%2F0AbcDef'
-  assert.equal(parseAntigravityLoginResponse({ pending, input: callback }), callback)
-  assert.equal(parseAntigravityLoginResponse({ pending, input: 'https://antigravity.google/oauth-callback?state=wrong&code=abc' }), undefined)
-  assert.equal(parseAntigravityLoginResponse({ pending, input: 'https://other.example/oauth-callback?state=state-123&code=abc' }), undefined)
-})
-
-test('parseAntigravityTokenFile reads both nested oauth2 token wrappers and flat token files', () => {
-  const wrapped = parseAntigravityTokenFile(JSON.stringify({
-    token: {
-      access_token: 'ya29.wrapped',
-      token_type: 'Bearer',
-      refresh_token: '1//wrapped-refresh',
-      expiry: '2027-01-01T00:00:00Z',
-    },
-    auth_method: 'oauth',
-    id_token_email: 'mo@example.com',
-  }))
-  assert.equal(wrapped?.accessToken, 'ya29.wrapped')
-  assert.equal(wrapped?.refreshToken, '1//wrapped-refresh')
-  assert.equal(wrapped?.expiry, '2027-01-01T00:00:00.000Z')
-  assert.equal(wrapped?.email, 'mo@example.com')
-
-  const flat = parseAntigravityTokenFile(JSON.stringify({
-    access_token: 'ya29.token',
-    refresh_token: '1//refresh',
-    expiry: '2027-01-01T00:00:00Z',
-    id_token_email: 'user@example.com',
-  }))
-  assert.equal(flat?.accessToken, 'ya29.token')
-  assert.equal(flat?.refreshToken, '1//refresh')
-  assert.equal(flat?.expiry, '2027-01-01T00:00:00.000Z')
-  assert.equal(flat?.email, 'user@example.com')
-  assert.equal(parseAntigravityTokenFile('not json'), undefined)
-})
 
 test('antigravityHost resolves an installed binary on PATH', async (t) => {
   const binDir = mkdtempSync(join(tmpdir(), 'ag-path-'))

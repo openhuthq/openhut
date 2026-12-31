@@ -153,8 +153,8 @@ export function BotView({ botId, threadId: routeThread, artifactId: routeArtifac
       const [leadId, tracked] = id.slice(THREAD_PREFIX.length).split('/')
       const lead = bots.data?.find((each) => each.id === leadId)
       if (!lead) return (props: PaneProps) => <div className="flex min-w-0 flex-1 flex-col">
-        {phone ? <PhoneHeader title="Details" label="Details" onClose={props.onClose} /> : <PaneHead {...props} title="Details" />}
-        {!bots.isPending && <p className="px-4">These details are unavailable.</p>}
+        {phone ? <PhoneHeader title="Thread" label="Thread" onClose={props.onClose} /> : <PaneHead {...props} title="Thread" />}
+        {!bots.isPending && <p className="px-4">This thread is unavailable.</p>}
       </div>
       return (props: PaneProps) => <ThreadPane covered={modal || artifactPane.closing} key={id} bot={lead} threadId={tracked} asks={ASKS} {...props} />
     }

@@ -1,7 +1,6 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import Fastify from 'fastify'
-import { isUploadName } from '@openhut/runtime/files/uploads.ts'
 import { agentd } from '../../../src/computers/runtime.ts'
 import { mainReports } from '../../../src/db/migrations/003-main-reports.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
@@ -10,9 +9,7 @@ import { chatFiles } from '../../../src/server/threads/chat-files.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { validatorCompiler } from 'fastify-type-provider-zod'
 import { threadController } from '../../../src/server/threads/thread-controller.ts'
-import { answersToLastAsk, laterRetry, endsOf, sendsOf, placedId, toLive, retriedOnly, retriedReplies, threadService, titleOf, cleanName } from '../../../src/server/threads/thread-service.ts'
-import { imageTypeOf, safeFileName, shownCall, timedOut } from '../../../src/server/threads/relay.ts'
-import { botService } from '../../../src/server/bots/bot-service.ts'
+import { placedId, threadService } from '../../../src/server/threads/thread-service.ts'
 import { connectionService } from '../../../src/plugins/connections/connection-service.ts'
 import { channelService } from '../../../src/plugins/channels/channel-service.ts'
 import { progressService } from '../../../src/plugins/progress/service.ts'
@@ -347,25 +344,6 @@ test('an upload from before the server kept chat files still downloads from the 
   assert.equal(res.body, 'from before')
 })
 
-test('file names keep only their last segment, lose hidden dots and odd characters, and stay short', () => {
-  assert.equal(safeFileName('../../etc/passwd'), 'passwd')
-  assert.equal(safeFileName('C:\\Users\\me\\Q3 report.pdf'), 'Q3 report.pdf')
-  assert.equal(safeFileName('.bashrc'), 'bashrc')
-  assert.equal(safeFileName('notes;rm -rf $HOME.txt'), 'notes-rm -rf -HOME.txt')
-  assert.equal(safeFileName('Résumé.pdf'), 'Résumé.pdf')
-  assert.equal(safeFileName('...'), 'file')
-  assert.equal(safeFileName(')final.txt'), 'final.txt')
-  const cjk = safeFileName(`${'報'.repeat(119)}.pdf`)
-  assert.ok(Buffer.byteLength(cjk) <= 255, `${Buffer.byteLength(cjk)} bytes`)
-  assert.ok(cjk.endsWith('報.pdf'))
-  for (const name of [')final.txt', '+-x', '~notes', '...', '  .x', '😀.png', 'a'.repeat(400), `${'é'.repeat(200)}.tar.gz`, 'ë̈.txt', '-', '日本語のファイル名.docx', '(1)']) {
-    assert.ok(isUploadName(safeFileName(name)), `${name} -> ${safeFileName(name)}`)
-  }
-  const long = safeFileName(`${'a'.repeat(300)}.xlsx`)
-  assert.equal(long.length, 120)
-  assert.ok(long.endsWith('.xlsx'))
-})
-
 test('a message with files names their paths to the bot and sends images inline', async () => {
   const thread = { id: 'ag_chatrunn' }
   const text = (await upload({ threadId: thread.id, name: 'notes.txt', body: Buffer.from('hello') })).json()
@@ -396,9 +374,6 @@ test('an image goes inline as the type its bytes say, and bytes that are no imag
   ] })
   const content = (seen.message as { content?: unknown } | undefined)?.content as { type: string; image_url?: { url: string } }[]
   assert.deepEqual(content.filter((part) => part.type === 'image_url').map((part) => part.image_url?.url), [`data:image/jpeg;base64,${jpeg.toString('base64')}`])
-  assert.equal(imageTypeOf(Buffer.from('GIF89a')), 'image/gif')
-  assert.equal(imageTypeOf(Buffer.from('RIFF\0\0\0\0WEBPVP8 ', 'latin1')), 'image/webp')
-  assert.equal(imageTypeOf(Buffer.from('RIFF\0\0\0\0WAVE', 'latin1')), undefined)
 })
 
 test('a file part that points outside the uploads folder is refused', async () => {
@@ -592,7 +567,6 @@ test('a message keeps each bot it tags by id, so a rename doesn\'t lose the tag'
   const thread = (await app.inject({ method: 'GET', url: `/api/threads/${id}`, headers: as() })).json() as { messages: { id: string; metadata: { mentions?: unknown } }[] }
   assert.deepEqual(thread.messages.find((each) => each.id === messageId)?.metadata.mentions, [{ id: 'ag_chatname', kind: 'agent', name: 'Docs Writer' }])
 })
-
 
 test('the open list holds chats and tasks that moved in the last day, run or wait; an older or archived task stays under its message', async () => {
   const botId = 'ag_chatidle'
@@ -916,26 +890,6 @@ test('a thread read with messages=false carries its row and no messages', async 
   assert.ok(res.body.length < JSON.stringify(full).length)
 })
 
-test('until the model names it, a thread is named from its first message: no tags, joiners, greetings or quotes, cut at the first : . ? ! or 6 words', () => {
-  const names = ['Ops', 'Growth', 'CI Fixer']
-  assert.equal(titleOf({ text: 'Release check: please just reply "ok"', names }), 'Release check')
-  assert.equal(titleOf({ text: '@Ops @Growth why did SMB churn jump in October?', names }), 'Why did SMB churn jump')
-  assert.equal(titleOf({ text: 'What should I wait for', names }), 'What should I wait for')
-  assert.equal(titleOf({ text: 'hi, can you @CI Fixer fix main. It is red', names }), 'Fix main')
-  assert.equal(titleOf({ text: '"Deploy v1.2 at 10:30" today', names }), 'Deploy v1.2 at 10:30 today')
-  assert.equal(titleOf({ text: '@Ops', names }), 'New thread')
-  assert.equal(titleOf({ text: '@Ops and @Growth plan the Q1 pricing test', names }), 'Plan the Q1 pricing test')
-  assert.equal(titleOf({ text: '@Ops, @Growth & @CI Fixer + hey, can you plan the launch', names }), 'Plan the launch')
-  assert.equal(titleOf({ text: 'Android and iOS release notes', names }), 'Android and iOS release notes')
-})
-
-test('a model\'s name is kept to its first line, without quotes or a period, and a rambling answer is dropped', () => {
-  assert.equal(cleanName('"SMB churn jump."'), 'SMB churn jump')
-  assert.equal(cleanName('Title: deploy check\nmore'), 'Deploy check')
-  assert.equal(cleanName('Sure! Here is a good name for this conversation about many things at once'), undefined)
-  assert.equal(cleanName('   '), undefined)
-})
-
 test('removing a chip deletes that upload from the bot\'s uploads folder, and nothing else can be deleted that way', async () => {
   const thread = { id: 'ag_chatrunn' }
   const file = (await upload({ threadId: thread.id, name: 'draft.txt', body: Buffer.from('x') })).json()
@@ -1048,112 +1002,6 @@ test('clearing twice hides user and assistant task anchors without deleting task
   const late = { id: threadService.newMessageId(), role: 'assistant' as const, parts: [{ type: 'text', text: 'Late answer.' }], metadata: { mainWork: tasks[0], mainAnswers: [], taskId: tasks[0] } }
   await threadService.add({ threadId: botId, messages: [late] })
   assert.deepEqual((await snapshot()).tasks.map((task: { id: string }) => task.id), [tasks[0]], 'a late answer still finds the job it belongs to')
-})
-
-test('the bot\'s own model calls through the broker are not shown as tools', () => {
-  assert.equal(shownCall('anthropic POST /v1/messages'), false)
-  assert.equal(shownCall('codex POST /responses'), false)
-  assert.equal(shownCall('postgres_query'), true)
-  assert.equal(shownCall('github_create_pull_request'), true)
-})
-
-test('a turn that runs out of time says so instead of a raw abort', async () => {
-  const timeout = AbortSignal.abort(new DOMException('aborted', 'TimeoutError'))
-  async function* events(): AsyncGenerator<number> { yield 1; throw new Error('aborted') }
-  const seen: number[] = []
-  await assert.rejects((async () => { for await (const event of timedOut({ events: events(), timeout, name: 'Ops' })) seen.push(event) })(), /^Error: Ops worked on this for 2 hours without finishing\./)
-  assert.deepEqual(seen, [1])
-  await assert.rejects((async () => { for await (const _ of timedOut({ events: events(), timeout: new AbortController().signal, name: 'Ops' })) undefined })(), /^Error: aborted$/)
-})
-
-test('Retry on one failed reply re-runs only that reply; Retry without one re-runs every trailing failure', () => {
-  const said = (id: string, role: 'user' | 'assistant', failed = false) => ({ id, message: { id, role, parts: [], metadata: { failed, agentId: id === 'm_ops' ? 'ag_ops' : 'ag_cos' } } })
-  const stored = [said('m_ask', 'user'), said('m_cos', 'assistant', true), said('m_ops', 'assistant', true)]
-  const retried = retriedReplies(stored)
-  assert.deepEqual(retried.map((each) => each.id), ['m_ops', 'm_cos'])
-  assert.deepEqual(retriedOnly({ retried, messageId: 'm_cos' }).map((each) => each.id), ['m_cos'])
-  assert.deepEqual(retriedOnly({ retried }).map((each) => each.id), ['m_ops', 'm_cos'])
-  assert.deepEqual(retriedOnly({ retried, messageId: 'm_ask' }), [])
-})
-
-test('a reply retried on its own takes the place of the one it replaces, so rows keep their order', () => {
-  const ops = placedId(1_000)
-  const chief = placedId(2_000)
-  const retried = placedId(1_000)
-  assert.deepEqual([chief, retried].sort(), [retried, chief])
-  assert.ok(retried.slice(0, 13) === ops.slice(0, 13))
-})
-
-test('a reply stays Starting while the bot is still starting, and thinks only once the bot answers (the logged send and retry)', () => {
-  const said: string[] = []
-  const live = { thinking: () => said.push('thinking'), between: () => said.push('between'), replying: () => said.push('replying'), step: (label: string) => said.push(label), end: () => undefined }
-  const chunks = [{ type: 'start' }, { type: 'data-status', data: { text: 'Starting Release Report…' } }, { type: 'data-status', data: { text: '' } }, { type: 'text-delta', id: 't', delta: 'Hi' }] as const
-  for (const chunk of chunks) toLive({ live, chunk: chunk as never })
-  assert.deepEqual(said, ['thinking', 'thinking', 'replying'])
-  said.length = 0
-  toLive({ live, chunk: { type: 'start' } as never })
-  toLive({ live, chunk: { type: 'data-status', data: { text: 'Starting Release Report…' } } as never })
-  assert.deepEqual(said, [])
-})
-
-test('a running step shows its label; once it finishes the reply is Thinking, not stuck on the finished step', () => {
-  const said: string[] = []
-  const live = { thinking: () => undefined, between: () => said.push('Thinking'), replying: () => undefined, step: (label: string) => said.push(label), end: () => undefined }
-  const work = (status: string) => ({ type: 'data-work', id: 'work', data: { calls: [{ id: 'c1', tool: 'todo', app: null, kind: 'other', label: 'List todo', past: 'Listed todo', status, ms: 0 }], ms: 0 } })
-  toLive({ live, chunk: work('running') as never })
-  toLive({ live, chunk: work('done') as never })
-  assert.deepEqual(said, ['List todo', 'Thinking'])
-})
-
-test('Retry on one reply works when a sibling reply was stopped rather than failed', () => {
-  const said = (id: string, role: 'user' | 'assistant', failed = false) => ({ id, message: { id, role, parts: [], metadata: { failed } } })
-  const stored = [said('m_old', 'assistant'), said('m_ask', 'user'), said('m_ops', 'assistant'), said('m_cos', 'assistant', true)]
-  assert.deepEqual(retriedOnly({ retried: answersToLastAsk(stored), messageId: 'm_cos' }).map((each) => each.id), ['m_cos'])
-  assert.deepEqual(retriedOnly({ retried: answersToLastAsk(stored), messageId: 'm_ops' }).map((each) => each.id), ['m_ops'])
-})
-
-test('each bot\'s end carries when its own last turn ended, so one bot replying leaves another\'s time alone', () => {
-  const id = (iso: string) => `msg_${new Date(iso).getTime().toString(36).padStart(9, '0')}tail`
-  const said = (at: string, role: 'user' | 'assistant', metadata: Record<string, unknown> = {}) => ({ id: id(at), message: { id: id(at), role, parts: [], metadata } })
-  assert.deepEqual(sendsOf({ lead: 'ag_cos', said: [
-    said('2026-12-01T10:00:00Z', 'user', { to: ['ag_cos', 'ag_ops'] }),
-    said('2026-12-01T10:01:00Z', 'user'),
-    said('2026-12-01T10:02:00Z', 'user', { to: ['ag_ops'] }),
-    ...['wake', 'silent', 'notice', 'overheard'].map(key => said('2026-12-01T10:03:00Z', 'user', { [key]: true })),
-    said('2026-12-01T10:04:00Z', 'assistant'),
-  ] }), [
-    { agentId: 'ag_cos', at: '2026-12-01T10:01:00.000Z' },
-    { agentId: 'ag_ops', at: '2026-12-01T10:02:00.000Z' },
-  ])
-  const ends = endsOf({
-    lead: 'ag_cos',
-    said: [
-      said('2026-12-01T10:00:00.000Z', 'user'),
-      said('2026-12-01T10:01:00.000Z', 'assistant', { agentId: 'ag_ops', stopped: true }),
-      said('2026-12-01T10:02:00.000Z', 'assistant'),
-      said('2026-12-01T11:00:00.000Z', 'assistant', { failed: true }),
-      said('2026-12-01T12:00:00.000Z', 'assistant', { agentId: 'ag_ops', silent: true }),
-    ],
-  })
-  assert.deepEqual(ends, [
-    { agentId: 'ag_ops', outcome: 'stopped', at: '2026-12-01T10:01:00.000Z', failedInARow: 0 },
-    { agentId: 'ag_cos', outcome: 'failed', at: '2026-12-01T11:00:00.000Z', failedInARow: 1 },
-  ])
-})
-
-test('failedInARow counts a bot\'s failed turns since its last good one, retries it replaced included', () => {
-  const id = (minute: number) => `msg_${Date.UTC(2026, 11, 1, 10, minute).toString(36).padStart(9, '0')}tail`
-  const reply = (minute: number, metadata: Record<string, unknown>) => ({ id: id(minute), message: { id: id(minute), role: 'assistant' as const, parts: [], metadata } })
-  const failedInARow = (said: ReturnType<typeof reply>[]) => endsOf({ lead: 'ag_cos', said }).map((each) => [each.agentId, each.failedInARow])
-  assert.deepEqual(failedInARow([reply(1, { failed: true }), reply(2, { failed: true, failedBefore: 2 }), reply(3, { agentId: 'ag_ops', failed: true })]), [['ag_cos', 4], ['ag_ops', 1]])
-  assert.deepEqual(failedInARow([reply(1, { failed: true }), reply(2, { failedBefore: 3 })]), [['ag_cos', 0]])
-  assert.deepEqual(failedInARow([reply(1, { failed: true }), reply(2, { stopped: true }), reply(3, { failed: true })]), [['ag_cos', 1]])
-})
-
-test('a routine run that couldn\'t wake its bot or ran out of credits retries after 1, 5 and 15 minutes, then fails as usual', () => {
-  const key = 'th_retries:ag_retries'
-  assert.deepEqual([laterRetry(key), laterRetry(key), laterRetry(key), laterRetry(key)], [60_000, 300_000, 900_000, undefined])
-  assert.equal(laterRetry(key), 60_000, 'a later failure starts over')
 })
 
 test('serialized Needs you parent and coder protect queued and running work without a live board', async t => {

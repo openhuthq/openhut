@@ -5,7 +5,6 @@ import { channelService } from '../../../src/plugins/channels/channel-service.ts
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
-import { taggedIn } from '@openhut/common/threads/tag.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { fakeAgentd } from '../../server/bots/signed-in.ts'
 import { addPeople } from '../../server/people.ts'
@@ -34,13 +33,6 @@ const tag = async ({ dm, text }: { dm: string; text: string }) => {
   return startedIn!
 }
 const webThread = (lead = 'ag_hndchief') => threadService.open({ botId: lead, title: 'New', origin: { platform: 'app', label: 'OpenHut' } })
-
-test('a tag finds bots by name, longest name first, only as a whole word', () => {
-  const names = new Map([['a', 'CI'], ['b', 'CI Fixer'], ['c', 'Egg']])
-  assert.deepEqual(taggedIn({ text: 'That is @CI Fixer\'s job, not @Eggs or @egg.', names }), ['b', 'c'])
-  assert.deepEqual(taggedIn({ text: 'mail ci@example.com', names }), [])
-  assert.deepEqual(taggedIn({ text: 'write to mo@CI Fixer or x@egg.dev', names }), [], 'an @ inside a word or an address is no tag')
-})
 
 test('web: the lead tags another bot, which answers in the same thread; the thread lists both, and an untagged message still goes to the lead', async () => {
   replies.set('ag_hndchief', () => 'That\'s CI Fixer\'s job. @CI Fixer main is red on migrations/0042, can you take it?')

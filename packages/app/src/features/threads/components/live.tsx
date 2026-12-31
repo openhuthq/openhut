@@ -1,7 +1,6 @@
 import { cloneElement, useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
 import type { workLine } from '@openhut/common/threads/destination.ts'
-import { steadyFor } from '@openhut/common/threads/steady.ts'
 import { Press } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { PhoneHeader } from '@/components/push-list'
@@ -104,19 +103,17 @@ function useSeconds(from: number) {
   return Math.max(0, Math.floor((now - from) / 1000))
 }
 
-export function ActivityTime({ from, className }: { from: number; className?: string }) {
-  const seconds = useSeconds(from)
-  return seconds >= 5 ? <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums', className)}>{elapsed(seconds)}</span> : null
+export function Seconds({ from }: { from: number }) {
+  return elapsed(useSeconds(from))
 }
 
 export function WorkingFace({ bot, still }: { bot: Bot; still?: boolean }) {
   return <Face bot={bot} state={still ? 'idle' : 'activity'} size={22} label={bot.name} />
 }
 
-export function CommandLine({ bot, at, command: { title, startedAt } }: { bot: Bot; at: string; command: { title: string; startedAt?: string } }) {
-  const word = useSteady({ word: title, at })
+export function CommandLine({ bot, command: { title, startedAt } }: { bot: Bot; command: { title: string; startedAt?: string } }) {
   return <span role="status" className="flex min-h-[22px] min-w-0 items-center gap-2.5 text-sm text-mute">
-    <WorkingFace bot={bot} /><span className="min-w-0 truncate"><span className="shimmer">{word}</span></span>{startedAt && <ActivityTime from={Date.parse(startedAt)} />}
+    <WorkingFace bot={bot} /><span className="min-w-0 truncate"><span className="shimmer">{title}</span></span>{startedAt && <span className="shrink-0 whitespace-nowrap tabular-nums"><Seconds from={Date.parse(startedAt)} /></span>}
   </span>
 }
 
@@ -127,23 +124,6 @@ export function LiveLine({ bot, threadId, line: { state, text, reason } }: { bot
     {working ? <Face bot={worker} state="activity" size={22} label={worker.name} /> : <span className="grid h-[1lh] shrink-0 place-items-center"><StatusMark mark={state} label="" /></span>}
     <span className="min-w-0 wrap-anywhere"><span className={working ? 'shimmer' : 'text-ink'}>{text}</span>{reason && ` · ${reason}`}</span>
   </span>
-}
-
-const lines = new Map<string, string>()
-
-// Quick steps would only flash their names, so each word stays a moment, also when another line takes over its place.
-function useSteady({ word, at: place }: { word: string; at: string }): string {
-  const [shown, setShown] = useState(() => lines.has(place) ? { word: lines.get(place)!, at: Date.now() } : { word, at: 0 })
-  useEffect(() => {
-    lines.set(place, shown.word)
-    return () => { lines.delete(place) }
-  }, [place, shown.word])
-  useEffect(() => {
-    if (word === shown.word) return
-    const timer = setTimeout(() => setShown({ word, at: Date.now() }), steadyFor({ since: shown.at }))
-    return () => clearTimeout(timer)
-  }, [word, shown])
-  return shown.word
 }
 
 const HOLD_MS = 1000
@@ -162,19 +142,7 @@ export function useHeld<T extends { own?: boolean }>({ line, off }: { line: T | 
   return line ?? (kept && !off ? last.current : undefined)
 }
 
-export function WorkStatus({ description, at, from, busy }: { description: string; at: string; from: number; busy: boolean }) {
-  const word = useSteady({ word: description, at })
-  const seconds = useSeconds(from)
-  if (!busy && seconds >= QUIET_S) return <span className="min-w-0 truncate text-ink">No response for {elapsed(seconds)}</span>
-  return <span className="flex h-5 min-w-0 items-center gap-2 text-sm text-mute phone:h-auto phone:min-h-5">
-    <span className="min-w-0 truncate"><span className="shimmer">{word}</span></span>
-    {seconds >= 5 && <span className="shrink-0 whitespace-nowrap tabular-nums">{elapsed(seconds)}</span>}
-  </span>
-}
-
-const QUIET_S = 60
-
-function elapsed(seconds: number): string {
+export function elapsed(seconds: number): string {
   if (seconds < 60) return `${seconds}s`
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes}m ${seconds % 60}s`

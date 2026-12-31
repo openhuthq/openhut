@@ -1,5 +1,4 @@
-import { useContext, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import * as z from 'zod/mini'
 import type { Bot } from '@openhut/common/bots/bot.ts'
@@ -22,7 +21,7 @@ import { request, RequestError } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import type { SourcedThread } from '@/lib/places'
 import { LiveLine } from './live'
-import { ChatFiles, LineSlot, Message, REPLY_PARTS, uiMessageOf, USER_EXTENSIONS, USER_PARTS } from './messages'
+import { ChatFiles, Message, REPLY_PARTS, uiMessageOf, USER_EXTENSIONS, USER_PARTS } from './messages'
 import { Addressed, withMentions } from '../members'
 import { LinkLine, PlanCard } from './progress-bar'
 
@@ -30,7 +29,6 @@ const Draft = z.object({ id: z.string(), name: z.string(), text: z.string(), cha
 const Page = z.object({ answer: z.optional(z.string()), runs: z.optional(z.array(StartedRun)), draft: z.optional(Draft) })
 
 export function TaskHistory({ bot, thread, doing, children }: { bot: Bot; thread: ThreadWithMessages; doing?: string; children?: ReactNode }) {
-  const slot = useContext(LineSlot)
   const page = useQuery({
     queryKey: ['history', thread.id, thread.updatedAt, 'summary'],
     queryFn: () => request({ schema: Page, of: bot.id, path: historyPath(thread.id) }),
@@ -56,9 +54,9 @@ export function TaskHistory({ bot, thread, doing, children }: { bot: Bot; thread
     {answer && <Md text={answer} className="text-sm" components={REPLY_PARTS} />}
     {runs.map(run => <div key={run.id} className="flex min-w-0 flex-col gap-4">
       {(runs.length > 1 || thread.source !== 'app') && <div className="flex items-center gap-2 text-sm font-medium"><CoderMark coder={run.coder} size={16} />{run.title}</div>}
-      <LineSlot value={runs.length > 1 ? null : slot}><Execution bot={bot} id={run.id} plan={progress?.steps} /></LineSlot>
+      <Execution bot={bot} id={run.id} plan={progress?.steps} />
     </div>)}
-    {slot ? createPortal(live, slot) : live}
+    {live}
     {progress?.links.map(link => <LinkLine main key={link.url} link={link} />)}
     {draft && <ReviewReply key={draft.id} thread={thread} draft={draft} />}
     {thread.source === 'slack' && thread.continueUrl && <a className="self-start text-caption text-hue-blue" href={thread.continueUrl} target="_blank" rel="noreferrer">Open in Slack</a>}
@@ -75,7 +73,7 @@ function Execution({ bot, id, plan = [] }: { bot: Bot; id: string; plan?: { text
     {steps.length > 0 && <div className="flex flex-col gap-1.5">{steps.map((step, index) => <div key={index} className="flex items-start gap-2.5 text-sm text-body">
       <span className="grid h-[1lh] w-[22px] shrink-0 place-items-center"><StatusMark mark={step.done ? 'done' : 'todo'} size={14} className={cn(step.done && 'text-pass')} /></span><span className="min-w-0 wrap-anywhere">{step.text}</span>
     </div>)}</div>}
-    {replies.map(message => <Message key={message.id} bot={bot} thread={thread} message={uiMessageOf(message)} live={false} seen={false} />)}
+    {replies.map(message => <Message key={message.id} bot={bot} thread={thread} message={uiMessageOf(message)} last={message === replies.at(-1)} live={false} seen={false} />)}
     {!replies.length && !steps.length && <span className="text-sm text-mute">{thread.progress?.waitingOn || (thread.activeWork ? 'Working…' : 'No activity recorded.')}</span>}
   </ChatFiles>
 }

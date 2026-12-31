@@ -1,4 +1,4 @@
-import { WAITING } from '@openhut/common/threads/thread.ts'
+import { WAITING } from '@openhut/common/threads/reply.ts'
 import { sentAt } from '@openhut/common/threads/days.ts'
 
 export function pendingStep({ queued, watched, status }: { queued: boolean; watched: boolean; status: string }): string | undefined {

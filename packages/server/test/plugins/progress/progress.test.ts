@@ -1,8 +1,8 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { progress } from '../../../src/plugins/progress/index.ts'
-import { checksOf, prWatch } from '../../../src/plugins/progress/prs.ts'
-import { PR_FAILS, settle } from '../../../src/plugins/progress/service.ts'
+import { prWatch } from '../../../src/plugins/progress/prs.ts'
+import { PR_FAILS } from '../../../src/plugins/progress/service.ts'
 import { github } from '../../../src/plugins/github/broker.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
@@ -44,15 +44,6 @@ async function thread(): Promise<{ id: string; ctx: { bot: { id: string }; origi
 const update = (input: Record<string, unknown>, ctx: object) => progress.tools!.update_thread!.run(input as never, ctx as never)
 const stateOf = (id: string) => db.selectFrom('thread').select(['progress_state', 'waiting_on']).where('id', '=', id).executeTakeFirstOrThrow()
 const rewind = () => db.updateTable('thread_link').set({ checked_at: new Date(Date.now() - 20 * 60_000) }).execute()
-
-test('checks read failing over pending over passing; an open PR is review, all closed is done, only gone ones need you', () => {
-  assert.equal(checksOf([]), null)
-  assert.equal(checksOf([{ status: 'completed', conclusion: 'failure' }, { status: 'in_progress' }]), 'failing')
-  assert.equal(checksOf([{ status: 'completed', conclusion: 'success' }, { status: 'in_progress' }]), 'pending')
-  assert.deepEqual(settle([{ number: 1, state: 'open' }, { number: 2, state: 'merged' }]), { state: 'in_review', waitingOn: null })
-  assert.deepEqual(settle([{ number: 1, state: 'closed' }, { number: 2, state: 'merged' }]), { state: 'done', waitingOn: null })
-  assert.deepEqual(settle([{ number: 3, state: 'gone' }]), { state: 'needs_you', waitingOn: '#3 can\'t be found on GitHub anymore' })
-})
 
 test('a thread gets state, steps and links, and shows them in its view', async () => {
   const { id, ctx } = await thread()

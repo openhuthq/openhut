@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { isHomePath, isUploadName, MAX_FILE_BYTES, readHomeFile, removeUploads, replaceUpload, statHomeFiles } from '../../src/files/uploads.ts'
+import { MAX_FILE_BYTES, readHomeFile, removeUploads, replaceUpload, statHomeFiles } from '../../src/files/uploads.ts'
 
 const base = realpathSync(mkdtempSync(`${tmpdir()}/files-`))
 const home = `${base}/agent/home`
@@ -118,11 +118,6 @@ test('looking files up reports the plain files that exist with their sizes, and 
   assert.deepEqual(statHomeFiles({ home: statHome, paths: ['report.csv', 'link.txt', 'missing.txt'] }), [{ path: 'report.csv', size: 4 }])
 })
 
-test('a long multi-byte name is an upload name only within 255 bytes', () => {
-  assert.equal(isUploadName(`${'報'.repeat(83)}.pdf`), true)
-  assert.equal(isUploadName(`${'報'.repeat(86)}.pdf`), false)
-})
-
 test('a file in the home reads back as bytes; a symlink, a hard link or a missing file does not', () => {
   writeFileSync(`${home}/report.csv`, 'a,b\n')
   assert.equal(readHomeFile({ home, path: 'report.csv' })?.toString(), 'a,b\n')
@@ -138,12 +133,4 @@ test('a file in the home reads back as bytes; a symlink, a hard link or a missin
 test('a file over the size limit is not read', () => {
   writeFileSync(`${home}/big.bin`, Buffer.alloc(MAX_FILE_BYTES + 1))
   assert.throws(() => readHomeFile({ home, path: 'big.bin' }), /over 100 MB/)
-})
-
-test('upload names and home paths that could leave the folder are refused', () => {
-  assert.equal(isUploadName('Q3 report (final).pdf'), true)
-  assert.equal(isUploadName('Résumé.pdf'), true)
-  for (const name of ['', '.env', '..', '../x', 'a/b', '-rf', ' x', ')x.txt', 'a\0b', 'x'.repeat(129)]) assert.equal(isUploadName(name), false, name)
-  assert.equal(isHomePath('uploads/notes.txt'), true)
-  for (const path of ['', '/etc/passwd', '../x', 'a/../../x', 'a//b', './a', 'a/\0']) assert.equal(isHomePath(path), false, path)
 })

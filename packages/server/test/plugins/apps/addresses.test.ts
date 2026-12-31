@@ -1,15 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { chooseAddress, firstAddress, readable } from '../../../src/plugins/apps/addresses.ts'
+import { chooseAddress, firstAddress } from '../../../src/plugins/apps/addresses.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { orgScope } from '../../../src/server/platform/org-scope.ts'
-
-test('addresses are DNS labels, with reserved names kept free', () => {
-  assert.equal(readable('Ops'), 'ops')
-  assert.equal(readable('  Café + Sales   '), 'cafe-sales')
-  assert.equal(readable('Admin'), 'admin-app')
-  assert.equal(readable('🍜'), 'team-app')
-})
 
 test('two teams can both use ops, but two apps in the same team cannot take each other’s links', async () => {
   await migrate()

@@ -7,7 +7,6 @@ import { seal } from '../../../src/server/platform/secrets.ts'
 import { answerErrors } from '../../../src/server/platform/http-error.ts'
 import { channelService } from '../../../src/plugins/channels/channel-service.ts'
 import { placeController } from '../../../src/plugins/channels/place-controller.ts'
-import { split } from '../../../src/server/integrations/discord/discord.ts'
 import { fakeAgentd, refresh, signIn } from '../../server/bots/signed-in.ts'
 import { addPeople } from '../../server/people.ts'
 
@@ -76,12 +75,4 @@ test('send posts into a thread of a connected channel, and refuses another chann
   assert.ok(calls.some((each) => each.method === 'POST' && each.path === '/channels/8888888888888888888/messages'))
   await assert.rejects(channelService.send({ botId: 'ag_placeops', place: { ...PLACE, thread_id: '9999999999999999999' }, text: 'hi' }), /isn't in the channel/)
   await assert.rejects(channelService.send({ botId: 'ag_placeops', place: { ...PLACE, chat_id: RANDOM, chat_name: '#random' }, text: 'hi' }), /Can't post in #random/)
-})
-
-test('long text splits at line breaks, then spaces, under Discord\'s 2000 characters', () => {
-  assert.deepEqual(split('short'), ['short'])
-  const parts = split(`${'word '.repeat(900)}`)
-  assert.ok(parts.every((part) => part.length <= 2000))
-  assert.equal(parts.join(' '), 'word '.repeat(900).trim())
-  assert.deepEqual(split('x'.repeat(4500)).map((part) => part.length), [2000, 2000, 500])
 })

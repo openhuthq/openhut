@@ -4,11 +4,12 @@ import { agentd } from '../../computers/runtime.ts'
 import { db } from '../../server/platform/db.ts'
 import { HttpError } from '../../server/platform/http-error.ts'
 import { newId } from '../../server/platform/secrets.ts'
+import { mainTurns } from '../../server/threads/main-work.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
 import { main } from '../inbox/main.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { quoted } from '../coders/adapter.ts'
-import { NEEDS_NODE, WATCH } from '../coders/run.ts'
+import { killed, NEEDS_NODE, WATCH } from '../coders/run.ts'
 
 const DIR = '$HOME/.openhut/jobs'
 const CHECK_MS = 10 * 60_000
@@ -38,12 +39,13 @@ export const jobs = {
     const id = newId('job') + (owned ? 'm' + startedAt.getTime().toString(36) : '')
     const file = `${DIR}/${id}`
     const meta = JSON.stringify({ threadId: owned ? botId : threadId, description } satisfies Meta)
-    const start = `printf %s ${quoted(meta)} > ${file}.json || exit 1; command -v setsid >/dev/null && S=setsid || set -m; nohup $S node -e ${quoted(WATCH)} ${id} ${file}.log ${quoted(command)} > /dev/null 2>&1 < /dev/null & echo $! > ${file}.pid`
+    const start = `[ -e ${file}.told ] && { echo stopped; exit; }; printf %s ${quoted(meta)} > ${file}.json || exit 1; command -v setsid >/dev/null && S=setsid || set -m; nohup $S node -e ${quoted(WATCH)} ${id} ${file}.log ${quoted(command)} > /dev/null 2>&1 < /dev/null & echo $! > ${file}.pid`
     await checked.send(id, { agentId: botId, id }, { afterMs: CHECK_MS })
     if (owned) {
-      const turn = threadId === botId ? await threadService.turnOf({ botId, origin }) : undefined
+      const talk = await threadService.turnOf({ botId, origin })
+      const turn = threadId === botId ? talk : undefined
       const taskId = threadId !== botId ? threadId : turn?.privateTask ? undefined : turn?.taskId
-      await main.receive({ kind: 'start', botId, jobId: id, at: startedAt, description, workId: turn?.workId, taskId, privateDraft: turn?.privateTask })
+      await main.receive({ kind: 'start', botId, jobId: id, at: startedAt, description, workId: turn?.workId, taskId, privateDraft: turn?.privateTask, askedBy: talk?.personId })
     }
     // A transport error can arrive after launch. Let the durable check resolve it.
     const ran = await agentd.exec({ id: botId, timeoutMs: 30_000, command: `${NEEDS_NODE}mkdir -p ${DIR} && cd ~ && (${start})` })
@@ -51,8 +53,29 @@ export const jobs = {
       if (owned) await main.receive({ kind: 'job', botId, jobId: id, at: startedAt, failed: true, summary: `Could not start ${description}. ${ran.output}` })
       throw new HttpError(502, `The command didn't start: ${ran.output}`)
     }
+    if (ran.output.trim() === 'stopped') return 'The person stopped it before it started.'
     sleep.hold(botId, id, CHECK_MS + 60_000)
     return `Running in the background as ${id}. End your turn now: when it exits, you get its exit code and last lines here.`
+  },
+
+  async stop({ botId, by }: { botId: string; by: { id: string; email: string } }): Promise<void> {
+    const running = mainTurns.running(await threadService.messages(botId), botId)
+    if (running.length) await sleep.awake(botId)
+    for (const { id, message } of running) {
+      const job = String((message.metadata as { ref?: unknown }).ref).slice('job:'.length)
+      if (!JOB_ID.test(job)) continue
+      const file = `${DIR}/${job}`
+      // After a restart the saved process number can belong to something else.
+      const holder = `$(p=$(cat ${file}.pid 2>/dev/null) && { ps -o args= -p $p || tr '\\0' ' ' < /proc/$p/cmdline; } 2>/dev/null)`
+      const ran = await agentd.exec({ id: botId, timeoutMs: 30_000, command: `mkdir -p ${DIR} && if [ -s ${file}.log.exit ]; then echo ended; else touch ${file}.told && case "${holder}" in ''|*${job}*) ${killed(`${file}.pid`)};; esac; fi` })
+      if (ran.code !== 0) throw new HttpError(502, 'The command didn\'t stop. Try again.')
+      if (ran.output.trim() === 'ended') {
+        await jobs.ended({ botId, id: job })
+        continue
+      }
+      sleep.hold(botId, job, 0)
+      await main.stopped({ botId, id, by })
+    }
   },
 
   async ended({ botId, id }: { botId: string; id: string }): Promise<boolean> {

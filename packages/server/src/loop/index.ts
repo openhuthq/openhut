@@ -225,7 +225,9 @@ export function eventsOf({ live, entries, seen, shown, tools, stopped }: { live:
   }
   const partial = live?.generation?.message as { content?: Block[] } | undefined
   if (partial?.content && !finished) say(partial.content)
-  const writing = finished ? undefined : writingOf(partial?.content?.at(-1))
+  const block = finished ? undefined : partial?.content?.at(-1)
+  // Once the words end and a step is being written, the reader sees the bot is still at it.
+  const writing = writingOf(block) ?? (block?.type === 'toolCall' && shown.text > 0 ? 'Thinking' : undefined)
   if (writing) events.push({ type: 'status', text: writing })
   if (live?.generation?.retry) events.push({ type: 'status', text: 'Trying the model again' })
   for (const slot of live?.tools ?? []) {

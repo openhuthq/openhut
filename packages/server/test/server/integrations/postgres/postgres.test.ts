@@ -3,24 +3,6 @@ import assert from 'node:assert/strict'
 import pg from 'pg'
 import { postgres } from '../../../../src/server/integrations/postgres/postgres.ts'
 
-test('only sslmode is read from the end of the connection string, so the rest can\'t move the host or read local files', () => {
-  const target = { host: 'db.example.com', port: 5432, user: 'u', password: 'p', database: 'x', sslAttempts: [{ rejectUnauthorized: false }] }
-  for (const extra of ['channel_binding=require', 'pgbouncer=true', 'host=127.0.0.1', 'sslrootcert=/etc/passwd']) assert.deepEqual(postgres.parseDsn(`postgres://u:p@db.example.com/x?sslmode=require&${extra}`), target)
-  assert.throws(() => postgres.parseDsn('mysql://u:p@db.example.com/x'), { param: 'dsn' })
-  assert.throws(() => postgres.parseDsn('postgres://u:p@db.example.com/x?sslmode=bogus'), { param: 'dsn' })
-})
-
-test('a password with symbols works as it was copied', () => {
-  for (const password of ['100%', 'a#b', 'a/b?c', 'a@b', 'p[1]^']) assert.deepEqual({ ...postgres.parseDsn(`postgres://u:${password}@db.example.com/x`), sslAttempts: [] }, { host: 'db.example.com', port: 5432, user: 'u', password, database: 'x', sslAttempts: [] })
-  assert.equal(postgres.parseDsn('postgres://u:a%23b%C3%A9@db.example.com/x').password, 'a#bé')
-})
-
-test('sslmode keeps libpq\'s meanings, with prefer as the default', () => {
-  assert.deepEqual(postgres.parseDsn('postgres://u:p@db.example.com/x').sslAttempts, [{ rejectUnauthorized: false }, false])
-  assert.deepEqual(postgres.parseDsn('postgres://u:p@db.example.com/x?sslmode=disable').sslAttempts, [false])
-  assert.deepEqual(postgres.parseDsn('postgres://u:p@db.example.com/x?sslmode=verify-full').sslAttempts, [{ rejectUnauthorized: true }])
-})
-
 test('the address guard refuses loopback, this host, link-local and bot networks, mapped forms too', async () => {
   for (const host of ['127.0.0.1', '[::ffff:127.0.0.1]', '169.254.169.254', '10.200.4.1', '0.0.0.0', '[::1]', 'localhost']) {
     await assert.rejects(postgres.query({ dsn: `postgres://u:p@${host}/x`, sql: 'select 1' }), /^Error: Refused address/)

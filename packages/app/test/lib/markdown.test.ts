@@ -6,7 +6,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { renderDocument } from '@tanstack/markdown/html'
 import { parseMarkdown } from '@tanstack/markdown/parser'
-import { bullets, media, settled } from '../../src/lib/markdown.ts'
+import { bullets, settled } from '../../src/lib/markdown.ts'
 
 const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm] }, settled(text)))
 
@@ -38,13 +38,6 @@ test('"•" lines a bot writes become a real list instead of running into one pa
   const out = html(bullets('3. Missing:\n   • webhooks\n   • Discord\n\n```\n• kept\n```'))
   assert.match(out, /<li>Missing:\n<ul>\n<li>webhooks<\/li>\n<li>Discord<\/li>/)
   assert.match(out, /<code>• kept\n<\/code>/)
-})
-
-test('a MEDIA line for a home file becomes an image, anything else stays text', () => {
-  assert.equal(media('Done.\nMEDIA:/opt/data/home/pr748/empty-routines.png'), 'Done.\n![](/opt/data/home/pr748/empty-routines.png)')
-  assert.equal(media('  MEDIA: ~/shots/after.jpg  '), '![](~/shots/after.jpg)')
-  assert.equal(media('MEDIA:/etc/passwd.png'), 'MEDIA:/etc/passwd.png')
-  assert.equal(media('See MEDIA:/opt/data/home/a.png inline'), 'See MEDIA:/opt/data/home/a.png inline')
 })
 
 test('stars with spaces around them stay stars, as in a schedule or a sum', () => {

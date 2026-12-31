@@ -192,6 +192,10 @@
   &.said :is(p, li) { white-space: pre-wrap }
   /* A bot that starts a new line means one. */
   &.lines p { white-space: pre-line }
+  /* A reply that is being written arrives a block at a time. */
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-streaming] > div > * { transition: opacity .6s var(--ease-out); @starting-style { opacity: 0 } }
+  }
   /* Collapse GFM's separator space and the newlines around loose task paragraphs. */
   &.said :is(li, p):has(> .task-box) { white-space: pre-line }
   &.said li:has(> p:first-child > .task-box) { white-space: normal }

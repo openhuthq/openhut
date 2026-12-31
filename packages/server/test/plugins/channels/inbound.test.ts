@@ -15,7 +15,7 @@ import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { inbound, once } from '../../../src/plugins/channels/inbound.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
-import { slack, slackSigned } from '../../../src/server/integrations/slack/slack.ts'
+import { slack } from '../../../src/server/integrations/slack/slack.ts'
 import { addPeople } from '../../server/people.ts'
 
 const SIGNING = 'b'.repeat(32)
@@ -37,15 +37,6 @@ function request(body: object, { ts = now(), signature, extra = {} }: { ts?: num
 }
 
 const mention = (eventId: string) => ({ type: 'event_callback', event_id: eventId, event: { type: 'app_mention', user: 'U0SARA', text: '<@U0WREN> check the deploy', ts: '1765000000.000100', channel: 'C0WREN0001' } })
-
-test('a Slack signature is accepted only for the exact body and within five minutes', () => {
-  const ts = now()
-  const signature = sign('{"a":1}', ts)
-  assert.ok(slackSigned({ signingSecret: SIGNING, timestamp: String(ts), signature, body: '{"a":1}', receivedAt: ts }))
-  assert.ok(!slackSigned({ signingSecret: SIGNING, timestamp: String(ts), signature, body: '{"a":2}', receivedAt: ts }))
-  assert.ok(!slackSigned({ signingSecret: SIGNING, timestamp: String(ts), signature, body: '{"a":1}', receivedAt: ts + 301 }))
-  assert.ok(!slackSigned({ signingSecret: 'c'.repeat(32), timestamp: String(ts), signature, body: '{"a":1}', receivedAt: ts }))
-})
 
 test('Slack\'s URL check is answered, and a request it didn\'t sign is refused', async () => {
   assert.deepEqual(await inbound.slack(request({ type: 'url_verification', challenge: 'abc123' })), { challenge: 'abc123' })

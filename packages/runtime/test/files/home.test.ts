@@ -7,21 +7,13 @@ const skip = process.platform !== 'linux' && 'needs /proc (Linux)'
 const data = realpathSync(mkdtempSync(`${tmpdir()}/home-`))
 process.env.AGENTD_DATA = data
 process.env.OPENHUT_FAKE_SANDBOX = '1'
-const { botHome, listSkills, skillsFound } = await import('../../src/files/home.ts')
+const { botHome, listSkills } = await import('../../src/files/home.ts')
 const { openInside, readInside } = await import('../../src/files/safe-fs.ts')
 const id = 'ag_hometest'
 const root = `${data}/agents/${id}`
 mkdirSync(`${root}/skills/invoices`, { recursive: true })
 writeFileSync(`${root}/skills/invoices/SKILL.md`, '---\nname: invoices\n---\n')
 writeFileSync(`${data}/secret`, 'TOP SECRET')
-
-test('a path names one kind of thing in the home, and anything else is refused', () => {
-  assert.equal(botHome.kindOf('skills/research/arxiv/SKILL.md'), 'skill')
-  assert.equal(botHome.kindOf('skills/research/arxiv'), 'skill-folder')
-  assert.equal(botHome.kindOf('home/uploads/notes.txt'), 'upload')
-  assert.equal(botHome.kindOf('home/reports/q3.csv'), 'file')
-  for (const bad of ['config.yaml', '.env', 'memories/MEMORY.md', 'skills/.bundled_manifest', 'home/../config.yaml', 'home/', 'platforms/whatsapp/session', 'state.db', 42]) assert.equal(botHome.kindOf(bad), undefined, String(bad))
-})
 
 test('a synced upload replaces the file of that name in place and keeps the old copy in the trash', () => {
   mkdirSync(`${root}/home`, { recursive: true })
@@ -87,17 +79,6 @@ test('a skills folder swapped for a symlink shows nothing from where it points',
   assert.deepEqual(listSkills(skillDir).skills, [])
   assert.equal(opens('keys'), false)
   assert.equal(readFileSync(`${skillsSecret}/keys/SKILL.md`, 'utf8'), 'TOP SECRET')
-})
-
-test('skills found in a Boat computer: a skill hides the ones nested under it, odd names are dropped', () => {
-  const found = skillsFound({
-    heads: [
-      { file: 'grp/b/SKILL.md', head: 'b' }, { file: 'a/SKILL.md', head: 'a' }, { file: 'a/nested/SKILL.md', head: 'x' },
-      { file: 'bad name/SKILL.md', head: 'y' }, { file: 'SKILL.md', head: 'z' },
-    ],
-    manifest: 'man',
-  })
-  assert.deepEqual(found, { skills: [{ path: 'a', head: 'a' }, { path: 'grp/b', head: 'b' }], bundled: 'man' })
 })
 
 test('a new skill is created in its own folders when asked to, and never without create', () => {

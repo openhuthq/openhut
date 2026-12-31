@@ -6,7 +6,7 @@ import { workLine } from '@openhut/common/threads/destination.ts'
 import { useOwner, usePersonName } from '@/db/people'
 import { namesLine } from '@/db/presence'
 import { routines } from '@/db/routines'
-import { Details } from '@/features/threads/components/details'
+import { TaskFold } from '@/features/threads/components/details'
 import { LiveLine } from '@/features/threads/components/live'
 import type { BotMessage } from '@/features/threads/components/messages'
 import { ReplyButton } from '@/features/threads/components/reply'
@@ -35,13 +35,11 @@ export function MessageThread({ work, details, live, other, linked, children, ..
     {children}
     {saved && <p className="mt-4 mb-0 text-sm text-pretty wrap-anywhere">{saved.preview}{saved.preview.length === PREVIEW_MAX && '…'}</p>}
     {runs.length > 0 && <div className={cn('mt-1 flex flex-col gap-2', indent && 'pl-[38px]')}>{runs.map((run) => <RunCard key={run.id} botId={bot.id} run={run} />)}</div>}
-    {work || details.length
-      ? <div className={cn('flex min-w-0 flex-wrap items-center gap-x-3', message.role === 'user' && !saved && 'mt-2.5', indent && 'pl-[38px]')}>
-        {work && <TaskLine bot={bot} task={work} />}
-        {details.map((task) => <Details key={task.id} task={task} />)}
-        {reply && <ReplyButton message={message} />}
-      </div>
-      : reply && <ReplyButton message={message} className={cn('absolute top-full', linked ? 'right-0' : start)} />}
+    {(work || details.length > 0) && <div className={cn('flex min-w-0 flex-col gap-1', message.role === 'user' && !saved && 'mt-2.5', indent && 'pl-[38px]')}>
+      {work && <TaskLine bot={bot} task={work} />}
+      {details.map((task) => <TaskFold key={task.id} bot={bot} task={task} />)}
+    </div>}
+    {reply && <ReplyButton message={message} className={cn('absolute top-full', linked ? 'right-0' : start)} />}
   </div>
 }
 

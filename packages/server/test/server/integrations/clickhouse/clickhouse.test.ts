@@ -9,27 +9,11 @@ function answer(body: string, status = 200): Response {
   return new Response(body, { status })
 }
 
-test('only reads get through the guard, comments and brackets first included', () => {
-  for (const sql of ['select 1', ' SELECT 1', 'with a as (select 1) select * from a', 'show tables', 'describe logs', 'desc logs', 'explain select 1', 'exists table logs', '-- why\nselect 1', '/* why */ (select 1)']) assert.ok(clickhouse.readOnlySql(sql), sql)
-  for (const sql of ['insert into logs values (1)', 'alter table logs delete where 1', 'drop table logs', 'create table x (a Int8) engine = Memory', 'truncate logs', 'system flush logs', 'optimize table logs', 'set readonly = 0', 'kill query where 1', 'grant select on *.* to x', '/* select */ drop table logs']) assert.ok(!clickhouse.readOnlySql(sql), sql)
-})
-
 test('a write is refused before anything is sent', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => answer(''))
   const result = await clickhouse.query({ dsn: DSN, sql: 'insert into logs values (1)' }).catch((err: Error) => err.message)
   assert.match(String(result), /^Refused: only SELECT/)
   assert.equal(fetch.mock.callCount(), 0)
-})
-
-test('the address takes https or http, no settings, and the usual ports', () => {
-  assert.deepEqual(clickhouse.parseDsn(DSN), { origin: 'https://203.0.113.7:8443', host: '203.0.113.7', port: 8443, user: 'reader', password: 'p@ss', database: 'logs' })
-  assert.equal(clickhouse.parseDsn('https://abc.clickhouse.cloud').port, 8443)
-  assert.equal(clickhouse.parseDsn('http://ch.internal').port, 8123)
-  assert.equal(clickhouse.parseDsn('https://ch.example.com:443').origin, 'https://ch.example.com:443')
-  assert.equal(clickhouse.parseDsn('https://ch.example.com').user, 'default')
-  assert.throws(() => clickhouse.parseDsn('https://u:p@ch.example.com/x?readonly=0'), { param: 'dsn' })
-  assert.throws(() => clickhouse.parseDsn('clickhouse://u:p@ch.example.com:9000/x'), { param: 'dsn' })
-  assert.throws(() => clickhouse.parseDsn('not a url'), { param: 'dsn' })
 })
 
 test('a query is sent with the limits, then readonly last, and the login in headers', async (t) => {

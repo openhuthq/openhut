@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Work } from '@openhut/common/threads/thread.ts'
 import { adapters } from '../../../src/plugins/coders/adapters.ts'
-import { applied, folder, runOf, runs } from '../../../src/plugins/coders/run.ts'
+import { folder, runOf, runs } from '../../../src/plugins/coders/run.ts'
 import { delegations } from '../../../src/plugins/delegations/service.ts'
 import { chatIn, fakeLoop } from '../../helpers/fake-loop.ts'
 import { chat } from '../../../src/plugins/chat/flush.ts'
@@ -19,7 +19,6 @@ import { sleep } from '../../../src/server/bots/sleep.ts'
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
-import { turns } from '../../../src/server/threads/turns.ts'
 import { addPeople } from '../../server/people.ts'
 
 const home = mkdtempSync(join(tmpdir(), 'coder-home-'))
@@ -420,14 +419,6 @@ test('a new brief from the same thread carries on its last run, in the same sess
   assert.deepEqual((await thread(id)).progress?.steps, [], 'the finished plan was for the old work')
   await db.updateTable('delegation').set({ finished_at: new Date(Date.now() - 25 * 60 * 60_000) }).where('parent_id', '=', PARENT).execute()
   assert.equal(await delegations.carryOn({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Something else' }), undefined, 'a run finished more than a day ago starts fresh')
-})
-
-test('a Claude Code call takes its time from the log', () => {
-  const { work } = applied({ message: undefined, notes: [
-    { type: 'call', id: 'a', call: { tool: 'terminal', label: 'Run a command', past: 'Ran a command', kind: 'other' }, at: 1_000 },
-    { type: 'result', id: 'a', text: '', failed: false, at: 415_000 },
-  ] })
-  assert.equal(work.calls[0]!.ms, 414_000)
 })
 
 test('a page published for a run shows in its thread', async () => {

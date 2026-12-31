@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { UIMessageChunk } from 'ai'
 import { db, migrate } from '../../../src/server/platform/db.ts'
-import { WAITING } from '@openhut/common/threads/thread.ts'
+import { WAITING } from '@openhut/common/threads/reply.ts'
+import { listen } from '../../../src/server/platform/events.ts'
 import { gate } from '../../helpers/fake-loop.ts'
 import { statusChunk, turns, type TurnEnd, type TurnRun } from '../../../src/server/threads/turns.ts'
 
@@ -242,10 +243,13 @@ test('at most maxTurns run at once across bots; the next waits with a status and
   const reader = turns.subscribe({ thread: 'th_cap3' })?.getReader()
   assert.deepEqual((await reader?.read())?.value, statusChunk(WAITING))
   reader?.releaseLock()
+  let told = false
+  listen(({ name, target }) => { if (name === 'thread.updated' && target?.id === 'th_cap3' && turns.states('th_cap3')[0]?.state === 'running') told = true })
   gates[0]?.open()
   await done[0]
   await new Promise((resolve) => setTimeout(resolve, 20))
   assert.deepEqual(started, ['ag_cap0', 'ag_cap1', 'ag_cap2', 'ag_cap3'])
+  assert.ok(told, 'the app hears that it started, so its clock leaves the wait out')
   gates[1]?.open()
   gates[2]?.open()
   await Promise.all(done)

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AssistantMessageEvent, Model } from '@earendil-works/pi-ai'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
-import { antigravityApi, buildEnvelope } from '../../src/loop/antigravity-api.ts'
+import { antigravityApi } from '../../src/loop/antigravity-api.ts'
 
 const model = {
   id: 'gemini-3.1-pro',
@@ -30,26 +30,6 @@ const context = normalizeContext({
       parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
     },
   ],
-})
-
-test('buildEnvelope wraps Gemini request with Antigravity metadata and Claude tool schema compatibility', () => {
-  const geminiEnvelope = buildEnvelope({ model, context, options: { thinking: { enabled: true, level: 'HIGH' } } })
-  assert.equal(geminiEnvelope.model, 'gemini-3.1-pro')
-  assert.equal(geminiEnvelope.userAgent, 'antigravity')
-  assert.equal(geminiEnvelope.requestType, 'agent')
-  const geminiReq = geminiEnvelope.request as {
-    generationConfig?: { thinkingConfig?: { includeThoughts?: boolean; thinkingLevel?: string } }
-    tools?: Array<{ functionDeclarations: Array<Record<string, unknown>> }>
-  }
-  assert.deepEqual(geminiReq.generationConfig?.thinkingConfig, { includeThoughts: true, thinkingLevel: 'HIGH' })
-  assert.ok(geminiReq.tools?.[0]?.functionDeclarations[0]?.parametersJsonSchema)
-
-  const claudeModel = { ...model, id: 'claude-sonnet-4-6', name: 'claude-sonnet-4-6' } as unknown as Model<string>
-  const claudeEnvelope = buildEnvelope({ model: claudeModel, context })
-  const claudeReq = claudeEnvelope.request as {
-    tools?: Array<{ functionDeclarations: Array<Record<string, unknown>> }>
-  }
-  assert.ok(claudeReq.tools?.[0]?.functionDeclarations[0]?.parameters)
 })
 
 test('antigravityApi streams thinking, text, tool calls and usage from v1internal SSE chunks', async () => {

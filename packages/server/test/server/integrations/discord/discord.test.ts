@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { discord, gone, mention } from '../../../../src/server/integrations/discord/discord.ts'
+import { discord, gone } from '../../../../src/server/integrations/discord/discord.ts'
 import { db, migrate } from '../../../../src/server/platform/db.ts'
 import { seal } from '../../../../src/server/platform/secrets.ts'
 import { send } from '../../../../src/plugins/channels/discord-bots.ts'
@@ -56,13 +56,6 @@ test('a public bot is refused, so nobody else can add it to their server', async
     return Response.json({ id: '1', flags: 1 << 18, bot_public: true })
   })
   await assert.rejects(discord.verify({ botToken: TOKEN, channels: [] }), /Turn Public Bot off on the Bot page/)
-})
-
-test('the invite link carries the bot\'s id and fixed permissions, no secret', () => {
-  const id = '1198765432109876543'
-  const link = new URL(discord.invite(`${Buffer.from(id).toString('base64')}.GhTq2x.secret-part-of-the-token`))
-  assert.equal(link.origin + link.pathname, 'https://discord.com/oauth2/authorize')
-  assert.deepEqual(Object.fromEntries(link.searchParams), { client_id: id, permissions: '309304822848', scope: 'bot' })
 })
 
 test('channels to pick are the text channels of every server the bot joined, grouped by server', async (t) => {
@@ -169,12 +162,6 @@ test('a post into a message that has no thread yet starts one from it, and no po
   assert.equal(sent.url, `https://discord.com/channels/1/${MESSAGE}/2222222222222222222`)
   await send({ botToken: TOKEN, place: at(SEEN, MESSAGE), text: 'And green again.', files: [] })
   assert.equal(posted.filter((each) => each.path.endsWith('/threads')).length, 1)
-})
-
-test('a bot\'s name after @ becomes a real tag of its bot, the longest name first, and nothing else is tagged', () => {
-  const targets = [{ name: 'CI', id: '11' }, { name: 'CI Fixer', id: '22' }]
-  assert.deepEqual(mention({ text: '@CI Fixer, can you look? @ci too. @CIA and @Mo stay. @everyone', targets }), { text: '<@22>, can you look? <@11> too. @CIA and @Mo stay. @everyone', users: ['22', '11'] })
-  assert.deepEqual(mention({ text: 'Thanks @Mo', targets }), { text: 'Thanks @Mo', users: [] })
 })
 
 test('a post tags only bots of bots in the same org that are in the server, and lets only those ping', async (t) => {

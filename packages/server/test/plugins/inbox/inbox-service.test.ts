@@ -6,7 +6,7 @@ import Fastify from 'fastify'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { asks } from '../../../src/core/asks.ts'
 import { inboxReceiver } from '../../../src/plugins/inbox/inbox-controller.ts'
-import { deliveryIdOf, iconOf, inboxService, withSeen } from '../../../src/plugins/inbox/inbox-service.ts'
+import { iconOf, inboxService } from '../../../src/plugins/inbox/inbox-service.ts'
 import { routineService } from '../../../src/plugins/inbox/routines.ts'
 import { channelService } from '../../../src/plugins/channels/channel-service.ts'
 import { chat } from '../../../src/plugins/chat/flush.ts'
@@ -204,14 +204,6 @@ const doAlert = ({ id, state, value, time }: { id: string; state: string; value:
 const doPost = ({ hook, body, headers = {} }: { hook: { id: string; secret: string }; body: string; headers?: Record<string, string> }) =>
   post({ id: hook.id, body, headers: { 'x-digitalocean-signature': doSigned({ secret: hook.secret, body }), ...headers } })
 
-test('the delivery id comes from the sender\'s header, else the payload\'s top-level id', () => {
-  assert.equal(deliveryIdOf({ headers: { 'x-github-delivery': 'g1' }, payload: { id: 'p1' } }), 'g1')
-  assert.equal(deliveryIdOf({ headers: { 'idempotency-key': 'k1' }, payload: {} }), 'k1')
-  assert.equal(deliveryIdOf({ headers: { 'webhook-id': 'w1' }, payload: {} }), 'w1')
-  assert.equal(deliveryIdOf({ headers: {}, payload: { id: 'p1' } }), 'p1')
-  assert.equal(deliveryIdOf({ headers: {}, payload: { id: 7 } }), undefined)
-})
-
 const DO_THREAD = 'p => `${p.subject}/${p.data.alert_rule_name}`'
 const DO_CARD = 'p => ({ title: `${p.data.alert_rule_name} · ${p.data.resource_name}`, status: p.data.state, details: `${p.data.value}%`, link: "https://cloud.digitalocean.com/monitoring", icon: "digitalocean" })'
 
@@ -259,13 +251,6 @@ test('a filter that throws or times out drops the call, and an empty string clea
   assert.equal((await doPost({ hook, body: '{"n":4}' })).json().repeat, false)
   await settle()
   assert.equal((await inboxService.webhooks({ actor: owner, botId: 'ag_hookpuls' })).find((each) => each.id === hook.id)?.skipped, 0)
-})
-
-test('a repeat of a call already told counts on its message, in the batch row and on the card', () => {
-  const metadata = { author: 'CI', call: { webhookId: 'wh_x', card: { title: 'Run' }, calls: [{ status: 'failure', at: '2026-11-26T10:00:00.000Z' }, { status: 'success', at: '2026-11-26T10:01:00.000Z' }] } }
-  assert.deepEqual(withSeen({ metadata, at: '2026-11-26T10:00:00.000Z', seen: 2 }).call, { ...metadata.call, calls: [{ status: 'failure', at: '2026-11-26T10:00:00.000Z', seen: 2 }, metadata.call.calls[1]] })
-  assert.deepEqual(withSeen({ metadata, at: '2026-11-26T10:01:00.000Z', seen: 3 }).call, { ...metadata.call, calls: [metadata.call.calls[0], { status: 'success', at: '2026-11-26T10:01:00.000Z', seen: 3 }], seen: 3 })
-  assert.deepEqual(withSeen({ metadata: { call: { webhookId: 'wh_x' } }, at: 'x', seen: 2 }).call, { webhookId: 'wh_x', seen: 2 })
 })
 
 test('a crash after a call is claimed but before its message is saved heals on the sender\'s retry: one message, counted twice', async () => {

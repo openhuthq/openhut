@@ -1,8 +1,9 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import type { ToolCall, Work } from '@openhut/common/threads/thread.ts'
-import { Button } from '@/components/ui/button'
+import type { Steps } from '@openhut/common/threads/reply.ts'
+import type { ToolCall } from '@openhut/common/threads/thread.ts'
+import { Button, Press } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Glyph } from '@/components/glyph'
@@ -17,72 +18,76 @@ import { CardFoot, CardHead, ChatCard } from '@/components/chat-card'
 import { Md } from '@/components/markdown'
 import { useBotTools, useConnections, useSetToolPermission } from '@/db/connections'
 import { connectionBrand } from '@/config/catalog'
-import { durationOf, hintOf, inputShown, kindOf, plainStep, splitLive, toolsOf, workSummary, type StepKind, triedOnly } from '@/features/threads/steps'
+import { didLine, headingOf, hintOf, inputShown, kindOf, labelOf, liveCall, toolsOf, triedOnly, troubleLine, type StepKind } from '@/features/threads/steps'
+import { elapsed, Seconds } from '@/features/threads/components/live'
 
 export const PauseFollow = createContext<(() => void) | undefined>(undefined)
 
-export function WorkLine({ bot, compact, work: all, notes = [], live, waiting }: { bot: Bot; compact?: boolean; work: Work; notes?: string[]; live: boolean; waiting?: boolean }) {
-  const onExpand = useContext(PauseFollow)
-  const [open, setOpen] = useState(false)
-  const [unfolded, setUnfolded] = useState(false)
-  const { finished, running } = splitLive({ work: all, live })
-  const [work, now] = waiting ? [finished, undefined] : [all, running]
-  if (!work.calls.length) return null
-  if (live && !compact) return <LiveSteps bot={bot} calls={work.calls.filter(({ status }) => status !== 'running')} all={open} onAll={() => { setOpen(true); setUnfolded(true) }} />
-  const only = work.calls.length === 1 && !notes.length && !now ? work.calls[0] : undefined
-  if (only) return <>
-    <ul className="m-0 -ml-1 list-none p-0 pl-1 text-sm text-body"><Row onExpand={onExpand} call={only} ms={work.ms} /></ul>
-    {only.status === 'blocked' && <Blocked bot={bot} call={only} />}
+// A clock that ticks from Send until the reply is done. Then it is the fold with everything the bot did.
+export function WorkHead({ from, ms, trouble, open, onOpen, children }: { from?: number; ms: number; trouble?: string; open: boolean; onOpen: (open: boolean) => void; children?: ReactNode }) {
+  return <div className="flex min-h-8 items-center justify-between gap-2 border-b border-hair pb-1.5 text-sm text-mute tabular-nums">
+    {from === undefined
+      ? <Fold open={open} onOpen={onOpen}>{ms ? `Worked for ${elapsed(Math.max(1, Math.round(ms / 1000)))}` : 'Worked'}{!open && trouble && <span className="text-fail"> · {trouble}</span>}</Fold>
+      : <span>Working for <Seconds from={from} /></span>}
+    {children}
+  </div>
+}
+
+const opened = new Map<string, boolean>()
+
+// What a person opened stays open, also after its row left the list.
+export function useOpened(id: string): [boolean | undefined, (open: boolean) => void] {
+  const [open, setOpen] = useState(() => opened.get(id))
+  return [open, (next) => { opened.set(id, next); setOpen(next) }]
+}
+
+export function Fold({ open, onOpen, children }: { open: boolean; onOpen: (open: boolean) => void; children: ReactNode }) {
+  const pause = useContext(PauseFollow)
+  return <Press aria-expanded={open} onClick={() => { if (!open) pause?.(); onOpen(!open) }} className="-ml-1 flex min-h-6 max-w-full min-w-0 items-center gap-1 rounded-md px-1 hover:text-ink phone:-my-2.5 phone:min-h-11 pointer-coarse:-my-2.5 pointer-coarse:min-h-11">
+    <span className="truncate">{children}</span><Chevron open={open} />
+  </Press>
+}
+
+const Chevron = ({ open }: { open: boolean }) => <I icon={ArrowRight01Icon} size={12} className={cn('shrink-0 text-mute-2 [transition:transform_.15s]', open && 'rotate-90')} />
+
+// One row for the steps between two texts. While they run it is the live row: it stays in place and only its words change. After, it says what was done.
+export function WorkSteps({ id, bot, steps: { calls, thoughts }, live, word, face, hidden }: { id: string; bot: Bot; steps: Steps; live?: boolean; word?: string; face?: ReactNode; hidden?: boolean }) {
+  const pause = useContext(PauseFollow)
+  const [open = false, setOpen] = useOpened(id)
+  const blocked = calls.filter((call) => call.status === 'blocked').map((call) => <Blocked key={call.id} bot={bot} call={call} />)
+  if (!live && (hidden || !calls.length)) return blocked
+  if (!live && calls.length === 1) return <>
+    <ul className="m-0 list-none p-0 text-sm text-body"><Row id={`${id}.0`} call={calls[0]} single opens={open} onExpand={pause} /></ul>
+    {blocked}
   </>
-  const { title, count, duration, trouble, label } = workSummary(work, now)
-  const summary = compact && work.calls.length > 1 && !live && !open
-  const counted = summary || (open && !now && work.calls.length > 1)
-  const folded = unfolded || work.calls.length <= 8 ? 0 : work.calls.length - 5
-  return <>
-    <Collapsible open={open} onOpenChange={(next) => { setOpen(next); if (next) onExpand?.() }} className="@container/work text-sm text-body">
-        <CollapsibleTrigger aria-label={label} title={label} className={cn(STEP_LINE, 'group/work', STEP_FOCUS)}>
-          <Stack live={live} calls={work.calls} max={5} className="hidden @min-[420px]/work:flex" />
-          {now ? <Square call={now} className="@min-[420px]/work:hidden" />
-            : <Stack live={live} calls={work.calls} max={1} className="@min-[420px]/work:hidden" />}
-          <span className="flex min-w-0 items-center gap-x-2 group-data-panel-open/work:block group-data-panel-open/work:*:mr-1.5 group-data-panel-open/work:*:inline">
-            <span className="min-w-0 truncate group-data-panel-open/work:whitespace-normal group-data-panel-open/work:wrap-anywhere">{counted ? `${work.calls.length} steps` : title}</span>
-            {!summary && count && <span className={cn('shrink-0 whitespace-nowrap text-mute tabular-nums')}>· {count}</span>}
-            {duration && <span className={cn('shrink-0 whitespace-nowrap text-mute', count && NARROW_META, trouble && '@max-[420px]/work:group-not-data-panel-open/work:hidden')}>· {duration}</span>}
-            {trouble && !live && <span className="shrink-0 whitespace-nowrap text-fail">· {trouble}</span>}
-          </span>
-          <I icon={ArrowRight01Icon} size={12} className="shrink-0 text-mute-2 [transition:transform_.15s] group-data-panel-open/work:rotate-90" />
-        </CollapsibleTrigger>
-      <CollapsibleContent><ul className="mt-1.5 mb-0.5 flex list-none flex-col gap-0.5 rounded-lg border border-hair px-3 py-1.5">
-        {notes.map((note, index) => <li key={`note-${index}`} className="py-[3px] text-mute"><Md text={note} compact className="text-sm text-mute" /></li>)}
-        {folded > 0 && <li><Button variant="quiet" className="phone:min-h-11 pointer-coarse:min-h-11" onClick={() => { onExpand?.(); setUnfolded(true) }}>{folded} earlier steps</Button></li>}
-        {work.calls.slice(folded).map((call) => <Row onExpand={onExpand} key={call.id} call={call} />)}
+  const call = live && !word ? liveCall(calls) : undefined
+  const thought = live && !open && headingOf(thoughts.at(-1))
+  const label = live ? word ?? (call ? labelOf(call) : 'Thinking') : didLine(calls)
+  const trouble = !live && troubleLine(calls)
+  return <div className="flex flex-col gap-1">
+    {thought && <p className="m-0 flex animate-fade items-start gap-2.5 py-0.5 text-sm text-mute"><ThoughtMark /><span className="line-clamp-4 min-w-0 wrap-anywhere">{thought}</span></p>}
+    <Collapsible open={open} onOpenChange={(next) => { setOpen(next); if (next) pause?.() }} className="@container/work text-sm text-body">
+      <CollapsibleTrigger disabled={!calls.length} title={label} className={cn(STEP_LINE, STEP_FOCUS)}>
+        {call ? <Square call={call} /> : live ? face : <Stack calls={calls} />}
+        <span role={live ? 'status' : undefined} className="min-w-0 truncate"><span className={cn(live && 'shimmer')}>{label}</span></span>
+        {trouble && <span className="shrink-0 text-fail">{trouble}</span>}
+        {calls.length > 0 && <Chevron open={open} />}
+      </CollapsibleTrigger>
+      <CollapsibleContent><ul className="m-0 mt-0.5 flex max-h-[min(18rem,50dvh)] list-none flex-col overflow-y-auto p-0 pl-4">
+        {thoughts.map((text, index) => <li key={`thought-${index}`} className="flex gap-2.5 py-0.5"><ThoughtMark /><Md text={text} compact className="min-w-0 text-sm text-mute" /></li>)}
+        {calls.map((each, index) => <Row key={each.id} id={`${id}.${index}`} call={each} onExpand={pause} />)}
       </ul></CollapsibleContent>
     </Collapsible>
-    {work.calls.filter((call) => call.status === 'blocked').map((call) => <Blocked key={call.id} bot={bot} call={call} />)}
-  </>
+    {blocked}
+  </div>
 }
 
-const LIVE_STEPS = 3
-
-function LiveSteps({ bot, calls, all, onAll }: { bot: Bot; calls: ToolCall[]; all: boolean; onAll: () => void }) {
-  const earlier = all ? 0 : Math.max(0, calls.length - LIVE_STEPS)
-  if (!calls.length) return null
-  return <>
-    <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm text-body">
-      {earlier > 0 && <li><Button variant="quiet" className="phone:min-h-11 pointer-coarse:min-h-11" onClick={onAll}>{earlier} earlier {earlier === 1 ? 'step' : 'steps'}</Button></li>}
-      {calls.slice(earlier).map((call) => <Row key={call.id} call={call} />)}
-    </ul>
-    {calls.filter((call) => call.status === 'blocked').map((call) => <Blocked key={call.id} bot={bot} call={call} />)}
-  </>
-}
-
-const NARROW_META = '@max-[300px]/work:group-not-data-panel-open/work:hidden'
 const STEP_FOCUS = 'focus-visible:bg-hover'
-const STEP_LINE = '-ml-1 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent py-[3px] pr-2 pl-1 text-left text-inherit hover:bg-tint phone:min-h-11 pointer-coarse:min-h-11'
+const STEP_LINE = '-ml-1 flex min-h-7 w-fit max-w-full min-w-0 items-center gap-2.5 rounded-lg border-0 bg-transparent py-0.5 pr-2 pl-1 text-left text-inherit enabled:cursor-pointer enabled:hover:bg-tint phone:-my-2 phone:min-h-11 pointer-coarse:-my-2 pointer-coarse:min-h-11'
 
-function Stack({ live, calls, max, className }: { live: boolean; calls: ToolCall[]; max: number; className: string }) {
-  return <span aria-hidden className={cn('flex shrink-0 items-center pl-0.5', className)}>
-    {toolsOf(calls).slice(-max).map((call) => <Square key={call.connectionId ?? kindOf(call.tool)} call={call} className={cn('-ml-0.5', live && 'animate-pop')} />)}
+function Stack({ calls }: { calls: ToolCall[] }) {
+  return <span aria-hidden className="flex shrink-0 items-center pl-0.5">
+    {toolsOf(calls).slice(-5).map((call, index, all) => <Square key={call.connectionId ?? kindOf(call.tool)} call={call} className={cn('-ml-0.5', index < all.length - 1 && '@max-[420px]/work:hidden')} />)}
   </span>
 }
 
@@ -100,6 +105,8 @@ const TONES: Record<StepKind | 'fail', string> = {
   fail: 'text-fail bg-canvas',
 }
 
+const ThoughtMark = () => <span aria-hidden className={cn(SQUARE, TONES.memory, 'text-mute')}>{STEP_ICONS.memory}</span>
+
 function Square({ call, className }: { call: ToolCall; className?: string }) {
   const connection = useConnections().data?.find((each) => each.id === call.connectionId)
   const tone = call.status === 'blocked' || (call.status === 'failed' && !triedOnly(call)) ? 'fail' : kindOf(call.tool)
@@ -110,28 +117,27 @@ function Square({ call, className }: { call: ToolCall; className?: string }) {
 
 const STATUS: Partial<Record<ToolCall['status'], [string, Mark, string]>> = { failed: ['Failed', 'failed', 'text-fail'], blocked: ['Blocked', 'stopped', 'text-fail'], stopped: ['Stopped', 'stopped', 'text-mute'] }
 
-function Row({ call, ms, onExpand }: { call: ToolCall; ms?: number; onExpand?: () => void }) {
+function Row({ id, call, single = false, opens = false, onExpand }: { id: string; call: ToolCall; single?: boolean; opens?: boolean; onExpand?: () => void }) {
+  const [open = opens, setOpen] = useOpened(id)
   const status = STATUS[call.status]
   const given = call.input?.trim() === '{}' ? undefined : call.input
-  const single = ms !== undefined
   const described = call.tool === 'codemode' || (kindOf(call.tool) === 'code' && call.label === call.past)
   const folded = single || described
   const hint = given && !folded && hintOf(given)
   const input = given && (folded ? given : inputShown(given))
-  const label = labelOf(plainStep(call))
+  const label = labelOf(call)
   const compact = single && !!(input || call.output)
   const head = <span className={cn('flex min-w-0 gap-2', compact ? 'items-center' : 'items-start')}>
     <Square call={call} />
     <span className={cn('flex min-w-0 items-center gap-x-2 gap-y-0.5 wrap-anywhere', compact ? 'group-data-panel-open/row:flex-wrap' : 'flex-wrap')}>
       <span className={cn('min-w-0', compact && 'truncate group-data-panel-open/row:whitespace-normal', status || call.status === 'running' ? 'text-ink' : 'text-body', call.status === 'running' && 'shimmer')}>{label}</span>
       {hint && !label.includes(hint) && <span className={cn('min-w-0 font-mono text-xs text-mute', compact && 'truncate group-data-panel-open/row:whitespace-normal')}>{hint}</span>}
-      {single && ms >= 1000 && <span className="shrink-0 text-mute">· {durationOf(ms)}</span>}
       {status && <span className={cn('inline-flex shrink-0 items-center gap-1', triedOnly(call) ? 'text-mute' : status[2])}><StatusMark mark={status[1]} label="" size={12} className="text-current" />{status[0]}</span>}
     </span>
   </span>
   const error = (call.status === 'failed' || (call.status === 'blocked' && !call.connectionId)) && call.error && <p className="m-0 pt-1 pl-[30px] wrap-anywhere text-body">{call.error}</p>
   if (!input && !call.output) return <li className="animate-fade py-1">{head}{error}</li>
-  return <li className="animate-fade py-0.5"><Collapsible onOpenChange={(open) => { if (open) onExpand?.() }}>
+  return <li className="animate-fade py-0.5"><Collapsible open={open} onOpenChange={(next) => { setOpen(next); if (next) onExpand?.() }}>
     <CollapsibleTrigger title={compact ? label : undefined} className={cn(STEP_FOCUS, 'group/row -ml-1 flex phone:min-h-11 pointer-coarse:min-h-11 w-full min-w-0 cursor-pointer items-center rounded-md border-0 bg-transparent px-1 py-0.5 text-left text-inherit hover:bg-tint')}>{head}<I icon={ArrowRight01Icon} size={11} className="ml-1.5 shrink-0 text-mute group-data-panel-open/row:rotate-90" /></CollapsibleTrigger>
     {error}
     <CollapsibleContent><div className="mt-1.5 mb-1 ml-[30px] flex flex-col gap-1.5">
@@ -152,11 +158,6 @@ export function RetryButton({ onRetry }: { onRetry: () => unknown }) {
     void Promise.resolve(onRetry()).finally(() => setPressed(false))
   }
   return <Button size="sm" variant="secondary" className="not-italic" disabled={pressed} aria-busy={pressed} onClick={press}>{pressed && <Spinner />}Retry</Button>
-}
-
-function labelOf(call: ToolCall) {
-  if (call.status === 'running') return call.label
-  return call.status === 'done' ? call.past : call.label
 }
 
 function Detail({ title, text }: { title: string; text: string }) {

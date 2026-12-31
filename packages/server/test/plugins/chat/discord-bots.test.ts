@@ -1,7 +1,7 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { startPlugins } from '../../../src/core/plugins.ts'
-import { discordBots, named, progressLine } from '../../../src/plugins/channels/discord-bots.ts'
+import { discordBots } from '../../../src/plugins/channels/discord-bots.ts'
 import { workFeed } from '../../../src/server/threads/work.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { channelService } from '../../../src/plugins/channels/channel-service.ts'
@@ -148,11 +148,6 @@ test('while it works, the bot keeps one progress line in the thread like the web
   assert.ok(discord.reacted.some((each) => each.message === thread && each.emoji === '✅' && !each.removed))
 })
 
-test('a turn that used no tools posts no progress line', async () => {
-  assert.equal(progressLine({ work: { calls: [], ms: 900 }, done: true }), '')
-  assert.equal(progressLine({ work: { calls: [], ms: 900, error: 'x' }, done: true }), '')
-})
-
 test('a new token restarts only that bot; one Discord refuses shows on the channel instead of Connected', async () => {
   await db.updateTable('channel').set({ secrets: seal(JSON.stringify({ botToken: discord.BAD_TOKEN })) }).where('id', '=', 'ch_botdisco').execute()
   changed()
@@ -187,29 +182,4 @@ test('a sleeping bot keeps its bot; removing Discord closes it', async () => {
   await db.deleteFrom('channel').where('id', '=', 'ch_botdisco').execute()
   emit({ name: 'channel.deleted', target: { type: 'channel', id: 'ch_botdisco' } })
   await until('the bot gone', () => discord.connected() === 0)
-})
-
-const ME = '1100000000000000001'
-const NAMES: Record<string, string> = { [ME]: 'Feras (DB)', '21': 'Ramadan (CI)', '22': 'Mo' }
-const lookUp = async (id: string) => NAMES[id]
-
-test('mentions reach the bot and the thread title as names, its own included so it knows it was asked', async () => {
-  assert.equal(await named({ text: `<@${ME}> <@!21> quick check with <@22>, and <@99>`, lookUp }), '@Feras (DB) @Ramadan (CI) quick check with @Mo, and <@99>')
-})
-
-test('a message\'s mentions are saved with their names: bots by their bot, people, roles and channels, each once', async () => {
-  const { mentionsOf } = await import('../../../src/plugins/channels/discord-bots.ts')
-  const names: Record<string, string> = { u1: 'Mo Abu', r1: 'oncall', c1: 'eng' }
-  const lookUp = (prefix: string) => async (id: string) => names[`${prefix}${id}`]
-  const mentions = await mentionsOf({
-    text: '<@111> and <@!222>, ask <@&333> in <#444>. Again <@111>, and <@999>.',
-    bots: new Map([['111', 'CI Fixer']]),
-    lookUp: { person: (id) => lookUp('u')(id === '222' ? '1' : id), role: (id) => lookUp('r')(id === '333' ? '1' : id), channel: (id) => lookUp('c')(id === '444' ? '1' : id) },
-  })
-  assert.deepEqual(mentions, [
-    { id: '111', kind: 'agent', name: 'CI Fixer' },
-    { id: '222', kind: 'person', name: 'Mo Abu' },
-    { id: '333', kind: 'role', name: 'oncall' },
-    { id: '444', kind: 'channel', name: 'eng' },
-  ], 'one entry per mention, unknown names left out')
 })

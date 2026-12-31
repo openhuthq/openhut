@@ -3,6 +3,8 @@ import type { ArtifactCard } from '@openhut/common/artifacts.ts'
 import type { Coder } from '@openhut/common/bots/bot.ts'
 import type { ChatMessage, ToolCall, Work } from '@openhut/common/threads/thread.ts'
 import type { Step } from '@openhut/common/threads/progress.ts'
+import { sentAt } from '@openhut/common/threads/days.ts'
+import { STEP } from '@openhut/common/threads/reply.ts'
 import { durable } from '../../core/durable.ts'
 import { sleep } from '../../server/bots/sleep.ts'
 import { agentd } from '../../computers/runtime.ts'
@@ -25,6 +27,7 @@ const SETTLE_MS = 10 * 60_000
 const LOST_MS = 30 * 60_000
 const READ_BYTES = 4 << 20
 const ROOM = 50_000
+const STOPPED = 'Stopped.'
 export const GO_ON = 'Your session was cut off, most likely because the computer restarted. Check where things stand, then carry on with the task and finish it.'
 
 export type Run = Selectable<Database['delegation']> & { coder: Coder }
@@ -61,7 +64,10 @@ function launch({ row, prompt, resume, append = false, env = '' }: { row: Run; p
   return agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `${NEEDS_NODE}mkdir -p ${DIR} && cd ${folder(row.cwd ?? '~')} && (${start})` })
 }
 
-const kill = (row: Run) => agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `p=$(cat ${DIR}/${row.thread_id}.pid 2>/dev/null) && { kill -TERM -$p 2>/dev/null || kill -TERM $p 2>/dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 -$p 2>/dev/null || kill -0 $p 2>/dev/null || break; sleep 0.3; done; kill -KILL -$p 2>/dev/null || kill -KILL $p 2>/dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 -$p 2>/dev/null || kill -0 $p 2>/dev/null || break; sleep 0.1; done; }; true` }).catch(() => undefined)
+// The command and everything it started share a process group.
+export const killed = (pid: string): string => `p=$(cat ${pid} 2>/dev/null) && { kill -TERM -$p 2>/dev/null || kill -TERM $p 2>/dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 -$p 2>/dev/null || kill -0 $p 2>/dev/null || break; sleep 0.3; done; kill -KILL -$p 2>/dev/null || kill -KILL $p 2>/dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 -$p 2>/dev/null || kill -0 $p 2>/dev/null || break; sleep 0.1; done; }; true`
+
+const kill = (row: Run) => agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: killed(`${DIR}/${row.thread_id}.pid`) }).catch(() => undefined)
 
 export const runOf = async ({ threadId, botId }: { threadId: string; botId?: string }): Promise<Run | undefined> => {
   const query = db.selectFrom('delegation').selectAll().where('thread_id', '=', threadId).where('coder', 'is not', null)
@@ -93,20 +99,25 @@ async function progress({ row, status, waiting = null, plan }: { row: Run; statu
 const textsOf = (message: ChatMessage | undefined): string[] => (message?.parts ?? []).flatMap((part) => part.type === 'text' && typeof part.text === 'string' ? [part.text] : [])
 const workOf = (message: ChatMessage | undefined): Work => structuredClone((message?.parts ?? []).find((part) => part.type === 'data-work')?.data as Work | undefined) ?? { calls: [], ms: 0 }
 
-export function replyOf({ id, coder, texts, work, working }: { id: string; coder: Coder; texts: string[]; work: Work; working: boolean }): ChatMessage {
-  const last = work.calls.length ? texts.at(-1) : undefined
-  const before = last === undefined ? texts : texts.slice(0, -1)
-  const parts = [...before.map((text) => ({ type: 'text', text })), ...work.calls.length || work.error ? [{ type: 'data-work', id: 'work', data: work }] : [], ...last === undefined ? [] : [{ type: 'text', text: last }]]
-  return { id, role: 'assistant', parts, metadata: { coder, ...working && { working: true } } }
-}
+const KEPT = new Set(['text', 'data-work', STEP])
 
-export function applied({ message, notes }: { message: ChatMessage | undefined; notes: Note[] }): { texts: string[]; work: Work } {
-  const texts = textsOf(message)
+// Words and steps keep their order the way a bot's own reply does: a STEP ends the words before each new step.
+export function applied({ message, notes }: { message: ChatMessage | undefined; notes: Note[] }): { parts: ChatMessage['parts']; work: Work } {
   const work = workOf(message)
+  const shown = { type: 'data-work', id: 'work', data: work }
+  const parts: ChatMessage['parts'] = (message?.parts ?? []).filter(({ type }) => KEPT.has(type)).map((part) => part.type === 'data-work' ? shown : part)
+  const show = () => { if (!parts.includes(shown)) parts.push(shown) }
   for (const note of notes) {
-    if (note.type === 'text') texts.push(note.text)
-    if (note.type === 'error') work.error = note.text
-    if (note.type === 'call' && !work.calls.some((call) => call.id === note.id)) work.calls.push({ id: note.id || `call-${work.calls.length}`, app: null, ms: 0, status: 'running', at: note.at, ...note.call })
+    if (note.type === 'text') parts.push({ type: 'text', text: note.text })
+    if (note.type === 'error') {
+      work.error = note.text
+      show()
+    }
+    if (note.type === 'call' && !work.calls.some((call) => call.id === note.id)) {
+      if (parts.at(-1)?.type === 'text') parts.push({ type: STEP, data: { after: work.calls.at(-1)?.id } })
+      show()
+      work.calls.push({ id: note.id || `call-${work.calls.length}`, app: null, ms: 0, status: 'running', at: note.at, ...note.call })
+    }
     if (note.type !== 'result') continue
     const call = work.calls.find((each) => each.id === note.id)
     if (!call) continue
@@ -115,19 +126,22 @@ export function applied({ message, notes }: { message: ChatMessage | undefined; 
     call.output = note.text || undefined
     if (note.failed && note.text) call.error = note.text.split('\n').find((line) => line.trim())?.slice(0, 300)
   }
-  return { texts, work }
+  return { parts, work }
 }
 
 const openAsks = async (row: Run): Promise<{ id: string; title: string }[]> =>
   (await db.selectFrom('ask').select(['id', 'title', 'origin']).where('agent_id', '=', row.lead_id).where('status', '=', 'open').execute())
     .filter((ask) => (JSON.parse(ask.origin) as { chat_id?: string }).chat_id === row.thread_id)
 
-function updated({ coder, message, notes, working, asks = [] }: { coder: Coder; message: ChatMessage; notes: Note[]; working: boolean; asks?: string[] }): ChatMessage {
-  const { texts, work } = applied({ message, notes })
-  if (!working) work.calls = work.calls.map((call): ToolCall => call.status === 'running' ? { ...call, status: 'done' } : call)
-  const next = replyOf({ id: message.id, coder, texts, work, working })
-  if (asks.length) next.parts.push({ type: 'data-asks', data: asks })
-  return next
+export function updated({ coder, message, notes, working, asks = [] }: { coder: Coder; message: ChatMessage; notes: Note[]; working: boolean; asks?: string[] }): ChatMessage {
+  const { parts, work } = applied({ message, notes })
+  if (!working) {
+    const status = work.error === STOPPED ? 'stopped' : 'done'
+    work.calls = work.calls.map((call): ToolCall => call.status === 'running' ? { ...call, status } : call)
+    work.ms ||= Math.max(0, Date.now() - sentAt(message.id))
+  }
+  if (asks.length) parts.push({ type: 'data-asks', data: asks })
+  return { id: message.id, role: 'assistant', parts, metadata: { coder, ...working && { working: true } } }
 }
 
 async function closeReply({ row, text, asks = [], stoppedBy }: { row: Run; text: string; asks?: string[]; stoppedBy?: string }) {
@@ -155,7 +169,7 @@ async function carryOn({ row, prompt, person }: { row: Run; prompt: string; pers
     const claim = await tx.updateTable('delegation').set({ status: 'working', outcome: null, reply_id: replyId, session, read_to: -1, restarts, finished_at: null, answered_at: new Date() })
       .where('thread_id', '=', row.thread_id).where('status', '=', row.status).where('reply_id', 'is not distinct from', row.reply_id).executeTakeFirst()
     if (!Number(claim.numUpdatedRows)) return false
-    const message = replyOf({ id: replyId, coder: row.coder, texts: [], work: { calls: [], ms: 0 }, working: true })
+    const message: ChatMessage = { id: replyId, role: 'assistant', parts: [], metadata: { coder: row.coder, working: true } }
     await tx.insertInto('message').values({ id: replyId, thread_id: row.thread_id, body: JSON.stringify(message) }).execute()
     return true
   })
@@ -314,7 +328,7 @@ export const runs = {
   async stop({ row, by }: { row: Run; by?: string }): Promise<string> {
     if (row.status !== 'working' || !row.reply_id || !await finish(row, 'paused')) return `${nameOf(row.coder)} isn't running in ${row.thread_id}.`
     await kill(row)
-    await closeReply({ row, text: 'Stopped.', stoppedBy: by })
+    await closeReply({ row, text: STOPPED, stoppedBy: by })
     await progress({ row: { ...row, status: 'paused' }, status: 'paused' })
     return `Stopped ${nameOf(row.coder)} in ${row.thread_id}. Its session is kept: send it a message with id to carry on.`
   },

@@ -1,13 +1,10 @@
 import type { ChatCall, ToolCall, ToolProgress, Work } from '@openhut/common/threads/thread.ts'
-import type { BotLive } from '@openhut/common/live.ts'
-import { LIVE_WORD } from './stage.ts'
 import { toolLabel } from '../../lib/tool-label.ts'
-import { durationOf, headingOf, plainStep, summaryOf, triedOnly, troubleOf } from '@openhut/common/threads/summary.ts'
+import { headingOf, kindOf, labelOf, liveCall, plainStep, summaryOf, triedOnly, troubleLine, type StepKind } from '@openhut/common/threads/summary.ts'
 
-export { durationOf, headingOf, plainStep, summaryOf, triedOnly, troubleOf }
+export { headingOf, kindOf, labelOf, liveCall, plainStep, triedOnly, troubleLine, type StepKind }
 
 type Step = { key: string; tool: string; title: string; detail?: string; count: number; done: boolean; call?: ChatCall }
-export type StepKind = 'code' | 'web' | 'file' | 'memory' | 'connection' | 'find' | 'task' | 'other'
 
 export function stepsOf(events: ToolProgress[]): Step[] {
   const steps: Step[] = []
@@ -43,21 +40,6 @@ export function attachCalls({ steps, calls }: { steps: Step[]; calls: ChatCall[]
   return left
 }
 
-export function orbOf(tool: string): 'searching' | 'working' {
-  return ['web', 'find'].includes(kindOf(tool)) ? 'searching' : 'working'
-}
-
-export function kindOf(tool: string): StepKind {
-  if (/(^|_)(create|update|list|get)_tasks?$/.test(tool)) return 'task'
-  if (/call_tool/.test(tool)) return 'connection'
-  if (/code|terminal|process|shell/.test(tool)) return 'code'
-  if (/web|browser|url|fetch/.test(tool)) return 'web'
-  if (/list_tools|describe_tool|search/.test(tool)) return 'find'
-  if (/file|patch|read|write/.test(tool)) return 'file'
-  if (/memory|skill|todo|session/.test(tool)) return 'memory'
-  return 'other'
-}
-
 const HIDDEN = new Set(['list_tools', 'describe_tool', 'read_skill', 'get_self'])
 
 function hidden(tool: string) {
@@ -84,22 +66,9 @@ function shortName(tool: string) {
   return tool.split('__').at(-1) || tool
 }
 
-export function splitLive({ work, live }: { work: Work; live: boolean }): { finished: Work; running: ToolCall | undefined } {
-  const running = live ? work.calls.filter((call) => call.status === 'running').at(-1) : undefined
-  return { finished: running ? { ...work, calls: work.calls.filter((call) => call.status !== 'running') } : work, running }
-}
-
 const LINE_ROOM = 80
 
-export function workSummary(work: Work, now?: ToolCall) {
-  const { failed, blocked } = troubleOf(work)
-  const title = now ? plainStep(now).label : summaryOf({ ...work, calls: work.calls.map(plainStep) }, LINE_ROOM)
-  const count = now && work.calls.length > 1 ? `${work.calls.length} steps` : undefined
-  const duration = work.ms >= 1000 ? durationOf(work.ms) : undefined
-  const trouble = [failed && `${failed} failed`, blocked && `${blocked} blocked`].filter(Boolean).join(' · ')
-  const label = [title, count, duration, trouble].filter(Boolean).join(' · ')
-  return { title, count, duration, trouble, label }
-}
+export const didLine = (calls: ToolCall[]): string => summaryOf({ calls: calls.map(plainStep), ms: 0 }, LINE_ROOM)
 
 // One icon for each app or kind of work, however often it was used.
 export function toolsOf(calls: ToolCall[]): ToolCall[] {
@@ -115,10 +84,11 @@ export function withoutCards(work: Work): Work | undefined {
 
 export const CUT_OFF = 'This reply stopped before it finished. Ask again.'
 
-export function endedWork({ work, carriesOn }: { work: Work; carriesOn?: boolean }): Work {
+export function endedWork({ work, carriesOn, stopped }: { work: Work; carriesOn?: boolean; stopped?: boolean }): Work {
   if (!work.calls.some((call) => call.status === 'running')) return work
-  const calls = work.calls.map((call) => call.status === 'running' ? { ...call, status: carriesOn ? 'done' as const : 'failed' as const } : call)
-  return carriesOn ? { ...work, calls } : { ...work, calls, error: work.error ?? CUT_OFF }
+  const cut = stopped ? 'stopped' as const : 'failed' as const
+  const calls = work.calls.map((call) => call.status === 'running' ? { ...call, status: carriesOn ? 'done' as const : cut } : call)
+  return carriesOn || stopped ? { ...work, calls } : { ...work, calls, error: work.error ?? CUT_OFF }
 }
 
 export function legacyWork({ events, calls }: { events: ToolProgress[]; calls: ChatCall[] }): Work | undefined {
@@ -157,9 +127,4 @@ export function hintOf(input: string) {
 export function inputShown(input: string) {
   const text = input.trim()
   return text && text !== '{}' && text !== hintOf(input) ? input : undefined
-}
-
-export function liveActivity({ step, thought, presence, running }: { step?: string; thought?: string; presence?: BotLive; running?: ToolCall }): string {
-  const now = running && plainStep(running).label
-  return step || now || thought || presence?.step || LIVE_WORD[presence?.state ?? 'idle']
 }

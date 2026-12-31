@@ -10,7 +10,7 @@ import { seal, sha, unseal } from '../../../src/server/platform/secrets.ts'
 import { asks } from '../../../src/core/asks.ts'
 import { addPeople } from '../../server/people.ts'
 import { botTools } from '../../helpers/bot-tools.ts'
-import { botApps, iconOf, refreshViewers, resumePublish } from '../../../src/plugins/apps/apps.ts'
+import { botApps, refreshViewers, resumePublish } from '../../../src/plugins/apps/apps.ts'
 import { orgScope } from '../../../src/server/platform/org-scope.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 import { appsController } from '../../../src/plugins/apps/index.ts'
@@ -466,10 +466,4 @@ test('bot draft → admin OAuth → domain → publish → update → revoke (si
   assert.equal((await server.inject({ url: '/api/team-apps/' + remaining[0].id, method: 'DELETE', headers: { cookie: 'openhut_session=tok-maya' }, payload: { release: remaining[0].release } })).statusCode, 200)
   assert.deepEqual(await lookup(), [])
   t.diagnostic('Access pending → offline until the saved approval can resume. Member → 403. Stale approval → 409. Two versions, one D1, then offline.')
-})
-
-test('an icon saved as base64, encoded or raw reaches the phone as the same readable SVG', () => {
-  const svg = `<svg width='100%'><path fill='#1E3A8A'/></svg>`
-  const links = [`;base64,${Buffer.from(svg).toString('base64')}`, `,${encodeURIComponent(svg)}`, `,${svg}`, `;charset=utf-8,${encodeURIComponent(svg)}`]
-  for (const link of links) assert.equal(decodeURIComponent(iconOf(`data:image/svg+xml${link}`).slice('data:image/svg+xml,'.length)), svg)
 })

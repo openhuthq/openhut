@@ -130,7 +130,7 @@ test('everyone viewing a thread sees who is there and typing, and the same reply
   assert.match(replay.body, /Hello there\.[\s\S]*Done\./)
   const tail = await app.inject({ method: 'GET', url: `/api/threads/ag_liveteam/turns/${turnId}?offset=${replay.headers['stream-next-offset']}&live=long-poll`, headers: MIA })
   assert.deepEqual([tail.statusCode, tail.headers['stream-closed']], [204, 'true'])
-  assert.ok(mia.heard.some((each) => each.type === 'presence' && each.agent.state === 'working' && each.agent.step === 'Search the web'))
+  assert.ok(mia.heard.some((each) => each.type === 'presence' && each.agent.state === 'working' && each.agent.step === 'Searching the web'))
   await until(() => mia.last('presence')?.agent.state === 'idle')
 
   mia.ws.terminate()

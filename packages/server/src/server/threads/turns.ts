@@ -1,6 +1,7 @@
 import { readUIMessageStream, type UIMessage, type UIMessageChunk } from 'ai'
 import { withoutCut } from '@openhut/common/threads/reply.ts'
-import { WAITING, type BotTurn, type TurnStatus } from '@openhut/common/threads/thread.ts'
+import { WAITING } from '@openhut/common/threads/reply.ts'
+import { type BotTurn, type TurnStatus } from '@openhut/common/threads/thread.ts'
 import { db } from '../platform/db.ts'
 import { emit, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
@@ -16,7 +17,7 @@ const ABANDONED = 'This reply stopped responding, so OpenHut ended it. Ask again
 const NO_COMPUTER = 'The bot’s computer restarted or was disconnected before this was finished. Ask again.'
 
 type Listener = (chunk?: UIMessageChunk) => void
-type Turn = { id: string; thread: string; agentId: string; chunks: UIMessageChunk[]; saved: number; saving: Promise<void>; ended: boolean; running: boolean; abort: AbortController; listeners: Set<Listener>; startedAt: string; shown?: { id: string; at: string } }
+type Turn = { id: string; thread: string; agentId: string; chunks: UIMessageChunk[]; saved: number; saving: Promise<void>; ended: boolean; running: boolean; abort: AbortController; listeners: Set<Listener>; startedAt: string; began?: string; shown?: { id: string; at: string } }
 export type TurnRun = { signal: AbortSignal; write: (chunk: UIMessageChunk) => void; show: (id: string) => void }
 export type TurnRead = { chunks: UIMessageChunk[]; next: number; closed: boolean }
 export type TurnEnd = { message: UIMessage; failed: boolean; hung?: boolean; reason?: string }
@@ -116,10 +117,10 @@ export const turns = {
     const turn = active.get(backgroundOf(thread))?.find((each) => each.shown)
     const own = active.get(thread)?.[0]
     if (!turn?.shown || (own && own.startedAt < turn.shown.at)) return undefined
-    return { id: turn.shown.id, turn: { agentId: turn.agentId, state: 'running', startedAt: turn.startedAt } }
+    return { id: turn.shown.id, turn: { agentId: turn.agentId, state: 'running', startedAt: turn.began ?? turn.startedAt } }
   },
 
-  states: (thread: string): BotTurn[] => (active.get(thread) ?? []).map((turn) => ({ agentId: turn.agentId, state: turn.running ? 'running' : 'queued', startedAt: turn.startedAt })),
+  states: (thread: string): BotTurn[] => (active.get(thread) ?? []).map((turn) => ({ agentId: turn.agentId, state: turn.running ? 'running' : 'queued', startedAt: turn.began ?? turn.startedAt })),
 
   stop(thread: string, botId?: string): void {
     const all = active.get(thread) ?? []
@@ -194,6 +195,7 @@ function release(botId: string): void {
 async function go({ turn, run, save, deadlineMs, graceMs }: { turn: Turn; run: (turn: TurnRun) => Promise<void>; save: (end: TurnEnd) => Promise<void>; deadlineMs: number; graceMs: number }): Promise<void> {
   const timer = setInterval(() => { turn.saving = turn.saving.then(() => persist(turn)) }, SAVE_MS).unref()
   turn.running = true
+  turn.began = new Date().toISOString()
   const deadline = setTimeout(() => turn.abort.abort(new HttpError(502, ABANDONED)), deadlineMs).unref()
   let failed = false
   let hung = false
@@ -207,7 +209,10 @@ async function go({ turn, run, save, deadlineMs, graceMs }: { turn: Turn; run: (
     }, graceMs).unref()
   }, { once: true }))
   abandoned.catch(() => undefined)
-  if (turn.chunks.length) send({ turn, chunk: statusChunk('') })
+  if (turn.chunks.length) {
+    send({ turn, chunk: statusChunk('') })
+    changed(turn)
+  }
   try {
     await Promise.race([run({ signal: turn.abort.signal, write: (chunk) => { if (!turn.ended) send({ turn, chunk }) }, show: (id) => show({ turn, id }) }), abandoned])
   } catch (err) {

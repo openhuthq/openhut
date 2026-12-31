@@ -2,7 +2,7 @@ import type { Coder } from '@openhut/common/bots/bot.ts'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
 import type { RunNote } from '@openhut/scenario/world.ts'
 import type { Note } from '../plugins/coders/adapter.ts'
-import { applied, PROGRESS, replyOf } from '../plugins/coders/run.ts'
+import { PROGRESS, updated } from '../plugins/coders/run.ts'
 import { db } from '../server/platform/db.ts'
 import { threadService } from '../server/threads/thread-service.ts'
 
@@ -18,6 +18,8 @@ const noteOf = (old: RunNote): Note | undefined => {
   return undefined
 }
 
+const begun = (): ChatMessage => ({ id: threadService.newMessageId(), role: 'assistant', parts: [] })
+
 export async function seedRun(run: Kept): Promise<string> {
   const working = run.status === 'working'
   const lead = (await db.selectFrom('agent').select('name').where('id', '=', run.agentId).executeTakeFirst())?.name ?? 'Your bot'
@@ -31,13 +33,11 @@ export async function seedRun(run: Kept): Promise<string> {
     }
     const note = noteOf(old)
     if (!note) continue
-    const { texts, work } = applied({ message: reply, notes: [note] })
-    reply = replyOf({ id: reply?.id ?? threadService.newMessageId(), coder: run.coder, texts, work: working ? work : { ...work, calls: work.calls.map((call) => call.status === 'running' ? { ...call, status: 'done' } : call) }, working })
+    reply = updated({ coder: run.coder, message: reply ?? begun(), notes: [note], working })
     await threadService.save({ threadId, message: reply })
   }
   if (working && !reply) {
-    const { texts, work } = applied({ message: undefined, notes: [] })
-    reply = replyOf({ id: threadService.newMessageId(), coder: run.coder, texts, work, working })
+    reply = updated({ coder: run.coder, message: begun(), notes: [], working })
     await threadService.save({ threadId, message: reply })
   }
   await db.insertInto('delegation').values({ thread_id: threadId, parent_id: run.parentId, lead_id: run.agentId, coder: run.coder, cwd: run.cwd, session: run.session, status: run.status, reply_id: reply?.id ?? null, created_at: run.startedAt ?? new Date(), finished_at: working ? null : run.finishedAt ?? new Date() })

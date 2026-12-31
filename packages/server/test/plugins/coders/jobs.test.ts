@@ -1,7 +1,7 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from 'node:fs'
+import { execFile, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -22,6 +22,7 @@ agentd.exec = async ({ command }) => run('sh', ['-c', command], { env: { ...proc
   .then(({ stdout }) => ({ output: stdout, code: 0, timedOut: false }), (err: { stdout?: string; code?: number }) => ({ output: err.stdout ?? '', code: err.code ?? 1, timedOut: false }))
 sleep.awake = async () => {}
 const BOT = 'ag_jobrunnr'
+const actor = { id: 'usr_jobowner', email: 'owner@example.com' }
 mock.method(chat, 'flush', async () => {})
 await migrate()
 await addPeople({ id: 'usr_jobowner', email: 'owner@example.com', role: 'owner' })
@@ -133,4 +134,58 @@ test('a job still running is checked again later, and a thread of another bot is
   writeFileSync(file(other, 'json'), JSON.stringify({ threadId: 'th_someoneelse', description: 'Sneak' }))
   assert.equal(await jobs.ended({ botId: BOT, id: other }), true)
   assert.equal((await reports(other)).length, 0)
+})
+
+test('Stop ends a command and everything it started, and the bot is not woken for it', async () => {
+  const id = idOf(await jobs.start({ botId: BOT, origin: {}, command: 'sleep 60 & sleep 60; echo no > survived', description: 'Wait for the tests' }))
+  const commands = async () => (await threadService.get({ id: BOT })).commands ?? []
+  assert.deepEqual((await commands()).map(({ title }) => title), ['Wait for the tests'])
+  await jobs.stop({ botId: BOT, by: actor })
+  assert.deepEqual(await commands(), [])
+  const pid = Number(readFileSync(file(id, 'pid'), 'utf8'))
+  assert.throws(() => process.kill(-pid, 0), /ESRCH/)
+  assert.equal(existsSync(join(home, 'survived')), false)
+  assert.equal(await jobs.ended({ botId: BOT, id }), true)
+  assert.deepEqual((await threadService.unanswered({ threadId: BOT, botId: BOT })).filter(({ message }) => (message.metadata as { ref?: string }).ref === `job:${id}`), [])
+  await jobs.stop({ botId: BOT, by: actor })
+})
+
+test('Stop keeps the result of a command that just finished, and never touches a process that took its number', async () => {
+  const id = idOf(await jobs.start({ botId: BOT, origin: {}, command: 'echo built', description: 'Build it' }))
+  await exited(id)
+  const other = spawn('sleep', ['30'], { detached: true })
+  try {
+    writeFileSync(file(id, 'pid'), String(other.pid))
+    await jobs.stop({ botId: BOT, by: actor })
+    assert.match(JSON.stringify((await reports(id))[0]!.parts), /exited with code 0/)
+    const cut = idOf(await jobs.start({ botId: BOT, origin: {}, command: 'sleep 30', description: 'Cut off' }))
+    const own = Number(readFileSync(file(cut, 'pid'), 'utf8'))
+    writeFileSync(file(cut, 'pid'), String(other.pid))
+    await jobs.stop({ botId: BOT, by: actor })
+    process.kill(-own, 'SIGKILL')
+    assert.doesNotThrow(() => process.kill(other.pid!, 0))
+    assert.equal(((await reports(cut))[0]!.metadata as { state: string }).state, 'stopped')
+  } finally {
+    other.kill('SIGKILL')
+  }
+})
+
+test('a command stopped before it starts never runs', async (t) => {
+  const start = main.receive
+  t.mock.method(main, 'receive', async (event: Parameters<typeof start>[0]) => {
+    const kept = await start(event)
+    if (event.kind === 'start') await jobs.stop({ botId: BOT, by: actor })
+    return kept
+  })
+  assert.match(await jobs.start({ botId: BOT, origin: {}, command: 'touch ran-anyway', description: 'Too late' }), /stopped it before it started/)
+  assert.equal(existsSync(join(home, 'ran-anyway')), false)
+})
+
+test('when someone else stops a command, the bot tells the person who asked', async (t) => {
+  t.mock.method(threadService, 'turnOf', async () => ({ threadId: BOT, notes: [], clients: [], personId: 'usr_ben' }))
+  const id = idOf(await jobs.start({ botId: BOT, origin: {}, command: 'sleep 30', description: 'Build it' }))
+  await jobs.stop({ botId: BOT, by: actor })
+  const [told] = await reports(id)
+  assert.match(JSON.stringify(told!.parts), /owner@example.com stopped .+Build it.+Tell the person who asked for it/)
+  assert.equal((told!.metadata as { state: string }).state, 'job')
 })

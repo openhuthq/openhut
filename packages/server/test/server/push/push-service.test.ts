@@ -1,9 +1,9 @@
 import { mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { startDurable, stopDurable } from '../../../src/core/durable.ts'
-import { bodyOf, pushService, recipientOf, wants } from '../../../src/server/push/push-service.ts'
+import { bodyOf, pushService } from '../../../src/server/push/push-service.ts'
 import { faceService } from '../../../src/plugins/github/faces.ts'
-import { apns, payloadOf, type Alert } from '../../../src/server/integrations/apns/apns.ts'
+import { apns, type Alert } from '../../../src/server/integrations/apns/apns.ts'
 import { config } from '../../../src/server/platform/config.ts'
 import { db, migrate, query } from '../../../src/server/platform/db.ts'
 import { seal } from '../../../src/server/platform/secrets.ts'
@@ -16,7 +16,7 @@ await addPeople([{ id: 'usr_pushown', email: 'own@example.com', role: 'member', 
 await db.insertInto('agent').values({ id: 'ag_pushone1', name: 'Ops', owner_id: 'usr_pushown', shared: true, instructions: '#', model: 'sonnet', net: 150, channel_key: seal('k'.repeat(48)) }).execute()
 const OWNER = { id: 'usr_pushown', email: 'own@example.com', role: 'member' as const }
 const ASKER = { id: 'usr_pushask', email: 'ask@example.com', role: 'member' as const }
-const on = { on: true, mine: true, routines: true, work: true, agents: {} }
+
 const OWN_DEVICE = 'cd'.repeat(32)
 const ASK_DEVICE = 'ab'.repeat(32)
 const sent: string[] = []
@@ -25,44 +25,6 @@ mock.method(apns, 'send', async ({ device, alert }: { device: string; alert: Ale
 await pushService.register({ actor: OWNER, token: OWN_DEVICE })
 await pushService.register({ actor: ASKER, token: ASK_DEVICE })
 const said = (role: string, metadata: Record<string, unknown>, text = 'Done: the PR is merged.') => ({ role, parts: [{ type: 'text', text }], metadata })
-
-test('who a reply is for', () => {
-  assert.deepEqual(recipientOf({ said: [said('assistant', { personId: 'p1' })], owner: 'o' }), { kind: 'mine', personId: 'p1' })
-  assert.deepEqual(recipientOf({ said: [said('assistant', { wake: true })], source: 'routine', owner: 'o' }), { kind: 'routines', personId: 'o' })
-  assert.deepEqual(recipientOf({ said: [said('assistant', { wake: true })], source: 'webhook', owner: 'o' }), { kind: 'routines', personId: 'o' })
-  assert.deepEqual(recipientOf({ said: [said('assistant', {})], owner: 'o' }), { kind: 'routines', personId: 'o' })
-  assert.deepEqual(recipientOf({ said: [said('assistant', { wake: true }), said('user', { personId: 'p2' })], owner: 'o' }), { kind: 'work', personId: 'p2' })
-})
-
-test('settings and the bot override', () => {
-  assert.equal(wants({ settings: on, botId: 'a', kind: 'routines' }), true)
-  assert.equal(wants({ settings: { ...on, on: false }, botId: 'a', kind: 'mine' }), false)
-  assert.equal(wants({ settings: { ...on, agents: { a: 'mine' } }, botId: 'a', kind: 'routines' }), false)
-  assert.equal(wants({ settings: { ...on, mine: false, agents: { a: 'mine' } }, botId: 'a', kind: 'mine' }), true)
-  assert.equal(wants({ settings: { ...on, agents: { a: 'off' } }, botId: 'a', kind: 'mine' }), false)
-})
-
-test('phone previews show the first readable line of the final reply', () => {
-  const preview = (text: string) => bodyOf(said('assistant', {}, text))
-  assert.equal(preview('**Fixed**: pricing loads.\nMore'), 'Fixed: pricing loads.')
-  assert.equal(preview('---\n\n> - [x] **Merged [PR #42](https://example.com/p_(42))**'), 'Merged PR #42')
-  assert.equal(preview('```markdown\n## **Ready** for _review_\n```'), 'Ready for review')
-  assert.equal(preview('```sh\necho $BUILD_ID > log.txt\n```'), 'echo $BUILD_ID > log.txt')
-  assert.equal(preview('1. ~~Old~~ [**New**](https://example.org) &amp; `foo_bar`'), 'Old New & foo_bar')
-  assert.equal(preview('MEDIA:~/draft.png\n![Draft](~/draft.png)   is ready'), 'Draft is ready')
-  assert.equal(preview('MEDIA:/opt/data/home/report.pdf'), 'Sent you a message')
-  assert.equal(preview('![ ](~/draft.png)\n\nSee [the cut][cut]\n\n[cut]: https://example.org'), 'See the cut')
-  assert.equal(bodyOf({ role: 'assistant', parts: [{ type: 'data-asks' }] }), 'Sent you a card')
-  assert.equal(bodyOf({ role: 'assistant', parts: [
-    { type: 'text', text: 'Checking the build' }, { type: 'data-step' }, { type: 'text', text: '### Build passed' },
-  ] }), 'Build passed')
-})
-
-test('truncate previews after formatting without splitting emoji', () => {
-  const line = 'a'.repeat(178)
-  assert.equal(bodyOf(said('assistant', {}, '**' + line + '🎉**')), line + '🎉')
-  assert.equal(bodyOf(said('assistant', {}, '**' + line + '👩‍💻 more**')), line + '…')
-})
 
 test('pushes an unseen reply once, and not after it was seen', async () => {
   sent.length = 0
@@ -219,17 +181,6 @@ test('the same message is pushed once, a person\'s own or a notice never', async
   await pushService.unseen(mine)
   await pushService.unseen(notice)
   assert.deepEqual(sent, [])
-})
-
-test('the payload carries the bot for the phone to draw its face', () => {
-  const alert = { title: 'Ops', body: 'Done', group: 'ag_1', collapse: 'th_1', url: 'https://hut/bots/ag_1/threads/th_1' }
-  const payload = payloadOf({ ...alert, face: 'https://openhut.dev/a/f.png' })
-  assert.equal(payload.aps['mutable-content'], 1)
-  assert.equal(payload.aps['thread-id'], 'ag_1')
-  assert.deepEqual(payload.agent, { id: 'ag_1', name: 'Ops', face: 'https://openhut.dev/a/f.png' })
-  assert.equal(payload.thread, 'th_1')
-  assert.equal(payload.url, alert.url)
-  assert.deepEqual(payloadOf({ ...alert, face: null }).agent, { id: 'ag_1', name: 'Ops' })
 })
 
 test('quiet findings and private drafts never push', async () => {

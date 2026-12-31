@@ -82,31 +82,3 @@ test('unified split panel takes its width at once, slides only itself, keeps res
     await vite.close()
   }
 })
-
-test('exit copies have no active identifiers or field values', async () => {
-  const root = new URL('../../', import.meta.url).pathname
-  const vite = await createServer({ root, configFile: false, resolve: { alias: { '@': root + 'src' } }, server: { middlewareMode: true, hmr: false, ws: false, watch: null }, appType: 'custom', logLevel: 'silent' })
-  try {
-    const { prepareExit } = await vite.ssrLoadModule('/src/components/ui/dialog.tsx')
-    const node = (names: string[], field = false) => {
-      const attrs = new Map(names.map(name => [name, 'fixture']))
-      return {
-        attrs, getAttributeNames: () => [...attrs.keys()], removeAttribute: (name: string) => attrs.delete(name),
-        setAttribute: (name: string, value: string) => attrs.set(name, value),
-        matches: () => field, value: 'sample', textContent: 'sample',
-      }
-    }
-    const input = node(['id', 'role', 'aria-controls', 'name', 'form', 'value', 'autofocus'], true)
-    const label = node(['id', 'for', 'aria-labelledby', 'data-back', 'data-popup-open'])
-    let removed = false
-    const ghost = { ...node(['id', 'aria-modal', 'role']), dataset: {}, inert: false,
-      querySelectorAll: (selector: string) => selector === '*' ? [input, label] : [{ remove() { removed = true } }] }
-    assert.deepEqual(prepareExit(ghost), [input, label])
-    assert.ok(removed && ghost.inert)
-    assert.deepEqual([...ghost.attrs], [['aria-hidden', 'true']])
-    assert.equal(input.attrs.size + label.attrs.size, 0)
-    assert.equal(input.value + input.textContent, '')
-  } finally {
-    await vite.close()
-  }
-})

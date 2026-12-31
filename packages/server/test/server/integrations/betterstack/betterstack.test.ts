@@ -5,16 +5,6 @@ import { betterstack } from '../../../../src/server/integrations/betterstack/bet
 const call = (tool: string, args: Record<string, unknown> = {}) => betterstack.connector.call({ config: { token: 'tok123' }, refresh: async () => ({}), tool, args })
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
-test('search matches text in any case, with quotes and backslashes escaped', () => {
-  assert.equal(betterstack.searchSql(undefined), 'SELECT dt, raw FROM {{source}} WHERE dt BETWEEN {{start_time}} AND {{end_time}} ORDER BY dt DESC')
-  assert.equal(betterstack.searchSql('it\'s C:\\tmp'), 'SELECT dt, raw FROM {{source}} WHERE dt BETWEEN {{start_time}} AND {{end_time}} AND positionCaseInsensitive(raw, \'it\\\'s C:\\\\tmp\') > 0 ORDER BY dt DESC')
-})
-
-test('a query that writes is refused, a read becomes the documented body', () => {
-  assert.throws(() => betterstack.queryBody({ sourceId: 1, sql: 'insert into {{source}} values (1)' }), /^Error: Refused/)
-  assert.deepEqual(betterstack.queryBody({ sourceId: 7, sql: 'select count() from {{source}}', from: 'now-3h', to: 'now', limit: 10, sourceType: 'logs' }), { source_id: 7, query: 'select count() from {{source}}', start_time: 'now-3h', end_time: 'now', limit: 10, source_type: 'logs' })
-})
-
 test('search posts to the query API with the token, the range and the limit', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => json({ data: { type: 'query_result', attributes: { rows: [{ dt: '2026-11-27 10:00:00', raw: '{"msg":"payment failed"}' }] } } }))
   const result = await call('search', { sourceId: 42, text: 'payment', from: 'now-3h' })

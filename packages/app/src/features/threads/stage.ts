@@ -27,10 +27,3 @@ export function advance({ key, next }: { key: string; next: Stage }): Stage {
 export function forget(key: string): void {
   SHOWN.delete(key)
 }
-
-export const LIVE_WORD = { idle: 'Thinking', starting: 'Thinking', thinking: 'Thinking', working: 'Working', replying: 'Writing' } as const
-
-export function liveStage(state: keyof typeof LIVE_WORD): Stage {
-  if (state === 'idle' || state === 'starting') return 'starting'
-  return state === 'replying' ? 'writing' : 'thinking'
-}

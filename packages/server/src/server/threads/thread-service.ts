@@ -12,6 +12,7 @@ import { WebhookCallMeta } from '@openhut/common/webhooks/webhook.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
 import { isCoder } from '@openhut/common/bots/coder.ts'
 import { READ, STEP, plainLine, quoteOf, replyText } from '@openhut/common/threads/reply.ts'
+import { labelOf as stepLabel } from '@openhut/common/threads/summary.ts'
 import { taggedIn } from '@openhut/common/threads/tag.ts'
 import { rangeOf } from '@openhut/common/range.ts'
 import type { Deleted } from '@openhut/common/api.ts'
@@ -1123,7 +1124,7 @@ export function toLive({ live, chunk }: { live: LiveTurnHandle; chunk: UIMessage
   const calls = z.safeParse(Work, chunk.data).data?.calls ?? []
   // A finished step shown with "…" reads as stuck while the model thinks about the next one, so between calls it's Thinking.
   const running = calls.findLast((each) => each.status === 'running')
-  if (running) live.step(running.label)
+  if (running) live.step(stepLabel(running))
   else if (calls.length) live.between()
 }
 

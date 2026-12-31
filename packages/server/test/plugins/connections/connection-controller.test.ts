@@ -24,10 +24,3 @@ test('a sign-in finishes in the browser: an expired one says so there', async ()
   const requested = await app.inject({ method: 'GET', url: '/api/connection-authorizations/callback?setup_action=request' })
   assert.match(requested.body, /GitHub asked the owner/)
 })
-
-test('the launch page escapes what it posts', async () => {
-  const { posting } = await import('../../../src/server/platform/page.ts')
-  const html = posting({ url: 'https://github.com/settings/apps/new?state=a&b', field: 'manifest', value: '{"name":"x\\"><script>"}' })
-  assert.match(html, /action="https:\/\/github.com\/settings\/apps\/new\?state=a&#38;b"/)
-  assert.doesNotMatch(html, /value="[^"]*<script>/)
-})

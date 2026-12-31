@@ -11,6 +11,8 @@ export function addressedText(text: string, bot: string, metadata: unknown) {
 
 export const STEP = 'data-step'
 
+export const WAITING = 'Waiting for an earlier task to finish'
+
 export const AGAIN = 'data-again'
 
 export const READ = 'data-read'
@@ -35,23 +37,38 @@ export function replyOf<P extends Part>(parts: P[]): { notes: string[]; reply: P
 
 export const replyText = (parts: Part[]): string => replyOf(parts).reply.map(textIn).filter(Boolean).join('\n\n')
 
-// While a bot works, its words and its steps show in the order they came: each STEP names the last call made before the words it ends.
-// Words and cards are given by their place in `parts`.
-export function flowOf({ parts, calls }: { parts: Part[]; calls: ToolCall[] }): (number | ToolCall[])[] {
-  const flow: (number | ToolCall[])[] = []
+export const WORK = new Set(['data-work', 'data-tool', 'data-calls'])
+
+export type Steps = { calls: ToolCall[]; thoughts: string[] }
+
+// Words and steps in the order they came: each STEP names the last call made before the words it ends. Words and cards are given by their
+// place in `parts`. A thought joins the steps before it. After words, it opens the next ones. A reply from before STEP was saved, and one
+// from a coder, has its words around its one stretch of work.
+export function flowOf({ parts, calls }: { parts: Part[]; calls: ToolCall[] }): (number | Steps)[] {
+  const flow: (number | Steps)[] = []
+  const stepped = parts.some(({ type }) => type === STEP)
+  const work = parts.findIndex(({ type }) => WORK.has(type))
+  const card = parts.findIndex(({ type }) => type === 'data-spec')
   let words: number[] = []
+  let thoughts: string[] = []
+  let next: string[] = []
   let from = 0
   const upTo = (end: number) => {
     const made = calls.slice(from, end).filter((call) => call.status !== 'asked')
-    flow.push(...made.length ? [made] : [], ...words)
+    flow.push(...made.length || thoughts.length ? [{ calls: made, thoughts }] : [], ...words)
     words = []
+    thoughts = next
+    next = []
     from = Math.max(from, end)
   }
   parts.forEach((part, at) => {
-    if (textIn(part).trim() || (part.type === 'data-spec' && parts.findIndex(({ type }) => type === part.type) === at)) words.push(at)
+    if (at === work && !stepped) flow.push(...words.splice(0))
+    if (textIn(part).trim() || at === card) words.push(at)
+    if (part.type === 'reasoning' && 'text' in part && typeof part.text === 'string' && part.text.trim()) (words.length ? next : thoughts).push(part.text)
     if (part.type === STEP) upTo(calls.findIndex(({ id }) => id === afterOf(part)) + 1)
   })
   upTo(calls.length)
+  if (thoughts.length) flow.push({ calls: [], thoughts })
   return flow
 }
 
@@ -112,7 +129,7 @@ function piecesOf({ message, ends }: { message: Message; ends: number[] }): Mess
     from = end
     done = upTo
     if (work && (own.length || last && error)) said.splice(opening, 0, { ...work, data: { ...dataOf(work), calls: last ? own : own.map((call) => call.status === 'running' ? { ...call, status: 'done' } : call), ...!last && { ms: 0, error: undefined } } } as Part)
-    return last ? { ...message, parts: said, metadata: { ...meta, cut: true } } : { id: `${at}-${message.id}`, role: message.role, parts: said, metadata: { agentId: meta.agentId, coder: meta.coder, cut: true } }
+    return last ? { ...message, parts: said, metadata: { ...meta, cut: true } } : { id: `${at}-${message.id}`, role: message.role, parts: said, metadata: { agentId: meta.agentId, coder: meta.coder, cut: true, unfolded: true } }
   })
   pieces.set(message, { key, made })
   return made
@@ -120,10 +137,11 @@ function piecesOf({ message, ends }: { message: Message; ends: number[] }): Mess
 
 export const isCut = (message: object): boolean => 'metadata' in message && !!message.metadata && typeof message.metadata === 'object' && 'cut' in message.metadata
 
-// Nothing is being written once the bot thinks or starts a step after its last words.
-export function isWriting(parts: Part[]): boolean {
+// The words being written now, by their place in `parts`, or -1. Nothing is once the bot thinks or starts a step after its last words.
+export function writingAt(parts: Part[]): number {
   const types = parts.map(({ type }) => type)
-  return parts.slice(Math.max(types.lastIndexOf(STEP), types.lastIndexOf('reasoning')) + 1).some((part) => !!textIn(part) || part.type === 'data-spec')
+  const at = parts.map((part) => !!textIn(part) || part.type === 'data-spec').lastIndexOf(true)
+  return at > Math.max(types.lastIndexOf(STEP), types.lastIndexOf('reasoning'), types.lastIndexOf('data-work')) ? at : -1
 }
 
 const LINE_MAX = 200

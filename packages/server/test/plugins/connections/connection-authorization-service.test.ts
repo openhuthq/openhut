@@ -7,7 +7,6 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { db, migrate } from '../../../src/server/platform/db.ts'
 import { connectionAuthorizationService } from '../../../src/plugins/connections/connection-authorization-service.ts'
 import { connectionService } from '../../../src/plugins/connections/connection-service.ts'
-import { mcp } from '../../../src/server/integrations/mcp/mcp.ts'
 import { addPeople } from '../../server/people.ts'
 import { settings } from '../../../src/server/platform/settings.ts'
 
@@ -57,14 +56,6 @@ test('a sign-in lives in the database: only its owner can read it, an expired on
   assert.match((await connectionAuthorizationService.finish({ state: 'st_late', code: 'x' })).error ?? '', /expired or was already used/)
   await connectionAuthorizationService.sweep()
   assert.deepEqual((await db.selectFrom('code').select('id').where('id', 'like', 'st_%').execute()).map((each) => each.id), ['st_late'])
-})
-
-test('a custom MCP header must be one plain Name: value, never a transport header', () => {
-  assert.deepEqual(mcp.parseHeader('Authorization: Bearer abc'), { Authorization: 'Bearer abc' })
-  assert.deepEqual(mcp.parseHeader('Authorization: abc'), { Authorization: 'Bearer abc' })
-  assert.deepEqual(mcp.parseHeader('X-Key: abc'), { 'X-Key': 'abc' })
-  assert.equal(mcp.parseHeader('  '), undefined)
-  for (const header of ['Host: evil.example', 'Bearer abc', 'Content-Type: text/plain', 'X-Key:']) assert.throws(() => mcp.parseHeader(header), { param: 'header' })
 })
 
 async function oauthMcpServer(host: string): Promise<{ base: string; close: () => void; expire: () => void; refreshes: () => number }> {

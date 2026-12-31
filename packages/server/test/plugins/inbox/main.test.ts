@@ -318,4 +318,11 @@ test('a quiet review says nothing while the next command for the same work still
   await main.receive({ kind: 'job', botId: id, jobId: 'job_second', at, summary: 'Second done' })
   await until(2)
   assert.deepEqual(await quiet(), ['', 'The background work is done. Ask me how it went.'])
+
+  for (const jobId of ['job_third', 'job_fourth']) await main.receive({ kind: 'start', botId: id, jobId, at, description: 'Check', workId: 'wrk_2' })
+  await main.receive({ kind: 'job', botId: id, jobId: 'job_third', at, summary: 'Third done' })
+  await until(3)
+  await main.stopped({ botId: id, by: actor, id: threadService.inboundId({ threadId: id, at, ref: 'job:job_fourth' }) })
+  await until(4)
+  assert.deepEqual((await quiet()).slice(2), ['', 'The background work is done. Ask me how it went.'], 'stopping the last command still brings the result it was holding back')
 })
