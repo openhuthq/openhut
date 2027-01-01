@@ -8,7 +8,7 @@ import { STEP } from '@openhut/common/threads/reply.ts'
 import { durable } from '../../core/durable.ts'
 import { sleep } from '../../server/bots/sleep.ts'
 import { agentd } from '../../computers/runtime.ts'
-import { db } from '../../server/platform/db.ts'
+import { bodyOf, db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
 import { emit, log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
@@ -253,7 +253,7 @@ async function follow(row: Run): Promise<void> {
     if (!Number(claimed.numUpdatedRows) || !row.reply_id) return false
     const previous = await tx.selectFrom('message').select('body').where('thread_id', '=', row.thread_id).where('id', '=', row.reply_id).executeTakeFirstOrThrow()
     const next = updated({ coder: row.coder, message: JSON.parse(previous.body) as ChatMessage, notes: parsed.notes, working: !done })
-    await tx.updateTable('message').set({ body: JSON.stringify(next) }).where('id', '=', row.reply_id).execute()
+    await tx.updateTable('message').set({ body: bodyOf(next) }).where('id', '=', row.reply_id).execute()
     return true
   })
   if (!saved) return

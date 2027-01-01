@@ -2,7 +2,7 @@ import type { Kysely, Transaction } from 'kysely'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import type { ChatMessage } from '@openhut/common/threads/thread.ts'
 import { config } from '../../server/platform/config.ts'
-import { db } from '../../server/platform/db.ts'
+import { bodyOf, db } from '../../server/platform/db.ts'
 import type { Database } from '../../server/platform/db-schema.ts'
 import { emit } from '../../server/platform/events.ts'
 import { personName } from '../../server/team/people.ts'
@@ -127,7 +127,7 @@ export const main = {
       const message = row && JSON.parse(row.body) as ChatMessage & { metadata: Record<string, unknown> }
       if (message?.metadata.state !== 'running') return
       const { mainWork, doing } = message.metadata
-      const body = JSON.stringify(held
+      const body = bodyOf(held
         ? { ...message, parts: [{ type: 'text', text: `[Work ${mainWork}] ${who} stopped "${doing}". ${rest}` }], metadata: { ...message.metadata, state: 'job' } }
         : { ...message, metadata: { ...message.metadata, state: 'stopped', to: [], overheard: true } })
       await tx.updateTable('message').set({ body }).where('thread_id', '=', botId).where('id', '=', id).execute()
@@ -151,7 +151,7 @@ export const main = {
       const parts = text ? [{ type: 'text', text: '[Work ' + target.mainWork + '] ' + text }] : []
       const metadata = { ...target, routine: mainTurns.routineOf(target.mainWork), ref, to: [botId], wake: true, silent: true,
         ...event.kind === 'decision' && { personId: event.personId, ask: event.askId, ...event.person && { person: true } } }
-      const body = JSON.stringify({ id, role: 'user', parts, metadata })
+      const body = bodyOf({ id, role: 'user', parts, metadata })
       if (event.kind === 'job' && !event.legacyThread) {
         return tx.updateTable('message').set({ body }).where('thread_id', '=', botId).where('id', '=', id).returning('id').executeTakeFirst()
       }

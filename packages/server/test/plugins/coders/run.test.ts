@@ -42,6 +42,7 @@ if (mode === 'killed' && !session) { say({ type: 'assistant', message: { content
 if (mode === 'hang') { (await import('node:fs')).writeFileSync(process.env.HOME + '/coder.pid', String(process.pid)); setInterval(() => {}, 1000) }
 if (mode === 'silent') { (await import('node:fs')).writeFileSync(process.env.HOME + '/coder.pid', String(process.pid)); await new Promise(() => setInterval(() => {}, 1000)) }
 if (mode === 'writer') { console.log('Error: thread/resume: thread/resume failed: thread 01a2 already has an active writer (code -32600)'); process.exit(1) }
+if (mode === 'binary') say({ type: 'assistant', message: { content: [{ type: 'text', text: 'Read' + String.fromCharCode(0) + ' the file ' + String.fromCharCode(0xd83d) }] } })
 if (mode === 'refused') { say({ type: 'result', subtype: 'error', is_error: true, result: 'No access to the repository.' }); process.exit(1) }
 if (mode === 'broken') { console.log('Error: claude native binary not installed.'); process.exit(1) }
 if (mode === 'later') { say({ type: 'result', subtype: 'success', is_error: false, result: 'Waiting on the background job.' }); await new Promise((r) => setTimeout(r, 400)); tool('Write', { file_path: '/app/step-2.md', content: 'two' }) }
@@ -411,6 +412,15 @@ test('a run whose computer will not start ends after 30 minutes, and goes on wit
   assert.match(workOf((await replies(id)).find((each) => each.id === first)!)?.error ?? '', /stopped answering for 30 minutes/)
   await settle(id)
   assert.equal((await row(id)).status, 'done')
+})
+
+test('a run that prints what the database refuses is still followed to its end', async () => {
+  const parentId = await threadService.open({ botId: PARENT, title: 'Binary', origin: { platform: 'app', label: 'OpenHut' } })
+  const { id } = await start('binary', 'Read the picture', parentId)
+  await settle(id)
+  assert.equal((await row(id)).status, 'done')
+  const words = (await replies(id)).at(-1)!.parts.flatMap((part) => part.type === 'text' ? [part.text] : [])
+  assert.ok(words.some((text) => String(text).trim() === 'Read the file'), words.join(' | '))
 })
 
 test('a run that does nothing for two hours is stopped, and goes on with what was sent to it meanwhile', async () => {

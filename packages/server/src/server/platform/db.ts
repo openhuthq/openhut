@@ -246,3 +246,6 @@ export async function allowOnly({ table, column, values }: { table: string; colu
   if (current.size === values.length && values.every((value) => current.has(value))) return
   await sql`alter table ${sql.table(table)} drop constraint if exists ${sql.id(name)}, add constraint ${sql.id(name)} check (${sql.ref(column)} in (${sql.join(values.map((value) => sql.lit(value)))}))`.execute(db)
 }
+
+// Postgres can't index a message with a null character or half an emoji in it, so saving it would fail each time.
+export const bodyOf = (message: object): string => JSON.stringify(message, (_, value: unknown) => typeof value === 'string' ? value.replace(/[\0\ud800-\udfff]/gu, '') : value)

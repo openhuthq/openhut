@@ -17,7 +17,7 @@ import { taggedIn } from '@openhut/common/threads/tag.ts'
 import { rangeOf } from '@openhut/common/range.ts'
 import type { Deleted } from '@openhut/common/api.ts'
 import { bot as autonomous } from '../../core/bot.ts'
-import { db, findRow } from '../platform/db.ts'
+import { bodyOf, db, findRow } from '../platform/db.ts'
 import type { Database } from '../platform/db-schema.ts'
 import { emit, listen, log } from '../platform/events.ts'
 import { HttpError, messageOf } from '../platform/http-error.ts'
@@ -1364,7 +1364,7 @@ function notifyTasks(agentId: string, messages: ChatMessage[]) {
 
 async function write({ chat, message: given, session }: { chat: Chat; message: ChatMessage; session?: string }): Promise<void> {
   const message = await withBotMentions({ chat, message: given })
-  const body = JSON.stringify(message)
+  const body = bodyOf(message)
   await db.insertInto('message').values({ id: message.id, thread_id: chat.id, body, session: session ?? null }).onConflict((oc) => oc.column('id').doUpdateSet({ body, ...session && { session } })).execute()
   invalidateMessages(chat, [message])
   if (chat.row?.archived_at && !isSavedChat(chat.row)) await db.updateTable('thread').set({ archived_at: null }).where('id', '=', chat.id).execute()
