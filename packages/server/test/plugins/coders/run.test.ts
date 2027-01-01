@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { joinWakes } from '@openhut/common/threads/reply.ts'
 import { execFile } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -57,9 +58,10 @@ adapters.claude.line = ({ session, resume }) => `node ${fake} "${resume ? sessio
 const PARENT = 'ag_coderrun'
 const woken: string[] = []
 fakeLoop(async ({ session, text }) => {
-  if (chatIn(session) === PARENT && (text.endsWith('Check my repo permissions') || text.includes('Nightly permissions'))) {
+  if (text.includes('Check access quietly') || chatIn(session) === PARENT && (text.endsWith('Check my repo permissions') || text.includes('Nightly permissions'))) {
     const outcome = await delegate.tools.delegate.run({ to: 'claude', brief: 'Check access', title: 'Repo access', cwd: home },
       { bot: { id: PARENT, owner_id: 'usr_coderown', net: 97 }, origin: { platform: 'api_server', chat_id: session } })
+    if (text.includes('quietly')) return ''
     return String(outcome).includes("didn't start") ? 'The worker could not start.' : 'Checking your repository access.'
   }
   const again = chatIn(session) === PARENT && text.match(/Carry on with (th_\w+)/)?.[1]
@@ -148,6 +150,27 @@ test('scheduled delegation stays open until Main reviews the worker and records 
   assert.equal((await threadService.history(parent)).answer, textOf(reviewed))
   assert.deepEqual((await thread(parent)).messages, [])
   await routineService.cancel({ botId: PARENT, id, reason: 'Finished' })
+})
+
+test('a turn that only hands work out is not a failed one, and what the work led to joins it', async () => {
+  writeFileSync(join(home, 'mode'), 'ok')
+  await inbox.receive({ botId: PARENT, where: PARENT, said: [{ author: 'coderown@example.com', ref: 'quiet', at: new Date(), text: 'Check access quietly' }] })
+  const reply = (await replies(PARENT)).at(-1)!
+  const { failed, silent, taskId } = reply.metadata as { failed?: boolean; silent?: boolean; taskId: string }
+  assert.deepEqual([textOf(reply), failed, silent], [undefined, undefined, undefined])
+  const [run] = reply.parts.find(({ type }) => type === 'data-runs')!.data as { id: string }[]
+  await settle(run!.id)
+  const answer = (await replies(PARENT)).at(-1)!
+  assert.equal((answer.metadata as { mainWork: string }).mainWork, taskId)
+  const [joined, ...rest] = joinWakes({ rows: [{ message: reply }, { message: answer }], lead: PARENT })
+  assert.deepEqual([rest.length, joined!.message.id], [0, answer.id])
+
+  writeFileSync(join(home, 'mode'), 'hang')
+  const slackId = await threadService.open({ botId: PARENT, key: 'slack:C1:2.1', title: 'Access', origin: { platform: 'slack', label: 'Slack' }, place: { platform: 'slack', chat_id: 'C1', thread_id: '2.1', chat_name: '#paint' } })
+  await assert.rejects(inbox.receive({ botId: PARENT, where: slackId, said: [{ author: 'coderown@example.com', ref: 'quiet-slack', at: new Date(), text: 'Check access quietly' }] }), /Can't post in #paint/, 'the reply goes out to Slack')
+  const posted = (await replies(slackId))[0]!
+  assert.deepEqual([textOf(posted), (posted.metadata as { failed?: boolean }).failed], ['Working on it.', undefined], 'Slack shows no row for the work, so it gets words')
+  await delegations.stopRuns({ actor: { id: 'usr_coderown', email: 'coderown@example.com', role: 'owner' }, id: slackId }).catch(() => undefined)
 })
 
 test('the reply that sends a run more work shows its card again', async () => {
@@ -370,6 +393,24 @@ test('stop ends the coder itself, not only the watcher, so its session is free t
   const alive = () => { try { process.kill(pid, 0); return true } catch { return false } }
   for (let i = 0; i < 40 && alive(); i++) await new Promise((resolve) => setTimeout(resolve, 25))
   assert.equal(alive(), false)
+})
+
+test('a run whose computer will not start ends after 30 minutes, and goes on with what was sent to it meanwhile', async (t) => {
+  const parentId = await threadService.open({ botId: PARENT, title: 'Away', origin: { platform: 'app', label: 'OpenHut' } })
+  const { id } = await start('hang', 'Fix the away page', parentId)
+  await delegations.steer({ botId: PARENT, id, message: 'Try again' })
+  const awake = t.mock.method(sleep, 'awake', async () => { throw new Error('The computer did not start.') })
+  await runs.round()
+  assert.equal((await row(id)).status, 'working', 'it can still come back')
+  await db.updateTable('delegation').set({ answered_at: new Date(Date.now() - 31 * 60_000) }).where('thread_id', '=', id).execute()
+  const first = (await row(id)).reply_id!
+  writeFileSync(join(home, 'mode'), 'ok')
+  awake.mock.mockImplementationOnce(async () => { throw new Error('The computer did not start.') })
+  awake.mock.mockImplementation(async () => {})
+  await runs.round()
+  assert.match(workOf((await replies(id)).find((each) => each.id === first)!)?.error ?? '', /stopped answering for 30 minutes/)
+  await settle(id)
+  assert.equal((await row(id)).status, 'done')
 })
 
 test('a run that does nothing for two hours is stopped, and goes on with what was sent to it meanwhile', async () => {

@@ -41,8 +41,8 @@ export const jobs = {
     const meta = JSON.stringify({ threadId: owned ? botId : threadId, description } satisfies Meta)
     const start = `[ -e ${file}.told ] && { echo stopped; exit; }; printf %s ${quoted(meta)} > ${file}.json || exit 1; command -v setsid >/dev/null && S=setsid || set -m; nohup $S node -e ${quoted(WATCH)} ${id} ${file}.log ${quoted(command)} > /dev/null 2>&1 < /dev/null & echo $! > ${file}.pid`
     await checked.send(id, { agentId: botId, id }, { afterMs: CHECK_MS })
+    const talk = await threadService.turnOf({ botId, origin })
     if (owned) {
-      const talk = await threadService.turnOf({ botId, origin })
       const turn = threadId === botId ? talk : undefined
       const taskId = threadId !== botId ? threadId : turn?.privateTask ? undefined : turn?.taskId
       await main.receive({ kind: 'start', botId, jobId: id, at: startedAt, description, workId: turn?.workId, taskId, privateDraft: turn?.privateTask, askedBy: talk?.personId })
@@ -55,6 +55,7 @@ export const jobs = {
     }
     if (ran.output.trim() === 'stopped') return 'The person stopped it before it started.'
     sleep.hold(botId, id, CHECK_MS + 60_000)
+    if (talk) talk.handedOut = true
     return `Running in the background as ${id}. End your turn now: when it exits, you get its exit code and last lines here.`
   },
 

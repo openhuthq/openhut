@@ -79,7 +79,7 @@ export function runLine<M extends ChatMessage>({ thread, span, nameOf, fresh = f
   return { ...work, state: 'failed', detail: line.reason ?? says.detail }
 }
 
-// Runs that worked at the same time count once.
+// What worked at the same time counts once: a run often starts while the bot still writes.
 export function spentOn(runs: { startedAt?: number; ms: number }[]): number {
   let until = 0
   return runs.flatMap(({ startedAt, ms }) => startedAt && Number.isFinite(startedAt) ? [{ startedAt, ms }] : []).sort((a, b) => a.startedAt - b.startedAt).reduce((sum, { startedAt, ms }) => {
@@ -87,6 +87,11 @@ export function spentOn(runs: { startedAt?: number; ms: number }[]): number {
     until = Math.max(until, startedAt + ms)
     return sum + Math.max(0, until - from)
   }, 0)
+}
+
+export function tookOf({ turns, runs }: Record<'turns' | 'runs', { startedAt?: number; ms: number }[]>): number {
+  const unsaved = turns.filter(({ startedAt }) => !Number.isFinite(startedAt)).reduce((sum, { ms }) => sum + ms, 0)
+  return unsaved + spentOn([...turns, ...runs])
 }
 
 const needsLook = (state: RunState) => state === 'failed' || state === 'needs'

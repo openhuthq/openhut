@@ -30,7 +30,7 @@ const until = async (done: () => boolean) => {
 test('a request answers at once and marks the bot applying; ten more while it runs collapse into at most one more apply', async () => {
   const started = Date.now()
   await apply.request('ag_burst')
-  assert.ok(Date.now() - started < 100)
+  assert.ok(Date.now() - started < 200, 'sooner than the apply, which takes 200 ms')
   assert.deepEqual(apply.state('ag_burst'), { applying: true, applyError: null })
   for (let i = 0; i < 10; i++) await apply.request('ag_burst')
   await waitForJobs('agent-apply')

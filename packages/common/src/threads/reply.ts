@@ -79,6 +79,7 @@ export function flowOf({ parts, calls }: { parts: Part[]; calls: ToolCall[] }): 
 const dataOf = (part?: Part) => (part && 'data' in part && part.data && typeof part.data === 'object' ? part.data : {}) as { id?: unknown; after?: unknown; calls?: ToolCall[]; error?: unknown }
 const afterOf = (part?: Part): unknown => dataOf(part).after
 
+type Turn = { startedAt: number; ms: number }
 type Message = { id: string; role: string; parts: Part[]; metadata?: unknown }
 type Row = { kind?: string; message?: Message; live?: boolean; queued?: boolean }
 
@@ -149,7 +150,7 @@ export function writingAt(parts: Part[]): number {
 }
 
 const ANSWER_MIN = 120
-const metaIn = ({ metadata }: Message) => (metadata ?? {}) as { taskId?: unknown; jobs?: unknown[]; mainWork?: unknown; agentId?: unknown; stopped?: unknown; failed?: unknown; from?: string; since?: string; answered?: unknown; news?: unknown; notes?: unknown[]; missing?: string[]; late?: boolean }
+const metaIn = ({ metadata }: Message) => (metadata ?? {}) as { taskId?: unknown; jobs?: unknown[]; mainWork?: unknown; agentId?: unknown; stopped?: unknown; failed?: unknown; from?: string; since?: string; turns?: Turn[]; answered?: unknown; news?: unknown; notes?: unknown[]; missing?: string[]; late?: boolean }
 
 // A reply can start one job and send another more work.
 export const jobsOf = ({ metadata }: { id: string; metadata?: unknown }): unknown[] => {
@@ -182,6 +183,12 @@ export const sinceOf = ({ id, metadata }: { id: string; metadata?: unknown }): s
   return since ?? (mainWork && typeof answered === 'string' ? answered : id)
 }
 
+// The turns a reply is made of: one, or one more for each answer that joined it.
+export function turnsOf({ id, parts, metadata }: { id: string; parts: Part[]; metadata?: unknown }): Turn[] {
+  const { ms = 0 } = dataOf(parts.filter(({ type }) => type === 'data-work').at(-1)) as { ms?: number }
+  return metaIn({ id, role: '', parts: [], metadata }).turns ?? [{ startedAt: sentAt(id), ms }]
+}
+
 function joinOf(before: Message, after: Message): Message {
   const known = joined.get(after)
   if (known?.before === before) return known.made
@@ -197,7 +204,7 @@ function joinOf(before: Message, after: Message): Message {
   // A file the first words named can be there by the time the answer names it.
   const words = after.parts.map(textIn).join('\n')
   const missing = [...(old.missing ?? []).filter((path) => !words.includes(path)), ...meta.missing ?? []]
-  const made = { ...after, parts, metadata: { ...old, ...meta, jobs: [...new Set([...jobsOf(before), ...jobsOf(after)])], notes: [...old.notes ?? [], ...meta.notes ?? []], missing: old.missing || meta.missing ? missing : undefined, late: old.late ?? !!old.mainWork, from: old.from ?? before.id, since: sinceOf(before) } }
+  const made = { ...after, parts, metadata: { ...old, ...meta, jobs: [...new Set([...jobsOf(before), ...jobsOf(after)])], notes: [...old.notes ?? [], ...meta.notes ?? []], missing: old.missing || meta.missing ? missing : undefined, late: old.late ?? !!old.mainWork, from: old.from ?? before.id, since: sinceOf(before), turns: [...turnsOf(before), ...turnsOf(after)] } }
   joined.set(after, { before, made })
   return made
 }

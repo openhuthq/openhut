@@ -177,7 +177,6 @@ async function carryOn({ row, prompt, person }: { row: Run; prompt: string; pers
   })
   if (!started) return
   threadService.reread(row.thread_id)
-  await kill(row)
   const next = { ...row, status: 'working' as const, reply_id: replyId, read_to: -1, session, restarts }
   await progress({ row: next, status: 'working', ...!again && { plan: [] } })
   try {
@@ -185,6 +184,7 @@ async function carryOn({ row, prompt, person }: { row: Run; prompt: string; pers
   } catch (err) {
     return end({ row: next, ended: { status: 'failed', reason: 'Its computer didn’t start.', text: `Didn't start: ${messageOf(err).slice(-500)}` } })
   }
+  await kill(row)
   if (!await db.selectFrom('delegation').select('thread_id').where('thread_id', '=', row.thread_id)
     .where('reply_id', '=', replyId).where('status', '=', 'working').executeTakeFirst()) return
   const ran = await launch({ row: next, prompt, resume: !!row.reply_id && !!row.session }).catch((err: unknown) => ({ code: -1, output: messageOf(err) }))
@@ -208,15 +208,15 @@ async function answer(row: Run): Promise<boolean> {
 }
 
 async function follow(row: Run): Promise<void> {
-  await sleep.awake(row.lead_id)
   // Until the first read, a delayed ping can still see the previous attempt's files.
   const file = `${DIR}/${row.thread_id}.jsonl`
   const ready = row.read_to < 0 ? `[ "$(cat ${file}.attempt 2>/dev/null)" = ${quoted(row.reply_id ?? '')} ] && ` : ''
-  const ran = await agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `${ready}node -e ${quoted(READER)} ${file} ${DIR}/${row.thread_id}.pid ${Math.max(0, row.read_to)}` }).catch((err: unknown) => ({ code: -1, output: messageOf(err) }))
+  const ran = await sleep.awake(row.lead_id).then(() => agentd.exec({ id: row.lead_id, timeoutMs: 30_000, command: `${ready}node -e ${quoted(READER)} ${file} ${DIR}/${row.thread_id}.pid ${Math.max(0, row.read_to)}` })).catch((err: unknown) => ({ code: -1, output: messageOf(err) }))
   const [head = '', ...lines] = ran.output.split('\n')
   const read = ran.code === 0 && head.startsWith('{') ? JSON.parse(head) as { alive: boolean; size: number; quiet: number; next: number; died?: string } : undefined
   if (!read) {
-    if (Date.now() - new Date(row.answered_at).getTime() > LOST_MS) await end({ row, ended: { status: 'paused', text: 'Its computer stopped answering for 30 minutes.' } })
+    log.warn({ event: 'coder.not_read', run: row.thread_id, error: ran.output.slice(-300) })
+    if (Date.now() - new Date(row.answered_at).getTime() > LOST_MS) await end({ row, ended: { status: 'paused', text: 'Its computer stopped answering for 30 minutes.', stuck: true } })
     return
   }
   const parsed = adapters[row.coder].read(lines.join('\n'))
@@ -276,7 +276,7 @@ async function end({ row, ended }: { row: Run; ended: Ended }): Promise<void> {
   if (!row.reply_id) return
   const asks = await openAsks(row)
   const message = await closeReply({ row, text: ended.text, asks: asks.map(ask => ask.id) })
-  // What was sent while it was stuck is what it goes on with.
+  // What was sent while it was stuck or its computer was away is what it goes on with.
   if ((ended.status === 'done' || ended.stuck) && await answer(row)) return
   const held = ended.status === 'done' ? asks.map(ask => ask.title).join('; ') : ''
   const status = held ? 'paused' : ended.status
@@ -308,7 +308,12 @@ async function finish(row: Run, status: Ended['status']): Promise<boolean> {
 
 const followed = durable<{ threadId: string }>('coder-follow', 'latest', async ({ threadId }) => { await followRun(threadId) })
 const checked = durable<{ threadId: string }>('coder-check', 'latest', async ({ threadId }) => {
-  if (await followRun(threadId)) await checked.send(threadId, { threadId }, { afterMs: CHECK_MS })
+  // The next check has to come even when this one broke, or the run never ends.
+  const goesOn = await followRun(threadId).catch((err: unknown) => {
+    log.warn({ event: 'coder.follow_failed', run: threadId, error: messageOf(err) })
+    return true
+  })
+  if (goesOn) await checked.send(threadId, { threadId }, { afterMs: CHECK_MS })
 })
 
 async function followRun(threadId: string): Promise<boolean> {

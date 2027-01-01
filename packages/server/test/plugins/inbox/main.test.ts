@@ -14,8 +14,10 @@ import { inboxService } from '../../../src/plugins/inbox/inbox-service.ts'
 import { routineService } from '../../../src/plugins/inbox/routines.ts'
 import { activity } from '../../../src/plugins/chat/activity.ts'
 import { main } from '../../../src/plugins/inbox/main.ts'
+import { jobs } from '../../../src/plugins/computer/jobs.ts'
+import { agentd } from '../../../src/computers/runtime.ts'
 import { runs } from '../../../src/plugins/coders/run.ts'
-import { chatIn, fakeLoop, gate, say } from '../../helpers/fake-loop.ts'
+import { chatIn, done, fakeLoop, gate, say, tool } from '../../helpers/fake-loop.ts'
 import { addPeople } from '../../server/people.ts'
 
 config.durableInline = false
@@ -219,6 +221,28 @@ test('Main processes persisted inputs on ' + store.kind, { timeout: 40000 }, asy
   assert.match(await activity({ botId }), /answered webhook "Database alerts": Database recovered/)
 })
 
+test('a turn that only starts a command is not a failed one', { timeout: 20000 }, async (t) => {
+  const id = 'ag_quietcmd'
+  await db.insertInto('agent').values({ id, name: 'Builder', owner_id: actor.id, instructions: '# Builder', model: 'sonnet', net: 41, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  await startDurable()
+  t.after(() => stopDurable())
+  const exec = mock.method(agentd, 'exec', async () => ({ output: '', code: 0, timedOut: false }))
+  t.after(() => exec.mock.restore())
+  const loop = fakeLoop(async function* ({ session }) {
+    yield tool({ tool: 'terminal', toolCallId: 'build', status: 'running', label: 'Build' })
+    await jobs.start({ botId: id, origin: { ...origin, chat_id: session }, command: 'make', description: 'Build' })
+    yield tool({ tool: 'terminal', toolCallId: 'build', status: 'completed' })
+    yield done
+  })
+  t.after(() => loop.mock.restore())
+  await threadService.add({ threadId: id, messages: [{ id: threadService.newMessageId(), role: 'user', parts: [{ type: 'text', text: 'Build it' }] }] })
+  await chat.flush(id)
+  const answer = async () => (await threadService.get({ id })).messages.find(({ role }) => role === 'assistant')
+  for (let n = 0; n < 200 && !await answer(); n++) await pause(20)
+  const reply = await answer()
+  assert.deepEqual([replyText(reply!.parts), (reply!.metadata as { failed?: boolean }).failed], ['', undefined])
+})
+
 test('a message is answered while a review of background work still runs, and the review is written after it', { timeout: 20000 }, async (t) => {
   const id = 'ag_busyqabt'
   await db.insertInto('agent').values({ id, name: 'Busy', owner_id: actor.id, instructions: '# Busy', model: 'sonnet', net: 26, channel_key: seal('k'.repeat(48)), awake: true }).execute()
@@ -298,6 +322,30 @@ test('a routine that ends quietly never shows what it said on the way', { timeou
   await pause(100)
   assert.equal((await threadService.get({ id })).activeTurn, null)
   finish.open()
+})
+
+test('a review with no words says nothing while the rest of the work still runs or its result waits', { timeout: 20000 }, async (t) => {
+  const id = 'ag_wordless'
+  await db.insertInto('agent').values({ id, name: 'Quiet', owner_id: actor.id, instructions: '# Quiet', model: 'sonnet', net: 42, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  await startDurable()
+  t.after(() => stopDurable())
+  const at = new Date()
+  const turns: string[] = []
+  const loop = fakeLoop(async () => {
+    turns.push('turn')
+    if (turns.length === 2) await main.receive({ kind: 'job', botId: id, jobId: 'job_three', at, summary: 'Third done' })
+    return turns.length < 3 ? '' : 'All three are done.'
+  })
+  t.after(() => loop.mock.restore())
+  const answers = async () => (await db.selectFrom('message').select('body').where('thread_id', '=', id).orderBy('id').execute())
+    .map((row) => JSON.parse(row.body)).filter((message) => message.role === 'assistant').map((message) => [replyText(message.parts), !!message.metadata.failed])
+  const until = async (count: number) => { for (let n = 0; n < 200 && (await answers()).length < count; n++) await pause(20) }
+  for (const jobId of ['job_one', 'job_two', 'job_three']) await main.receive({ kind: 'start', botId: id, jobId, at, description: 'Check', workId: 'wrk_9' })
+  await main.receive({ kind: 'job', botId: id, jobId: 'job_one', at, summary: 'First done' })
+  await until(1)
+  await main.receive({ kind: 'job', botId: id, jobId: 'job_two', at, summary: 'Second done' })
+  await until(3)
+  assert.deepEqual(await answers(), [['', false], ['', false], ['All three are done.', false]])
 })
 
 test('a quiet review says nothing while the next command for the same work still runs', { timeout: 20000 }, async (t) => {

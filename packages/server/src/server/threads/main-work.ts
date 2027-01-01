@@ -62,9 +62,9 @@ export const mainTurns = {
     return typeof meta(entry).mainWork === 'string'
   },
 
-  // Main has nothing to report until the command or worker it started for this work is done.
-  async goesOn({ botId, work, history }: { botId: string; work: string; history: Entry[] }) {
-    return mainTurns.open(history, botId).some(e => meta(e).state === 'running' && meta(e).mainWork === work) || (await workersOf(botId)).has(work)
+  // Main has nothing to report until the command or worker it started for this work is done and its result was read.
+  async goesOn({ botId, work, history, answered = [] }: { botId: string; work: string; history: Entry[]; answered?: string[] }) {
+    return mainTurns.open(history, botId).some(e => meta(e).mainWork === work && !answered.includes(e.id)) || (await workersOf(botId)).has(work)
   },
 
   fallback(waiting: Entry[], { failed, approval }: { failed: boolean; approval: boolean }) {

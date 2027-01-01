@@ -23,6 +23,7 @@ import { isSavedChat } from '../threads/thread-service.ts'
 export const WAIT_MS = 20_000
 const LOOK_BACK = 50
 const BODY_MAX = 180
+const CARDS = ['data-spec', 'data-artifact', 'data-webhook-setup', 'data-checks']
 const graphemes = new Intl.Segmenter()
 
 type Meta = Record<string, unknown>
@@ -112,6 +113,7 @@ async function backgroundUpdate(botId: string, threadId: string, { metadata, par
       .where(eb => eb.or([eb('status', '!=', 'open'), eb('snoozed_until', '>', new Date())])).execute()
     return quiet.length === ids.size
   }
+  if (!replyText(parts).trim() && !parts.some(({ type }) => CARDS.includes(type))) return true
   const started = parts.find((part) => part.type === 'data-runs')
   if (!started) return false
   const runs = z.safeParse(z.array(StartedRun), started.data).data

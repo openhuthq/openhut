@@ -156,6 +156,11 @@ test('a running coder stays quiet at launch, but a failed start or an approval s
   assert.deepEqual(sent, [ASK_DEVICE, ASK_DEVICE])
 })
 
+test('a reply that only started work says nothing to push', async () => {
+  const quiet = { ...said('assistant', { personId: ASKER.id }), parts: [{ type: 'data-work', data: { calls: [], ms: 1 } }] }
+  assert.deepEqual((await pushes({ threadId: await chat(quiet), email: ASKER.email })).first, [])
+})
+
 test('stopped replies stay quiet', async () => {
   assert.deepEqual((await pushes({ threadId: await chat(said('assistant', { personId: ASKER.id, stopped: true })), email: ASKER.email })).first, [])
 })

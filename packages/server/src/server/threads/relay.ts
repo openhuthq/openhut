@@ -180,8 +180,10 @@ export async function relay({ agent: bot, session, message, writer, signal, work
   if ((text && !cut) || signal.aborted) return undefined
   if (finish === 'cancelled') return `${bot.name} was interrupted before it answered. Ask again.`
   if (!ended && !finish) return dropped(bot.name)
-  return `${bot.name} ended its turn without an answer. Ask again.`
+  return withoutAnswer(bot.name)
 }
+
+export const withoutAnswer = (name: string): string => `${name} ended its turn without an answer. Ask again.`
 
 export async function* timedOut<T>({ events, timeout, name }: { events: AsyncIterable<T>; timeout: AbortSignal; name: string }): AsyncGenerator<T> {
   try {

@@ -39,7 +39,7 @@ import { mainTurns } from './main-work.ts'
 import { artifactService } from '../../plugins/artifacts/service.ts'
 import { personName, roster } from '../team/people.ts'
 import type { Link, Progress, ProgressState } from '@openhut/common/threads/progress.ts'
-import { answerStream, openAiOf, stopped, foldCard, showSilent, checkFiles, filesOf, safeFileName, shownCall, withoutPlumbing } from './relay.ts'
+import { answerStream, withoutAnswer, openAiOf, stopped, foldCard, showSilent, checkFiles, filesOf, safeFileName, shownCall, withoutPlumbing } from './relay.ts'
 
 export const TURN_MS = 2 * 60 * 60_000
 const DAY_MS = 24 * 60 * 60_000
@@ -971,7 +971,14 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     if (web && !background) steering.set(key, steer)
     try {
       writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: bot.id, inputIds: waiting.map(each => each.id), ...receipt && { mainWork: receipt.mainWork, taskId: turn.taskId, ...receipt.news && { news: true } } } })
-      const caught = await attempt().then(() => undefined, (err: unknown) => err)
+      const ended = await attempt().then(() => undefined, (err: unknown) => err)
+      const parts = () => afterTurn({ botId: bot.id, threadId: chat.id, taskIds: tasksOf(turn), wakeId: receipt && turn.askedId, since: started })
+      const quiet = ended !== undefined && messageOf(ended) === withoutAnswer(bot.name)
+      const left = quiet ? await parts() : undefined
+      const handedOut = left && (turn.handedOut || left.some(({ type }) => type === 'data-runs')
+        || (!!receipt && await mainTurns.goesOn({ botId: bot.id, work: receipt.mainWork, history: await saidOf(chat), answered: receipt.mainAnswers })))
+      const caught = handedOut || (web && left?.some(({ type }) => type !== 'data-notified')) ? undefined : ended
+      if (handedOut && !web) stopped({ writer, reason: HANDED_OUT })
       const broke = signal.reason instanceof HttpError
       const failed: unknown = broke ? signal.reason : caught
       unavailable = failed instanceof HttpError && failed.status === 402
@@ -986,7 +993,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
         throw failed
       }
       if (turn.checks?.size) writer.write({ type: 'data-checks', data: [...turn.checks.values()] })
-      for (const part of await afterTurn({ botId: bot.id, threadId: chat.id, taskIds: tasksOf(turn), wakeId: receipt && turn.askedId, since: started })) writer.write(part)
+      for (const part of left ?? await parts()) writer.write(part)
       writer.write({ type: 'finish', ...tokens && { messageMetadata: { tokens } } })
     } finally {
       if (steering.get(key) === steer) steering.delete(key)
@@ -1019,7 +1026,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     const approval = answer.parts.some(part => part.type === 'data-asks')
     const quiet = receipt && (!words.trim() || SILENT.test(words))
     const goesOn = receipt && quiet && !failed && !aborted && !approval
-      && (answer.parts.some((part) => part.type === 'data-runs') || await mainTurns.goesOn({ botId: bot.id, work: receipt.mainWork, history: said }))
+      && (answer.parts.some((part) => part.type === 'data-runs') || await mainTurns.goesOn({ botId: bot.id, work: receipt.mainWork, history: said, answered: receipt.mainAnswers }))
     const fallback = quiet && !goesOn ? mainTurns.fallback(waiting, { failed, approval }) : undefined
     if (fallback) {
       text = fallback
@@ -1058,6 +1065,9 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
   }
   return { done: turns.start({ id, thread: lane, botId: bot.id, run, save }), replyId: () => replyId, text: () => text, saved: () => saved, retryIn: () => retryIn }
 }
+
+// A bot is told to end its turn once it has handed work out, so it may say nothing. Slack and the others show no row for that work.
+const HANDED_OUT = 'Working on it.'
 
 // A turn that says nothing but starts Claude Code still shows that run.
 const runsIn = ({ parts }: { parts: ChatMessage['parts'] }) => parts.some(({ type }) => type === 'data-runs') ? parts.filter(({ type }) => type === 'data-runs' || type === 'data-work') : []
@@ -1534,7 +1544,7 @@ export function placedId(ms: number): string {
 }
 
 const keptPlace = new Map<string, number>()
-type Talk = { threadId: string; lane: string; person: boolean; checks?: Map<string, CheckReport>; briefing?: string; workId?: string; taskId?: string; steered: Set<string>; privateTask?: boolean; personId?: string; by?: string; askedId?: string; clients: string[]; notes: { text: string; path: string }[] }
+type Talk = { handedOut?: boolean; threadId: string; lane: string; person: boolean; checks?: Map<string, CheckReport>; briefing?: string; workId?: string; taskId?: string; steered: Set<string>; privateTask?: boolean; personId?: string; by?: string; askedId?: string; clients: string[]; notes: { text: string; path: string }[] }
 const tasksOf = ({ taskId, steered }: Talk): string[] => [...new Set([...taskId ? [taskId] : [], ...steered])]
 
 function workOn({ turn, botId, task }: { turn: Talk; botId: string; task: string }): void {

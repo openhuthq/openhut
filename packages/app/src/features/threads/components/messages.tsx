@@ -1,7 +1,7 @@
 import type { OpenTable } from '../table'
 import { failureParts } from '@openhut/common/threads/failure.ts'
 import { linkedPage, linkedPages, pageCards, withoutPageLines } from '@openhut/common/threads/page-links.ts'
-import { executionError, spentOn } from '@openhut/common/threads/activity.ts'
+import { executionError, tookOf } from '@openhut/common/threads/activity.ts'
 import { sentAt } from '@openhut/common/threads/days.ts'
 import { Children, createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject, type ComponentType } from 'react'
 import * as z from 'zod/mini'
@@ -28,7 +28,7 @@ import { botPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
 import { useHomeFiles } from '@/features/threads/api/threads'
 import { withoutTags } from '@openhut/common/threads/tags.ts'
-import { asidesOf, flowOf, isCut, replyText, STARTING, STEP, stoppedText, WAITING, WORK, writingAt } from '@openhut/common/threads/reply.ts'
+import { asidesOf, flowOf, isCut, replyText, STARTING, STEP, stoppedText, turnsOf, WAITING, WORK, writingAt } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
@@ -208,7 +208,7 @@ export function BotReply({ jobs = NO_JOBS, doing, last, elsewhere = '', pagesBef
   const indicator = coder ? logo : ownFace
   const stopButton = stop && <StopButton name={name} onStop={stop} />
   const stopRuns = () => void Promise.all(working.map((run) => stopThread({ botId: bot.id, threadId: run.id }))).catch(() => toast.error('Couldn’t confirm the stop. Try again.'))
-  const spent = Math.max(spentOn(runs), ...jobs.map((job) => job.root && !news ? sentAt(message.id) - sentAt(job.root) : 0))
+  const spent = Math.max(tookOf({ turns: turnsOf(message), runs }), ...jobs.map((job) => job.root && !news ? (work?.ms ?? 0) + sentAt(message.id) - sentAt(job.root) : 0))
   // A reply an answer joined counts from its start.
   const began = beganAt(message)
   const turned = from ? began : Date.parse(startedAt ?? '') || born.current
@@ -220,7 +220,7 @@ export function BotReply({ jobs = NO_JOBS, doing, last, elsewhere = '', pagesBef
     {mainReply ? !within && <span className="sr-only">{name}</span> : continued ? <span><span className="sr-only">{name}</span></span> : <Tooltip label={name} side="bottom"><span className={cn('-mt-1 grid size-7 shrink-0 place-items-center', live && !waits && !blocks.length && 'talking')}>{face(coder ? 22 : 28)}</span></Tooltip>}
     <CopyMenu text={textOf(message)} message={live ? undefined : message}><div className="flex min-w-0 flex-col gap-2 rounded-xl [&>.msg-t+.msg-t]:mt-2 [&>.msg-t+:not(.msg-t)]:mt-1 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && !coder && !continued && <b className="-mb-1 text-caption leading-snug font-medium">{name}</b>}
-      {(folds || going || (live && !waits && !within)) && <WorkHead from={clock} ms={(work?.ms ?? 0) + spent} stopped={halted} trouble={troubleLine(work?.calls ?? [])} coders={[...new Set(runs.map((run) => run.coder))]} open={open} onOpen={setChosen}>{live && stopButton}{!live && working.length > 0 && <StopButton name={working.map((run) => CODER_LOOK[run.coder].name).join(' and ')} onStop={stopRuns} />}</WorkHead>}
+      {(folds || going || (live && !waits && !within)) && <WorkHead from={clock} ms={spent} stopped={halted} trouble={troubleLine(work?.calls ?? [])} coders={[...new Set(runs.map((run) => run.coder))]} open={open} onOpen={setChosen}>{live && stopButton}{!live && working.length > 0 && <StopButton name={working.map((run) => CODER_LOOK[run.coder].name).join(' and ')} onStop={stopRuns} />}</WorkHead>}
       {folds && open && jobs.map((job) => <TaskSteps key={job.id} bot={bot} task={job} answer={message.parts} />)}
       <PauseFollow value={onOpened}>{flow.map((item) => {
         if (typeof item === 'object') return <WorkSteps key={`group-${groups.indexOf(item)}`} reply={whole} bot={bot} steps={item} live={busy && item === flow.at(-1)} word={live ? word : doing} face={indicator} hidden={!open} />
