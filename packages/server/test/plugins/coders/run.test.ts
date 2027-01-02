@@ -7,11 +7,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Work } from '@openhut/common/threads/thread.ts'
+import { appCall } from '../../../src/plugins/coders/adapter.ts'
 import { adapters } from '../../../src/plugins/coders/adapters.ts'
-import { folder, runOf, runs } from '../../../src/plugins/coders/run.ts'
+import { folder, named, runOf, runs } from '../../../src/plugins/coders/run.ts'
 import { delegations } from '../../../src/plugins/delegations/service.ts'
 import { chatIn, fakeLoop } from '../../helpers/fake-loop.ts'
 import { chat } from '../../../src/plugins/chat/flush.ts'
+import { connectionService } from '../../../src/plugins/connections/connection-service.ts'
 import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { routineService } from '../../../src/plugins/inbox/routines.ts'
 import { delegate } from '../../../src/plugins/delegate/index.ts'
@@ -121,7 +123,7 @@ test('a run is a thread: the tool returns at once, the reply follows the run to 
   assert.deepEqual(view.messages.map((message) => message.role), ['user', 'assistant'], 'the brief, then one reply')
   const [reply] = await replies(id)
   assert.equal(textOf(reply!), 'Fixed the button.')
-  assert.deepEqual(workOf(reply!)?.calls.map((call) => [call.label, call.status]), [['Update the plan', 'done'], ['Edit a file', 'done']])
+  assert.deepEqual(workOf(reply!)?.calls.map((call) => [call.label, call.status]), [['Plan 1/2 · Fix it', 'done'], ['Edit a file', 'done']])
   assert.equal((reply!.metadata as { coder?: string }).coder, 'claude')
   assert.equal(woken.length, 1)
   assert.match(woken[0]!, /Claude Code in thread th_\w+.*Fix the button.*done\..*Fixed the button\..*Read the diff/s)
@@ -357,6 +359,25 @@ test('stop pauses a run, and a message carries on in the same thread and session
   assert.deepEqual((await thread(id)).messages.filter((message) => message.role === 'user').map((message) => textOf(message)), ['Fix the button', 'Go on'])
 })
 
+test('what was sent to a run before its stop is stopped too, and a later message starts it again', async () => {
+  const { id } = await start('hang')
+  await delegations.steer({ botId: PARENT, id, message: 'Also the footer' })
+  await delegations.stop({ botId: PARENT, id })
+  await chat.flush(id)
+  assert.equal((await row(id)).status, 'paused')
+  writeFileSync(join(home, 'mode'), 'ok')
+  await delegations.steer({ botId: PARENT, id, message: 'Go on' })
+  await settle(id)
+  assert.equal((await row(id)).status, 'done')
+})
+
+test('a step of a run that uses an app is named after the app, and its lookups are left out', async (t) => {
+  t.mock.method(connectionService, 'tools', async () => [{ name: 'notion_delete_page', spec: { name: 'delete_page', annotations: { destructiveHint: true } }, connection: { id: 'cn_1', name: 'Notion' } }])
+  const call = (name: string, input: Record<string, unknown>) => ({ type: 'call' as const, id: name, call: appCall({ name, input }) })
+  const shown = await named({ botId: PARENT, notes: [call('list_tools', {}), call('call_tool', { name: 'notion_delete_page', arguments: {} }), call('call_tool', { name: 'notion_delete_page', description: 'Remove the old page', arguments: {} }), { type: 'text', text: 'Gone.' }] })
+  assert.deepEqual(shown.map((note) => note.type === 'call' ? [note.call.label, (note.call as { app?: string }).app] : note.type), [['Delete page in Notion', 'Notion'], ['Remove the old page', 'Notion'], 'text'])
+})
+
 test('stopping a task stops its coder and says so once where it was asked, without waking the bot', async () => {
   woken.length = 0
   const actor = { id: 'usr_coderown', email: 'coderown@example.com', role: 'owner' as const }
@@ -504,12 +525,30 @@ test('a new brief from the same thread carries on its last run, in the same sess
   assert.equal(await delegations.carryOn({ botId: PARENT, parentId: PARENT, coder: 'claude', brief: 'Something else' }), undefined, 'a run finished more than a day ago starts fresh')
 })
 
-test('a page published for a run shows in its thread', async () => {
+test('a page published for a run appears only in the parent chat', async () => {
   const { id } = await start('ok')
   await settle(id)
   assert.ok(await runs.made({ botId: PARENT, threadId: id, card: { id: 'art_1', title: 'Report', kind: 'page', access: 'private', size: 10 } }))
-  assert.ok((await thread(id)).messages.some((message) => message.parts.some((part) => part.type === 'data-artifact')))
+  const pages = async (chat: string) => (await thread(chat)).messages.flatMap(message => message.parts.filter(part => part.type === 'data-artifact'))
+  assert.deepEqual(await pages(id), [])
+  assert.deepEqual((await pages(PARENT)).map(page => page.id), ['art_1'])
   assert.equal(await runs.made({ botId: 'ag_other', threadId: id, card: { id: 'art_1', title: 'Report', kind: 'page', access: 'private', size: 10 } }), false)
+})
+
+test('a task and its coder leave cards in the chat that started the task', async () => {
+  const botId = 'ag_cardhome'
+  await db.insertInto('agent').values({ id: botId, name: 'Designer', owner_id: 'usr_coderown', instructions: '#', model: 'sonnet', net: 111, channel_key: seal('p'.repeat(48)), coders: ['claude'] }).execute()
+  const root = threadService.newMessageId()
+  await threadService.add({ threadId: botId, messages: [{ id: root, role: 'user', parts: [{ type: 'text', text: 'Build a preview' }] }] })
+  const task = await threadService.startOn({ botId, messageId: root, to: [] })
+  const run = await runs.start({ botId, parentId: task, coder: 'claude', title: 'Build', cwd: home, flags: [] })
+  await runs.made({ botId, threadId: run, card: { id: 'art_nested', title: 'Draft', kind: 'page', access: 'private', size: 10 } })
+  await threadService.card({ threadId: task, botId, part: { type: 'data-asks', id: 'ask_nested', data: ['ask_nested'] } })
+  const cards = async (id: string) => (await thread(id)).messages.flatMap(message => message.parts.filter(part => part.type === 'data-artifact' || part.type === 'data-asks').map(part => part.type))
+  assert.deepEqual(await cards(run), [])
+  assert.deepEqual(await cards(task), ['data-asks'], 'the task API still carries the original result for integrations')
+  assert.deepEqual((await cards(botId)).sort(), ['data-artifact', 'data-asks'])
+  assert.ok(!(await thread(PARENT)).messages.some(message => message.parts.some(part => part.id === 'art_nested')))
 })
 
 test('a cwd under ~ is the home folder, and any other is taken as written', async () => {
@@ -523,7 +562,7 @@ test('a result is not the end while Claude Code is still running, as when a back
   const { id } = await start('later')
   await settle(id)
   assert.equal(textOf((await replies(id)).at(-1)!), 'Fixed the button.', 'the last result counts, not the first')
-  assert.deepEqual(workOf((await replies(id)).at(-1)!)?.calls.map((call) => call.label), ['Update the plan', 'Write a file', 'Edit a file'])
+  assert.deepEqual(workOf((await replies(id)).at(-1)!)?.calls.map((call) => call.label), ['Plan 1/2 · Fix it', 'Write a file', 'Edit a file'])
   assert.equal(woken.length, 1, 'one wake, at the real end')
 })
 

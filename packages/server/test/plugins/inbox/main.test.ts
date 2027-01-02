@@ -10,6 +10,7 @@ import { startDurable, stopDurable } from '../../../src/core/durable.ts'
 import { chat } from '../../../src/plugins/chat/flush.ts'
 import { threadService } from '../../../src/server/threads/thread-service.ts'
 import { backgroundOf, turns } from '../../../src/server/threads/turns.ts'
+import { inbox } from '../../../src/plugins/inbox/inbox.ts'
 import { inboxService } from '../../../src/plugins/inbox/inbox-service.ts'
 import { routineService } from '../../../src/plugins/inbox/routines.ts'
 import { activity } from '../../../src/plugins/chat/activity.ts'
@@ -346,6 +347,63 @@ test('a review with no words says nothing while the rest of the work still runs 
   await main.receive({ kind: 'job', botId: id, jobId: 'job_two', at, summary: 'Second done' })
   await until(3)
   assert.deepEqual(await answers(), [['', false], ['', false], ['All three are done.', false]])
+})
+
+test('what a bot does about a result shows step by step in the reply that asked for it, stays when it says nothing, and stays above a question while the rest goes below', { timeout: 20000 }, async (t) => {
+  const id = 'ag_stepwise'
+  await db.insertInto('agent').values({ id, name: 'Steps', owner_id: actor.id, instructions: '# Steps', model: 'sonnet', net: 43, channel_key: seal('k'.repeat(48)), awake: true }).execute()
+  await startDurable()
+  t.after(() => stopDurable())
+  const at = new Date()
+  const [read, checked, answered] = [gate(), gate(), gate()]
+  const check = (status: string, toolCallId = 'check') => tool({ tool: 'terminal', toolCallId, status, description: 'Check the change' })
+  let reviews = 0
+  const loop = fakeLoop(({ session, text }) => {
+    if (chatIn(session) !== id) return 'Steps'
+    if (text.includes('2 + 2')) return answered.opened.then(() => '4')
+    const first = ++reviews === 1
+    return async function* () {
+      yield check('running')
+      await (first ? read : checked).opened
+      yield check('completed')
+      if (!first) {
+        yield check('running', 'fix')
+        yield check('completed', 'fix')
+        yield say('All good.')
+      }
+      yield done
+    }()
+  })
+  t.after(() => loop.mock.restore())
+  const stepsIn = ({ parts }: { parts: unknown[] }) => (parts as { type: string; data?: { calls?: { id: string; status: string }[] } }[]).flatMap(({ type, data }) => type === 'data-work' ? data!.calls!.map((call) => `${call.id} ${call.status}`) : [])
+  const now = () => threadService.get({ id })
+  const until = async (ready: (thread: Awaited<ReturnType<typeof now>>) => boolean) => { for (let n = 0; n < 200 && !ready(await now()); n++) await pause(20); return now() }
+  const asked = { id: threadService.newMessageId(), role: 'user' as const, parts: [{ type: 'text', text: 'Change both parts' }] }
+  await threadService.save({ threadId: id, message: asked })
+  await threadService.save({ threadId: id, message: { id: threadService.newMessageId(), role: 'assistant', parts: [{ type: 'text', text: 'Codex is on it.' }], metadata: { answered: asked.id, taskId: 'wrk_7' } } })
+  for (const jobId of ['job_first', 'job_second']) await main.receive({ kind: 'start', botId: id, jobId, at, description: 'Change', workId: 'wrk_7' })
+
+  await main.receive({ kind: 'job', botId: id, jobId: 'job_first', at, summary: 'First part done' })
+  const { activeTurn } = await until((thread) => !!thread.activeTurn)
+  const { chunks } = await turns.read({ thread: id, id: activeTurn!, offset: 0, wait: false })
+  assert.ok(chunks.some((chunk) => chunk.type === 'data-work'), 'the step is there before any word')
+  read.open()
+  const quiet = (await until((thread) => thread.messages.length === 3)).messages.at(-1)!
+  assert.deepEqual([quiet.id, quiet.parts.map(({ type }) => type)], [activeTurn, ['data-work']], 'its step stays, though it said nothing')
+
+  await main.receive({ kind: 'job', botId: id, jobId: 'job_second', at, summary: 'Second part done' })
+  const steps = (await until((thread) => !!thread.activeTurn)).activeTurn
+  await inbox.receive({ botId: id, where: id, said: [{ ref: 'sum', at: new Date(), author: actor.email, text: 'What is 2 + 2?', meta: {} }] })
+  const meanwhile = await until((thread) => !!thread.activeTurn && thread.activeTurn !== steps)
+  assert.notEqual(meanwhile.activeTurn, steps, 'the answer to the question is what streams')
+  assert.deepEqual(meanwhile.messages.slice(-2).map(({ id, parts }) => [id === steps, replyText(parts)]), [[true, ''], [false, 'What is 2 + 2?']], 'the step is saved where it was, above the question')
+  assert.equal((await turns.read({ thread: id, id: steps!, offset: 0, wait: false })).closed, true, 'and no longer streams')
+  answered.open()
+  await until((thread) => thread.messages.some(({ parts }) => replyText(parts) === '4'))
+  checked.open()
+  const last = (await until((thread) => !thread.activeTurn && thread.messages.length === 7)).messages
+  assert.deepEqual(last.map(({ parts }) => replyText(parts)), ['Change both parts', 'Codex is on it.', '', '', 'What is 2 + 2?', '4', 'All good.'], 'and the result is told below it')
+  assert.deepEqual([stepsIn(last[3]!), stepsIn(last[6]!)], [['check done'], ['fix done']], 'each step shows once')
 })
 
 test('a quiet review says nothing while the next command for the same work still runs', { timeout: 20000 }, async (t) => {

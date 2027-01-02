@@ -14,6 +14,8 @@ import { emit, log } from '../../server/platform/events.ts'
 import { messageOf } from '../../server/platform/http-error.ts'
 import { chatFiles } from '../../server/threads/chat-files.ts'
 import { threadService } from '../../server/threads/thread-service.ts'
+import { appStep, HIDDEN } from '../../server/threads/work.ts'
+import { connectionService } from '../connections/connection-service.ts'
 import { inbox } from '../inbox/inbox.ts'
 import { main } from '../inbox/main.ts'
 import { NOTE_CHARS, quoted, type Note, type Status } from './adapter.ts'
@@ -101,16 +103,29 @@ async function progress({ row, status, waiting = null, plan }: { row: Run; statu
 const textsOf = (message: ChatMessage | undefined): string[] => (message?.parts ?? []).flatMap((part) => part.type === 'text' && typeof part.text === 'string' ? [part.text] : [])
 const workOf = (message: ChatMessage | undefined): Work => structuredClone((message?.parts ?? []).find((part) => part.type === 'data-work')?.data as Work | undefined) ?? { calls: [], ms: 0 }
 
+// A run uses the team's apps with the same tools a bot does, so its steps read the same: named after the app, without the lookups before it.
+export async function named({ botId, notes }: { botId: string; notes: Note[] }): Promise<Note[]> {
+  const shown = notes.filter((note) => note.type !== 'call' || !note.call.gateway || !HIDDEN.has(note.call.tool))
+  if (!shown.some((note) => note.type === 'call' && note.call.gateway)) return shown
+  const tools = await connectionService.tools({ bot: { id: botId, owner_id: '' } }).catch(() => [])
+  return shown.map((note) => {
+    if (note.type !== 'call' || !note.call.gateway) return note
+    const { tool, label, past, input } = note.call
+    return { ...note, call: { ...appStep({ name: tool, tools }), input, ...label === past && { label, past } } }
+  })
+}
+
 const KEPT = new Set(['text', 'data-work', STEP])
 
-// Words and steps keep their order the way a bot's own reply does: a STEP ends the words before each new step.
+// Words and steps keep their order the way a bot's own reply does: a STEP ends the words before each new step. Each is placed by when it reached
+// the chat, not by the coder's own clock, so nothing lands above words already on screen.
 export function applied({ message, notes }: { message: ChatMessage | undefined; notes: Note[] }): { parts: ChatMessage['parts']; work: Work } {
   const work = workOf(message)
   const shown = { type: 'data-work', id: 'work', data: work }
   const parts: ChatMessage['parts'] = (message?.parts ?? []).filter(({ type }) => KEPT.has(type)).map((part) => part.type === 'data-work' ? shown : part)
   const show = () => { if (!parts.includes(shown)) parts.push(shown) }
   for (const note of notes) {
-    if (note.type === 'text') parts.push({ type: 'text', text: note.text })
+    if (note.type === 'text') parts.push({ type: 'text', text: note.text, providerMetadata: { openhut: { at: Date.now() } } })
     if (note.type === 'error') {
       work.error = note.text
       show()
@@ -118,13 +133,13 @@ export function applied({ message, notes }: { message: ChatMessage | undefined; 
     if (note.type === 'call' && !work.calls.some((call) => call.id === note.id)) {
       if (parts.at(-1)?.type === 'text') parts.push({ type: STEP, data: { after: work.calls.at(-1)?.id } })
       show()
-      work.calls.push({ id: note.id || `call-${work.calls.length}`, app: null, ms: 0, status: 'running', at: note.at, ...note.call })
+      work.calls.push({ id: note.id || `call-${work.calls.length}`, app: null, ms: 0, status: 'running', at: Date.now(), ...note.call })
     }
     if (note.type !== 'result') continue
     const call = work.calls.find((each) => each.id === note.id)
     if (!call) continue
     call.status = note.failed ? 'failed' : 'done'
-    if (call.at && note.at) call.ms = Math.max(0, note.at - call.at)
+    if (call.at) call.ms = Date.now() - call.at
     call.output = note.text || undefined
     if (note.failed && note.text) call.error = note.text.split('\n').find((line) => line.trim())?.slice(0, 300)
   }
@@ -143,16 +158,16 @@ export function updated({ coder, message, notes, working, asks = [] }: { coder: 
     work.ms ||= Math.max(0, Date.now() - sentAt(message.id))
   }
   if (asks.length) parts.push({ type: 'data-asks', data: asks })
-  return { id: message.id, role: 'assistant', parts, metadata: { coder, ...working && { working: true } } }
+  return { id: message.id, role: 'assistant', parts, metadata: { coder, ...working ? { working: true } : !parts.some(({ type }) => type === 'data-work') && { ms: work.ms } } }
 }
 
-async function closeReply({ row, text, asks = [], stoppedBy }: { row: Run; text: string; asks?: string[]; stoppedBy?: string }) {
+async function closeReply({ row, text, asks = [], stoppedBy, answered }: { row: Run; text: string; asks?: string[]; stoppedBy?: string; answered?: string }) {
   if (!row.reply_id) return
   const previous = await threadService.message({ threadId: row.thread_id, messageId: row.reply_id })
   if (!previous) return
   const ended = updated({ coder: row.coder, message: previous, asks, notes: text ? [{ type: 'error', text }] : [], working: false })
   const files = await keepFiles({ row, text: textsOf(ended).join('\n'), at: row.reply_id })
-  const message = { ...ended, metadata: { ...ended.metadata as object, ...stoppedBy && { stoppedBy }, ...files?.missing && { missing: files.missing } } }
+  const message = { ...ended, metadata: { ...ended.metadata as object, ...stoppedBy && { stoppedBy }, ...answered && { answered }, ...files?.missing && { missing: files.missing } } }
   await threadService.save({ threadId: row.thread_id, message })
   return message
 }
@@ -220,6 +235,7 @@ async function follow(row: Run): Promise<void> {
     return
   }
   const parsed = adapters[row.coder].read(lines.join('\n'))
+  const notes = await named({ botId: row.lead_id, notes: parsed.notes })
   const was: Status = row.outcome ?? 'working'
   const status: Status = parsed.status ?? was
   const session = parsed.session ?? row.session
@@ -252,7 +268,7 @@ async function follow(row: Run): Promise<void> {
       .where('thread_id', '=', row.thread_id).where('status', '=', 'working').where('reply_id', '=', row.reply_id).where('read_to', '=', row.read_to).executeTakeFirst()
     if (!Number(claimed.numUpdatedRows) || !row.reply_id) return false
     const previous = await tx.selectFrom('message').select('body').where('thread_id', '=', row.thread_id).where('id', '=', row.reply_id).executeTakeFirstOrThrow()
-    const next = updated({ coder: row.coder, message: JSON.parse(previous.body) as ChatMessage, notes: parsed.notes, working: !done })
+    const next = updated({ coder: row.coder, message: JSON.parse(previous.body) as ChatMessage, notes, working: !done })
     await tx.updateTable('message').set({ body: bodyOf(next) }).where('id', '=', row.reply_id).execute()
     return true
   })
@@ -269,7 +285,7 @@ function nextFor({ row, status, held }: { row: Run; status: Ended['status']; hel
   if (spent({ ...row, status })) return 'It tried twice more on its own and stopped again, so OpenHut won\'t start it again by itself. Tell the person in one or two lines what keeps failing and ask if it should try again. Don\'t start another run for it before they answer.'
   if (status === 'paused') return `It was cut off. To carry on, call delegate with id ${row.thread_id} and a message like "${GO_ON}".`
   if (status === 'failed') return 'Explain the failure and the next step. Do not claim the task succeeded.'
-  return `Read the diff and verify the checks before you call it done, then tell the person the result here. If it made a page, publish it with run: "${row.thread_id}" so it shows in its thread.`
+  return `Read the diff and verify the checks before you call it done, then tell the person the result here. If it made a page, publish it with run: "${row.thread_id}" so it shows in the parent chat.`
 }
 
 async function end({ row, ended }: { row: Run; ended: Ended }): Promise<void> {
@@ -340,15 +356,19 @@ export const runs = {
 
   async stop({ row, by }: { row: Run; by?: string }): Promise<string> {
     if (row.status !== 'working' || !row.reply_id || !await finish(row, 'paused')) return `${nameOf(row.coder)} isn't running in ${row.thread_id}.`
+    // What was sent before the stop is stopped too. Only something written after it starts the run again.
+    const waiting = await threadService.unanswered({ threadId: row.thread_id, botId: row.lead_id })
     await kill(row)
-    await closeReply({ row, text: STOPPED, stoppedBy: by })
+    await closeReply({ row, text: STOPPED, stoppedBy: by, answered: waiting.at(-1)?.id })
     await progress({ row: { ...row, status: 'paused' }, status: 'paused' })
     return `Stopped ${nameOf(row.coder)} in ${row.thread_id}. Its session is kept: send it a message with id to carry on.`
   },
 
   async made({ botId, threadId, card }: { botId: string; threadId: string; card: ArtifactCard }): Promise<boolean> {
-    if (!await runOf({ threadId, botId })) return false
+    const run = await runOf({ threadId, botId })
+    if (!run) return false
     await threadService.card({ threadId, botId, part: { type: 'data-artifact', id: card.id, data: card } })
+    for (const id of new Set([run.parent_id, botId])) emit({ name: 'thread.updated', target: { type: 'thread', id, agentId: botId } })
     return true
   },
 

@@ -1,7 +1,8 @@
 import { LIVE_TYPING_MS, type BotLive, type LiveDown, type LivePerson, type LiveThreadBoard } from '@openhut/common/live.ts'
+import type { StepUse } from '@openhut/common/threads/thread.ts'
 
 export type Viewer = { person: Omit<LivePerson, 'state'>; send: (message: LiveDown) => void }
-export type LiveTurnHandle = { thinking: () => void; between: () => void; replying: () => void; step: (label: string) => void; end: () => void }
+export type LiveTurnHandle = { thinking: () => void; between: () => void; replying: () => void; step: (label: string, use?: StepUse) => void; restart: (at: number) => void; end: () => void }
 
 const IDLE: BotLive = { state: 'idle' }
 const rooms = new Map<string, Map<object, Viewer>>()
@@ -65,7 +66,7 @@ export const liveThreads = {
     changed()
   },
 
-  turn({ thread, botId, turnId, answering }: { thread: string; botId: string; turnId: string; answering: string[] }): LiveTurnHandle {
+  turn({ thread, botId, turnId, answering, work }: { thread: string; botId: string; turnId: string; answering: string[]; work?: string }): LiveTurnHandle {
     const key = `${thread}\n${botId}`
     tasks.delete(key)
     turns.set(key, turnId)
@@ -73,20 +74,25 @@ export const liveThreads = {
     const setBot = (bot: BotLive) => {
       const running = bots.get(thread) ?? new Map<string, BotLive>()
       const now = running.get(botId)
-      if (!mine() || (now?.state === bot.state && now.step === bot.step)) return
+      if (!mine() || (now?.state === bot.state && now.step === bot.step && now.startedAt === bot.startedAt && JSON.stringify(now.use) === JSON.stringify(bot.use))) return
       running.delete(botId)
       running.set(botId, bot)
       bots.set(thread, running)
       presence(thread)
       changed()
     }
-    const base = { turnId, agentId: botId, ...answering.length && { answering } }
+    const base = { turnId, agentId: botId, startedAt: new Date().toISOString(), ...work && { work }, ...answering.length && { answering } }
     setBot({ state: 'starting', ...base })
     return {
       thinking: () => { if (bots.get(thread)?.get(botId)?.state === 'starting') setBot({ state: 'thinking', ...base }) },
       replying: () => setBot({ state: 'replying', ...base }),
-      step: (label) => setBot({ state: 'working', step: label, ...base }),
+      step: (label, use) => setBot({ state: 'working', step: label, ...use && { use }, ...base }),
       between: () => setBot({ state: 'thinking', ...base }),
+      // What it did so far stays in a reply of its own, so its clock starts again.
+      restart: (at) => {
+        base.startedAt = new Date(at).toISOString()
+        setBot({ ...bots.get(thread)?.get(botId) ?? { state: 'thinking' }, ...base })
+      },
       end: () => {
         if (!mine()) return
         tasks.delete(key)

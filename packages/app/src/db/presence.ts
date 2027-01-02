@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import * as z from 'zod/mini'
 import type { BotLive, LiveBotBoard, LivePerson, LiveThreadBoard } from '@openhut/common/live.ts'
 import { BotHealth, BotStatus } from '@openhut/common/bots/bot.ts'
+import { CODERS } from '@openhut/common/bots/coder.ts'
 import { poseOf } from '../lib/face.ts'
 
 export type { BotLive, LiveBotBoard, LivePerson }
 
 const Person = z.object({ id: z.string(), name: z.string(), email: z.string(), state: z.enum(['viewing', 'typing']) })
-const BotState = z.object({ agentId: z.optional(z.string()), state: z.enum(['idle', 'starting', 'thinking', 'working', 'replying']), step: z.optional(z.string()), turnId: z.optional(z.string()), answering: z.optional(z.array(z.string())) })
+const BotState = z.object({ agentId: z.optional(z.string()), state: z.enum(['idle', 'starting', 'thinking', 'working', 'replying']), step: z.optional(z.string()), use: z.optional(z.object({ tool: z.optional(z.string()), connectionId: z.optional(z.string()), coder: z.optional(z.enum(CODERS)) })), startedAt: z.optional(z.string()), work: z.optional(z.string()), turnId: z.optional(z.string()), answering: z.optional(z.array(z.string())) })
 export const ThreadEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('presence'), thread: z.string(), people: z.array(Person), agent: BotState }),
   z.object({ type: z.literal('agents'), agents: z.array(z.object({

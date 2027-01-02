@@ -7,6 +7,7 @@ import { askerOf, senderOf } from '@/features/threads/rows'
 import { useMe, usePeople } from '@/db/people'
 import { personName } from '@/lib/format'
 import { easeHeight } from '@/lib/motion'
+import { Face } from '@/components/bot-face'
 import { PersonFace } from '@/components/person-face'
 import { sentAt } from '@openhut/common/threads/days.ts'
 import { withFences } from '@openhut/common/threads/fences.ts'
@@ -50,7 +51,7 @@ export function UserMessage({ message, seen, later, entering }: { message: BotMe
   const quoted = replyTo && <Quoted to={replyTo} botId={agentId} />
   const name = steerer?.name || (other && named(other))
   const signature = <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-caption text-mute empty:hidden">
-    {name && <span className="flex min-h-5 min-w-0 items-center gap-1.5"><span aria-hidden><PersonFace email={other!} name={name} size={18} title="" /></span><span className="truncate">{name}</span></span>}
+    {name && <span className="flex min-h-5 min-w-0 items-center gap-1.5"><span aria-hidden>{steerer ? <Face bot={steerer} size={18} /> : <PersonFace email={other!} name={name} size={18} title="" />}</span><span className="truncate">{name}</span></span>}
     {later && <span role="status">{later}</span>}
     {seen && <SeenBy threadId={seen} />}
     {name && <ReplyButton message={message} />}

@@ -5,7 +5,8 @@ import type { BotCtx } from '../../core/bot.ts'
 
 export const NOTE_CHARS = 2000
 
-export type Call = Pick<ToolCall, 'tool' | 'label' | 'past' | 'kind' | 'input'>
+// `gateway` marks a step that went through OpenHut's own tools.
+export type Call = Pick<ToolCall, 'tool' | 'label' | 'past' | 'kind' | 'input'> & { gateway?: true }
 export type Note =
   | { type: 'text'; text: string }
   | { type: 'call'; id: string; call: Call; at?: number }
@@ -48,8 +49,8 @@ export const jsonOf = (input: Json): string => cut(JSON.stringify(input, null, 1
 
 export function appCall({ name, input }: { name: string; input: Json }): Call {
   const label = typeof input.description === 'string' && input.description ? input.description : undefined
-  if (name !== 'call_tool') return { tool: name, label: name, past: name, kind: 'read', input: jsonOf(input) }
-  return { tool: String(input.name ?? name), label: label ?? 'Use a connection', past: label ?? 'Used a connection', kind: 'other', input: jsonOf((input.arguments ?? {}) as Json) }
+  if (name !== 'call_tool') return { gateway: true, tool: name, label: name, past: name, kind: 'read', input: jsonOf(input) }
+  return { gateway: true, tool: String(input.name ?? name), label: label ?? 'Use a connection', past: label ?? 'Used a connection', kind: 'other', input: jsonOf((input.arguments ?? {}) as Json) }
 }
 
 export function readLog({ log, event }: { log: string; event: (read: Read, event: Json) => void }): Read {

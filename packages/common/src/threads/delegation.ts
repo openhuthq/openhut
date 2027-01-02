@@ -15,7 +15,8 @@ export const Delegation = z.object({
 })
 export type Delegation = z.infer<typeof Delegation>
 
-export const StartedRun = z.object({ id: z.string(), coder: z.enum(CODERS), title: z.string() })
+// `call` is the step of the reply that started it, or `<step>/<n>` when a script did.
+export const StartedRun = z.object({ id: z.string(), coder: z.enum(CODERS), title: z.string(), call: z.optional(z.string()) })
 export type StartedRun = z.infer<typeof StartedRun>
 
 // A snapshot of published checks, independent of any running coder session.

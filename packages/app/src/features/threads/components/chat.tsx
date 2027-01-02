@@ -3,11 +3,11 @@ import { cameFrom, navigate, useOpen } from '@/lib/router'
 import { shownTitle } from '@/features/threads/thread-row'
 import { botPath, threadRoute } from '@/config/paths'
 import { heldLine, toldTasks } from '@openhut/common/threads/destination.ts'
-import { activityRuns, askersOf, botActivity, lateTask, liveBelow, mainTask, runSpans } from '@openhut/common/threads/activity.ts'
+import { activityRuns, askersOf, botActivity, lateTask, liveBelow, mainTask, nextDoing, placeBelow, runSpans } from '@openhut/common/threads/activity.ts'
 import { dayStarts, sentAt } from '@openhut/common/threads/days.ts'
-import { jobsOf, quoteOf, readsLater, STARTING, withoutCut } from '@openhut/common/threads/reply.ts'
+import { hasAnswered, quoteOf, readsLater, STARTING, withoutCut, worksOf } from '@openhut/common/threads/reply.ts'
 import { helperIn } from '@openhut/common/threads/tag.ts'
-import type { ReplyTo } from '@openhut/common/threads/thread.ts'
+import type { ReplyTo, TurnStatus } from '@openhut/common/threads/thread.ts'
 import { useBotsLive } from '@/db/presence'
 import { CreditAlert } from '@/components/credit-alert'
 import { PageHeader } from '@/components/ui/page-header'
@@ -37,7 +37,7 @@ import { useBots } from '@/db/bots'
 import { Face } from '@/components/bot-face'
 import { messageSource } from '@/features/threads/message-source'
 import { SourceLine } from '@/features/threads/components/message-source'
-import { TurnTransport } from '@/features/threads/api/turn-stream'
+import { doingOf, QUIET, TurnTransport } from '@/features/threads/api/turn-stream'
 import { useArchiveChat, seeThread, useThread, touchThread, useChatTasks, useThreads, type ThreadWithMessages } from '@/db/threads'
 import { stopThread, useRetryReply } from '@/features/threads/api/threads'
 import { unsent, useUnsent } from '@/features/threads/api/unsent'
@@ -54,17 +54,18 @@ import { draftOf, keepDraft, keepPicked, pickedOf, startDraft, type Picked } fro
 import { outgoing, type From } from '@/features/threads/outgoing'
 import { BotFavicon } from '@/features/threads/components/bot-favicon'
 import { PauseFollow } from '@/features/threads/components/work'
-import { useStickToBottom } from 'use-stick-to-bottom'
+import { MessageScroller, useMessageScroller, useMessageScrollerScrollable } from '@shadcn/react/message-scroller'
 import { onceLoaded } from '@/lib/loaded'
 import { useBotPose, useJoinThread, usePresence } from '@/db/presence'
 import { doneText } from '@openhut/common/webhooks/setup.ts'
 import { webhookOf } from '@/features/threads/components/webhook-message'
-import { ChatRuns } from '@/features/threads/components/run-line'
+import { ActiveAgents, ChatRuns, RunsAlone, RunStanding } from '@/features/threads/components/run-line'
 import { MessageThread } from '@/features/threads/components/message-thread'
 import { Replying } from '@/features/threads/components/reply'
 import { TaskHistory } from './task-history'
 import { StoppedLine, faceless, ChatAsks, ChatFiles, Day, Message, cardPlaces, changesOf, pagesBefore, isEmpty, textOf, workOf, uiMessageOf, type BotMessage, type AskSlots } from '@/features/threads/components/messages'
 import { CommandLine, useHeld } from '@/features/threads/components/live'
+import { useLasting, useLingers } from '@/features/threads/use-lasting'
 import { Composer, ComposerSkeleton, ArchiveChat } from '@/features/threads/components/composer'
 import { useAttachments, fileDrop, type Attachments } from '@/features/threads/components/file-drop'
 import { retryableReply } from '@/features/threads/retry'
@@ -110,7 +111,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     threadId: thread.id,
     activeTurn: () => activeTurn.current,
   }), [thread.id, bot.id])
-  const [status, setStatus] = useState('')
+  const [early, setEarly] = useState<TurnStatus>(QUIET)
   const stored = useMemo(() => thread.messages.map(uiMessageOf), [thread.messages])
   const storedIds = useMemo(() => new Set(stored.map((message) => message.id)), [stored])
   const lastReply = [...stored].reverse().find((message) => message.role === 'assistant')
@@ -119,10 +120,10 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const resuming = useRef<string | null>(null)
   const chat = useChat<BotMessage>({
     id: thread.id, messages: stored, transport, throttle: STREAM_THROTTLE_MS,
-    onData: (part) => { if (part.type === 'data-status') setStatus(part.data.text) },
+    onData: (part) => { if (part.type === 'data-status') setEarly(part.data) },
     onFinish: ({ message, isAbort, isError, isDisconnect }) => {
       if (!isAbort && !isError && !isDisconnect) completed.current = message.id
-      setStatus('')
+      setEarly(QUIET)
       // A committed send can finish in the background. Refresh its own
       // data without promoting a stale snapshot into the foreground list.
       if (foreground.current && !coder) touchThread(thread)
@@ -151,13 +152,13 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     return () => clearTimeout(timer)
   }, [idle, starting])
   const unanswered = thread.messages.at(-1)
-  const busy = !stopping && (streaming || !idle || running || retrying > 0 || retryReply.isPending || sending.length > 0 || (!!unanswered && messageRef(unanswered) === starting))
+  const busy = stopping ? !!stopping.sentSince && sending.length > 0 : (streaming || !idle || running || retrying > 0 || retryReply.isPending || sending.length > 0 || (!!unanswered && messageRef(unanswered) === starting))
   const refresh = () => client.invalidateQueries({ queryKey: threadKey(thread.id) })
   const user = useMe().data?.user
   const me = user?.email ?? ''
   const stop = useMutation({
     mutationKey: STOP,
-    mutationFn: ({ only, task = thread.id }: { only?: string; task?: string }) => stopThread({ botId: bot.id, threadId: task, only }),
+    mutationFn: ({ only, task = thread.id, background }: { only?: string; task?: string; background?: boolean }) => unsent.stopAfterSend(task, () => stopThread({ botId: bot.id, threadId: task, only, background })),
     onError: () => setStopping(undefined),
     onSettled: refresh,
   })
@@ -170,7 +171,9 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const behind = helped.length > 0 || commanded
   const stopAll = () => {
     if (commanded) stopCommands.mutate()
-    if (behind) return helped.forEach((each) => stop.mutate({ task: each.id }))
+    if (!busy) coding.forEach((run) => stop.mutate({ task: run.id }))
+    if (!busy && below?.own) stop.mutate({ background: true })
+    if (behind || (!busy && (coding.length || below?.own))) return helped.forEach((each) => stop.mutate({ task: each.id }))
     // The SDK can clear its tail before the stopped reply reaches the cache.
     setStopping({ partial: tailLive && !isEmpty(tailLive) ? { ...tailLive, metadata: { ...tailLive.metadata as object, stopped: true, stoppedBy: me } } : undefined })
     void chat.stop()
@@ -207,6 +210,8 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
     resuming.current = id
     void chat.resumeStream().finally(() => { if (resuming.current === id) resuming.current = null })
   }, [thread.activeTurn, fetchedAt, ready, stopping])
+  // An answer to something new goes before what a job led to, so the chat reads that one instead.
+  useEffect(() => { if (thread.activeTurn && resuming.current && resuming.current !== thread.activeTurn) void chat.stop() }, [thread.activeTurn])
   useSeen({ covered, botId: bot.id, threadId: thread.id, count: thread.messages.length })
   useEffect(() => unsent.forget(thread.messages.map(messageRef)), [thread.messages])
   const [sent, setSent] = useState(0)
@@ -231,7 +236,7 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const app: ReplyTo | undefined = about && !dropped ? { kind: 'app', id: about.id, name: about.title } : undefined
   const send = ({ text, people = [], from }: { text: string; people?: string[]; from: From }) => {
     if (!foreground.current) return
-    const way = outgoing({ text, from, busy, helped: behind, files: attachments.items.length > 0, picked, app, last: stored.at(-1)?.id })
+    const way = outgoing({ text, from, busy, helped: behind || coding.length > 0 || !!below?.own, files: attachments.items.length > 0, picked, app, last: stored.at(-1)?.id })
     if (from !== 'card') choose(undefined)
     if (way === 'stop') return stopAll()
     const { replyTo, typedAfter } = way
@@ -285,6 +290,8 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const livePresence = usePresence(thread.id).agent
   const board = useBotsLive().get(bot.id)
   const work = botActivity(bot.id, board, threads.data ?? [])
+  const workers = new Set(thread.id === bot.id ? work.items.flatMap((item) => item.workers.map((id) => id.split('.')[0])) : [])
+  const coding = activityRuns(shown).filter(({ id }) => workers.has(id))
   const cards = cardPlaces(shown)
   const pages = pagesBefore(shown)
   const carded = new Set(cards.keys())
@@ -344,23 +351,12 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const plan = inline?.steps.length ? placeOf(inline.at) : -1
   // A request that was open when you came in stays below what was said by then. Later messages go under it.
   const askedAt = ({ status, createdAt, answeredAt }: Ask) => {
-    if (thread.root || thread.parentId) return -1
     const settled = status !== 'open' && answeredAt && Date.parse(answeredAt) < openedAt
     return placeOf(settled ? createdAt : new Date(Math.max(Date.parse(createdAt), openedAt)).toISOString())
   }
   const links = inline?.links.map((link) => ({ link, at: placeOf(link.at) })) ?? []
   const archiveChat = useArchiveChat(bot.id)
   const lastId = thread.messages.at(-1)?.id
-  const [archiving, setArchiving] = useState(false)
-  const archive = thread.id === bot.id && bot.canEdit && lastId && <><ArchiveChat
-    disabled={busy || !!stopping || !!kept.length || !!thread.activeWork || !!thread.commands || attachments.uploading || archiveChat.isPending}
-    onArchive={() => setArchiving(true)} />
-    <ConfirmDialog safe open={archiving} onOpenChange={setArchiving} question="Archive this chat?" detail="A fresh chat starts here for everyone. This one is saved, and the new chat links to it until someone writes there." action="Archive" onConfirm={async () => {
-      const saved = await archiveChat.mutateAsync(lastId).catch((error: Error) => { throw new Error(plainError(error.message)) })
-      chat.clearError()
-      choose(undefined)
-      toast('Chat archived', { action: { label: 'View chat', onClick: () => navigate(threadRoute({ botId: bot.id, threadId: saved.id })) } })
-    }} /></>
   const main = thread.id === bot.id || !!thread.savedChat
   const stopsHere = !!pane && !phone && !pane.sheet && !pane.enlarged && onTask === thread.id && !board?.threads.some((each) => each.id !== bot.id && (each.taskId ?? each.id) === thread.id && each.agent.state !== 'idle')
   const closed = !!thread.root || !!thread.parentId || thread.archived
@@ -381,27 +377,51 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
   const flush = faceless({ thread, bot })
   const end = rows.at(-1)
   const waitingLast = end?.kind === 'message' && end.queued
-  const above = rows.slice(0, -1).some((row) => row.kind === 'message' && row.live)
+
   const waits = main && asked?.kind === 'message' && rows.some((row) => row.kind === 'pending' && row.agentId === bot.id) && !thread.turns.some((turn) => turn.agentId === bot.id)
   const helper = waits ? helperIn({ text: textOf(asked.message), bots: bots ?? [], lead: bot.id }) : undefined
   const working = (answering && !helper) || thread.id !== bot.id ? undefined : liveBelow({ commands: thread.commands, jobs: work.items, checking: work.checking, bot: bot.id, said: shown })
   const begun = asked?.kind === 'message' && work.items.some((job) => job.root === asked.message.id)
   const doingNow = helper && !begun ? { title: 'Thinking', teammate: helper.id } : working
-  const below = useHeld({ line: doingNow, off: answering || !!stopping || Date.now() - stoppedAt < STOPPED_MS })
+  const below = useHeld({ line: doingNow, end: end?.kind === 'message' ? end.message.id : undefined, off: answering || !!stopping || Date.now() - stoppedAt < STOPPED_MS })
   // The bot reads what its own job did and answers in the reply that started it.
-  const carriesOn = below?.job && end?.kind === 'message' && !end.live && end.message.role === 'assistant' && jobsOf(end.message).includes(below.job) ? shownTitle(below.title) : undefined
-  const belowLine = below && !carriesOn && <CommandLine bot={bots?.find((each) => each.id === below.teammate) ?? bot} command={{ ...below, title: stopCommands.isPending ? 'Stopping…' : shownTitle(below.title) }} />
+  const reply = end?.kind === 'message' && !end.live && end.message.role === 'assistant' ? { jobs: worksOf(end.message), answered: hasAnswered(end.message) } : undefined
+  const placed = placeBelow({ below, last: reply })
+  // For a moment after a reply is done, the board can still name what that reply did.
+  const settled = useLasting({ on: placed === 'under', ms: BOARD_MS })
+  const reads = !!below?.own && (placed === 'reply' || settled)
+  const halting = !!stopping || Date.now() - stoppedAt < STOPPED_MS
+  const stops = useHeld({ line: coding.length || reads ? STOPS : undefined, off: halting })
+  // Between an answer and what the bot does next there is a moment when nothing works.
+  const works = useLingers({ on: busy || behind || !!stops || !!below?.own, ms: BOARD_MS }) && !halting
+  const carriesOn = below && placed === 'reply' ? shownTitle(below.title) : undefined
+  // What the bot does about a result under an answer becomes the next reply, so it looks like one from its start and nothing moves when it does.
+  const reading = below?.own && settled ? below : undefined
+  const drawn: typeof rows = reading ? [...rows, { kind: 'pending', agentId: bot.id, state: 'starting' }] : rows
+  const [archiving, setArchiving] = useState(false)
+  const archive = thread.id === bot.id && bot.canEdit && lastId && <><ArchiveChat
+    disabled={busy || !!stopping || !!kept.length || !!thread.activeWork || !!thread.commands || !!below || !!stops || works || attachments.uploading || archiveChat.isPending}
+    onArchive={() => setArchiving(true)} />
+    <ConfirmDialog safe open={archiving} onOpenChange={setArchiving} question="Archive this chat?" detail="A fresh chat starts here for everyone. This one is saved, and the new chat links to it until someone writes there." action="Archive" onConfirm={async () => {
+      const saved = await archiveChat.mutateAsync(lastId).catch((error: Error) => { throw new Error(plainError(error.message)) })
+      chat.clearError()
+      choose(undefined)
+      toast('Chat archived', { action: { label: 'View chat', onClick: () => navigate(threadRoute({ botId: bot.id, threadId: saved.id })) } })
+    }} /></>
+  const lasts = useLasting({ on: placed === 'under' && !below?.own, ms: LINE_MS })
+  const belowLine = below && !below.own && lasts && <CommandLine bot={bots?.find((each) => each.id === below.teammate) ?? bot} command={{ ...below, title: stopCommands.isPending ? 'Stopping…' : shownTitle(below.title) }} />
   const conversation = <>
-    {codingTask ? null : rows.length ? <>
+    {codingTask ? null : drawn.length ? <>
       {thread.id === bot.id && <Welcome bot={bot} />}
-      <Rows id={thread.id} jump={jump} wanted={wanted} entries={rows.flatMap((row, at) => {
-        if (row.kind === 'message' && row.message.role === 'user' && (thread.parentId || (thread.root && thread.source === 'app' && at === 0))) return []
+      <Rows id={thread.id} jump={jump} wanted={wanted} entries={drawn.flatMap((row, at) => {
+        if (row.kind === 'message' && row.message.role === 'user' && thread.root && thread.source === 'app' && at === 0) return []
         if (row.kind === 'pending' && helper) return []
         if (row.kind === 'pending' && row.agentId !== bot.id && !bots?.some((each) => each.id === row.agentId)) return []
         const key = row.kind === 'message' && row.message.role === 'user' ? `user-${messageRef(row.message)}` : `row-${at}`
         return [{ at, key, size: sizeOf(row), id: row.kind === 'message' ? row.message.id : undefined, from: row.kind === 'message' ? firstOf(row.message) : undefined, apart: at > 0 && isQuestion(row) && !isQuestion(rows[at - 1]!) }]
       })}>{(at) => {
-        const row = rows[at]!
+        const row = drawn[at]!
+        const reads = at === rows.length ? reading : undefined
         const message = row.kind === 'pending' ? asCoder<BotMessage>({ id: `pending-${row.agentId}`, role: 'assistant', parts: [], metadata: { agentId: row.agentId } }, coder) : row.message
         const queued = row.kind === 'message' && !!row.queued
         const waiting = queued && held.get(messageRef(message))
@@ -429,15 +449,17 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
         const task = tasks.get(message.id)
         const lines = links.filter((each) => each.at === at)
         const day = main && days.get(at)
+        const status = row.kind === 'pending' ? early : doingOf(message)
         const step = () => {
-          const now = thread.computerStarting && !other ? STARTING : status
+          const now = thread.computerStarting && !other ? STARTING : status.text
+          if (reads) return shownTitle(nextDoing(reads.title))
           if (row.kind !== 'pending') return (live && now) || (retried ? 'Thinking' : undefined)
           return pendingStep({ queued: row.state === 'queued', watched: livePresence.agentId === row.agentId && livePresence.state !== 'idle', status: now })
         }
         const shownMessage = <Message bot={bot} thread={thread} doing={at === rows.length - 1 ? carriesOn : undefined} jobs={live || message.role === 'user' ? undefined : places.get(message.id)} elsewhere={changesOf(message).filter((id) => cards.get(id) !== message.id).join(' ')} pagesBefore={pages.get(message.id)} unread={isEmpty(message) && neverStarted({ message, said: shown })} message={live ? asShown(message) : message} continued={nested && continuesReply(before, message, thread.lead)}
           done={index >= 0 && setupsDone({ message, index })} seen={message === mine} later={queued && (answeredLater(message) || !isSaved(message.id)) ? readsLater({ bot: bot.name, same: sameAsker({ rows, at, senderOf: (each) => emailOf(each) ?? me }) }) : undefined} entering={queued || optimistic.includes(message)}
-          last={message === last} live={(live && !stopping) || retried} step={step()} failure={message === last && streamFailure ? streamFailure : undefined}
-          onRetry={!closed && !live && !queued && !retried && retryFor(message) ? onRetryRow : undefined} onStop={stopOf({ message, going: live || retried })} />
+          last={message === last} live={(live && (!stopping || !!reads)) || retried} step={step()} use={reads?.use ?? (live ? status : undefined)} since={reads?.startedAt ?? (at === rows.length - 1 && carriesOn ? below?.startedAt : undefined)} failure={message === last && streamFailure ? streamFailure : undefined}
+          onRetry={!closed && !live && !queued && !retried && retryFor(message) ? onRetryRow : undefined} onStop={reads ? undefined : stopOf({ message, going: live || retried })} />
         return <Fragment>
           {day && <Day label={day} />}
           {nested ? <div className="group/said min-w-0">{shownMessage}</div> : <MessageThread bot={bot} message={message} live={live} other={other} linked={lines.length > 0} turned={turned}
@@ -446,163 +468,39 @@ function ThreadView({ about, tasks, covered, thread, fetchedAt, bot, asks, actio
             details={message.role === 'user' ? places.get(message.id) ?? [] : []}>{shownMessage}</MessageThread>}
           {lines.map(({ link }) => <LinkLine main={flush} key={link.url} link={link} />)}
           {at === plan && inline && <PlanCard main={flush} thread={{ ...thread, progress }} />}
-          <asks.Pending bot={bot} threadId={thread.id} shown={carded} here={(ask, linked) => !linked && askedAt(ask) === at} />
+          {!nested && <asks.Pending bot={bot} threadId={thread.id} shown={carded} here={(ask, linked) => !linked && askedAt(ask) === at} />}
         </Fragment>
       }}</Rows>
     </> : thread.id === bot.id && <ChatEmpty bot={bot}>{!thread.readOnly && starters?.(fill)}</ChatEmpty>}
     {(last?.role === 'user' && (stopping || (!busy && stopped))) && <StoppedLine main={flush} by={me} unread={!stopping} onRetry={closed || thread.readOnly || !stopped || stopping ? undefined : () => retryMessage(stopped.id)} />}
   </>
-  return <Replying value={replying}><ChatRuns value={spans}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame covered={covered} still={!!waitingLast || above} bot={bot} thread={thread} working={thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
+  return <Replying value={replying}><ActiveAgents value={coding}><ChatRuns value={spans}><ChatAsks value={asks}><ChatFiles value={files}><CardReply value={thread.readOnly || thread.archived ? undefined : onCardReply}><ChatFrame covered={covered} bot={bot} thread={thread} working={coder ? <RunStanding thread={thread} stopping={!!stopping || stop.isPending} onStop={stopAll} /> : thread.id === bot.id && <WorkingOn bot={bot} work={{ ...work, items: listed }} />} sent={sent} float={float} tools={<>{actions}{tools}</>} onTitle={onTitle} onFiles={attachments.add} composer={<>{feedback}{coder ? <RunsAlone bot={bot} coder={coder} /> : closed ? (busy || thread.activeWork) && !stopsHere && <div className="flex border-t border-hair px-4 py-3">
       <Button variant="action" className="ml-auto" disabled={stop.isPending} onClick={stopAll}>{stop.isPending ? 'Stopping…' : 'Stop'}</Button>
-    </div> : thread.readOnly ? <ContinueBar thread={thread} /> : <Composer key={filled} covered={covered} bot={bot} threadId={thread.id} busy={busy || behind} quiet={!rows.length} attachments={attachments} archive={archive} placeholder={picked?.agentId ? `Message ${picked.name}` : many} members={thread.members} replyTo={picked ?? app} onDropReply={() => picked ? choose(undefined) : setDropped(true)} onSend={send} onStop={stopAll} />}</>}>
+    </div> : thread.readOnly ? <ContinueBar thread={thread} /> : <Composer key={filled} covered={covered} bot={bot} threadId={thread.id} busy={busy || behind} stops={!!stops || !!below?.own || works} quiet={!rows.length} attachments={attachments} archive={archive} placeholder={picked?.agentId ? `Message ${picked.name}` : many} members={thread.members} replyTo={picked ?? app} onDropReply={() => picked ? choose(undefined) : setDropped(true)} onSend={send} onStop={stopAll} />}</>}>
     {thread.root ? <TaskHistory bot={bot} thread={{ ...thread, progress }} doing={doing}>{conversation}</TaskHistory> : conversation}
-    <asks.Pending bot={bot} threadId={thread.id} shown={carded} here={(ask, linked) => linked || askedAt(ask) < 0} />
+    {!thread.root && !thread.parentId && <asks.Pending bot={bot} threadId={thread.id} shown={carded} here={(ask, linked) => linked || askedAt(ask) < 0} />}
     <div data-line className={cn(waitingLast ? 'mt-6' : 'mt-1.5', 'min-h-9.5 pb-4')}>{belowLine}</div>
     {chat.error && !busy && !streamFailure && !(last && workOf(last)?.error) && <Alert variant="destructive" className={cn('mb-4 w-auto', !flush && 'ml-10')}><AlertDescription className="pr-24">{plainError(chat.error.message)}</AlertDescription><AlertAction><Button variant="secondary" size="sm" onClick={retry}>Try again</Button></AlertAction></Alert>}
-  </ChatFrame></CardReply></ChatFiles></ChatAsks></ChatRuns></Replying>
+  </ChatFrame></CardReply></ChatFiles></ChatAsks></ChatRuns></ActiveAgents></Replying>
 }
 
 const leftOff = new Map<string, BotMessage>()
 const STREAM_THROTTLE_MS = 50
 const START_MS = 10_000
+const BOARD_MS = 400
+// A line that says what runs in the background is there to be read, so not for a second between two replies.
+const LINE_MS = 1500
+const STOPS = {}
 const STOPPED_MS = 5000
 const STOP = ['stop-chat']
 
-const READING_LINE_PX = 48
-const SETTLE_MS = 120
-const HOLD_MS = 500
-const AT_END_PX = 70
-const FOLLOW = { damping: 0.7, stiffness: 0.1, mass: 1.25 }
-const SEND = { damping: 0.5, stiffness: 0.2, mass: 1.25 }
+const AT_END_PX = 8
+const atEnd = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight <= AT_END_PX
 
-function ChatFrame({ covered = false, still = false, bot, thread, working, composer, float, tools, onTitle, onFiles, sent, children }: { covered?: boolean; still?: boolean; bot: Bot; thread?: ThreadWithMessages; working?: ReactNode; composer?: ReactNode; float?: ReactNode; tools?: ReactNode; onTitle?: () => void; onFiles?: Attachments['add']; sent?: number; children: ReactNode }) {
+function ChatFrame({ covered = false, bot, thread, working, composer, float, tools, onTitle, onFiles, sent, children }: { covered?: boolean; bot: Bot; thread?: ThreadWithMessages; working?: ReactNode; composer?: ReactNode; float?: ReactNode; tools?: ReactNode; onTitle?: () => void; onFiles?: Attachments['add']; sent?: number; children: ReactNode }) {
   const phone = useMedia(PHONE)
   const back = usePhoneBack()
   const pose = useBotPose(bot)
-  const [place] = useState(() => thread && seenAt(thread.id)?.place)
-  const [loaded, setLoaded] = useState(!thread)
-  const glides = loaded && !phone && !instantMotion()
-  const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll, state } = useStickToBottom({ ...FOLLOW, initial: place === undefined && 'instant', resize: glides && !still ? 'smooth' : 'instant' })
-  const pause = useCallback((open: boolean) => { if (open) stopScroll() }, [stopScroll])
-  const pinned = useRef(place === undefined)
-  const was = useRef({ top: 0, height: 0, view: 0 })
-  const stay = useCallback(() => void scrollToBottom({ animation: 'instant', ignoreEscapes: !phone, duration: HOLD_MS }), [phone, scrollToBottom])
-  // The stick-to-bottom hook observes messages, but the keyboard can resize the viewport.
-  const followLatest = useCallback(() => {
-    if (phone ? !pinned.current : !state.isAtBottom) return
-    // Something closing under the chat moves its scroll up. The hook must not take that for a person scrolling away.
-    state.resizeDifference = 1
-    requestAnimationFrame(() => setTimeout(() => { state.resizeDifference = 0 }, 1))
-    if (!phone && typeof state.animation?.behavior === 'object') return
-    state.scrollTop = state.targetScrollTop
-    if (phone || !state.animation?.ignoreEscapes) stay()
-  }, [phone, state, stay])
-  useLayoutEffect(() => {
-    if (!scrollRef.current) return
-    const resize = new ResizeObserver(followLatest)
-    resize.observe(scrollRef.current)
-    return () => resize.disconnect()
-  }, [scrollRef, followLatest])
-  // The hook follows a new line one frame late, which makes the messages waiting under it jump.
-  useLayoutEffect(() => {
-    if (!still || !contentRef.current) return
-    const resize = new ResizeObserver(() => { if (state.isAtBottom) state.scrollTop = state.targetScrollTop })
-    resize.observe(contentRef.current)
-    return () => resize.disconnect()
-  }, [still, contentRef, state])
-  // Keep readers on the same line while the split changes the wrapping width.
-  // Rows are measured again a frame later, so the line is held until they settle.
-  // A pinned chat remains owned by useStickToBottom.
-  useLayoutEffect(() => {
-    const log = scrollRef.current
-    const content = contentRef.current
-    if (phone || !log || !content) return
-    let width = log.clientWidth
-    let height = content.offsetHeight
-    let anchors: { node: Element; top: number }[] = []
-    let reading = false
-    let expanded: Element | null = null
-    let frame = 0
-    let until = 0
-    const atEnd = () => log.scrollHeight - log.clientHeight - log.scrollTop <= 2
-    const offset = (node: Element) => node.getBoundingClientRect().top - log.getBoundingClientRect().top
-    const remember = () => {
-      if (frame || log.clientWidth !== width || !log.checkVisibility({ visibilityProperty: true })) return
-      const box = log.getBoundingClientRect()
-      const table = expanded?.getBoundingClientRect()
-      if (!table || table.bottom <= box.top || table.top >= box.bottom) expanded = null
-      // What was clicked last takes priority while visible. The texts below count in a gap, and when the line itself folds away.
-      const line = box.top + READING_LINE_PX
-      const hit = document.elementsFromPoint(box.left + box.width / 2, line).find((each) => content.contains(each) && each.closest('[data-index]') && !each.querySelector('.msg-t'))
-      const below = ['.msg-t', '[data-index]'].flatMap((each) => [...content.querySelectorAll(each)].filter((node) => node.getBoundingClientRect().bottom > line))
-      anchors = [expanded, hit, ...below].flatMap((node) => node ? [{ node, top: offset(node) }] : [])
-      reading = !state.isAtBottom && !atEnd()
-    }
-    // The hook hears a scroll a moment later than this does.
-    const scrolled = () => {
-      remember()
-      setTimeout(() => { reading = !state.isAtBottom && !atEnd() }, 2)
-    }
-    const selectTable = (event: MouseEvent) => {
-      if (!(event.target instanceof Element)) return
-      const table = event.target.closest('.chat-table, [aria-expanded]')
-      if (table === expanded) return
-      expanded = table
-      remember()
-    }
-    const hold = () => {
-      cancelAnimationFrame(frame)
-      const anchor = anchors.find(({ node }) => content.contains(node))
-      if (anchor && !state.isAtBottom) log.scrollTop += offset(anchor.node) - anchor.top
-      frame = performance.now() < until ? requestAnimationFrame(hold) : 0
-      remember()
-    }
-    const resize = new ResizeObserver(() => {
-      const shrunk = content.offsetHeight < height
-      height = content.offsetHeight
-      if (log.clientWidth === width) {
-        // Steps fold when a reply ends. The hook takes a shorter chat for one read to its end.
-        if (shrunk && reading) {
-          stopScroll()
-          hold()
-          if (atEnd()) stay()
-        } else remember()
-        return
-      }
-      width = log.clientWidth
-      until = performance.now() + SETTLE_MS
-      hold()
-    })
-    resize.observe(log)
-    resize.observe(content)
-    log.addEventListener('click', selectTable, true)
-    log.addEventListener('scroll', scrolled, { passive: true })
-    remember()
-    return () => {
-      resize.disconnect()
-      cancelAnimationFrame(frame)
-      log.removeEventListener('click', selectTable, true)
-      log.removeEventListener('scroll', scrolled)
-    }
-  }, [phone, state, scrollRef, contentRef, stopScroll, stay])
-  const client = useQueryClient()
-  useLayoutEffect(() => loaded ? undefined : onceLoaded({ client, images: () => [...contentRef.current?.querySelectorAll<HTMLImageElement>('img.h-auto') ?? []], done: () => {
-    const log = scrollRef.current
-    if (log && place !== undefined) log.scrollTop = place
-    else if (state.isAtBottom) stay()
-    setLoaded(true)
-  } }), [loaded, client, contentRef, scrollRef, place, stay])
-  const [away, setAway] = useState(false)
-  useEffect(() => {
-    if (isAtBottom) return setAway(false)
-    const timer = setTimeout(() => setAway(true), 150)
-    return () => clearTimeout(timer)
-  }, [isAtBottom])
-  useLayoutEffect(() => {
-    if (!sent) return
-    if (glides && state.isAtBottom) void scrollToBottom({ animation: SEND, duration: HOLD_MS })
-    else stay()
-  }, [sent])
   const head = thread && thread.id !== bot.id
   const pane = useContext(InPane)
   const close = pane?.onClose
@@ -612,35 +510,25 @@ function ChatFrame({ covered = false, still = false, bot, thread, working, compo
   const title = thread ? <ThreadHead thread={thread} /> : 'Thread'
   const spaced = <span className="flex min-w-0 px-2">{title}</span>
   const retry = bot.applyError && !bot.applying && botState(bot) !== 'running' && <RetryApply bot={bot} />
-  return <section data-thread-view data-pane={(pane && !phone) || undefined} className="group/drop relative flex min-w-0 flex-1 flex-col bg-canvas" {...fileDrop(thread?.root || thread?.parentId || thread?.archived || thread?.readOnly ? undefined : onFiles)}>
+  return <section data-thread-view data-pane={(pane && !phone) || undefined} className="group/drop relative flex min-w-0 flex-1 flex-col bg-canvas [&_[data-actions]]:max-w-none [&_[data-actions]]:flex-nowrap" {...fileDrop(thread?.root || thread?.parentId || thread?.archived || thread?.readOnly ? undefined : onFiles)}>
     {!covered && !pane && <><title>{`${bot.name} · OpenHut`}</title><BotFavicon bot={bot} dot={!!thread?.waiting} /></>}
     {phone ? <PageHeader className="still gap-1 pr-2 pl-4 [&>h2]:overflow-hidden"
       leading={<PhoneNav back onClick={toThread ?? close ?? back} />}
       title={head ? <>{retry}{spaced}</> : onTitle
         ? <Press className="flex h-11 min-w-0 items-center gap-2 rounded-lg px-1.5 text-ink" onClick={onTitle}><Face bot={bot} state={pose} size={28} /><span className="min-w-0 truncate text-base font-semibold">{bot.name}</span></Press>
         : retry || <span className="truncate">{bot.name}</span>}
-      actions={!head && !pane && <span className="flex items-center">{working}<span className="flex h-11 items-center [&>*]:size-11">{tools}</span></span>} />
-    : pane ? <PaneHead title={toThread ? spaced : title} onBack={toThread} enlarged={pane.enlarged} onEnlarge={pane.onEnlarge} onClose={pane.onClose}>{retry}</PaneHead> : <div className="@container still relative flex h-11 shrink-0 items-center gap-2 px-2">
+      actions={head ? working : !pane && <span className="flex items-center">{working}<span className="flex h-11 items-center [&>*]:size-11">{tools}</span></span>} />
+    : pane ? <PaneHead title={toThread ? spaced : title} onBack={toThread} enlarged={pane.enlarged} onEnlarge={pane.onEnlarge} onClose={pane.onClose}>{retry}{working}</PaneHead> : <div className="@container still relative flex h-11 shrink-0 items-center gap-2 px-2">
       {retry}
       {head ? spaced : <PanelButton bot={bot} />}
       <span className="float ml-auto flex items-center gap-0.5">{working}{tools}</span>
     </div>}
     <div className="@container flex min-h-0 flex-1 flex-col phone:[container-type:normal]">
     <div className="relative flex min-h-0 flex-1 flex-col">
-    {!loaded && <div className="absolute inset-0 flex flex-col overflow-hidden px-8 pt-5 pb-9 group-data-pane/drop:px-4 @max-md:px-4 phone:px-4 phone:pt-4"><ThreadSkeleton /></div>}
-    <div ref={scrollRef} className={cn(!loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 pt-5 group-data-pane/drop:px-4 @max-md:px-4 [scrollbar-gutter:stable_both-edges] phone:px-4 phone:pt-4')} aria-live="polite" onWheel={({ deltaY }) => { if (deltaY < 0) stopScroll() }} onScroll={({ currentTarget: { scrollTop: top, scrollHeight: height, clientHeight: view } }) => {
-        if (phone) pinned.current = height - view - top <= 2
-        // Rows above are measured as they come into view, and the hook ignores scrolling while a size changes.
-        // Moving up in a chat that kept its size is always the person.
-        else if (top < was.current.top - 1 && height === was.current.height && view === was.current.view && height - view - top > AT_END_PX) stopScroll()
-        was.current = { top, height, view }
-      }}>
-      <div ref={contentRef} className="mx-auto flex w-full max-w-[840px] flex-1 flex-col gap-5 phone:gap-4">{source && !(source.kind === 'Webhook' && source.name === thread.title) && <SourceLine source={source} title={thread.title} at={thread.createdAt} />}<PauseFollow value={pause}>{children}</PauseFollow></div>
-    </div>
-    <div className="relative h-0 px-8 phone:px-3"><div className="relative mx-auto max-w-[840px]">
-      <Button variant="float" size="icon" round aria-label="Scroll to the latest message" aria-hidden={!away} tabIndex={away ? 0 : -1} title="Scroll to bottom" className={cn('absolute -top-12 left-1/2 -translate-x-1/2 transition-[opacity,scale] duration-150', !away && 'pointer-events-none scale-90 opacity-0')}
-        onMouseDown={event => { if (phone) event.preventDefault() }} onClick={() => void scrollToBottom(instantMotion() ? 'instant' : undefined)}><I icon={ArrowDown02Icon} size={18} /></Button>
-    </div></div>
+    <Transcript threadId={thread?.id} sent={sent}>
+      {source && !(source.kind === 'Webhook' && source.name === thread.title) && <SourceLine source={source} title={thread.title} at={thread.createdAt} />}
+      {children}
+    </Transcript>
     {float}
     </div>
     {thread?.id === bot.id && !pane && <StartFailure bot={bot} />}
@@ -649,6 +537,70 @@ function ChatFrame({ covered = false, still = false, bot, thread, working, compo
     </div>
     <div aria-hidden className="pointer-events-none absolute inset-2 z-10 hidden place-items-center rounded-[10px] border border-dashed border-mid bg-canvas/90 text-sm text-ink group-data-dropping/drop:grid">Drop files to attach them</div>
   </section>
+}
+
+// The scroller owns following. The virtualizer inside it only mounts the visible messages.
+// Reading an expanded step or following a link pauses the scroller until the reader returns.
+function Transcript({ threadId, sent, children }: { threadId?: string; sent?: number; children: ReactNode }) {
+  const [place] = useState(() => threadId ? seenAt(threadId)?.place : undefined)
+  const [paused, setPaused] = useState(place !== undefined)
+  const log = useRef<HTMLDivElement>(null)
+  const pause = useCallback((open: boolean) => {
+    if (open) setPaused(true)
+    else if (log.current && atEnd(log.current)) setPaused(false)
+  }, [])
+  const resume = useCallback(() => setPaused(false), [])
+  return <MessageScroller.Provider autoScroll={!paused} scrollEdgeThreshold={AT_END_PX}>
+    <PauseFollow value={pause}>
+      <Viewport log={log} place={place} loading={!!threadId} paused={paused} resume={resume} sent={sent}>{children}</Viewport>
+    </PauseFollow>
+  </MessageScroller.Provider>
+}
+
+function Viewport({ log, place, loading, paused, resume, sent, children }: { log: RefObject<HTMLDivElement | null>; place?: number; loading: boolean; paused: boolean; resume: () => void; sent?: number; children: ReactNode }) {
+  const client = useQueryClient()
+  const [loaded, setLoaded] = useState(!loading)
+  const { scrollToEnd } = useMessageScroller()
+  const { end } = useMessageScrollerScrollable()
+  // Opening a step suspends auto-scroll. Closing it can restore the end without a scroll event.
+  const [below, setBelow] = useState(false)
+  useLayoutEffect(() => {
+    const el = log.current
+    if (!paused || !loaded || !el?.firstElementChild) return
+    let moved = false
+    const measure = () => {
+      const more = !atEnd(el)
+      setBelow(more)
+      if (moved && !more) resume()
+      moved = more
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(el.firstElementChild)
+    observer.observe(el)
+    el.addEventListener('scroll', measure)
+    return () => { observer.disconnect(); el.removeEventListener('scroll', measure) }
+  }, [paused, loaded, resume])
+  const away = useLasting({ on: paused ? below : end, ms: 100 })
+  useLayoutEffect(() => loaded ? undefined : onceLoaded({ client, images: () => [...log.current?.querySelectorAll<HTMLImageElement>('img.h-auto') ?? []], done: () => {
+    if (log.current && place !== undefined) log.current.scrollTop = place
+    else if (!paused) scrollToEnd()
+    setLoaded(true)
+  } }), [loaded, client, place, paused, scrollToEnd])
+  const latest = () => { resume(); scrollToEnd({ behavior: instantMotion() ? 'instant' : 'smooth' }) }
+  useLayoutEffect(() => { if (sent) latest() }, [sent])
+  return <MessageScroller.Root className="relative flex min-h-0 flex-1 flex-col">
+    {!loaded && <div className="absolute inset-0 flex flex-col overflow-hidden px-8 pt-5 pb-9 phone:px-4"><ThreadSkeleton /></div>}
+    <MessageScroller.Viewport ref={log} aria-live="polite" preserveScrollOnPrepend={false}
+      className={cn(!loaded && 'invisible', away ? 'fade-tb' : 'fade-t', 'flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain [overflow-anchor:none] px-8 group-data-pane/drop:px-4 @max-md:px-4 [scrollbar-gutter:stable_both-edges] phone:px-4')}>
+      <MessageScroller.Content className="mx-auto flex min-h-full w-full max-w-[840px] flex-col pt-5 phone:pt-4">
+        <MessageScroller.Item className="flex flex-1 flex-col gap-5 phone:gap-4">{children}</MessageScroller.Item>
+      </MessageScroller.Content>
+    </MessageScroller.Viewport>
+    <div className="relative h-0 px-8 phone:px-3"><div className="relative mx-auto max-w-[840px]">
+      <Button variant="float" size="icon" round aria-label="Scroll to the latest message" aria-hidden={!away} tabIndex={away ? 0 : -1} title="Scroll to bottom" className={cn('absolute -top-12 left-1/2 -translate-x-1/2 transition-[opacity,scale] duration-150', !away && 'pointer-events-none scale-90 opacity-0')}
+        onMouseDown={event => event.preventDefault()} onClick={latest}><I icon={ArrowDown02Icon} size={18} /></Button>
+    </div></div>
+  </MessageScroller.Root>
 }
 
 const InPane = createContext<PaneProps | undefined>(undefined)

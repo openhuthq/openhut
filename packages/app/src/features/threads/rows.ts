@@ -1,7 +1,7 @@
 import { isCoder, type Coder } from '@openhut/common/bots/bot.ts'
 import { answerTo, didMore } from '@openhut/common/threads/activity.ts'
 import { sentAt } from '@openhut/common/threads/days.ts'
-import { inPlace, jobsOf, joinWakes } from '@openhut/common/threads/reply.ts'
+import { inPlace, worksOf, joinWakes } from '@openhut/common/threads/reply.ts'
 import type { Thread } from '@openhut/common/threads/thread.ts'
 
 type Said = { id: string; role: string; parts: { type: string }[]; metadata?: unknown }
@@ -86,7 +86,7 @@ function answering<T extends Said>({ base, live, lead, turns, busy }: { base: T[
   const answered = new Set(replies.map((message) => authorOf({ message, lead })))
   const working = new Set(turns.map((turn) => turn.agentId))
   const speaker = live && authorOf({ message: live, lead })
-  const streamed = speaker && (!answered.has(speaker) || working.has(speaker)) ? live : undefined
+  const streamed = speaker && (!!metaOf(live).mainWork || !answered.has(speaker) || working.has(speaker)) ? live : undefined
   const tail: ThreadRow<T>[] = replies.map((message) => ({ kind: 'message', message, live: false }))
   if (streamed) tail.push({ kind: 'message', message: streamed, live: true })
   for (const botId of new Set([...addressed, ...working])) {
@@ -94,7 +94,7 @@ function answering<T extends Said>({ base, live, lead, turns, busy }: { base: T[
     const mine = turns.filter((turn) => turn.agentId === botId)
     if (!busy && !mine.length) continue
     // Nobody asked since its last reply, so it reads what its own job did, and that reply says so.
-    if (answered.has(botId) && replies.at(-1) && jobsOf(replies.at(-1)!).length) continue
+    if (answered.has(botId) && replies.at(-1) && worksOf(replies.at(-1)!).length) continue
     const state = mine.length && mine.every((turn) => turn.state === 'queued') ? 'queued' : 'starting'
     tail.push({ kind: 'pending', agentId: botId, state })
   }

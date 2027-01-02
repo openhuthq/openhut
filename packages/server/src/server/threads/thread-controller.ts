@@ -71,7 +71,7 @@ export const threadController = defineController(async (app) => {
       await jobs.stop({ botId: target.id, by: req.actor })
       return threadService.view(target)
     }
-    if (!await runOf({ threadId: target.id })) await threadService.stop({ ...target, botId: req.query.agentId, at: arrived.get(req) })
+    if (!await runOf({ threadId: target.id })) await threadService.stop({ ...target, botId: req.query.agentId, background: !!req.query.background, at: arrived.get(req) })
     if (!req.query.agentId) await delegations.stopRuns(target)
     return threadService.view(target)
   })

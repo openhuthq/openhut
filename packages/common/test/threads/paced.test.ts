@@ -20,10 +20,10 @@ test('blocks show at most every 400 ms, and a pause of 800 ms shows all there is
   const at = (now: number, text: string) => { was = paced({ was, text, now }); return was.shown }
   assert.equal(at(0, 'One.'), '')
   assert.equal(at(500, 'One.\n\nThe'), 'One.\n\n')
-  assert.equal(was!.due, 900)
-  assert.equal(at(600, 'One.\n\nThe next.\n\nA'), 'One.\n\n', 'a step came less than 400 ms ago')
-  assert.equal(at(900, was!.text), 'One.\n\nThe next.\n\n')
   assert.equal(was!.due, 1300)
+  assert.equal(at(600, 'One.\n\nThe next.\n\nA'), 'One.\n\n', 'a step came less than 400 ms ago')
+  assert.equal(at(900, was!.text), 'One.\n\n', 'a re-render does not release a held block')
+  assert.equal(was!.due, 1400)
   assert.equal(at(1400, was!.text), 'One.\n\nThe next.\n\nA')
   assert.equal(was!.due, undefined)
 })

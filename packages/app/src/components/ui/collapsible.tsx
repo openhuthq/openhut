@@ -11,6 +11,7 @@ export function Collapsible({ className, onOpenChange, ...props }: CollapsiblePr
 // Scrolls along as the panel grows, so what opens at the bottom of a page is never out of sight.
 function reveal(trigger: EventTarget | null) {
   const opened = trigger instanceof Element && trigger.closest('[data-slot=collapsible]')
+  if (opened && opened.closest('[data-thread-view]')) return
   const until = performance.now() + OPENING_MS
   const follow = () => {
     if (opened) opened.scrollIntoView({ block: 'nearest' })

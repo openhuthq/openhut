@@ -30,7 +30,9 @@ test('Codex and Claude still use their normal working directory and flags', asyn
   for (const to of ['codex', 'claude']) {
     const work = { title: 'Check docs', brief: 'Read the docs', cwd: '~/openhut' }
     assert.match(await call({ to, ...work, args: [to, '--model', 'test'], fresh: true }), /^started/)
-    assert.deepEqual(started.mock.calls.at(-1)?.arguments[0], { ...work, botId, parentId: 'th_checks01', coder: to, flags: ['--model', 'test'], privateDraft: undefined })
+    const { onStart, ...given } = started.mock.calls.at(-1)?.arguments[0] as { onStart?: unknown }
+    assert.equal(typeof onStart, 'function', 'the reply shows the run as soon as it starts')
+    assert.deepEqual(given, { ...work, botId, parentId: 'th_checks01', coder: to, flags: ['--model', 'test'], privateDraft: undefined })
   }
 })
 

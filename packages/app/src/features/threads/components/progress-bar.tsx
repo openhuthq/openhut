@@ -26,11 +26,13 @@ export function PlanCard({ thread, main }: { main?: boolean; thread: SourcedThre
   const now = progress.steps.findIndex((step) => !step.done)
   const done = progress.steps.filter((step) => step.done).length
   const count = `${done} of ${progress.steps.length}`
+  const steps = <ul className="m-0 flex list-none flex-col gap-2 p-0">
+    {progress.steps.map((step, index) => <Step key={index} text={step.text} mark={step.done ? 'done' : index === now && line ? line.state : 'todo'} reason={index === now && line?.state !== 'stopped' ? progress.waitingOn : null} />)}
+  </ul>
+  if (thread.root || thread.parentId) return steps
   return <ChatCard aria-label="Plan" render={<section />} className={cn(!main && 'ml-[38px] w-[calc(100%-38px)] phone:ml-0 phone:w-full')}>
     <CardHead icon={<I icon={CheckListIcon} size={18} />} title="Plan" tone={line ? TONE[line.state] : 'info'} status={line ? `${line.state === 'working' ? 'Working' : line.text} · ${count}` : count} />
-    <CardBody><ul className="m-0 flex list-none flex-col gap-2 p-0">
-      {progress.steps.map((step, index) => <Step key={index} text={step.text} mark={step.done ? 'done' : index === now && line ? line.state : 'todo'} reason={index === now && line?.state !== 'stopped' ? progress.waitingOn : null} />)}
-    </ul></CardBody>
+    <CardBody>{steps}</CardBody>
   </ChatCard>
 }
 

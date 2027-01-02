@@ -1,10 +1,11 @@
+import { deliveries } from '@openhut/common/threads/delivery.ts'
 import type { SendChat } from '@openhut/common/threads/thread.ts'
 
 export type Unsent<M> = Pick<SendChat, 'people' | 'replyTo' | 'typedAfter' | 'edited'> & { thread: string; message: M; later?: boolean; state: 'sending' | 'waiting'; problem?: string }
 
 export function outbox<M extends { id: string }>({ storage, prefix, online, post }: { storage: Storage; prefix: string; online: () => boolean; post: (row: Unsent<M>) => Promise<unknown> }) {
   const watchers = new Set<() => void>()
-  const sending = new Set<string>()
+  const enqueue = deliveries()
   let rows = restored()
 
   function restored(): Unsent<M>[] {
@@ -35,20 +36,24 @@ export function outbox<M extends { id: string }>({ storage, prefix, online, post
     const stop = watch(() => { if (!rows.some((each) => each.message.id === id)) done() })
     void post(row).then(() => forget([id]), (error: unknown) => change(id, { state: 'waiting', typedAfter: undefined, problem: online() && error instanceof Error ? error.message : undefined })).finally(() => { stop(); done() })
   })
-  const flush = async (thread: string) => {
-    if (sending.has(thread)) return
-    sending.add(thread)
-    const next = () => rows.find((row) => row.thread === thread && row.state === 'sending')
-    for (let row = next(); row; row = next()) await sent(row)
-    sending.delete(thread)
-  }
+  const deliver = (row: Unsent<M>) => enqueue(row.thread, async () => {
+    if (rows.includes(row)) await sent(row)
+  })
   const again = (id?: string) => {
     if (!online()) return
+    const before = rows
     put(rows.map((row) => row.state === 'waiting' && (!id || row.message.id === id) ? { ...row, state: 'sending', problem: undefined } : row))
-    for (const thread of new Set(rows.map((row) => row.thread))) void flush(thread)
+    rows.forEach((row, i) => { if (row !== before[i]) void deliver(row) })
   }
   return {
     read: () => rows,
+    stopAfterSend: <T>(thread: string, stop: () => Promise<T>) => {
+      const before = new Set(rows.filter((row) => row.thread === thread && row.state === 'sending').map((row) => row.message.id))
+      return enqueue(thread, () => {
+        if (rows.some((row) => before.has(row.message.id))) throw new Error('The message isn’t sent yet.')
+        return stop()
+      })
+    },
     watch,
     forget,
     again,
@@ -56,7 +61,7 @@ export function outbox<M extends { id: string }>({ storage, prefix, online, post
       const row: Unsent<M> = online() ? { ...given, state: 'sending' } : { ...given, state: 'waiting', typedAfter: undefined }
       save(row)
       put([...rows, row])
-      void flush(row.thread)
+      if (row.state === 'sending') void deliver(row)
     },
   }
 }

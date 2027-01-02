@@ -6,8 +6,7 @@ import { Face } from '@/components/bot-face'
 import { Button } from '@/components/ui/button'
 import { ChatCard } from '@/components/chat-card'
 import { Approve, AskFields, RequestCard } from '@/components/request-card'
-import { usePath, useSearch } from '@/lib/router'
-import { threadRoute } from '@/config/paths'
+import { useSearch } from '@/lib/router'
 import { notice } from '@/lib/toast'
 import type { AskKinds, PendingProps } from '@/lib/asks'
 import { isLater, snooze, useAnswer, useAsks } from '@/db/asks'
@@ -28,9 +27,8 @@ const waited = new Set<string>()
 
 export function PendingAsks({ bot, threadId, shown, here, kinds }: PendingProps & { kinds: AskKinds }) {
   const { asks, linked } = useChatAsks(bot.id)
-  const path = usePath()
-  const besides = ({ threadId: at }: Ask) => !!at && at !== threadId && path.startsWith(threadRoute({ botId: bot.id, threadId: at }))
-  const mine = asks.filter((each) => !shown.has(each.id) && (threadId === bot.id ? !besides(each) : (each.threadId ?? bot.id) === threadId))
+  // Opening the worker pane must never pull a pending approval out of the parent.
+  const mine = asks.filter((each) => !shown.has(each.id) && (threadId === bot.id || (each.threadId ?? bot.id) === threadId))
   for (const each of mine) if (each.status === 'open') waited.add(each.id)
   const listed = mine.filter((each) => each !== linked && waited.has(each.id)).concat(linked ?? []).filter((each) => here(each, each === linked))
   if (!listed.length) return null

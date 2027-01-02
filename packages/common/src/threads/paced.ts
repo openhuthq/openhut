@@ -55,11 +55,12 @@ export type Paced = { text: string; shown: string; at: number; heard: number; du
 export function paced({ was = { text: '', shown: '', at: -Infinity, heard: 0 }, text, now }: { was?: Paced; text: string; now: number }): Paced {
   const heard = text === was.text ? was.heard : now
   const step = (shown: string, at: number): Paced => {
-    const waits = at + STEP_MS > now ? at + STEP_MS : Infinity
-    return { text, shown, at, heard, ...shown !== text && { due: Math.min(heard + IDLE_MS, waits) } }
+    return { text, shown, at, heard, ...shown !== text && { due: heard + IDLE_MS } }
   }
   if (now - heard >= IDLE_MS && was.shown !== text) return step(text, now)
+  // As in T3, only a new chunk or an idle flush advances the text. Re-renders aren't chunks.
+  if (text === was.text) return was
   if (now - was.at < STEP_MS) return step(was.shown, was.at)
   const ready = text.slice(0, readyUpTo(text))
-  return was.shown.startsWith(ready) ? step(was.shown, was.at) : step(ready, now)
+  return text.startsWith(was.shown) && was.shown.startsWith(ready) ? step(was.shown, was.at) : step(ready, now)
 }

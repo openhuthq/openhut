@@ -1,7 +1,7 @@
 import { sql } from 'kysely'
 import type { Routine } from '@openhut/common/routines/routine.ts'
 import type { ChatMessage, Command } from '@openhut/common/threads/thread.ts'
-import { replyOf, replyText } from '@openhut/common/threads/reply.ts'
+import { replyOf, replyText, type Turn } from '@openhut/common/threads/reply.ts'
 import { db } from '../platform/db.ts'
 
 const PREFIX = 'main-work:'
@@ -45,14 +45,16 @@ export const mainTurns = {
     }
   },
 
-  copyOf({ reply, taskId, lead, notice }: { reply: ChatMessage; taskId: string; lead: string; notice?: string }): ChatMessage | undefined {
+  copyOf({ reply, taskId, lead, notice, turns }: { reply: ChatMessage; taskId: string; lead: string; notice?: string; turns?: Turn[] }): ChatMessage | undefined {
     const { agentId, personId, by, failed, stopped, missing } = meta({ id: reply.id, message: reply })
-    const { notes, reply: last } = replyOf(reply.parts)
+    const { reply: last } = replyOf(reply.parts)
     const answer = failed || stopped ? reply.parts : last.filter((part) => !LOG.includes(part.type))
-    const spoken = answer.length ? answer : notes.slice(-1).map((text) => ({ type: 'text', text }))
-    const parts = [...spoken, ...notice ? [{ type: 'text', text: `\n\n${notice}` }] : []]
+    const spoken = answer.length ? answer : reply.parts.filter((part) => part.type === 'text' && typeof part.text === 'string' && !!part.text.trim()).slice(-1)
+    // A run is in the reply from where it started, which is before the answer.
+    const runs = failed || stopped ? [] : reply.parts.slice(0, -last.length || undefined).filter(({ type }) => type === 'data-runs')
+    const parts = [...runs, ...spoken, ...notice ? [{ type: 'text', text: `\n\n${notice}` }] : []]
     if (!parts.length && !stopped) return undefined
-    return { id: mainTurns.copyId(reply.id), role: 'assistant', parts, metadata: { ...agentId !== lead && { agentId }, mainWork: taskId, mainAnswers: [], taskId, fileThreadId: taskId, personId, by, failed, stopped, missing } }
+    return { id: mainTurns.copyId(reply.id), role: 'assistant', parts, metadata: { ...agentId !== lead && { agentId }, mainWork: taskId, mainAnswers: [], taskId, fileThreadId: taskId, personId, by, failed, stopped, missing, turns } }
   },
 
   copyId: (id: string) => id + COPY,

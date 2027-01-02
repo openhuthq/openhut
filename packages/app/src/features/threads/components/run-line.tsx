@@ -1,73 +1,62 @@
-import { createContext, useContext } from 'react'
+import { createContext } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { CODER_LOOK, type Bot } from '@openhut/common/bots/bot.ts'
-import { runLine, shownRuns, type RunSpan, type RunState } from '@openhut/common/threads/activity.ts'
+import { StopIcon } from '@hugeicons/core-free-icons'
+import { CODER_LOOK, type Bot, type Coder } from '@openhut/common/bots/bot.ts'
+import { runLine, type RunSpan, type RunState } from '@openhut/common/threads/activity.ts'
 import type { StartedRun } from '@openhut/common/threads/delegation.ts'
-import { elapsed } from '@openhut/common/threads/summary.ts'
+import { elapsedShort, tookSeconds } from '@openhut/common/threads/summary.ts'
 import { CoderMark } from '@/components/coder-mark'
-import { StatusMark, type Mark } from '@/components/status-mark'
-import { Press } from '@/components/ui/button'
-import { Spinner } from '@/components/ui/spinner'
+import { Button } from '@/components/ui/button'
+import { I } from '@/components/ui/icon'
+import { threadRoute } from '@/config/paths'
 import { usePersonName } from '@/db/people'
-import { threadQuery } from '@/db/threads'
+import { threadQuery, type ThreadWithMessages } from '@/db/threads'
 import { Seconds } from '@/features/threads/components/live'
-import { ChatFiles, Message, Unfolded, uiMessageOf, type BotMessage } from '@/features/threads/components/messages'
-import { PauseFollow, useOpened } from '@/features/threads/components/work'
-import { shownTitle } from '@/features/threads/thread-row'
 import { cn } from '@/lib/utils'
 
+export const ActiveAgents = createContext<StartedRun[]>([])
 export const ChatRuns = createContext<Map<string, Record<string, RunSpan>>>(new Map())
-
-const NONE: StartedRun[] = []
-const runsIn = (message: BotMessage): StartedRun[] => message.parts.flatMap((part) => part.type === 'data-runs' ? part.data : NONE)
 
 export type ShownRun = ReturnType<typeof useRuns>[number]
 
-// What Claude Code, Codex and Gemini did for this reply. A run named twice in it shows once.
-export function useRuns({ botId, message, fresh }: { botId: string; message: BotMessage; fresh: boolean }) {
+// What Claude Code, Codex and Gemini did: in one reply, or in a whole job.
+export function useRuns({ botId, runs, spans, fresh = false }: { botId: string; runs: StartedRun[]; spans?: Record<string, RunSpan>; fresh?: boolean }) {
   const nameOf = usePersonName()
-  const spans = useContext(ChatRuns).get(message.id)
-  const runs = [...new Map(runsIn(message).map((run) => [run.id, run])).values()]
   const threads = useQueries({ queries: runs.map((run) => threadQuery({ botId, threadId: run.id })) })
   return runs.map((run, at) => {
-    const thread = threads[at]!.data
-    return { ...run, thread, ...runLine({ thread, span: spans?.[run.id], nameOf, fresh }) }
+    const { data: thread, isPending, isError } = threads[at]!
+    const unavailable = isError && !thread
+    return { ...run, thread, unavailable, isPending, ...runLine({ thread, span: spans?.[run.id], nameOf, fresh: fresh && !unavailable }) }
   })
 }
 
-const MARKS: Record<RunState, Mark> = { working: 'working', needs: 'needs', done: 'done', failed: 'failed', stopped: 'stopped' }
+const DOTS: Record<RunState, string> = { working: 'bg-unread', needs: 'bg-wait', done: 'bg-pass', failed: 'bg-fail', stopped: 'bg-mute-2' }
+export const RUN_TONES: Partial<Record<RunState, string>> = { needs: 'text-wait', failed: 'text-fail' }
 
-const LIMIT = 3
+const Dot = ({ state }: { state: RunState }) => <i className={cn('absolute -right-px -bottom-px size-2 rounded-full ring-2 ring-canvas', DOTS[state])} />
 
-export function RunLines({ runs, folded, ...row }: { bot: Bot; runs: ShownRun[]; folded: boolean; alone: boolean }) {
-  const [all = false, setAll] = useOpened(`runs.${runs[0]?.id}`)
-  const shown = shownRuns({ runs, folded, limit: all ? Infinity : LIMIT })
-  const more = runs.length - shown.length
-  return <>
-    {shown.map((run) => <RunLine key={run.id} run={run} {...row} />)}
-    {!folded && more > 0 && <Press onClick={() => setAll(true)} className="flex min-h-7 items-center self-start pl-8 text-sm text-mute hover:text-ink pointer-coarse:min-h-11">Show {more} more</Press>}
-  </>
+type Timed = Pick<ShownRun, 'going' | 'startedAt' | 'ms'>
+
+export function RunTime({ going, startedAt, ms }: Timed) {
+  if (going) return startedAt ? <Seconds from={startedAt} short /> : null
+  return ms > 0 ? elapsedShort(tookSeconds(ms)) : null
 }
 
-// One row per run: its logo, its title, its latest words, for how long and how it stands. What it said and did opens under it, and one
-// that works alone opens by itself.
-function RunLine({ bot, run, alone }: { bot: Bot; run: ShownRun; alone: boolean }) {
-  const { id, coder, title, thread, replies, going, ms, startedAt, state, detail } = run
-  const [open = going && alone, setOpen] = useOpened(`run.${id}.${replies[0]?.id ?? ''}`)
-  const pause = useContext(PauseFollow)
-  // Steps opened in a run keep it open.
-  const onOpened = (opens: boolean) => { if (opens) setOpen(true); pause?.(opens) }
-  const clock = startedAt ? <Seconds from={startedAt} /> : 'Starting'
-  const spent = ms > 0 && elapsed(Math.max(1, Math.round(ms / 1000)))
-  return <div className="flex min-w-0 flex-col gap-2 text-sm text-mute">
-    <Press aria-expanded={open} aria-label={`${CODER_LOOK[coder].name}: ${shownTitle(thread?.title || title)}`} onClick={() => { setOpen(!open); pause?.(!open) }} className="-mx-1 flex min-h-7 min-w-0 items-center gap-2.5 rounded-lg px-1 text-left hover:bg-tint phone:-my-2 phone:min-h-11 pointer-coarse:-my-2 pointer-coarse:min-h-11">
-      <span className="grid size-[22px] shrink-0 place-items-center"><CoderMark coder={coder} size={16} /></span>
-      <span className="max-w-[70%] shrink-0 truncate font-medium text-ink">{shownTitle(thread?.title || title)}</span>
-      <span className={cn('min-w-0 flex-1 truncate', state === 'failed' && 'text-fail', state === 'needs' && 'text-wait')}>{(!open || state === 'needs' || state === 'failed') && detail}</span>
-      <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums">{going ? clock : spent}{going ? <Spinner className="size-3.5" /> : <StatusMark mark={MARKS[state]} size={14} />}</span>
-    </Press>
-    {thread && open && replies.length > 0 && <ChatFiles value={{ agentId: thread.agentId, threadId: id }}><Unfolded value><PauseFollow value={onOpened}>
-      <div className="flex min-w-0 flex-col gap-2 pl-8">{replies.map((each) => <Message key={each.id} bot={bot} thread={thread} message={uiMessageOf(each)} live={false} seen={false} />)}</div>
-    </PauseFollow></Unfolded></ChatFiles>}
-  </div>
+export function RunLogo({ coder, thread }: { coder: Coder; thread: ThreadWithMessages }) {
+  return <span className="relative flex shrink-0"><CoderMark coder={coder} size={16} /><Dot state={runLine({ thread, nameOf: usePersonName() }).state} /></span>
+}
+
+export function RunStanding({ thread, stopping, onStop }: { thread: ThreadWithMessages; stopping: boolean; onStop: () => void }) {
+  const run = runLine({ thread, nameOf: usePersonName() })
+  const time = (run.going && run.startedAt) || run.ms > 0
+  return <span className="flex shrink-0 items-center gap-1 text-xs whitespace-nowrap text-mute tabular-nums">
+    <span role="status" className={run.going ? 'text-unread' : RUN_TONES[run.state]}>{run.word}</span>
+    {time && <><span aria-hidden>·</span><RunTime {...run} /></>}
+    {run.going && <Button variant="ghost" size="icon" aria-label="Stop" title="Stop" disabled={stopping} className="text-fail" onClick={onStop}><I icon={StopIcon} size={14} /></Button>}
+  </span>
+}
+
+// A run takes no messages of its own. Its chat says where to write instead: only the bot's own chat has a message box.
+export function RunsAlone({ bot, coder }: { bot: Bot; coder: Coder }) {
+  return <p className="m-0 shrink-0 border-t border-hair px-4 py-3 text-sm text-mute">{CODER_LOOK[coder].name} runs on its own. To change something, write to <a className="text-ink" href={threadRoute({ botId: bot.id, threadId: bot.id })}>{bot.name}</a>.</p>
 }

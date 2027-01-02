@@ -27,8 +27,8 @@ export function useLastChat(botId: string) {
   }).data
 }
 
-export function stopThread({ botId, threadId, only, commands }: { botId: string; threadId: string; only?: string; commands?: boolean }) {
-  const query = new URLSearchParams({ ...only && { agentId: only }, ...commands && { commands: 'true' } }).toString()
+export function stopThread({ botId, threadId, only, commands, background }: { botId: string; threadId: string; only?: string; commands?: boolean; background?: boolean }) {
+  const query = new URLSearchParams({ ...only && { agentId: only }, ...commands && { commands: 'true' }, ...background && { background: 'true' } }).toString()
   return request({ schema: SourcedThread, of: botId, path: `${threadPath(threadId)}/stops${query ? `?${query}` : ''}`, method: 'POST' })
 }
 

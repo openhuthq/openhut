@@ -4,6 +4,7 @@ import { AppStoreIcon } from '@hugeicons/core-free-icons'
 import * as z from 'zod/mini'
 import type { Ask } from '@openhut/common/asks/ask.ts'
 import type { Bot } from '@openhut/common/bots/bot.ts'
+import { draftAfterDecline } from '@openhut/common/team-app.ts'
 import { CardBody, CardFoot, CardHead, ChatCard } from '@/components/chat-card'
 import { CopyButton } from '@/components/copy-button'
 import { ErrorNote } from '@/components/error-note'
@@ -47,9 +48,10 @@ const PublishAsk: AskView = ({ bot, ask }) => {
     <Peek app={app} className="rounded-lg border" />
     <span className="text-caption text-mute">{readyLine({ app, ver: input.ver, mine: mayAnswer({ bot, ask }) })}</span>
   </RequestCard>
+  const draft = draftAfterDecline(ask.status, input.ver, app)
   return <div ref={box} className="w-full max-w-[560px]">
     {current ? <PublishCard bot={bot} ask={ask} app={app} ver={input.ver} busy={busy} error={answer.error?.message} onAnswer={answering} />
-      : <RequestCard bot={bot} change={ask} title={`${ask.title}, version ${input.ver}`} outcome={closedLine(ask)} />}
+      : <RequestCard bot={bot} change={ask} title={`${ask.title}, version ${input.ver}`} outcome={closedLine(ask)} after={draft && <OpenDraft app={app} label={draft} />} />}
   </div>
 }
 
@@ -83,8 +85,8 @@ function PublishCard({ bot, ask, app, ver, busy, error, onAnswer }: { bot: Bot; 
   </ChatCard>
 }
 
-function OpenDraft({ app }: { app: TeamApp }) {
-  return <Button size="sm" variant="secondary" href={useAppCard(app).draft}>Open draft</Button>
+function OpenDraft({ app, label = 'Open draft' }: { app: TeamApp; label?: string }) {
+  return <Button size="sm" variant="secondary" href={useAppCard(app).draft}>{label}</Button>
 }
 
 function readyLine({ app, ver, mine }: { app: TeamApp; ver: number; mine: boolean }) {

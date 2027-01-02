@@ -38,7 +38,7 @@ export function cameFrom(prefix: string): boolean {
 }
 
 export function usePath() {
-  return useSyncExternalStore(subscribe, () => withoutBase(location.pathname))
+  return useSyncExternalStore(subscribe, () => withoutBase(location.pathname), () => '/')
 }
 
 export function useSearch() {

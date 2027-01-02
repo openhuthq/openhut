@@ -11,8 +11,10 @@ import { webhookLine } from '@openhut/common/webhooks/summary.ts'
 import { WebhookCallMeta } from '@openhut/common/webhooks/webhook.ts'
 import type { Place } from '@openhut/common/channels/channel.ts'
 import { isCoder } from '@openhut/common/bots/coder.ts'
-import { READ, STEP, plainLine, quoteOf, replyText } from '@openhut/common/threads/reply.ts'
-import { labelOf as stepLabel } from '@openhut/common/threads/summary.ts'
+import { activityRuns } from '@openhut/common/threads/activity.ts'
+import { continues, joinWakes, READ, STEP, plainLine, quoteOf, replyText, turnsOf, worksOf, type Turn } from '@openhut/common/threads/reply.ts'
+import type { StartedRun } from '@openhut/common/threads/delegation.ts'
+import { liveCall, labelOf as stepLabel, usedBy } from '@openhut/common/threads/summary.ts'
 import { taggedIn } from '@openhut/common/threads/tag.ts'
 import { rangeOf } from '@openhut/common/range.ts'
 import type { Deleted } from '@openhut/common/api.ts'
@@ -32,7 +34,7 @@ import { asks as allAsks } from '../../core/asks.ts'
 import { sleep } from '../bots/sleep.ts'
 import { turnWork, workFeed } from './work.ts'
 import { liveThreads, type LiveTurnHandle } from './live.ts'
-import { backgroundOf, turns, type TurnEnd, type TurnRun } from './turns.ts'
+import { backgroundOf, fold, turns, type TurnEnd, type TurnRun } from './turns.ts'
 import { threadMembers, type MemberRow } from './thread-members.ts'
 import { chatFiles } from './chat-files.ts'
 import { mainTurns } from './main-work.ts'
@@ -66,6 +68,8 @@ type Stop = { cut: string; at: number; time: number; by?: string; personId?: str
 const stops = new Map<string, Stop>()
 const covering = new Map<string, string>()
 const resumed = new Map<string, number>()
+// The newest message a person wrote in each chat.
+const lastSaid = new Map<string, string>()
 let stopClock = 0
 // A bot that has nothing to say writes one of these, so shorter words could still be the start of one.
 const QUIET_LENGTH = '[NO_REPLY]'.length
@@ -185,7 +189,7 @@ export const threadService = {
     const mainHistory = !chat.row || isSavedChat(chat.row)
     const messages = said.filter(({ message }) => {
       const meta = metaOf(message)
-      if (meta.silent) return message.role === 'assistant' && message.parts.some(({ type }) => type === 'data-runs')
+      if (meta.silent) return message.role === 'assistant' && (meta.worked === true || message.parts.some(({ type }) => type === 'data-runs'))
       // A scheduled check is an internal prompt, even in its own thread.
       return message.role !== 'user' || !isWake(message) || (!mainHistory && !meta.routine)
     }).map((each) => {
@@ -201,7 +205,10 @@ export const threadService = {
       const ids = new Set(said.filter(({ message }) => !metaOf(message).silent || metaOf(message).mainWork).flatMap(({ id: root, message }) => [root, metaOf(message).taskId]))
       tasks = ids.size ? await threadService.list({ actor, agentId: chat.agent.id, anchors: { view, ids } }) : []
     }
-    return { ...threadOf({ chat, said, view }), ...parent && { parentId: parent.parent_id }, ...sleep.starting(chat.agent.id, id) && { computerStarting: true }, messages, tasks }
+    // Remote integrations read task results directly, including page downloads.
+    // The clients hide those cards in the task pane, leaving them in the parent chat.
+    const visible = parent ? withoutRunCards(messages) : chat.row?.root_id ? messages : await withChildCards(chat, messages)
+    return { ...threadOf({ chat, said, view }), ...parent && { parentId: parent.parent_id }, ...sleep.starting(chat.agent.id, id) && { computerStarting: true }, messages: visible, tasks }
   },
 
   async view({ actor, id }: { actor: Caller; id: string }): Promise<Thread> {
@@ -224,13 +231,14 @@ export const threadService = {
 
   tick: (): number => ++stopClock,
 
-  async stop({ actor, id, botId, byBot = false, at = ++stopClock }: { actor: Caller; id: string; botId?: string; byBot?: boolean; at?: number }): Promise<Thread> {
+  async stop({ actor, id, botId, background = false, byBot = false, at = ++stopClock }: { actor: Caller; id: string; botId?: string; background?: boolean; byBot?: boolean; at?: number }): Promise<Thread> {
     const chat = await chatOf(id)
     await runner({ actor, id: chat.agent.id })
     const asked = (await saidOf(chat)).findLast((each) => each.message.role === 'user')?.id
     if (asked) stops.set(botId ? `${chat.id}:${botId}` : chat.id, { cut: asked, at, time: Date.now(), busy: turns.states(chat.id).map((turn) => turn.agentId), ...!byBot && { by: await personName(actor), personId: actor.id } })
     turns.stop(chat.id, botId)
-    if (turns.showing(chat.id)) turns.stop(backgroundOf(chat.id), botId)
+    // What the bot does out of sight goes on, unless the person saw it and stops that. A Stop that comes just after an answer isn't about it.
+    if (background || turns.showing(chat.id)) turns.stop(backgroundOf(chat.id), botId)
     const lead = chat.agent.id
     if (chat.row && !botId) for (const [key, talk] of talking) if (key.startsWith(`${lead}:`) && talk.taskId === id) turns.stop(talk.lane, lead)
     return threadService.view({ actor, id })
@@ -451,9 +459,16 @@ export const threadService = {
     const replies = given.filter((each) => said.indexOf(each) > (asked ? said.indexOf(asked) : -1))
     const spoken = replies.filter(({ message }) => !metaOf(message).silent)
     const [names, { agents, handoff }] = await Promise.all([teamNames(), threadService.outstanding(threadId)])
-    const copyFor = (reply: ChatMessage) => {
+    // How long it worked on it: its own turns and those of the coding runs they started, each where it was, so a wait in between doesn't count.
+    const turnsFor = async (reply: ChatMessage) => {
+      const own = replies.filter(({ message }) => replier({ message, lead: agent.id }) === replier({ message: reply, lead: agent.id })).map(({ message }) => message)
+      const runs = await Promise.all(activityRuns(own).map(({ id }) => threadService.messages(id).catch(() => [])))
+      const ran = runs.flat().filter(({ id, message }) => message.role === 'assistant' && id > (asked?.id ?? '')).map(({ message }) => message)
+      return [...own, ...ran].flatMap(turnsOf)
+    }
+    const copyFor = (reply: ChatMessage, turns?: Turn[]) => {
       const notice = said.find((each) => each.id === `${reply.id}-stop` || each.id === `${reply.id}-unreached`)
-      return mainTurns.copyOf({ reply: { ...reply, metadata: { by, personId, ...metaOf(reply) } }, taskId: threadId, lead: agent.id, notice: notice && textOf(notice.message) })
+      return mainTurns.copyOf({ reply: { ...reply, metadata: { by, personId, ...metaOf(reply) } }, taskId: threadId, lead: agent.id, notice: notice && textOf(notice.message), turns })
     }
     const final = spoken.filter(({ message }) => metaOf(message).handoff !== 'pending' && !(toOf(message).length && onlyPasses({ message: copyFor(message), names })))
     const quiet = personId ? replies.filter(({ message }) => metaOf(message).silent && !isWake(message)).slice(-1).map((each) => ({ ...each, message: { ...each.message, parts: [{ type: 'text', text: NOTHING_SAID }] } })) : []
@@ -462,7 +477,7 @@ export const threadService = {
     const shown = (await saidOf(main)).filter(({ message }) => message.role === 'assistant' && !metaOf(message).silent).map((each) => each.id.slice(0, ID_TIME))
     const answers = new Map(kept.map((each) => [replier({ message: each.message, lead: agent.id }), each.message]))
     for (const reply of answers.values()) {
-      const copy = shown.includes(reply.id.slice(0, ID_TIME)) ? undefined : copyFor(reply)
+      const copy = shown.includes(reply.id.slice(0, ID_TIME)) ? undefined : copyFor(reply, await turnsFor(reply))
       if (!copy) continue
       await write({ chat: main, message: copy })
       emit({ name: 'reply.saved', target: { type: 'thread', id: agent.id }, properties: { messageId: copy.id } })
@@ -805,13 +820,16 @@ export const threadService = {
     const said = await saidOf(chat)
     const lead = chat.agent.id
     const me = botId ?? lead
-    if (!message.parts.length || said.some(each => each.id === id)) return
+    if (said.some(each => each.id === id)) return
     const inputIds = (message.metadata as { inputIds?: string[] } | undefined)?.inputIds
     const waiting = inputIds ? said.filter(each => inputIds.includes(each.id)) : unanswered({ said, botId: me, lead })
     const receipt = mainTurns.receipt(waiting)
     if (receipt && mainTurns.alreadySaved(said, me, receipt.mainAnswers)) return
-    const tools = callsOf(message)
     const last = waiting.at(-1)
+    // Steps that were set aside when someone wrote are saved already.
+    const before = receipt && last ? said.filter((each) => each.id > last.id && metaOf(each.message).mainWork === receipt.mainWork && metaOf(each.message).worked === true) : []
+    if (!message.parts.length && !before.length) return
+    const tools = [...before.map((each) => each.message), message].flatMap(callsOf)
     if (last && !tools.length && !metaOf(last.message).rerun) {
       await threadService.updateMetadata({ threadId: thread, messageId: last.id, change: (metadata) => ({ ...metadata, rerun: true }) })
       return
@@ -819,8 +837,9 @@ export const threadService = {
     const resume = !receipt && (!last || !metaOf(last.message).resumed)
     const name = me === lead ? chat.agent.name : (await db.selectFrom('agent').select('name').where('id', '=', me).executeTakeFirst())?.name ?? 'The bot'
     const note = `OpenHut restarted before ${name} finished. Ask again.${tools.length ? ` It had already run: ${tools.join(', ')}.` : ''}`
-    const parts = resume ? message.parts : [...message.parts, { type: 'text', text: note }]
     const context = receipt && contextOf(thread, waiting)
+    const kept = context?.privateTask ? message.parts.filter(({ type }) => type !== 'reasoning') : message.parts
+    const parts = resume ? kept : [...kept, { type: 'text', text: note }]
     const stored = z.safeParse(ChatMessage, { id: receipt ? nextId() : id, role: 'assistant', parts, metadata: { ...receipt, ...context && { failed: true, taskId: context.taskId, privateDraft: context.privateTask }, ...me !== lead && { agentId: me }, ...last && { answered: last.id }, ...resume && { carriesOn: true }, ...answersOf({ waiting, receipt }), ...chat.row && chat.row.channel !== 'web' && { delivery: 'pending' } } }).data
     if (stored) await write({ chat, message: stored })
     if (!resume) await threadService.tellMain(thread)
@@ -889,11 +908,26 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
   let unavailable = false
   let retryIn: number | undefined
   let began = 0
+  let startId: string | undefined
   let tokens: number | undefined
   let activeContext: Talk | undefined
   let receipt: ReturnType<typeof mainTurns.receipt>
   let shownAs: string | undefined
-  const run = async ({ signal, write: send, show }: TurnRun): Promise<void> => {
+  let spoken = false
+  let wentOn: string | undefined
+  const asides: Aside[] = []
+  let keeping = Promise.resolve()
+  const keep = (aside: Aside) => keeping = keeping.then(async () => {
+    const { parts } = await fold({ id: aside.id, chunks: aside.chunks }) as ChatMessage
+    const seen = parts.filter((part) => SEEN.includes(part.type) || part.type === 'text' && !SILENT.test(String(part.text)))
+    const metadata = { ...bot.id !== lead && { agentId: bot.id }, ...receipt, mainAnswers: [], ...activeContext?.taskId && { taskId: activeContext.taskId }, since: aside.since, ms: aside.ms, silent: true, worked: true, carriesOn: true }
+    await write({ chat, session, message: { id: aside.id, role: 'assistant', parts: seen.map((part) => 'state' in part ? { ...part, state: 'done' } : part), metadata } as ChatMessage })
+  }).catch((err: unknown) => log.warn({ event: 'thread.steps_not_kept', agent: bot.id, thread: chat.id, error: messageOf(err) }))
+  const asideOf = ({ call = '' }: { call?: string }) => asides.find(({ calls }) => calls.has(call) || calls.has(call.slice(0, Math.max(0, call.lastIndexOf('/')))))
+  // Words that come after someone wrote go below what they wrote.
+  const passed = () => !!receipt && place === undefined && !spoken && !!shownAs && shownAs < (lastSaid.get(chat.id) ?? '')
+  const run = async ({ signal, write: send, show, split }: TurnRun): Promise<void> => {
+    const heard = lastSaid.get(chat.id)
     const said = await saidOf(chat)
     waiting = waitingFor({ said, botId: bot.id, lead, background, web })
     if (!waiting.length || answeredHere.get(key) === waiting.at(-1)?.id) return
@@ -909,8 +943,10 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     covering.set(key, waiting.at(-1)?.id ?? '')
     const started = Date.now()
     began = started
+    // What woke a bot can be older, like the time a routine was due. Its work counts from here.
+    if (receipt) startId = nextId()
     const work = turnWork({ bot, session, started })
-    const live = liveThreads.turn({ thread: lane, botId: bot.id, turnId: id, answering: authorsOf(waiting) })
+    const live = liveThreads.turn({ thread: lane, botId: bot.id, turnId: id, answering: authorsOf(waiting), ...receipt && !receipt.news && !metaOf(waiting[0].message).privateDraft && { work: receipt.mainWork } })
     signal.addEventListener('abort', () => live.end(), { once: true })
     const members = membersOf({ said, lead })
     const names = await teamNames()
@@ -926,6 +962,15 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     let words = ''
     // A routine that finds nothing new ends quietly, so it says nothing until it is done.
     const streams = !!receipt && !!mainTurns.fallback(waiting, { failed: false, approval: false })
+    // What a run led to shows step by step under the reply that started it: in that reply, or as the next one when it had answered already.
+    const placeOfSteps = (): boolean => {
+      const shown = said.filter(({ message }) => !metaOf(message).silent && !metaOf(message).notice && !(message.role === 'user' && isWake(message)))
+      const before = joinWakes({ lead, rows: shown.map(({ message }) => ({ message })) }).at(-1)?.message
+      if (!before || !receipt || receipt.news || before.role !== 'assistant' || !worksOf(before).includes(receipt.mainWork)) return false
+      if (continues({ before, after: { id, role: 'assistant', parts: [], metadata: { agentId: bot.id, mainWork: receipt.mainWork } }, lead })) return true
+      return !metaOf(before).stopped && (metaOf(before).agentId ?? lead) === bot.id
+    }
+    const follows = streams && web && !turn.privateTask && placeOfSteps()
     const handed: Said[] = []
     const hand = async () => {
       const held = new Set([...waiting, ...handed].map((each) => each.id))
@@ -952,17 +997,74 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
       send({ type: 'message-metadata', messageMetadata: { inputIds: waiting.map((each) => each.id) } })
       emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: lead } })
     }
-    const writer = { write: (chunk: UIMessageChunk) => {
-      if (chunk.type === 'text-delta' || chunk.type === SPEC_DATA_PART_TYPE) spoke = true
-      if (chunk.type === 'data-work') workFeed.show({ threadId: chat.id, botId: bot.id, work: chunk.data as Work })
-      send(chunk)
-      if (streams && !shownAs && !turn.privateTask && chunk.type === 'text-delta') {
-        words += chunk.delta
-        if (words.trim().length > QUIET_LENGTH && !SILENT.test(words)) show(shownAs = place === undefined ? nextId() : id)
+    // What is on screen when someone writes stays above what they wrote, as a reply of its own. The turn goes on below, without it.
+    const stepAside = async () => {
+      if (signal.aborted || !passed() || !shownAs) return
+      const { chunks, leave } = split()
+      const at = chunks.map(({ type }) => /^(text|reasoning)-(start|end)$/.test(type)).lastIndexOf(true)
+      const last = chunks[at]
+      const opening = last?.type === 'text-start' ? chunks.slice(at).filter((chunk) => 'id' in chunk && chunk.id === last.id) : []
+      const since = wentOn ?? startId ?? waiting[0].id
+      const aside: Aside = { id: shownAs, since, ms: Date.now() - timeOf(since), chunks: chunks.filter((chunk) => !opening.includes(chunk)), calls: new Map(workOf(chunks).map(({ id, status }) => [id, status])), ...last?.type === 'reasoning-start' && { thought: last.id } }
+      asides.push(aside)
+      wentOn = nextId()
+      live.restart(timeOf(wentOn))
+      shownAs = undefined
+      words = ''
+      send({ type: 'message-metadata', messageMetadata: { since: wentOn } })
+      opening.forEach((chunk) => writer.write(chunk))
+      await keep(aside)
+      leave()
+    }
+    // A step or a thought that was set aside ends there.
+    const rest = (chunk: UIMessageChunk): UIMessageChunk | undefined => {
+      const thinking = asides.find(({ thought }) => thought && 'id' in chunk && chunk.id === thought)
+      if (thinking) {
+        thinking.chunks.push(chunk)
+        if (chunk.type !== 'reasoning-end') return undefined
+        thinking.thought = undefined
+        void keep(thinking)
+        return undefined
       }
+      if (chunk.type !== 'data-work' || !asides.length) return chunk
+      const { calls, ...work } = chunk.data as Work
+      for (const aside of asides) {
+        const own = calls.filter(({ id }) => aside.calls.has(id))
+        if (own.every(({ id, status }) => aside.calls.get(id) === status)) continue
+        aside.calls = new Map(own.map(({ id, status }) => [id, status]))
+        aside.chunks = aside.chunks.map((each) => each.type === 'data-work' ? { ...each, data: { ms: aside.ms, calls: own } } : each)
+        void keep(aside)
+      }
+      const left = calls.filter(({ id }) => !asideOf({ call: id }))
+      return left.length || work.error ? { ...chunk, data: { ...work, calls: left, ms: Date.now() - timeOf(wentOn ?? id) } } : undefined
+    }
+    const splits = { chatId: chat.id, stepAside }
+    working.add(splits)
+    const writer = { write: (given: UIMessageChunk) => {
+      if (given.type === 'text-delta' || given.type === SPEC_DATA_PART_TYPE) spoke = true
+      if (given.type === 'data-work') workFeed.show({ threadId: chat.id, botId: bot.id, work: given.data as Work })
+      const chunk = rest(given)
+      if (!chunk) return
+      send(chunk)
+      if (streams && !turn.privateTask && chunk.type === 'text-delta') words += chunk.delta
+      const speaks = words.trim().length > QUIET_LENGTH && !SILENT.test(words)
+      // Once someone wrote below that reply, steps that weren't there yet wait for the words.
+      const works = follows && (!!shownAs || lastSaid.get(chat.id) === heard) && (chunk.type === 'data-work' || chunk.type === 'reasoning-delta' && !!chunk.delta.trim())
+      spoken ||= speaks
+      if (spoken || works) show({ id: shownAs ??= place === undefined ? nextId() : id, speaks: spoken })
       if (chunk.type === READ) taken((chunk.data as { id: string }).id)
       if (chunk.type === 'data-work') void steering.get(key)?.()
     } }
+    // A run shows in the reply as soon as it starts, in place of the step that started it.
+    const begun: StartedRun[] = []
+    turn.start = (run) => {
+      if (!begun.some(({ id }) => id === run.id)) begun.push(run)
+      const aside = asideOf(run)
+      const part = runsPart(begun.filter((each) => asideOf(each) === aside))
+      if (!aside) return writer.write(part)
+      aside.chunks.push(part)
+      void keep(aside)
+    }
     const attempt = async () => {
       const message = await seeded({ said, chat, session, message: asked, botId: bot.id, names, waiting })
       for await (const chunk of answerStream({ agent: bot, session, from: chat.id, message, signal, work, live, onTokens: (count) => { tokens = count } })) writer.write(chunk)
@@ -970,9 +1072,14 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     talking.set(`${bot.id}:${session}`, turn)
     if (web && !background) steering.set(key, steer)
     try {
-      writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: bot.id, inputIds: waiting.map(each => each.id), ...receipt && { mainWork: receipt.mainWork, taskId: turn.taskId, ...receipt.news && { news: true } } } })
+      writer.write({ type: 'start', messageId: id, messageMetadata: { agentId: bot.id, inputIds: waiting.map(each => each.id), ...receipt && { mainWork: receipt.mainWork, taskId: turn.taskId, since: startId, ...receipt.news && { news: true } } } })
       const ended = await attempt().then(() => undefined, (err: unknown) => err)
-      const parts = () => afterTurn({ botId: bot.id, threadId: chat.id, taskIds: tasksOf(turn), wakeId: receipt && turn.askedId, since: started })
+      const parts = async () => (await afterTurn({ botId: bot.id, threadId: chat.id, taskIds: tasksOf(turn), wakeId: receipt && turn.askedId, since: started }))
+        .flatMap((part): UIMessageChunk[] => {
+          if (part.type !== 'data-runs') return [part]
+          const runs = (part.data as StartedRun[]).map((run) => ({ ...run, call: begun.find(({ id }) => id === run.id)?.call })).filter((run) => !asideOf(run))
+          return runs.length ? [runsPart(runs)] : []
+        })
       const quiet = ended !== undefined && messageOf(ended) === withoutAnswer(bot.name)
       const left = quiet ? await parts() : undefined
       const handedOut = left && (turn.handedOut || left.some(({ type }) => type === 'data-runs')
@@ -997,6 +1104,8 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
       writer.write({ type: 'finish', ...tokens && { messageMetadata: { tokens } } })
     } finally {
       if (steering.get(key) === steer) steering.delete(key)
+      working.delete(splits)
+      await keeping
       if (talking.get(`${bot.id}:${session}`) === turn) talking.delete(`${bot.id}:${session}`)
       await sleep.touch(bot.id).catch(() => undefined)
       live.end()
@@ -1012,10 +1121,15 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     if (!answered || retryIn || (failed && !web && !final && !noAnswer)) return
     if (receipt && place === undefined) replyId = shownAs ?? nextId()
     const answer = foldCard(showSilent(message))
+    if (activeContext?.privateTask) answer.parts = answer.parts.filter(({ type }) => type !== 'reasoning')
     if (failed && reason && textOf(answer) !== reason) answer.parts.push(...answer.parts.length ? [{ type: STEP, data: {} } as const] : [], { type: 'text', text: reason })
     const words = textOf(answer)
-    // Before the reply is saved, so its file links never depend on the bot's computer.
+    if (words.trim() && !SILENT.test(words) && passed()) replyId = nextId()
+    // Before the reply is saved, so its file links never depend on the bot's computer. Its clock still runs while a large one is copied.
+    const copying = Date.now()
     const files = SILENT.test(words) ? undefined : await chatFiles.keep({ botId: bot.id, threadId: chat.id, messageId: replyId, text: spokenIn(answer) }).catch((err: unknown) => { log.warn({ event: 'thread.files_not_kept', agent: bot.id, thread: chat.id, error: messageOf(err) }); return undefined })
+    const work = answer.parts.findLast((part) => part.type === 'data-work')
+    if (work && 'data' in work) work.data = { ...work.data as Work, ms: (work.data as Work).ms + Date.now() - copying }
     const said = await saidOf(chat)
     if (receipt) {
       if (mainTurns.alreadySaved(said, bot.id, receipt.mainAnswers)) return
@@ -1027,8 +1141,9 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
     const quiet = receipt && (!words.trim() || SILENT.test(words))
     const goesOn = receipt && quiet && !failed && !aborted && !approval
       && (answer.parts.some((part) => part.type === 'data-runs') || await mainTurns.goesOn({ botId: bot.id, work: receipt.mainWork, history: said, answered: receipt.mainAnswers }))
-    const fallback = quiet && !goesOn ? mainTurns.fallback(waiting, { failed, approval }) : undefined
+    const fallback = quiet && !goesOn && !aborted ? mainTurns.fallback(waiting, { failed, approval }) : undefined
     if (fallback) {
+      if (passed()) replyId = nextId()
       text = fallback
       answer.parts = [...answer.parts.filter(part => part.type !== 'text'), { type: 'text', text }]
     }
@@ -1045,7 +1160,9 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
       ...activeContext?.notes.length && { notes: activeContext.notes },
       ...bot.id !== lead && { agentId: bot.id }, answered, ...answersOf({ waiting, receipt }), hops, ...by && { by }, ...personId && { personId },
       ...(receipt ?? (waiting.every(each => isWake(each.message)) && { wake: true })),
-      ...silent && { silent: true },
+      ...silent && { silent: true, ...goesOn && shownAs && { worked: true } },
+      ...began && !answer.parts.some(({ type }) => type === 'data-work') && answer.parts.some(({ type }) => type === 'reasoning') && { ms: Date.now() - (wentOn ? timeOf(wentOn) : began) },
+      ...(wentOn ?? startId) && { since: wentOn ?? startId },
       ...tokens && { tokens },
       ...files?.missing && { missing: files.missing },
       ...failed && { failed: true },
@@ -1054,7 +1171,7 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
       ...!silent && !empty && !web && { delivery: 'pending' },
       ...tags.length && { handoff: 'pending' },
     }
-    const stored = z.safeParse(ChatMessage, { ...answer, ...silent && { parts: goesOn ? runsIn(answer) : [] }, id: replyId, metadata }).data
+    const stored = z.safeParse(ChatMessage, { ...answer, ...silent && { parts: goesOn ? runsIn({ ...answer, seen: !!shownAs }) : [] }, id: replyId, metadata }).data
     if (!stored) throw new Error('Cannot save invalid chat reply.')
     if (failed || aborted) await cutShort({ waiting, taskId: activeContext?.taskId, reason })
     await write({ chat, message: stored, session })
@@ -1069,8 +1186,10 @@ function startTurn({ chat, bot, background, final }: { chat: Chat; bot: BotRow; 
 // A bot is told to end its turn once it has handed work out, so it may say nothing. Slack and the others show no row for that work.
 const HANDED_OUT = 'Working on it.'
 
-// A turn that says nothing but starts Claude Code still shows that run.
-const runsIn = ({ parts }: { parts: ChatMessage['parts'] }) => parts.some(({ type }) => type === 'data-runs') ? parts.filter(({ type }) => type === 'data-runs' || type === 'data-work') : []
+// A turn that says nothing but starts Claude Code still shows that run, and steps people saw stay.
+const WORKED = ['data-runs', 'data-work']
+const SEEN = [...WORKED, 'reasoning', STEP]
+const runsIn = ({ parts, seen }: { parts: ChatMessage['parts']; seen: boolean }) => seen || parts.some(({ type }) => type === 'data-runs') ? parts.filter(({ type }) => (seen ? SEEN : WORKED).includes(type)) : []
 
 // Words written before a step can name files too.
 const spokenIn = ({ parts }: { parts: { type: string; text?: unknown }[] }): string => parts.flatMap((part) => part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n')
@@ -1132,12 +1251,12 @@ export function cleanName(text: string): string | undefined {
 export function toLive({ live, chunk }: { live: LiveTurnHandle; chunk: UIMessageChunk }): void {
   if (chunk.type === 'data-status' ? !(chunk.data as { text?: string }).text : chunk.type !== 'start' && chunk.type !== 'start-step') live.thinking()
   if (chunk.type === 'text-delta') return live.replying()
-  if (chunk.type === 'reasoning-start') return live.between()
+  if (chunk.type === 'reasoning-delta' && chunk.delta.trim()) return live.between()
   if (chunk.type !== 'data-work') return
   const calls = z.safeParse(Work, chunk.data).data?.calls ?? []
-  // A finished step shown with "…" reads as stuck while the model thinks about the next one, so between calls it's Thinking.
-  const running = calls.findLast((each) => each.status === 'running')
-  if (running) live.step(stepLabel(running))
+  // The last step stays until the next one or a thought with words, so a quick step never flashes by. A failed one gives way to Thinking.
+  const shown = liveCall(calls)
+  if (shown) live.step(stepLabel(shown), usedBy(shown))
   else if (calls.length) live.between()
 }
 
@@ -1218,6 +1337,45 @@ function metaOf(message: ChatMessage): Record<string, unknown> {
 
 function asksIn(message: ChatMessage): string[] {
   return message.parts.flatMap((part) => part.type === 'data-asks' && Array.isArray(part.data) ? part.data.filter((each): each is string => typeof each === 'string') : [])
+}
+
+// Keep the original messages and approval origins intact so an answer resumes
+// the right coder. Only the conversation that started the work shows its cards.
+const CARD_PARTS = ['data-asks', 'data-artifact', 'data-webhook-setup', 'data-checks', SPEC_DATA_PART_TYPE]
+
+function withoutRunCards(messages: ChatMessage[]) {
+  return messages.flatMap(message => {
+    const parts = message.parts.filter(part => !CARD_PARTS.includes(part.type))
+    if (parts.length === message.parts.length) return [message]
+    return parts.length ? [{ ...message, parts }] : []
+  })
+}
+
+async function withChildCards(chat: Chat, messages: ChatMessage[]) {
+  const jobs = db.selectFrom('thread as job').innerJoin('message as root', 'root.id', 'job.root_id')
+    .where('job.agent_id', '=', chat.agent.id).where('job.channel', '=', 'web').where('job.place', 'is', null)
+    .where('root.thread_id', '=', chat.id).select('job.id')
+  const runs = db.selectFrom('delegation as d').where('d.lead_id', '=', chat.agent.id).where('d.coder', 'is not', null)
+    .where(eb => eb.or([eb('d.parent_id', '=', chat.id), eb('d.parent_id', 'in', jobs)])).select('d.thread_id as id')
+  const rows = await db.selectFrom('message').select(['id', 'body'])
+    .where('thread_id', 'in', jobs.unionAll(runs))
+    .where(eb => eb.or(CARD_PARTS.map(type => eb('body', 'like', `%"type":"${type}"%`))))
+    .orderBy('id').execute()
+  if (!rows.length) return messages
+  const shown = new Set(messages.map(message => message.id))
+  const seen = new Set(messages.flatMap(asksIn))
+  for (const row of rows) {
+    // A task's answer can already be in the chat, complete with its cards.
+    if (shown.has(mainTurns.copyId(row.id))) continue
+    const message = z.safeParse(ChatMessage, JSON.parse(row.body)).data
+    if (message?.role !== 'assistant' || metaOf(message).silent || metaOf(message).privateDraft) continue
+    const parts = message.parts.filter(part => CARD_PARTS.includes(part.type) && part.type !== 'data-asks')
+    const ids = asksIn(message).filter(id => !seen.has(id))
+    if (ids.length) parts.push({ type: 'data-asks', data: ids })
+    for (const id of ids) seen.add(id)
+    if (parts.length) messages.push({ id: row.id, role: 'assistant', parts, metadata: { notice: true, agentId: chat.agent.id } })
+  }
+  return messages.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 }
 
 function hopsOf(message: ChatMessage): number {
@@ -1362,14 +1520,21 @@ function notifyTasks(agentId: string, messages: ChatMessage[]) {
   }
 }
 
+async function heardFrom({ chat, message }: { chat: Chat; message: ChatMessage }): Promise<void> {
+  if (message.role !== 'user' || isWake(message) || message.id <= (lastSaid.get(chat.id) ?? '')) return
+  lastSaid.set(chat.id, message.id)
+  await Promise.all([...working].map((turn) => turn.chatId === chat.id && turn.stepAside()))
+}
+
 async function write({ chat, message: given, session }: { chat: Chat; message: ChatMessage; session?: string }): Promise<void> {
   const message = await withBotMentions({ chat, message: given })
   const body = bodyOf(message)
+  await heardFrom({ chat, message })
   await db.insertInto('message').values({ id: message.id, thread_id: chat.id, body, session: session ?? null }).onConflict((oc) => oc.column('id').doUpdateSet({ body, ...session && { session } })).execute()
   invalidateMessages(chat, [message])
   if (chat.row?.archived_at && !isSavedChat(chat.row)) await db.updateTable('thread').set({ archived_at: null }).where('id', '=', chat.id).execute()
   emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
-  if (chat.row?.root_id && message.role === 'assistant' && isWake(message) && !metaOf(message).silent) {
+  if (chat.row?.root_id && message.role === 'assistant' && !metaOf(message).silent && (isWake(message) || message.parts.some(part => CARD_PARTS.includes(part.type)))) {
     emit({ name: 'thread.updated', target: { type: 'thread', id: chat.agent.id, agentId: chat.agent.id } })
   }
 }
@@ -1411,6 +1576,7 @@ async function hang({ chat, root, to, key, title, origin = APP_ORIGIN, place }: 
   })
   if (!made) return (await db.selectFrom('thread').select('id').where((eb) => eb.or([eb('root_id', '=', root.id), ...key ? [eb('key', '=', key)] : []])).executeTakeFirstOrThrow()).id
   cache.delete(chat.id)
+  await heardFrom({ chat, message: kept })
   if (first) await joinFrom({ threadId: id, message: first })
   emit({ name: 'thread.created', target: { type: 'thread', id, agentId: chat.agent.id, platform: origin.platform } })
   emit({ name: 'thread.updated', target: { type: 'thread', id: chat.id, agentId: chat.agent.id } })
@@ -1544,7 +1710,7 @@ export function placedId(ms: number): string {
 }
 
 const keptPlace = new Map<string, number>()
-type Talk = { handedOut?: boolean; threadId: string; lane: string; person: boolean; checks?: Map<string, CheckReport>; briefing?: string; workId?: string; taskId?: string; steered: Set<string>; privateTask?: boolean; personId?: string; by?: string; askedId?: string; clients: string[]; notes: { text: string; path: string }[] }
+type Talk = { start?: (run: StartedRun) => void; handedOut?: boolean; threadId: string; lane: string; person: boolean; checks?: Map<string, CheckReport>; briefing?: string; workId?: string; taskId?: string; steered: Set<string>; privateTask?: boolean; personId?: string; by?: string; askedId?: string; clients: string[]; notes: { text: string; path: string }[] }
 const tasksOf = ({ taskId, steered }: Talk): string[] => [...new Set([...taskId ? [taskId] : [], ...steered])]
 
 function workOn({ turn, botId, task }: { turn: Talk; botId: string; task: string }): void {
@@ -1570,6 +1736,9 @@ const aboutOf = (said: Said | undefined): string | undefined => {
 }
 const talking = new Map<string, Talk>()
 const steering = new Map<string, () => Promise<void>>()
+const working = new Set<{ chatId: string; stepAside: () => Promise<void> }>()
+type Aside = { id: string; since: string; ms: number; chunks: UIMessageChunk[]; calls: Map<string, string>; thought?: string }
+const workOf = (chunks: UIMessageChunk[]): Work['calls'] => (chunks.findLast(({ type }) => type === 'data-work') as { data: Work } | undefined)?.data.calls ?? []
 const STEERED = 'Sent while you were working. Take it into account from here, keep what is already done, and cover it in your reply:\n\n'
 const failedBefore = new Map<string, number>()
 
@@ -1657,6 +1826,8 @@ function together({ asked, shared, inThread = false, names, lead, others }: { as
     return [{ type: 'text', text: `${index ? '\n\n' : ''}${target}${label}${meant(message)}` }, ...parts.filter((part) => part.type === 'text' || part.type === 'file')]
   })] }
 }
+
+const runsPart = (runs: StartedRun[]) => ({ type: 'data-runs' as const, id: 'runs', data: runs.map(({ call, ...run }): StartedRun => ({ ...run, ...call && { call } })) })
 
 async function afterTurn({ since, ...turn }: { botId: string; threadId: string; taskIds: string[]; wakeId?: string; since: number }): Promise<UIMessageChunk[]> {
   const parts = await Promise.all(plugins().map((plugin) => plugin.afterTurn?.({ ...turn, since: new Date(since) })))

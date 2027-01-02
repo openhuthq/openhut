@@ -14,15 +14,6 @@ export const playable = (mediaType: string) => /^(video|audio)\//.test(mediaType
 const MAX_LOOKED_UP = 50
 const NAMED_FILE = /`([^`\n]+)`|\]\(([^)\s]+)\)/g
 
-// Only explicit links and quoted files can become players before the final home lookup.
-export function hasInlineVideo(text: string): boolean {
-  for (const match of text.matchAll(NAMED_FILE)) {
-    const path = match[1] ?? match[2]!
-    if (mediaTypeOf(path).startsWith('video/') && (homeFile(path) || match[2]?.startsWith('https://'))) return true
-  }
-  return false
-}
-
 type Pasted = Pick<DataTransfer, 'types'> & { items: ArrayLike<Pick<DataTransferItem, 'kind' | 'getAsFile' | 'webkitGetAsEntry'>> }
 
 export function filesIn(data: Pasted): { files: File[]; folders: string[] } {

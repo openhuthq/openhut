@@ -54,5 +54,5 @@ export function ButtonRow({ className, ...props }: ComponentProps<'div'>) {
 }
 
 export function Press({ className, ...props }: Omit<ButtonPrimitive.Props, 'className'> & { className?: string }) {
-  return <ButtonPrimitive type="button" data-slot="button" {...props} className={cn('m-0 border-0 bg-transparent p-0 text-left text-inherit outline-none focus-visible:underline focus-visible:underline-offset-4 focus-visible:[&:has(svg)]:bg-ink/15', className)} />
+  return <ButtonPrimitive type="button" data-slot="button" {...props} className={cn('m-0 border-0 bg-transparent p-0 text-left text-inherit outline-none focus-visible:[&:not(:has(svg))]:underline focus-visible:underline-offset-4 focus-visible:[&:has(svg)]:bg-ink/15', className)} />
 }

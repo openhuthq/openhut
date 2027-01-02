@@ -90,7 +90,9 @@ test('a tagged bot\'s answer shows in the DM once, with its own name, answers no
   assert.deepEqual((await replyRows(dm)).slice(before.length), [['ag_hndcifix', 'Main is green again.']])
   assert.deepEqual(calls.map((call) => call.agentId), ['ag_hndcifix'])
   const copy = (await threadService.messages(dm)).at(-1)!
-  assert.deepEqual(copy.message.metadata, { agentId: 'ag_hndcifix', mainWork: startedIn, mainAnswers: [], taskId: startedIn, fileThreadId: startedIn, by: owner.email, personId: owner.id })
+  const { turns, ...metadata } = copy.message.metadata as { turns?: unknown[] }
+  assert.equal(turns?.length, 1, 'the copy says how long it took')
+  assert.deepEqual(metadata, { agentId: 'ag_hndcifix', mainWork: startedIn, mainAnswers: [], taskId: startedIn, fileThreadId: startedIn, by: owner.email, personId: owner.id })
   assert.deepEqual((await threadService.unanswered({ threadId: dm, botId: dm })).map((each) => each.id), [pending], 'the lead still owes its own answer')
   assert.deepEqual((await threadService.outstanding(dm)).agents, [dm])
   calls.length = 0

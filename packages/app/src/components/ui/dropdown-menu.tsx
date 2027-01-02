@@ -106,10 +106,10 @@ export function LongPressMenu(props: { menu: ReactNode; children: ReactElement; 
   const own = child.props
   return cloneElement(child, {
     ...press?.handlers,
-    style: { ...own.style, WebkitTouchCallout: 'none' },
+    style: props.menu ? { ...own.style, WebkitTouchCallout: 'none' } : own.style,
     onContextMenu: (event) => {
       own.onContextMenu?.(event)
-      if (event.defaultPrevented) return
+      if (event.defaultPrevented || !props.menu) return
       event.preventDefault()
       if (press?.dragged()) return
       setOpened({ x: event.clientX, y: event.clientY, touch: false })
@@ -117,7 +117,7 @@ export function LongPressMenu(props: { menu: ReactNode; children: ReactElement; 
     onTouchStart: (event) => {
       own.onTouchStart?.(event)
       cancel()
-      if (event.touches.length !== 1) return
+      if (event.touches.length !== 1 || !props.menu) return
       const { clientX: x, clientY: y } = event.touches[0]
       start.current = { x, y }
       timer.current = setTimeout(() => {

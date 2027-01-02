@@ -1,5 +1,7 @@
 import { LiveDoc, UsageDoc, type Conversation, type ConversationView, type LiveState, type Submission, type UsageState } from '@earendil-works/pi-durable'
+import { isCoder, type Coder } from '@openhut/common/bots/coder.ts'
 import { DEFAULT_EFFORT, Effort, reasons } from '@openhut/common/models/provider.ts'
+import { nowDoing } from '@openhut/common/threads/summary.ts'
 import type { Slots } from '../plugins/models/model-slots.ts'
 import { config } from '../server/platform/config.ts'
 import { gatewayOf, type BotCtx, type ChatEvent, type Loop } from '../core/bot.ts'
@@ -8,6 +10,7 @@ import { botContext } from '../server/bots/bot-service.ts'
 import { agentd, forgetStates } from '../computers/runtime.ts'
 import { db } from '../server/platform/db.ts'
 import { log } from '../server/platform/events.ts'
+import { HIDDEN } from '../server/threads/work.ts'
 import { messageOf } from '../server/platform/http-error.ts'
 import { computeBalance, computeRefusal, usesCloudComputer } from '../server/team/compute-access.ts'
 import { CA_GUEST } from '@openhut/runtime/contract.ts'
@@ -225,10 +228,11 @@ export function eventsOf({ live, entries, seen, shown, tools, stopped }: { live:
   }
   const partial = live?.generation?.message as { content?: Block[] } | undefined
   if (partial?.content && !finished) say(partial.content)
-  const block = finished ? undefined : partial?.content?.at(-1)
-  // Once the words end and a step is being written, the reader sees the bot is still at it.
-  const writing = writingOf(block) ?? (block?.type === 'toolCall' && shown.text > 0 ? 'Thinking' : undefined)
-  if (writing) events.push({ type: 'status', text: writing })
+  // Once the words end and a step is being written, the reader sees the bot is still at it. Of several steps it is the first, which runs first too.
+  const blocks = finished ? [] : partial?.content ?? []
+  const named = blocks.flatMap((block, at) => writingOf({ block, whole: at < blocks.length - 1 }) ?? [])[0]
+  const writing = named ?? (blocks.at(-1)?.type === 'toolCall' && shown.text > 0 ? { text: 'Thinking' } : undefined)
+  if (writing) events.push({ type: 'status', ...writing })
   if (live?.generation?.retry) events.push({ type: 'status', text: 'Trying the model again' })
   for (const slot of live?.tools ?? []) {
     const status = slot.status === 'done' ? 'completed' : 'in_progress'
@@ -243,11 +247,28 @@ export function eventsOf({ live, entries, seen, shown, tools, stopped }: { live:
 const WRITING: Record<string, string> = { codemode: 'Writing a script', write_file: 'Writing a file' }
 
 // A long script takes a minute to write and nothing else shows it. Its description is whole once another argument follows it.
-function writingOf(block?: Block): string | undefined {
-  if (block?.type !== 'toolCall') return undefined
+function writingOf({ block, whole }: { block: Block; whole: boolean }): { text: string; tool: string; label?: string; coder?: Coder } | undefined {
+  if (block.type !== 'toolCall') return undefined
   const { description } = block.arguments ?? {}
-  const whole = typeof description === 'string' && Object.keys(block.arguments ?? {}).at(-1) !== 'description'
-  return whole ? description : WRITING[block.name ?? '']
+  const told = typeof description === 'string' && (whole || Object.keys(block.arguments ?? {}).at(-1) !== 'description') ? description : WRITING[block.name ?? '']
+  const used = useOf({ block, whole })
+  // The chat never shows these steps, so it doesn't say that one is coming.
+  if (HIDDEN.has(used?.label ?? used?.tool ?? '')) return undefined
+  return told && used ? { text: nowDoing({ label: told }), ...used } : undefined
+}
+
+// A step keeps one icon from its first moment: a call of another tool goes by that tool, and a hand-off by its coder. Until that is written, nothing shows.
+function useOf({ block: { name: tool, arguments: input = {} }, whole }: { block: Block; whole: boolean }): { tool: string; label?: string; coder?: Coder } | undefined {
+  const { name: label } = input
+  if (!tool || tool !== 'call_tool') return tool ? { tool } : undefined
+  if (typeof label !== 'string' || (!whole && Object.keys(input).at(-1) === 'name')) return undefined
+  if (label === 'delegate' && !whole && Object.keys(input.arguments ?? {}).every((key) => key === 'to')) return undefined
+  return { tool, label, ...coderIn(input) }
+}
+
+function coderIn({ name, arguments: given }: Record<string, unknown>): { coder?: Coder } {
+  const { to } = (given ?? {}) as { to?: unknown }
+  return name === 'delegate' && isCoder(to) ? { coder: to } : {}
 }
 
 // What a command or a script printed can hold a secret, so that stays with the bot. Every other tool fails in our own words, which Pi puts after [error], unless the bot got its inputs wrong and tries again.
@@ -263,8 +284,9 @@ function failureFor({ tool, text }: { tool: string; text: string }): string | un
 function progressOf({ block, status }: { block: Block; status: string }) {
   const input = block.arguments ?? {}
   const shown = typeof input.code === 'string' ? input.code.trim().split('\n')[0] : input.command
-  const label = typeof input.name === 'string' ? input.name : typeof shown === 'string' ? shown.slice(0, 200) : undefined
-  return { tool: block.name, toolCallId: block.id, status, label, ...typeof input.description === 'string' && { description: input.description } }
+  const file = typeof input.path === 'string' ? JSON.stringify({ path: input.path }) : undefined
+  const label = typeof input.name === 'string' ? input.name : typeof shown === 'string' ? shown.slice(0, 200) : file
+  return { tool: block.name, toolCallId: block.id, status, label, ...typeof input.description === 'string' && { description: input.description }, ...block.name === 'call_tool' && coderIn(input) }
 }
 
 function contentOf(message: object): string | Part[] {

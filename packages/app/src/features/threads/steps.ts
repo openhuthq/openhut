@@ -1,8 +1,8 @@
 import type { ChatCall, ToolCall, ToolProgress, Work } from '@openhut/common/threads/thread.ts'
 import { toolLabel } from '../../lib/tool-label.ts'
-import { headingOf, kindOf, labelOf, liveCall, plainStep, summaryOf, triedOnly, troubleLine, type StepKind } from '@openhut/common/threads/summary.ts'
+import { headingOf, kindOf, shortLine, stepLine, triedOnly, usedBy } from '@openhut/common/threads/summary.ts'
 
-export { headingOf, kindOf, labelOf, liveCall, plainStep, triedOnly, troubleLine, type StepKind }
+export { headingOf, kindOf, shortLine, stepLine, triedOnly, usedBy }
 
 type Step = { key: string; tool: string; title: string; detail?: string; count: number; done: boolean; call?: ChatCall }
 
@@ -66,17 +66,6 @@ function shortName(tool: string) {
   return tool.split('__').at(-1) || tool
 }
 
-const LINE_ROOM = 80
-
-export const didLine = (calls: ToolCall[]): string => summaryOf({ calls: calls.map(plainStep), ms: 0 }, LINE_ROOM)
-
-// One icon for each app or kind of work, however often it was used.
-export function toolsOf(calls: ToolCall[]): ToolCall[] {
-  const tools = new Map<string, ToolCall>()
-  for (const call of calls) tools.set(call.connectionId ?? kindOf(call.tool), call)
-  return [...tools.values()]
-}
-
 export function withoutCards(work: Work): Work | undefined {
   const calls = work.calls.filter((call) => call.status !== 'asked')
   return calls.length || work.error !== undefined ? { ...work, calls } : undefined
@@ -106,25 +95,4 @@ const LEGACY = { allowed: 'done', asked: 'asked', denied: 'blocked', failed: 'fa
 
 function capital(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
-// A GitHub call starts with its owner, the same on every step: its file, number or repository says which one this is.
-function repoHint(input: string) {
-  if (!/^\s*\{\s*"owner":/.test(input)) return undefined
-  const number = /"(?:pullNumber|pull_number|issue_number)":\s*(\d+)/.exec(input)?.[1]
-  return /"path":\s*"([^"]+)"/.exec(input)?.[1] ?? (number && `#${number}`) ?? /"repo":\s*"([^"]+)"/.exec(input)?.[1]
-}
-
-export function hintOf(input: string) {
-  if (input.trim() === '{}') return undefined
-  const repo = repoHint(input)
-  if (repo) return repo
-  const value = /^\s*\{\s*"[^"]+":\s*"((?:[^"\\]|\\.)*)"/.exec(input)?.[1]
-  if (value === undefined && /^\s*[{[]/.test(input)) return undefined
-  return (value ?? input).split('\n').find((line) => line.trim())?.trim()
-}
-
-export function inputShown(input: string) {
-  const text = input.trim()
-  return text && text !== '{}' && text !== hintOf(input) ? input : undefined
 }

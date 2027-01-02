@@ -38,18 +38,21 @@ async function tell({ botId, parentId, id, text, person }: { botId: string; pare
 }
 
 const SAME_SESSION_MS = 24 * 60 * 60_000
+// The reply that asked shows the run from here on.
+type OnStart = (run: StartedRun) => void
 const RESULT = 'The result comes back to your chat, or to the channel that asked.'
 
 export const delegations = {
-  async run({ botId, parentId, coder, brief, title, cwd, flags, privateDraft }: { privateDraft?: boolean; botId: string; parentId: string; coder: Coder; brief: string; title: string; cwd: string; flags: string[] }): Promise<string> {
+  async run({ botId, parentId, coder, brief, title, cwd, flags, privateDraft, onStart }: { privateDraft?: boolean; botId: string; parentId: string; coder: Coder; brief: string; title: string; cwd: string; flags: string[]; onStart?: OnStart }): Promise<string> {
     const id = await runs.start({ botId, parentId, coder, title, cwd, flags, privateDraft })
+    onStart?.({ id, coder, title })
     await tell({ botId, parentId, id, text: brief })
     const row = await runOf({ threadId: id })
     if (row?.status === 'failed') return `It didn't start: ${(await threadService.whereOf(id)).title} (${id}) failed. Review the failure report before retrying.`
     return `It's working in thread ${id}. ${RESULT} End your turn without polling. In the app the person sees that it's working, so don't announce it.`
   },
 
-  async carryOn({ botId, parentId, coder, brief, privateDraft, person, fresh }: { privateDraft?: boolean; person?: boolean; fresh?: boolean; botId: string; parentId: string; coder: Coder; brief: string }): Promise<string | undefined> {
+  async carryOn({ botId, parentId, coder, brief, privateDraft, person, fresh, onStart }: { privateDraft?: boolean; person?: boolean; fresh?: boolean; onStart?: OnStart; botId: string; parentId: string; coder: Coder; brief: string }): Promise<string | undefined> {
     const [last, other] = await db.selectFrom('delegation').select(['thread_id', 'status', 'restarts'])
       .where('parent_id', '=', parentId).where('private_draft', '=', !!privateDraft).where('lead_id', '=', botId).where('coder', '=', coder)
       .where((eb) => eb.or([eb('status', '=', 'working'), eb('finished_at', '>=', new Date(Date.now() - SAME_SESSION_MS))]))
@@ -58,11 +61,11 @@ export const delegations = {
     const failing = last?.status === 'failed' || (last?.status === 'paused' && last.restarts > 0)
     if (fresh && (person || !failing)) return undefined
     if (other?.status === 'working') return 'Several workers match this task. Check their titles and use the specific worker id, or ask which one to continue.'
-    return last && delegations.steer({ botId, id: last.thread_id, message: brief, person })
+    return last && delegations.steer({ botId, id: last.thread_id, message: brief, person, onStart })
   },
 
-  async steer({ botId, id, message, privateDraft, person, origin }: { privateDraft?: boolean; person?: boolean; botId: string; id: string; message?: string; origin?: unknown }): Promise<string> {
-    const row = await db.selectFrom('thread').leftJoin('delegation', 'delegation.thread_id', 'thread.id').select(['thread.title', 'thread.progress_state', 'thread.waiting_on', 'thread.steps', 'delegation.parent_id', 'delegation.restarts', 'delegation.status'])
+  async steer({ botId, id, message, privateDraft, person, origin, onStart }: { privateDraft?: boolean; person?: boolean; onStart?: OnStart; botId: string; id: string; message?: string; origin?: unknown }): Promise<string> {
+    const row = await db.selectFrom('thread').leftJoin('delegation', 'delegation.thread_id', 'thread.id').select(['thread.title', 'thread.progress_state', 'thread.waiting_on', 'thread.steps', 'delegation.parent_id', 'delegation.coder', 'delegation.restarts', 'delegation.status'])
       .where('thread.id', '=', id).where('thread.agent_id', '=', botId).executeTakeFirst()
     if (!row) return `You have no thread ${id}.`
     if (message) {
@@ -70,6 +73,7 @@ export const delegations = {
       if (origin && row.parent_id?.startsWith('th_')) await threadService.takeOn({ botId, origin, task: row.parent_id })
       // A resumed coder retains the previous turns in its session.
       if (privateDraft && row.parent_id) await db.updateTable('delegation').set({ private_draft: true }).where('lead_id', '=', botId).where('thread_id', '=', id).execute()
+      if (row.coder) onStart?.({ id, coder: row.coder as Coder, title: row.title })
       if (row.parent_id) await tell({ botId, parentId: row.parent_id, id, text: message, person })
       else if (await main.owns(botId, id)) {
         await main.receive({ kind: 'followup', botId, taskId: id, ref: threadService.newMessageId(), at: new Date(), text: `Continue "${row.title}". ${message}` })

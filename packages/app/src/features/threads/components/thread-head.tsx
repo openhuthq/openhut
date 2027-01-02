@@ -1,8 +1,7 @@
 import { useContext, type ReactNode, type Ref } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import type { botActivity } from '@openhut/common/threads/activity.ts'
-import { CoderMark } from '@/components/coder-mark'
+import { opensTo, type botActivity } from '@openhut/common/threads/activity.ts'
 import { ListRow } from '@/components/rows'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -13,6 +12,8 @@ import { botPath, threadRoute } from '@/config/paths'
 import { useOwner, usePersonName } from '@/db/people'
 import { Peek } from '@/features/threads/components/live'
 import { Replying } from '@/features/threads/components/reply'
+import { useKept } from '@/features/threads/use-lasting'
+import { RunLogo } from '@/features/threads/components/run-line'
 import { navigate } from '@/lib/router'
 import type { ThreadWithMessages } from '@/db/threads'
 import { PLATFORM_WORD, placeName, type SourcedThread } from '@/lib/places'
@@ -30,7 +31,7 @@ export function ThreadHead({ thread }: { thread: ThreadWithMessages }) {
   const coder = coderOf(thread.messages)
   const title = shownTitle(thread.title)
   return <span className="flex min-w-0 items-center gap-2 py-1 text-sm font-medium text-ink">
-    {coder && <CoderMark coder={coder} size={19} />}
+    {coder && <RunLogo coder={coder} thread={thread} />}
     <span title={title} className="truncate leading-5 select-text">{title}</span>
   </span>
 }
@@ -56,12 +57,16 @@ export function PanelButton({ bot }: { bot: Bot }) {
 
 type Activity = ReturnType<typeof botActivity>
 
-export function WorkingOn({ bot, work }: { bot: Bot; work: Omit<Activity, 'items'> & { items: (Activity['items'][number] & { ask?: string })[] } }) {
+const BETWEEN_MS = 1000
+
+// Between the end of a job and the bot reading it nothing runs for a moment, so the label stays that long.
+export function WorkingOn({ bot, work: now }: { bot: Bot; work: Omit<Activity, 'items'> & { items: (Activity['items'][number] & { ask?: string })[] } }) {
   const { show } = useContext(Replying)
   const me = useOwner()
   const nameOf = usePersonName()
-  if (!work.label) return null
-  return <Peek title={work.label} trigger={<Button variant="quiet" size="xs" className="shrink-0 animate-fade phone:min-h-11">{work.label}</Button>}>{(close) => work.items.map(({ id, title, detail, root, waiting, askedBy, ask }) => {
+  const work = useKept({ value: now.label ? now : undefined, ms: BETWEEN_MS })
+  if (!work?.label) return null
+  return <Peek title={work.label} trigger={<Button variant="quiet" size="xs" className="shrink-0 animate-fade phone:min-h-11">{work.label}</Button>}>{(close) => work.items.map(({ id, workers, title, detail, root, waiting, askedBy, ask }) => {
     const asked = askedBy && `Asked by ${askedBy === me ? 'you' : nameOf(askedBy)}`
     return <ListRow key={ask ?? id} onClick={() => {
       close()
@@ -69,7 +74,7 @@ export function WorkingOn({ bot, work }: { bot: Bot; work: Omit<Activity, 'items
         navigate(`${botPath({ botId: bot.id })}?ask=${ask}`, true)
         return requestAnimationFrame(() => show())
       }
-      if (!waiting || !root || !show(root)) navigate(threadRoute({ botId: bot.id, threadId: id }))
+      if (!waiting || !root || !show(root)) navigate(threadRoute({ botId: bot.id, threadId: opensTo({ id, workers }) }))
     }}>
       <span className="flex min-w-0 flex-1 flex-col py-1">
         <span className="truncate">{shownTitle(title)}</span>

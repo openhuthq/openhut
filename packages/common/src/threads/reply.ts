@@ -30,6 +30,14 @@ export function withoutCut<P extends Part>(parts: P[]): P[] {
   }, [])
 }
 
+// A reply that failed ends with the reason. A STEP with no words after it ends what the bot said before it was cut off.
+export function reasonAt(parts: Part[]): number {
+  const types = parts.map(({ type }) => type)
+  const [step, words] = [types.lastIndexOf(STEP), types.lastIndexOf('text')]
+  if (words > step) return words
+  return step < 0 ? types.length : step + 1
+}
+
 const textIn = (part: Part): string => part.type === 'text' && 'text' in part && typeof part.text === 'string' ? part.text : ''
 
 export function replyOf<P extends Part>(parts: P[]): { notes: string[]; reply: P[] } {
@@ -41,45 +49,89 @@ export const replyText = (parts: Part[]): string => replyOf(parts).reply.map(tex
 
 export const WORK = new Set(['data-work', 'data-tool', 'data-calls'])
 
-export type Steps = { calls: ToolCall[]; thoughts: string[] }
+export type Place = { at: number; runs?: string[] }
+export type Step = { key: string } & ({ call: ToolCall } | { thought: string; live?: boolean })
 
-// Words and steps in the order they came: each STEP names the last call made before the words it ends. Words, cards and runs are given by their
-// place in `parts`. A thought joins the steps before it. After words, it opens the next ones. A reply from before STEP was saved, and one
-// from a coder, has its words around its one stretch of work.
-export function flowOf({ parts, calls }: { parts: Part[]; calls: ToolCall[] }): (number | Steps)[] {
-  const flow: (number | Steps)[] = []
+const thoughtIn = (part: Part): string => part.type === 'reasoning' && 'text' in part && typeof part.text === 'string' ? part.text.trim() : ''
+const isWriting = (part: Part): boolean => 'state' in part && part.state === 'streaming' || 'live' in part && part.live === true
+const noted = (part: Part) => ('providerMetadata' in part ? part.providerMetadata as { openhut?: { after?: unknown } } | undefined : undefined)?.openhut
+
+// Everything a reply did in the order it came, each on its own: words, a card and the runs it started by their place in `parts`, and every step and
+// thought. A STEP names the last call made before the words it ends, and a thought the last call before it. One from before that was saved comes
+// before the steps next to it. A reply from before STEP was saved has its words around its one stretch of work. A run takes the place of the step that
+// started it, and one that a script started comes right after the script.
+export function flowOf({ parts, calls }: { parts: Part[]; calls: ToolCall[] }): (Place | Step)[] {
+  const flow: (Place | Step)[] = []
   const stepped = parts.some(({ type }) => type === STEP)
   const work = parts.findIndex(({ type }) => WORK.has(type))
   const card = parts.findIndex(({ type }) => type === 'data-spec')
   // The row of what it handed out says that it did.
   const handed = parts.some(({ type }) => type === 'data-runs')
-  let words: number[] = []
-  let thoughts: string[] = []
-  let next: string[] = []
+  const byCall = new Map<string, Place>()
+  const byScript = new Map<string, Place>()
+  // Several follow-ups can target one agent. Consume every linked call but place the agent only once.
+  const linked = new Set<string>()
+  const started = new Set<string>()
+  for (const [at, part] of parts.entries()) for (const { id, call = '' } of runsIn(part)) {
+    const script = call.slice(0, Math.max(0, call.lastIndexOf('/')))
+    const [places, by] = calls.some((each) => each.id === call) ? [byCall, call] : [byScript, script]
+    if (!calls.some((each) => each.id === by)) continue
+    if (places === byCall) linked.add(by)
+    if (started.has(id)) continue
+    started.add(id)
+    places.set(by, { at, runs: [...places.get(by)?.runs ?? [], id] })
+  }
+  let held: (Place | Step)[] = []
   let from = 0
+  const madeBy = (id: unknown) => calls.findIndex((call) => call.id === id) + 1
   const upTo = (end: number) => {
-    const made = calls.slice(from, end).filter((call) => call.status !== 'asked' && !(handed && call.tool === 'delegate' && call.status === 'done'))
-    flow.push(...made.length || thoughts.length ? [{ calls: made, thoughts }] : [], ...words)
-    words = []
-    thoughts = next
-    next = []
+    for (const call of calls.slice(from, end)) {
+      const place = byCall.get(call.id)
+      if (place) flow.push(place)
+      else {
+        const delegated = linked.has(call.id) && (call.status === 'running' || call.status === 'done')
+        const legacy = handed && !linked.size && call.tool === 'delegate' && call.status === 'done'
+        if (call.status !== 'asked' && !delegated && !legacy) flow.push({ key: call.id, call })
+      }
+      const after = byScript.get(call.id)
+      if (after) flow.push(after)
+    }
     from = Math.max(from, end)
   }
+  const release = () => {
+    flow.push(...held)
+    held = []
+  }
   parts.forEach((part, at) => {
-    if (at === work && !stepped) flow.push(...words.splice(0))
-    if (textIn(part).trim() || at === card || part.type === 'data-runs') words.push(at)
-    if (part.type === 'reasoning' && 'text' in part && typeof part.text === 'string' && part.text.trim()) (words.length ? next : thoughts).push(part.text)
-    if (part.type === STEP) upTo(calls.findIndex(({ id }) => id === afterOf(part)) + 1)
+    if (at === work && !stepped) release()
+    if (textIn(part).trim() || at === card) held.push({ at })
+    if (part.type === 'data-runs') {
+      const fresh = runsIn(part).map(({ id }) => id).filter((id) => !started.has(id))
+      fresh.forEach((id) => started.add(id))
+      if (fresh.length) held.push({ at, runs: fresh })
+    }
+    const thought = thoughtIn(part)
+    if (thought) {
+      const live = isWriting(part)
+      const item = { key: `thought-${at}`, thought, ...live && { live } }
+      if (!held.length) upTo(live ? calls.length : madeBy(noted(part)?.after))
+      if (held.length) held.push(item)
+      else flow.push(item)
+    }
+    if (part.type !== STEP) return
+    upTo(madeBy(afterOf(part)))
+    release()
   })
   upTo(calls.length)
-  if (thoughts.length) flow.push({ calls: [], thoughts })
+  release()
   return flow
 }
 
 const dataOf = (part?: Part) => (part && 'data' in part && part.data && typeof part.data === 'object' ? part.data : {}) as { id?: unknown; after?: unknown; calls?: ToolCall[]; error?: unknown }
+const runsIn = (part: Part): { id: string; call?: string }[] => part.type === 'data-runs' && 'data' in part && Array.isArray(part.data) ? part.data.filter((run: { id?: unknown } | null) => typeof run?.id === 'string') : []
 const afterOf = (part?: Part): unknown => dataOf(part).after
 
-type Turn = { startedAt: number; ms: number }
+export type Turn = { startedAt: number; ms: number }
 type Message = { id: string; role: string; parts: Part[]; metadata?: unknown }
 type Row = { kind?: string; message?: Message; live?: boolean; queued?: boolean }
 
@@ -150,12 +202,18 @@ export function writingAt(parts: Part[]): number {
 }
 
 const ANSWER_MIN = 120
-const metaIn = ({ metadata }: Message) => (metadata ?? {}) as { taskId?: unknown; jobs?: unknown[]; mainWork?: unknown; agentId?: unknown; stopped?: unknown; failed?: unknown; from?: string; since?: string; turns?: Turn[]; answered?: unknown; news?: unknown; notes?: unknown[]; missing?: string[]; late?: boolean }
+const metaIn = ({ metadata }: Message) => (metadata ?? {}) as { taskId?: unknown; jobs?: unknown[]; mainWork?: unknown; agentId?: unknown; stopped?: unknown; failed?: unknown; from?: string; since?: string; turns?: Turn[]; answered?: unknown; inputIds?: unknown[]; news?: unknown; notes?: unknown[]; missing?: string[]; late?: boolean; ms?: number }
 
 // A reply can start one job and send another more work.
 export const jobsOf = ({ metadata }: { id: string; metadata?: unknown }): unknown[] => {
   const { taskId, jobs } = metaIn({ id: '', role: '', parts: [], metadata })
   return jobs ?? (taskId ? [taskId] : [])
+}
+
+// What a reply started, and what it is about itself: more of any of it goes on in that reply.
+export const worksOf = (message: { id: string; metadata?: unknown }): unknown[] => {
+  const { mainWork } = metaIn({ role: '', parts: [], ...message })
+  return [...jobsOf(message), ...mainWork ? [mainWork] : []]
 }
 
 const joined = new WeakMap<Message, { before: Message; made: Message }>()
@@ -169,24 +227,31 @@ export function joinWakes<R extends Row>({ rows, lead }: { rows: R[]; lead: stri
   }, [])
 }
 
-function continues({ before, after, lead }: { before: Message; after: Message; lead: string }): boolean {
+export function continues({ before, after, lead }: { before: Message; after: Message; lead: string }): boolean {
   if (before.role !== 'assistant' || after.role !== 'assistant') return false
   const [first, next] = [metaIn(before), metaIn(after)]
-  const said = replyText(before.parts).trim()
-  const answered = before.parts.some(({ type }) => type === 'data-spec') || (said.length >= ANSWER_MIN && !PLAN.test(said))
-  return !!next.mainWork && !next.news && [...jobsOf(before), first.mainWork].includes(next.mainWork) && (first.agentId ?? lead) === (next.agentId ?? lead) && !first.stopped && !first.failed && !answered
+  return !!next.mainWork && !next.news && worksOf(before).includes(next.mainWork) && (first.agentId ?? lead) === (next.agentId ?? lead) && !first.stopped && !first.failed && !hasAnswered(before)
+}
+
+// A reply that said what the person asked for, so what comes of its work later is a reply of its own.
+export function hasAnswered({ parts }: { parts: Part[] }): boolean {
+  const said = replyText(parts).trim()
+  return parts.some(({ type }) => type === 'data-spec') || (said.length >= ANSWER_MIN && !PLAN.test(said))
 }
 
 // When a reply began to work. An answer to a job gets its own id only once it speaks, so what woke it says when.
 export const sinceOf = ({ id, metadata }: { id: string; metadata?: unknown }): string => {
-  const { since, mainWork, answered } = metaIn({ id, role: '', parts: [], metadata })
-  return since ?? (mainWork && typeof answered === 'string' ? answered : id)
+  const { since, mainWork, answered, inputIds } = metaIn({ id, role: '', parts: [], metadata })
+  const woke = answered ?? inputIds?.at(-1)
+  return since ?? (mainWork && typeof woke === 'string' ? woke : id)
 }
 
 // The turns a reply is made of: one, or one more for each answer that joined it.
 export function turnsOf({ id, parts, metadata }: { id: string; parts: Part[]; metadata?: unknown }): Turn[] {
-  const { ms = 0 } = dataOf(parts.filter(({ type }) => type === 'data-work').at(-1)) as { ms?: number }
-  return metaIn({ id, role: '', parts: [], metadata }).turns ?? [{ startedAt: sentAt(id), ms }]
+  const { ms = metaIn({ id, role: '', parts: [], metadata }).ms ?? 0 } = dataOf(parts.filter(({ type }) => type === 'data-work').at(-1)) as { ms?: number }
+  const startedAt = sentAt(sinceOf({ id, metadata }))
+  const spoke = sentAt(id) - startedAt
+  return metaIn({ id, role: '', parts: [], metadata }).turns ?? [{ startedAt, ms: Number.isFinite(spoke) ? Math.max(ms, spoke) : ms }]
 }
 
 function joinOf(before: Message, after: Message): Message {
@@ -218,8 +283,9 @@ const LAID_OUT = /\n|:$|^(?:[-*#>|]|\d+\.) /
 // Everything a bot writes while it works shows as it comes. Once the reply is done, the short lines between its steps,
 // and an opening, written before any step, that only says what it will do, join the steps. An opening that answers stays, and so does anything
 // long or with a question, a link, a file or a list. A message that came while the bot worked may be answered in between.
+// All that Claude Code, Codex or Gemini wrote before its last words was about its steps.
 export function asidesOf({ id, parts, metadata }: { id: string; parts: Part[]; metadata?: unknown }): Set<number> {
-  const { failed, answers, inputIds, from } = (metadata ?? {}) as { failed?: unknown; answers?: unknown; inputIds?: unknown; from?: unknown }
+  const { failed, answers, inputIds, from, coder } = (metadata ?? {}) as { failed?: unknown; answers?: unknown; inputIds?: unknown; from?: unknown; coder?: unknown }
   const late = [answers, inputIds].flat().some((each) => typeof each === 'string' && sentAt(each) > sentAt(id) + SAME_THOUGHT)
   const types = parts.map((part) => part.type)
   const [first, last] = [types.indexOf(STEP), types.lastIndexOf(STEP)]
@@ -227,14 +293,14 @@ export function asidesOf({ id, parts, metadata }: { id: string; parts: Part[]; m
   if (failed || late || isCut({ metadata }) || !replyText(parts).trim()) return new Set()
   return new Set(parts.flatMap((part, at) => {
     const text = textIn(part).trim()
-    return at < last && text && text.length <= LINE_MAX && !FOR_YOU.test(text) && (!!from || !LAID_OUT.test(text)) && (at > opening || PLAN.test(text)) ? [at] : []
+    return at < last && text && (coder || (text.length <= LINE_MAX && !FOR_YOU.test(text) && (!!from || !LAID_OUT.test(text)) && (at > opening || PLAN.test(text)))) ? [at] : []
   }))
 }
 
 const MARKED = /(\*{1,3}|~~)(\S(?:.*?\S)?)\1/g
 
 export function plainLine(markdown: string): string {
-  return markdown.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*```[\w-]*[ \t]*$|^#+ |^\s*[*+] |`/gm, '')
+  return markdown.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*```[\w-]*[ \t]*$|^#+ |^\s*[-*+] |`/gm, '')
     .replace(MARKED, '$2').replace(/\s+/g, ' ').trim()
 }
 

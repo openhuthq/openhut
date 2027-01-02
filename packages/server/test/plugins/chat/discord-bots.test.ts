@@ -143,7 +143,7 @@ test('while it works, the bot keeps one progress line in the thread like the web
   workFeed.show({ threadId, botId: 'ag_botpolce', work: { calls: [call('done', 1), call('done', 2), call('failed', 3)], ms: 4_000 } })
   await stop()
   assert.equal(discord.sent.filter((each) => each.channel === thread && each.content.startsWith('-#')).length, 1, 'one line, edited in place')
-  assert.equal(discord.edited.at(-1)?.content, '-# ✓ Searched the web twice · 4s · 1 failed')
+  assert.equal(discord.edited.at(-1)?.content, '-# ✓ Searched the web 2 times · 4s · 1 failed')
   assert.ok(discord.reacted.some((each) => each.message === thread && each.emoji === '👀' && each.removed))
   assert.ok(discord.reacted.some((each) => each.message === thread && each.emoji === '✅' && !each.removed))
 })

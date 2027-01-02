@@ -1,7 +1,7 @@
-import { cloneElement, useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
-import type { Bot } from '@openhut/common/bots/bot.ts'
+import { cloneElement, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
+import type { Bot, Coder } from '@openhut/common/bots/bot.ts'
 import type { workLine } from '@openhut/common/threads/destination.ts'
-import { elapsed } from '@openhut/common/threads/summary.ts'
+import { elapsed, elapsedShort, nextSecond, secondsIn } from '@openhut/common/threads/summary.ts'
 import { Press } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { PhoneHeader } from '@/components/push-list'
@@ -9,6 +9,7 @@ import { PHONE, useMedia } from '@/lib/media'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PersonFace } from '@/components/person-face'
 import { Face, FaceStack } from '@/components/bot-face'
+import { CoderMark } from '@/components/coder-mark'
 import { StatusMark } from '@/components/status-mark'
 import { useOwner } from '@/db/people'
 import { useBots } from '@/db/bots'
@@ -97,24 +98,31 @@ export function SeenBy({ threadId }: { threadId: string }) {
 
 function useSeconds(from: number) {
   const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  return Math.max(0, Math.floor((now - from) / 1000))
+  useLayoutEffect(() => {
+    if (!Number.isFinite(from)) return
+    let timer: ReturnType<typeof setTimeout>
+    const tick = () => {
+      setNow(Date.now())
+      timer = setTimeout(tick, nextSecond(from))
+    }
+    tick()
+    return () => clearTimeout(timer)
+  }, [from])
+  return secondsIn(now - from)
 }
 
-export function Seconds({ from }: { from: number }) {
-  return elapsed(useSeconds(from))
+export function Seconds({ from, short }: { from: number; short?: boolean }) {
+  return (short ? elapsedShort : elapsed)(useSeconds(from))
 }
 
 export function WorkingFace({ bot, still }: { bot: Bot; still?: boolean }) {
   return <Face bot={bot} state={still ? 'idle' : 'activity'} size={22} label={bot.name} />
 }
 
-export function CommandLine({ bot, command: { title, startedAt } }: { bot: Bot; command: { title: string; startedAt?: string } }) {
-  return <span role="status" className="flex min-h-[22px] min-w-0 items-center gap-2.5 text-sm text-mute">
-    <WorkingFace bot={bot} /><span className="min-w-0 truncate"><span className="shimmer">{title}</span></span>{startedAt && <span className="shrink-0 whitespace-nowrap tabular-nums"><Seconds from={Date.parse(startedAt)} /></span>}
+// A coder's own line shimmers where it works, so here its run only says that it goes on.
+export function CommandLine({ bot, command: { title, startedAt, coder } }: { bot: Bot; command: { title: string; startedAt?: string; coder?: Coder } }) {
+  return <span role="status" className="animate-fade flex min-h-[22px] min-w-0 items-center gap-2.5 text-sm text-mute">
+    {coder ? <span className="flex size-[22px] shrink-0 items-center justify-center"><CoderMark coder={coder} size={16} /></span> : <WorkingFace bot={bot} />}<span className="min-w-0 truncate"><span className={cn(!coder && 'shimmer')}>{title}</span></span>{startedAt && <span className="shrink-0 whitespace-nowrap tabular-nums"><Seconds from={Date.parse(startedAt)} /></span>}
   </span>
 }
 
@@ -129,16 +137,17 @@ export function LiveLine({ bot, threadId, line: { state, text, reason } }: { bot
 
 const HOLD_MS = 1000
 
-// The answer to a job starts a moment after the job ends. The line stays until then, unless it was stopped. When the bot itself was on it, nothing comes after.
-export function useHeld<T extends { own?: boolean }>({ line, off }: { line: T | undefined; off: boolean }): T | undefined {
+// The answer to a job starts a moment after the job ends. The line stays until then, unless it was stopped. What the bot did itself goes as soon as its reply is at the end (`end`).
+export function useHeld<T extends { own?: boolean }>({ line, off, end }: { line: T | undefined; off: boolean; end?: string }): T | undefined {
   const on = !!line
   const [kept, setKept] = useState(on)
-  const last = useRef(line)
-  useEffect(() => { if (line) last.current = line.own ? undefined : line })
+  const last = useRef({ line, end })
+  useEffect(() => { if (line) last.current = { line, end } })
   useEffect(() => {
     if (on || off) return setKept(on)
     const timer = setTimeout(() => setKept(false), HOLD_MS)
     return () => clearTimeout(timer)
   }, [on, off])
-  return line ?? (kept && !off ? last.current : undefined)
+  const { current } = last
+  return line ?? (kept && !off && (!current.line?.own || current.end === end) ? current.line : undefined)
 }

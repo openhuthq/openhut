@@ -33,7 +33,6 @@ import type { Problem } from '@/features/threads/voice'
 import { Hint } from '@/components/rows'
 
 // Stop takes Send's place, so the second click of a double click on Send must not stop the reply.
-const DOUBLE_CLICK_MS = 500
 const DOCK = 'composer-dock shrink-0 px-8 pb-5 group-data-pane/drop:px-4 @max-md:px-4 phone:px-3 phone:pb-2'
 const BOX = 'relative mx-auto flex max-w-[840px] flex-col justify-end gap-2 rounded-[10px] border border-mid focus-within:border-ink/24 bg-card px-3 pt-3 pb-2.5 transition-[border-color] dark:bg-[color-mix(in_oklch,var(--ink)_4.5%,transparent)] phone:pt-2 phone:pb-2'
 
@@ -48,12 +47,11 @@ export function ComposerSkeleton() {
   return <div className={DOCK}><div className={cn(BOX, 'h-[114.5px]')} /></div>
 }
 
-export function Composer({ covered = false, bot, threadId, busy, quiet, attachments, archive, placeholder, members = [], replyTo, onDropReply, onSend, onStop }: { replyTo?: ReplyTo; onDropReply: () => void; covered?: boolean; bot: Bot; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; archive?: ReactNode; placeholder?: string; members?: string[]; onSend: (sent: { text: string; people: string[]; from: From }) => void; onStop: () => void }) {
+export function Composer({ covered = false, bot, threadId, busy, quiet, attachments, archive, placeholder, members = [], replyTo, onDropReply, onSend, onStop, stops = false }: { stops?: boolean; replyTo?: ReplyTo; onDropReply: () => void; covered?: boolean; bot: Bot; threadId: string; busy: boolean; quiet: boolean; attachments: Attachments; archive?: ReactNode; placeholder?: string; members?: string[]; onSend: (sent: { text: string; people: string[]; from: From }) => void; onStop: () => void }) {
   const touch = useMedia(TOUCH)
   const [empty, setEmpty] = useState(true)
   const picker = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
-  const sentAt = useRef(0)
   const started = useRef(false)
   useEffect(() => {
     const show = () => {
@@ -230,8 +228,8 @@ export function Composer({ covered = false, bot, threadId, busy, quiet, attachme
           {transcribing ? <span className="shimmer text-caption" role="status">Transcribing…</span>
           : listening ? <Button size="icon" disabled={opening} aria-label="Done" onClick={() => voice.finish()}><I icon={Tick02Icon} className="text-primary-foreground" /></Button>
           : <>{waits && <span className="shimmer text-caption" role="status">Sends after the upload</span>}
-            {busy && <Tooltip label="Stop"><Button variant="destructive" size="icon-tight" aria-label="Stop" onMouseDown={(event) => event.preventDefault()} onClick={() => { if (Date.now() - sentAt.current >= DOUBLE_CLICK_MS) onStop() }}><span className="size-3 rounded-[3px] bg-current" /></Button></Tooltip>}
-            {!(busy && nothing) && <span className="inline-flex" title={failed ? 'Retry or remove the file that didn’t upload' : attachments.uploading ? 'Sends after the upload' : busy ? `Send now. ${bot.name} reads it next` : 'Send (Enter). Shift+Enter for a new line'}><Button type="submit" size="icon-tight" onMouseDown={(event) => event.preventDefault()} onClick={() => { sentAt.current = Date.now() }} aria-label="Send" disabled={!ready || nothing || failed || !!waits}><I icon={CornerDownLeftIcon} className="text-primary-foreground" /></Button></span>}</>}</span>
+            {(busy || stops) && <Tooltip label="Stop"><Button variant="destructive" size="icon-tight" aria-label="Stop" onMouseDown={(event) => event.preventDefault()} onClick={onStop}><span className="size-3 rounded-[3px] bg-current" /></Button></Tooltip>}
+            {!((busy || stops) && nothing) && <span className="inline-flex" title={failed ? 'Retry or remove the file that didn’t upload' : attachments.uploading ? 'Sends after the upload' : busy ? `Send now. ${bot.name} reads it next` : 'Send (Enter). Shift+Enter for a new line'}><Button type="submit" size="icon-tight" onMouseDown={(event) => event.preventDefault()} aria-label="Send" disabled={!ready || nothing || failed || !!waits}><I icon={CornerDownLeftIcon} className="text-primary-foreground" /></Button></span>}</>}</span>
       </div>
     </form>
     {voice.problem && <VoiceProblem problem={voice.problem} onRetry={voice.canRetry ? voice.retry : undefined} />}

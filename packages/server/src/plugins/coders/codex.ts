@@ -1,3 +1,4 @@
+import { commandOf } from '@openhut/common/threads/summary.ts'
 import { settings } from '../../server/platform/settings.ts'
 import { appCall, cut, jsonOf, quoted, readLog, type Adapter, type Call, type Json, type Read } from './adapter.ts'
 
@@ -12,7 +13,7 @@ const flagsOf = (gateway: string) => [
 const appsFor = (threadId: string) => `-c mcp_servers.openhut.url=$OPENHUT_GATEWAY/mcp/${threadId} -c mcp_servers.openhut.bearer_token_env_var=OPENHUT_AGENT_TOKEN`
 
 function callOf(item: Json): Call | undefined {
-  if (item.type === 'command_execution') return { tool: 'terminal', label: 'Run a command', past: 'Ran a command', kind: 'other', input: jsonOf({ command: String(item.command ?? '').replace(/^bash -lc /, '') }) }
+  if (item.type === 'command_execution') return { tool: 'terminal', label: 'Run a command', past: 'Ran a command', kind: 'other', input: jsonOf({ command: commandOf(String(item.command ?? '')) }) }
   if (item.type === 'file_change') return { tool: 'write_file', label: 'Edit files', past: 'Edited files', kind: 'change', input: jsonOf({ files: ((item.changes ?? []) as Json[]).map((change) => String(change.path ?? '')).join(', ') }) }
   if (item.type === 'mcp_tool_call' && item.server === 'openhut') return appCall({ name: String(item.tool ?? ''), input: (item.arguments ?? {}) as Json })
   if (item.type === 'mcp_tool_call') return { tool: String(item.tool ?? 'tool'), label: `Use ${String(item.tool ?? 'a tool')}`, past: `Used ${String(item.tool ?? 'a tool')}`, kind: 'other', input: jsonOf((item.arguments ?? {}) as Json) }

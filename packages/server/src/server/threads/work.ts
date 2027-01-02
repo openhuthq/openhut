@@ -1,11 +1,12 @@
-import type { ToolCall, ToolProgress, Work } from '@openhut/common/threads/thread.ts'
+import { isCoder, type Coder } from '@openhut/common/bots/coder.ts'
+import type { StepUse, ToolCall, ToolProgress, Work } from '@openhut/common/threads/thread.ts'
 import { connectionService, type BotTool, type ConnectionCall } from '../../plugins/connections/connection-service.ts'
 import type { ToolSpec } from '../integrations/connector.ts'
 import { permissions } from '../permissions/permissions.ts'
 import { redactValues } from '../../plugins/connections/redact.ts'
-import { ownTools } from '../../core/skills.ts'
+import { GENERIC, ownTools } from '../../core/skills.ts'
 
-const MAX_CALLS = 50
+const MAX_OPEN = 50
 const watching = new Map<string, (work: Work) => void>()
 
 export const workFeed = {
@@ -20,7 +21,7 @@ const MAX_INPUT = 1000
 const MAX_OUTPUT = 2000
 const MAX_SAID = 120
 export const BOOKKEEPING = 'update_thread'
-const HIDDEN = new Set(['list_tools', 'describe_tool', 'read_skill', 'get_self', BOOKKEEPING])
+export const HIDDEN = new Set(['list_tools', 'describe_tool', 'read_skill', 'get_self', BOOKKEEPING])
 const ASKS = new Set(['channel', 'connect', 'send_card'])
 type Kind = ToolCall['kind']
 const BUILT_IN: Record<string, [string, string, Kind]> = {
@@ -112,16 +113,31 @@ export function connectionCall(call: ConnectionCall): Omit<ToolCall, 'id'> {
   }
 }
 
+// A call_tool step is named after the app it used.
+export function appStep({ name, tools }: { name: string; tools: BotTool[] }): Omit<ToolCall, 'id' | 'status' | 'ms'> {
+  const found = tools.find((each) => each.name === name)
+  if (!found) return builtIn({ name })
+  const { spec, connection } = found
+  return { tool: spec.name, app: connection.name, connectionId: connection.id, kind: kindOf(spec), ...labelOf({ name: spec.name, app: connection.name, title: spec.annotations?.title }) }
+}
+
 export function joinCalls({ chips, records }: { chips: Chip[]; records: ConnectionCall[] }): ToolCall[] {
-  const free = [...records]
+  // A record keeps its id when another is claimed or dropped.
+  const made = new Map<number, number>()
+  const free = records.map((record) => {
+    const nth = made.get(record.at) ?? 0
+    made.set(record.at, nth + 1)
+    return { record, id: `call${record.at}-${nth}` }
+  })
   const calls = chips.map(({ app, name, call, start }): Pick<Chip, 'start' | 'call'> => {
-    const index = app ? free.findIndex((record) => record.name === name) : -1
+    const index = app ? free.findIndex(({ record }) => record.name === name) : -1
     if (index < 0) return { start, call }
-    const [record] = free.splice(index, 1)
+    const [{ record }] = free.splice(index, 1)
     return { start, call: { ...connectionCall(record), id: call.id } }
   })
-  const inScripts = free.map((record, index) => ({ start: record.at, call: { ...connectionCall(record), id: `call${index}` } }))
-  return [...calls, ...inScripts].sort((a, b) => a.start - b.start).slice(-MAX_CALLS).map(({ call }) => call)
+  const inScripts = free.map(({ record, id }) => ({ start: record.at, call: { ...connectionCall(record), id } }))
+  return [...calls, ...inScripts].sort((a, b) => a.start - b.start)
+    .map(({ start, call: { input, output, ...call } }, index, { length }) => ({ ...call, at: start, ...index >= length - MAX_OPEN && { ...input && { input }, ...output && { output } } }))
 }
 
 export function turnWork({ bot, session, started }: { bot: { id: string; owner_id: string }; session: string; started: number }) {
@@ -132,7 +148,17 @@ export function turnWork({ bot, session, started }: { bot: { id: string; owner_i
     const settled = error === undefined ? calls : calls.map((call) => call.status === 'running' ? { ...call, status: cut } : call)
     return { calls: settled, ms: Date.now() - started, ...error !== undefined && { error } }
   }
+  const appTools = () => tools ??= connectionService.tools({ bot }).catch(() => [])
   return {
+    // What the icon of a step that is being written is made of, the same as when it runs.
+    async use({ tool, label, coder }: { tool?: string; label?: string; coder?: Coder }): Promise<StepUse> {
+      if (coder) return { tool: coder, coder }
+      if (tool !== 'call_tool' || !label) return tool ? { tool } : {}
+      if (ownTools().has(label) || GENERIC.has(label)) return { tool: label }
+      const { tool: used, connectionId } = appStep({ name: label, tools: await appTools() })
+      return { tool: used, ...connectionId && { connectionId } }
+    },
+
     async tool(progress: ToolProgress): Promise<Work | undefined> {
       const tool = progress.tool ?? progress.name
       const named = tool?.split('__').at(-1)
@@ -150,11 +176,8 @@ export function turnWork({ bot, session, started }: { bot: { id: string; owner_i
         return view()
       }
       if (short === 'call_tool' && label) {
-        tools ??= connectionService.tools({ bot }).catch(() => [])
-        const found = (await tools).find((each) => each.name === label)
-        const base = found ? { tool: found.spec.name, app: found.connection.name, connectionId: found.connection.id, kind: kindOf(found.spec), ...labelOf({ name: found.spec.name, app: found.connection.name, title: found.spec.annotations?.title }) } : builtIn({ name: label })
-        chips.push({ start: Date.now(), name: label, app: true, call: { ...base, ...ownWords, id, ms: 0, status } })
-      } else chips.push({ start: Date.now(), name: short, app: false, call: { ...builtIn({ name: short, input: short === 'send_card' || own || QUIET.has(short) ? undefined : label }), ...QUIET.has(short) ? {} : ownWords, id, ms: 0, status } })
+        chips.push({ start: Date.now(), name: label, app: true, call: { ...appStep({ name: label, tools: await appTools() }), ...ownWords, id, ms: 0, status } })
+      } else chips.push({ start: Date.now(), name: short, app: false, call: { ...builtIn({ name: short, input: short === 'send_card' || own || QUIET.has(short) ? undefined : label }), ...QUIET.has(short) ? {} : ownWords, ...isCoder(progress.coder) && { coder: progress.coder }, id, ms: 0, status } })
       return view()
     },
 

@@ -80,7 +80,7 @@ export const artifacts = definePlugin({
         remove: z.array(z.string().max(200)).max(MAX_FILES).optional().describe('Paths to delete from an existing artifact.'),
         ver: z.number().int().optional().describe('The ver you last read. If it changed since, nothing is saved. Needed to update an artifact with from.'),
         note: z.string().trim().max(120).optional().describe('What changed in this version, in a few words, like "Added the project timeline". Shown in its Versions menu.'),
-        run: z.string().optional().describe('The thread id of the Claude Code or Codex run that made this page: it shows in that thread instead of under your reply.'),
+        run: z.string().optional().describe('The thread id of the Claude Code or Codex run that made this page: the page appears in the chat that started the run.'),
         access: ACCESS.optional().describe('Only when someone in the chat asks to share it: private (people who can use you), team (anyone on the team) or link (anyone with the link, no sign-in).'),
         share_with: EMAILS.optional().describe('Only when asked: people to share it with, by email.'),
         unshare: EMAILS.optional().describe('People to stop sharing it with, by email.'),

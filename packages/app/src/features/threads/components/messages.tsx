@@ -1,18 +1,18 @@
 import type { OpenTable } from '../table'
 import { failureParts } from '@openhut/common/threads/failure.ts'
 import { linkedPage, linkedPages, pageCards, withoutPageLines } from '@openhut/common/threads/page-links.ts'
-import { executionError, tookOf } from '@openhut/common/threads/activity.ts'
+import { type RunSpan, activityRuns, endedStopped, executionError, stillReads, workedOn } from '@openhut/common/threads/activity.ts'
 import { sentAt } from '@openhut/common/threads/days.ts'
-import { Children, createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type RefObject, type ComponentType } from 'react'
+import { AFTER_WORDS_MS, afterWords, agentLink, readingNow, replyList, staysVisible, waitingOnAgents } from '@openhut/common/threads/list.ts'
+import { Children, createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, type ComponentType } from 'react'
 import * as z from 'zod/mini'
 import type { UIMessage } from 'ai'
-import { Streamdown, type StreamdownProps } from 'streamdown'
-import remarkGfm from 'remark-gfm'
 import type { SpecDataPart } from '@json-render/core'
 import { useJsonRenderMessage } from '@json-render/react'
 import { AlertCircleIcon, ArrowTurnBackwardIcon, Copy01Icon, SparklesIcon } from '@hugeicons/core-free-icons'
 import type { Bot } from '@openhut/common/bots/bot.ts'
-import { ChatCall, fileInHome, homePathsIn, ToolProgress, Work, type ChatMessage, type PartKind, type TurnStatus } from '@openhut/common/threads/thread.ts'
+import { ChatCall, fileInHome, homePathsIn, ToolProgress, Work, type ChatMessage, type PartKind, type StepUse, type TurnStatus } from '@openhut/common/threads/thread.ts'
+import { Press } from '@/components/ui/button'
 import { DropdownMenuItem, LongPressMenu } from '@/components/ui/dropdown-menu'
 import { I } from '@/components/ui/icon'
 import { useReply } from '@/features/threads/components/reply'
@@ -28,37 +28,39 @@ import { botPath } from '@/config/paths'
 import { Addressed, withMentions } from '@/features/threads/members'
 import { useHomeFiles } from '@/features/threads/api/threads'
 import { withoutTags } from '@openhut/common/threads/tags.ts'
-import { asidesOf, flowOf, isCut, replyText, STARTING, STEP, stoppedText, turnsOf, WAITING, WORK, writingAt } from '@openhut/common/threads/reply.ts'
+import { asidesOf, flowOf, isCut, reasonAt, replyText, STARTING, stoppedText, turnsOf, WAITING, WORK, writingAt } from '@openhut/common/threads/reply.ts'
 import { Notified, placeName, type SourcedThread } from '@/lib/places'
 import { PlaceIcon } from '@/components/place-icon'
 import { WebhookSetup, WebhookSetupCard } from '@/features/threads/components/webhook-setup-card'
-import { carriedOnce, fileLines, fileNames, filesNamedIn, hasInlineVideo, linkedFile, linkHomeFiles, mediaTypeOf, playable, type Shows } from '@/features/threads/files'
-import { CUT_OFF, endedWork, legacyWork, troubleLine, withoutCards } from '@/features/threads/steps'
+import { carriedOnce, fileLines, fileNames, filesNamedIn, linkedFile, linkHomeFiles, mediaTypeOf, playable, type Shows } from '@/features/threads/files'
+import { CUT_OFF, endedWork, legacyWork, usedBy, withoutCards } from '@/features/threads/steps'
 import { TaskSteps } from '@/features/threads/components/details'
-import { RunLines, useRuns } from '@/features/threads/components/run-line'
+import { ActiveAgents, ChatRuns, useRuns } from '@/features/threads/components/run-line'
 import { stopThread } from '@/features/threads/api/threads'
 import { toast } from 'sonner'
-import { anyOpen, PauseFollow, RetryButton, StopButton, useOpened, WorkHead, WorkSteps } from '@/features/threads/components/work'
+import { anyOpen, Chevron, PauseFollow, RetryButton, StopButton, useOpened, WorkHead } from '@/features/threads/components/work'
+import { RunOpens, WorkList } from '@/features/threads/components/work-list'
 import { Orb } from '@/features/threads/components/orb'
 import { MessageCard } from '@/features/threads/components/card'
-import { bullets, media, settled } from '@/lib/markdown'
+import { bullets, media } from '@/lib/markdown'
 import { useCopy } from '@/components/copy-button'
 import { copyMarkdown, copyText } from '@/lib/clipboard'
 import { PHONE, TOUCH, useMedia } from '@/lib/media'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
+import { closed } from '@openhut/common/threads/streaming-text.ts'
 import { cn } from '@/lib/utils'
 import { CODER_LOOK, CODERS } from '@openhut/common/bots/bot.ts'
-import { CoderMark } from '@/components/coder-mark'
 import { CheckReport, StartedRun } from '@openhut/common/threads/delegation.ts'
 import { CheckCard } from '@/features/threads/components/check-card'
-import { bareSources } from '@/lib/bare-sources'
 import { Code, EXTENSIONS, Md, OutLink, Rendered, SIDES, TaskBox, tree, wordsIn } from '@/components/markdown'
 import { usePresence } from '@/db/presence'
-import { WorkingFace } from '@/features/threads/components/live'
+import { Peek, WorkingFace } from '@/features/threads/components/live'
 import { webhookOf, WebhookMessage } from '@/features/threads/components/webhook-message'
 import { callOf } from '@/lib/webhook-call'
 import { SentFile, FileCode, OutMedia, ChatImage, nameOf, ChatTable } from '@/features/threads/components/chat-files'
 import { UserMessage } from '@/features/threads/components/user-message'
 import { beganAt, firstOf, isSaved } from '@/features/threads/rows'
+import { useLasting } from '@/features/threads/use-lasting'
 import { usePaced } from '@/features/threads/use-paced'
 
 export type BotMessage = UIMessage<unknown, { tool: ToolProgress; calls: ChatCall[]; work: Work; spec: SpecDataPart; asks: string[]; notified: Notified; 'webhook-setup': WebhookSetup; artifact: unknown; tasks: unknown; runs: StartedRun[]; checks: CheckReport[]; step: { after?: unknown }; read: { id?: unknown; after?: unknown }; status: TurnStatus }>
@@ -91,7 +93,7 @@ function NotifiedRow({ notified }: { notified: Notified }) {
 
 export const Day = ({ label }: { label: string }) => <div className="flex items-center gap-3 text-xs text-mute"><span className="h-px flex-1 bg-hair" />{label}<span className="h-px flex-1 bg-hair" /></div>
 
-export const Message = memo(function Message({ bot, thread, continued, message, done = false, last, seen, later, entering = false, live, step, failure, onRetry, onStop, elsewhere, pagesBefore, unread, jobs, doing }: { jobs?: SourcedThread[]; doing?: string; last?: boolean; elsewhere?: string; pagesBefore?: string; unread?: boolean; bot: Bot; thread: SourcedThread; continued?: boolean; message: BotMessage; done?: boolean; seen: boolean; later?: string; entering?: boolean; live: boolean; step?: string; failure?: string; onRetry?: (message: BotMessage) => unknown; onStop?: (botId: string) => void }) {
+export const Message = memo(function Message({ bot, thread, continued, message, done = false, last, seen, later, entering = false, live, step, failure, onRetry, onStop, elsewhere, pagesBefore, unread, jobs, doing, use, since }: { jobs?: SourcedThread[]; doing?: string; use?: StepUse; since?: string; last?: boolean; elsewhere?: string; pagesBefore?: string; unread?: boolean; bot: Bot; thread: SourcedThread; continued?: boolean; message: BotMessage; done?: boolean; seen: boolean; later?: string; entering?: boolean; live: boolean; step?: string; failure?: string; onRetry?: (message: BotMessage) => unknown; onStop?: (botId: string) => void }) {
   const bots = useBots().data
   const around = useContext(ChatFiles)
   const { fileThreadId } = (message.metadata ?? {}) as { fileThreadId?: unknown }
@@ -102,8 +104,8 @@ export const Message = memo(function Message({ bot, thread, continued, message, 
   if (message.role === 'user') return <UserMessage message={message} seen={seen ? thread.id : undefined} later={later} entering={entering} />
   const author = z.safeParse(Addressed, message.metadata).data?.agentId ?? thread.lead
   const other = author === bot.id ? undefined : bots?.find((each) => each.id === author)
-  const startedAt = thread.turns.find((turn) => turn.agentId === author)?.startedAt
-  const reply = <BotReply jobs={jobs} doing={doing} last={last} elsewhere={elsewhere} pagesBefore={pagesBefore} unread={unread} continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={!faceless({ thread, bot }) || !!other} threadId={thread.id} startedAt={startedAt} message={message} done={done} live={live} step={step} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
+  const startedAt = since ?? thread.turns.find((turn) => turn.agentId === author && turn.state === 'running')?.startedAt
+  const reply = <BotReply jobs={jobs} doing={doing} last={last} elsewhere={elsewhere} pagesBefore={pagesBefore} unread={unread} continued={continued} inTask={!!thread.root || !!thread.parentId} bot={other ?? bot} named={!faceless({ thread, bot }) || !!other} threadId={thread.id} startedAt={startedAt} message={message} done={done} live={live} step={step} use={use} failure={failure} onRetry={onRetry && (() => onRetry(message))} onStop={onStop && (() => onStop(author))} />
   return <ChatFiles value={files}>{reply}</ChatFiles>
 })
 
@@ -119,34 +121,36 @@ function ErrorLines({ botId, error, onRetry }: { botId: string; error: string; o
 export function StoppedLine({ onRetry, main, unread, by }: { main?: boolean; unread?: boolean; by?: unknown; onRetry?: () => unknown }) {
   const me = useMe().data?.user
   const stopped = stoppedText({ by, me })
-  return <span role="status" className={cn('flex h-6 items-center text-sm text-mute', !main && 'pl-[38px]')}><span className="flex min-w-0 items-center gap-2">{unread ? 'Not answered' : stopped}{onRetry && <RetryButton onRetry={onRetry} />}</span></span>
+  return <span role="status" className={cn('flex min-h-6 items-center text-sm text-mute', !main && 'pl-[38px]')}><span className="flex min-w-0 items-center gap-2">{unread ? 'Not answered' : stopped}{onRetry && <RetryButton onRetry={onRetry} />}</span></span>
 }
 
 // A bot's own chat and its tasks have one speaker, so replies, cards and lines start at the edge.
 export const faceless = ({ thread, bot }: { thread: SourcedThread; bot: Bot }): boolean => thread.id === bot.id || !!thread.savedChat || !!thread.root || !!thread.parentId
 
-// What a job or a run did is one fold, so its own replies don't fold again in it.
+// What a job did is one fold, so its own replies don't fold again in it.
 export const Unfolded = createContext(false)
 
 const NO_JOBS: SourcedThread[] = []
 const ByCoder = z.object({ coder: z.enum(CODERS), working: z.optional(z.boolean()) })
 
-export function BotReply({ jobs = NO_JOBS, doing, last, elsewhere = '', pagesBefore = '', unread, bot, continued, inTask, named = false, threadId: liveThread, startedAt, step: given, message, done = false, live: turning, failure, onRetry, onStop }: { jobs?: SourcedThread[]; doing?: string; last?: boolean; elsewhere?: string; pagesBefore?: string; unread?: boolean; bot: Bot; continued?: boolean; inTask?: boolean; named?: boolean; threadId?: string; startedAt?: string; step?: string; message: BotMessage; done?: boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
+export function BotReply({ jobs = NO_JOBS, doing, last, elsewhere = '', pagesBefore = '', unread, bot, continued, inTask, named = false, threadId: liveThread, startedAt, step: given, use, message, done = false, live: turning, failure, onRetry, onStop }: { jobs?: SourcedThread[]; doing?: string; last?: boolean; elsewhere?: string; pagesBefore?: string; unread?: boolean; bot: Bot; continued?: boolean; inTask?: boolean; named?: boolean; threadId?: string; startedAt?: string; step?: string; use?: StepUse; message: BotMessage; done?: boolean; live: boolean; failure?: string; onRetry?: () => unknown; onStop?: () => void }) {
   const coder = z.safeParse(ByCoder, message.metadata).data
   const live = turning || coder?.working === true
   const name = coder ? CODER_LOOK[coder.coder].name : bot.name
   const within = useContext(Unfolded)
   const watched = useRef(live)
   if (live) watched.current = true
-  const runs = useRuns({ botId: bot.id, message, fresh: watched.current })
+  const spans = useContext(ChatRuns).get(message.id)
+  const runs = useRuns({ botId: bot.id, runs: activityRuns([message]), spans, fresh: watched.current })
   const working = runs.filter((run) => run.going)
+  const halted = endedStopped({ runs, turns: turnsOf(message) })
   // A reply isn't done while Claude Code or Codex still works for it, or the bot reads what they did.
-  const halted = runs.at(-1)?.state === 'stopped'
-  const going = !live && (working.length > 0 || (!!doing && !halted))
+  const going = !live && (working.length > 0 || stillReads({ doing, runs, stopped: metaOf(message).stopped }))
   const { agentId: botId, threadId } = useContext(ChatFiles)
   const asks = useContext(ChatAsks)
   const parts = useContext(ChatParts)
   const [stopping, setStopping] = useState(false)
+  const [stoppingRuns, setStoppingRuns] = useState(false)
   // A reply an answer joined keeps what was opened in it.
   const own = firstOf(message)
   const [chosen, setChosen] = useOpened(own)
@@ -154,20 +158,22 @@ export function BotReply({ jobs = NO_JOBS, doing, last, elsewhere = '', pagesBef
   // A reply cut in two at a message keeps one name for its steps.
   const whole = own.replace(/^\d+-/, '')
   // Steps opened while the bot works keep the reply open once it's done.
-  const onOpened = (opens: boolean) => { pause?.(opens); if (live || going) setChosen(anyOpen(`${whole}.with.`) || runs.some((run) => anyOpen(`run.${run.id}.`)) || undefined) }
+  const hears = useRef<(opens: boolean) => void>(undefined)
+  hears.current = (opens) => { pause?.(opens); if (live || going) setChosen(anyOpen(whole, list) || undefined) }
+  const onOpened = useCallback((opens: boolean) => hears.current?.(opens), [])
   const wanted = stopping ? 'Stopping…' : given
   const step = live ? wanted : undefined
   const waits = step === WAITING
-  const face = (size: number) => coder ? <CoderMark coder={coder.coder} size={size} /> : <Face bot={bot} size={size} state={live && !waits ? 'working' : 'idle'} />
   const stop = onStop && !stopping ? () => { setStopping(true); void Promise.resolve(onStop()).finally(() => setTimeout(() => setStopping(false), 2000)) } : undefined
-  const { failed = false, stopped, stoppedBy, carriesOn, missing, unfolded, from, news } = metaOf(message)
-  const written = failed || failure ? { ...message, parts: message.parts.slice(0, message.parts.map((part) => part.type).lastIndexOf(STEP) + 1) } : message
+  const { failed = false, stopped, stoppedBy, carriesOn, missing, unfolded, from } = metaOf(message)
+  const written = failed || failure ? { ...message, parts: message.parts.slice(0, reasonAt(message.parts)) } : message
   const stored = workOf(message)
   const steps = stored && (live ? stored : endedWork({ work: stored, carriesOn, stopped }))
   const work = steps && withoutCards(steps)
   const error = failure ?? endOf({ message, work })
-  const folds = !within && !live && !going && !unfolded && (!!work?.calls.length || runs.length > 0 || jobs.length > 0)
-  const open = !folds || (chosen ?? ((!!error || halted) && !!last))
+  const folds = !within && !live && !going && !unfolded && (!!work?.calls.length || runs.length > 0 || jobs.length > 0 || message.parts.some((part) => part.type === 'reasoning' && !!part.text.trim()))
+  const canFoldAgents = !within && runs.length > 0 && (going || (live && !waits))
+  const open = canFoldAgents ? chosen !== false : !folds || (chosen ?? ((!!error || halted) && !!last))
   const asides = folds ? asidesOf(message) : new Set<number>()
   const begins = stepAt(written)
   const all = blocksOf(written)
@@ -185,59 +191,91 @@ export function BotReply({ jobs = NO_JOBS, doing, last, elsewhere = '', pagesBef
   const at = live && (!step || step === STARTING) ? writingAt(written.parts) : -1
   const writes = written.parts[at]
   const opened = useRef(all.at(-1)?.at ?? -1)
+  const readFrom = useRef<number>(undefined)
   const paced = usePaced({ text: writes?.type === 'text' ? writes.text : '', id: at, live: writes?.type === 'text' && writes.state !== 'done' })
-  const shows = at >= 0 && (writes?.type !== 'text' || !!paced.trim())
+  const visible = closed(paced)
+  const shows = at >= 0 && (writes?.type !== 'text' || !!visible.trim())
   // Claude Code and Codex send their words whole, so once they all show, it thinks.
   const writing = shows && !(coder && writes?.type === 'text' && paced === writes.text)
   const thinks = message.parts.at(-1)
-  const early = usePresence(live && !message.parts.length ? liveThread : undefined).agent.step
-  const word = step ?? (thinks?.type === 'reasoning' && thinks.state !== 'done' ? 'Thinking' : early)
+  const starting = usePresence(live && !message.parts.length ? liveThread : undefined).agent
+  const word = step ?? (thinks?.type === 'reasoning' && thinks.state !== 'done' && !thinks.text.trim() ? 'Thinking' : starting.step)
+  const by = step ? use : starting.use
   const artifacts = [...new Map(message.parts.flatMap((part, index) => part.type === 'data-artifact' ? [[idOf(part.data) ?? index, part.data] as const] : [])).values()]
   const posted = message.parts.flatMap((part) => part.type === 'data-notified' ? part.data : [])
   const linked = live && !from ? [] : pageCards({ text: blocks.map((block) => block.type === 'text' && block.at !== at ? block.text : '').join('\n'), made: madeIn(message), before: pagesBefore.split(' ') }).map((id) => ({ id }))
   const words = new Map(all.map((block) => [block.at, block]))
-  const flow = flowOf({ parts: written.parts, calls: steps?.calls ?? [] }).filter((item) => item !== at || shows)
-  // The words themselves show that it writes.
-  const reads = going && !working.length && !(doing === 'Writing' && words.get(Number(flow.at(-1)))?.type === 'text')
-  const busy = reads || (live && !waits && !writing)
-  if (reads || (busy && typeof flow.at(-1) !== 'object')) flow.push({ calls: [], thoughts: [] })
+  const flow = flowOf({ parts: written.parts, calls: steps?.calls ?? [] }).filter((item) => !('at' in item) || item.at !== at || shows)
+  const reads = going && !working.length ? readingNow({ doing, flow, from: readFrom.current }) : undefined
+  readFrom.current = reads && (readFrom.current ?? flow.length)
+  const busy = live && !waits && !writing
+  const now = busy ? { word, ...word && by && { use: usedBy(by) } } : reads
+  const early = afterWords({ live: now, flow })
+  const lasts = useLasting({ on: early, ms: AFTER_WORDS_MS })
+  const list = replyList({ flow, runs, live: early && !lasts ? undefined : now })
   const mainReply = !!coder || (bot.id === botId && !named)
   const ownFace = mainReply ? <WorkingFace bot={bot} still={waits} /> : <Orb label={name} />
-  const logo = coder && !within && <span className="grid size-[22px] shrink-0 place-items-center"><CoderMark coder={coder.coder} size={18} /></span>
-  // A run's row has its logo already.
-  const indicator = coder ? logo : ownFace
+  const indicator = coder ? undefined : ownFace
   const stopButton = stop && <StopButton name={name} onStop={stop} />
-  const stopRuns = () => void Promise.all(working.map((run) => stopThread({ botId: bot.id, threadId: run.id }))).catch(() => toast.error('Couldn’t confirm the stop. Try again.'))
-  const spent = Math.max(tookOf({ turns: turnsOf(message), runs }), ...jobs.map((job) => job.root && !news ? (work?.ms ?? 0) + sentAt(message.id) - sentAt(job.root) : 0))
-  // A reply an answer joined counts from its start.
-  const began = beganAt(message)
+  const stopRuns = () => {
+    setStoppingRuns(true)
+    void Promise.all(working.map((run) => stopThread({ botId: bot.id, threadId: run.id }))).catch(() => toast.error('Couldn’t confirm the stop. Try again.')).finally(() => setStoppingRuns(false))
+  }
+  // What it does about a result starts after a wait, which no clock counts.
+  const again = going && !working.length ? Date.parse(startedAt ?? '') : NaN
+  const took = workedOn([...turnsOf(message), ...runs.flatMap(({ stretches }) => stretches), ...again ? [{ startedAt: again, ms: Math.max(0, Date.now() - again) }] : []])
+  // A reply an answer joined counts on from what it took before.
+  const began = took.startedAt ?? beganAt(message)
   const turned = from ? began : Date.parse(startedAt ?? '') || born.current
-  const clock = live ? turned : (going && began) || undefined
-  const groups = flow.filter((item) => typeof item === 'object')
-  const runsAt = message.parts.findIndex(({ type }) => type === 'data-runs')
+  // Until the server says when it began, the clock stands at 0. One that starts from Send goes back when that time comes.
+  const waited = live && !startedAt && !isSaved(message.id)
+  if (waited) born.current = Date.now()
+  const clock = live ? (waited ? Infinity : turned) : (going && began) || undefined
+  const groups = list.filter(Array.isArray)
+  // A new group can reuse the position of a Thinking row that disappeared after the first paragraph.
+  const watching = useRef(false)
+  useEffect(() => { watching.current = true }, [])
+  const active = useContext(ActiveAgents)
+  const link = agentLink(runs, open, last ? active : undefined)
+  const waiting = going && last && working.length > 0 && (!open || !Array.isArray(list.at(-1)))
+  const stays = staysVisible(runs)
   if (!live && error === 'Stopped.' && isEmpty(message)) return <StoppedLine main={mainReply} unread={unread} by={stoppedBy} onRetry={onRetry} />
-  return <div data-reply={message.id} data-author={bot.id} className={cn('relative grid items-start', mainReply ? 'grid-cols-1' : 'grid-cols-[28px_minmax(0,1fr)] gap-2.5 @max-md:[&_.chat-table]:-ml-[38px]', continued && '-mt-3 phone:-mt-2')}>
-    {mainReply ? !within && <span className="sr-only">{name}</span> : continued ? <span><span className="sr-only">{name}</span></span> : <Tooltip label={name} side="bottom"><span className={cn('-mt-1 grid size-7 shrink-0 place-items-center', live && !waits && !blocks.length && 'talking')}>{face(coder ? 22 : 28)}</span></Tooltip>}
+  return <div data-reply={message.id} data-author={bot.id} data-going={live || going || undefined} className={cn('relative grid items-start', mainReply ? 'grid-cols-1' : 'grid-cols-[28px_minmax(0,1fr)] gap-2.5 @max-md:[&_.chat-table]:-ml-[38px]', continued && '-mt-3 phone:-mt-2')}>
+    {mainReply ? !within && <span className="sr-only">{name}</span> : continued ? <span><span className="sr-only">{name}</span></span> : <Tooltip label={name} side="bottom"><span className={cn('-mt-1 grid size-7 shrink-0 place-items-center', live && !waits && !blocks.length && 'talking')}><Face bot={bot} size={28} state={live && !waits ? 'working' : 'idle'} /></span></Tooltip>}
     <CopyMenu text={textOf(message)} message={live ? undefined : message}><div className="flex min-w-0 flex-col gap-2 rounded-xl [&>.msg-t+.msg-t]:mt-2 [&>.msg-t+:not(.msg-t)]:mt-1 transition-[scale,box-shadow,background-color] pointer-coarse:select-none data-popup-open:-ml-2 data-popup-open:bg-card data-popup-open:pl-2 data-popup-open:pb-1.5 data-popup-open:shadow-menu">
       {named && !coder && !continued && <b className="-mb-1 text-caption leading-snug font-medium">{name}</b>}
-      {(folds || going || (live && !waits && !within)) && <WorkHead from={clock} ms={spent} stopped={halted} trouble={troubleLine(work?.calls ?? [])} coders={[...new Set(runs.map((run) => run.coder))]} open={open} onOpen={setChosen}>{live && stopButton}{!live && working.length > 0 && <StopButton name={working.map((run) => CODER_LOOK[run.coder].name).join(' and ')} onStop={stopRuns} />}</WorkHead>}
-      {folds && open && jobs.map((job) => <TaskSteps key={job.id} bot={bot} task={job} answer={message.parts} />)}
-      <PauseFollow value={onOpened}>{flow.map((item) => {
-        if (typeof item === 'object') return <WorkSteps key={`group-${groups.indexOf(item)}`} reply={whole} bot={bot} steps={item} live={busy && item === flow.at(-1)} word={live ? word : doing} face={indicator} hidden={!open} />
-        if (message.parts[item]?.type === 'data-runs') return item === runsAt && <RunLines key={`runs-${item}`} bot={bot} runs={runs} folded={!open} alone={!!last && runs.length === 1} />
-        const block = words.get(item)
-        if (!block || (asides.has(item) && !open)) return null
-        if (block.type === 'card') return hasSpec && <MessageCard key="card" spec={spec} loading={live} />
-        const written = item === at
-        const said = (live && !from) || item < begins ? block.text : withoutPageLines(block.text)
-        const text = bullets(media(written ? paced : said))
-        return text && <ReplyText key={`text-${item}`} live={written} fresh={item > opened.current} found={found} missing={missing} streaming={live} text={withMentions({ text: written ? settled(text) : text, bots, mentions })} />
+      {(folds || going || (live && !waits && !within)) && <WorkHead from={clock} ms={took.ms} stopped={halted || !!stopped} agents={runs.length > 0} open={open} onOpen={setChosen}>
+        {link && <Peek title="Agents" trigger={<Press aria-label={`Open agents, ${link.label}`} className={cn('flex max-w-[52%] items-center gap-1 pl-2 font-medium hover:text-ink phone:min-h-11', link.active && 'text-ink')}>
+          {link.active && <span aria-hidden className="grid size-3.5 shrink-0 place-items-center rounded-full bg-sky-500/25 dark:bg-sky-400/25"><span className="size-1.5 rounded-full bg-sky-600 dark:bg-sky-400" /></span>}
+          <span className="truncate">{link.label}</span><Chevron open={false} />
+        </Press>}>{(close) => <AgentList botId={bot.id} runs={link.runs} spans={spans} close={close} />}</Peek>}
+        {live && stopButton}{!live && !last && working.length > 0 && <StopButton name={[...new Set(working.map((run) => CODER_LOOK[run.coder].name))].join(' and ')} disabled={stoppingRuns} onStop={stopRuns} />}</WorkHead>}
+      {folds && jobs.map((job) => <FoldPart key={job.id} open={open}><TaskSteps bot={bot} task={job} answer={message.parts} /></FoldPart>)}
+      <PauseFollow value={onOpened}>{list.map((item) => {
+        if (Array.isArray(item)) {
+          const keep = item.filter(stays)
+          return <FoldPart key={'lines-' + groups.indexOf(item)} open={open || !!keep.length}>
+            <WorkList reply={whole} arriving={(live || going) && watching.current && chosen !== true} bot={bot} lines={!open && keep.length ? keep : item} runs={runs} face={indicator} folded={!open && !!keep.length} />
+          </FoldPart>
+        }
+        const block = words.get(item.at)
+        if (!block) return null
+        if (block.type === 'card') return !inTask && hasSpec && <MessageCard key="card" spec={spec} loading={live} />
+        const written = item.at === at
+        const said = (live && !from) || item.at < begins ? block.text : withoutPageLines(block.text)
+        const text = bullets(media(written ? visible : said))
+        return text && <FoldPart key={'text-' + item.at} open={open || !asides.has(item.at)}>
+          <ReplyText fresh={!asides.has(item.at) && item.at > opened.current} found={found} missing={missing} streaming={live} text={withMentions({ text, bots, mentions })} />
+        </FoldPart>
       })}</PauseFollow>
+      {waiting && <span role="status" className="flex min-h-7 items-center gap-2 text-sm text-mute">{indicator}<span className="shimmer">{waitingOnAgents(working.length)}</span></span>}
       {live && waits && <span role="status" className="flex min-h-7 min-w-0 items-center gap-2.5 text-sm text-ink">{mainReply && indicator}<span className="truncate">Waiting</span>{stopButton}</span>}
-      {ids.length > 0 && <asks.Cards bot={bot} ids={ids} />}
-      {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} botId={botId} card={part.data} done={done} />)}
-      {[...artifacts, ...linked].map((data, index) => <NotAsked key={idOf(data) ?? index} botId={bot.id} ids={ids} artifact={idOf(data)}><parts.Artifact botId={botId} threadId={threadId} data={data} /></NotAsked>)}
-      {message.parts.flatMap((part, index) => part.type === 'data-checks' ? part.data.filter((report) => report.runs.length).map((report, at) => <CheckCard key={`${index}-check-${at}`} report={report} />) : [])}
+      {!inTask && <>
+        {ids.length > 0 && <asks.Cards bot={bot} ids={ids} />}
+        {message.parts.map((part, index) => part.type === 'data-webhook-setup' && <WebhookSetupCard key={index} botId={botId} card={part.data} done={done} />)}
+        {[...artifacts, ...linked].map((data, index) => <NotAsked key={idOf(data) ?? index} botId={bot.id} ids={ids} artifact={idOf(data)}><parts.Artifact botId={botId} threadId={threadId} data={data} /></NotAsked>)}
+        {message.parts.flatMap((part, index) => part.type === 'data-checks' ? part.data.filter((report) => report.runs.length).map((report, at) => <CheckCard key={`${index}-check-${at}`} report={report} />) : [])}
+      </>}
       {posted.length > 0 && <NotifiedRow notified={posted} />}
       {!live && error === 'Stopped.' && <StoppedLine main by={stoppedBy} onRetry={onRetry} />}
       {!live && !!error && error !== 'Stopped.' && <ErrorLines botId={bot.id} error={inTask ? executionError(error) : error} onRetry={onRetry} />}
@@ -247,9 +285,13 @@ export function BotReply({ jobs = NO_JOBS, doing, last, elsewhere = '', pagesBef
   </div>
 }
 
+function AgentList({ botId, runs, spans, close }: { botId: string; runs: StartedRun[]; spans?: Record<string, RunSpan>; close: () => void }) {
+  return useRuns({ botId, runs, spans }).map((run) => <RunOpens key={run.id} run={run} close={close} />)
+}
+
 const NONE: string[] = []
 
-const metaOf = (message: BotMessage) => (message.metadata ?? {}) as { failed?: boolean; stopped?: boolean; stoppedBy?: unknown; carriesOn?: boolean; missing?: string[]; unfolded?: boolean; from?: string; news?: boolean }
+const metaOf = (message: BotMessage) => (message.metadata ?? {}) as { failed?: boolean; stopped?: boolean; stoppedBy?: unknown; carriesOn?: boolean; missing?: string[]; unfolded?: boolean; from?: string }
 
 export const isEmpty = (message: BotMessage): boolean => message.parts.every((part) => part.type === 'step-start')
 
@@ -278,36 +320,14 @@ export const REPLY_PARTS = { ...SIDES, a: ChatLink, code: FileCode, pre: Code, i
 export const USER_PARTS = { a: ChatLink, code: FileCode, table: ChatTable }
 export const USER_EXTENSIONS = [...EXTENSIONS, tree({ name: 'file-names', change: fileNames() })]
 
-const NO_HTML: NonNullable<StreamdownProps['rehypePlugins']> = []
-const sources = () => bareSources
-
-// A line that starts with a tag is read like any other, or its *words* would show their marks until the reply ends.
-function tagless(this: { data: () => object }) {
-  const data: { micromarkExtensions?: object[] } = this.data()
-  data.micromarkExtensions = [...data.micromarkExtensions ?? [], { disable: { null: ['htmlFlow'] } }]
-  return withoutTags
+// The panel stays mounted through its closing transition. The final answer never changes parents.
+function FoldPart({ open, children }: { open: boolean; children: ReactNode }) {
+  return <Collapsible open={open} className="contents">
+    <CollapsibleContent inert={!open} data-moves="" className="reply-fold min-w-0 data-starting-style:-mb-2 data-ending-style:-mb-2">{children}</CollapsibleContent>
+  </Collapsible>
 }
 
-// A finished reply is drawn anew, which would drop the words someone is selecting in it, so it waits until they let go.
-function useSelecting({ box, live }: { box: RefObject<HTMLDivElement | null>; live: boolean }): boolean {
-  const [held, setHeld] = useState(live)
-  useLayoutEffect(() => {
-    if (live) return setHeld(true)
-    if (!held) return
-    const check = () => {
-      const picked = getSelection()
-      if (!picked || picked.isCollapsed || !box.current || !picked.containsNode(box.current, true)) setHeld(false)
-    }
-    check()
-    document.addEventListener('selectionchange', check)
-    return () => document.removeEventListener('selectionchange', check)
-  }, [live, held])
-  return held
-}
-
-const ReplyText = memo(function ReplyText({ text: said, found, missing, streaming, live, fresh }: { fresh: boolean; text: string; found: Set<string> | undefined; missing?: string[]; streaming: boolean; live: boolean }) {
-  const box = useRef<HTMLDivElement>(null)
-  const drawing = useSelecting({ box, live }) || live
+const ReplyText = memo(function ReplyText({ text: said, found, missing, streaming, fresh }: { fresh: boolean; text: string; found: Set<string> | undefined; missing?: string[]; streaming: boolean }) {
   const { agentId: botId, threadId } = useContext(ChatFiles)
   // Each new block fades in once. Words that were here when the chat opened don't.
   const [fades, setFades] = useState(fresh)
@@ -319,14 +339,8 @@ const ReplyText = memo(function ReplyText({ text: said, found, missing, streamin
   const named = useHomeFiles({ botId, threadId, paths: looksUp ? filesNamedIn(said) : NONE })
   const shows = useMemo<Shows>(() => (path) => looksUp ? !!named?.has(path) : !missing?.includes(fileInHome(path) ?? ''), [looksUp, missing, named])
   const text = carriedOnce({ text: said, shows })
-  const plugins = useMemo(() => found?.size ? [remarkGfm, sources, linkHomeFiles(found), fileLines(shows), tagless] : [remarkGfm, sources, fileLines(shows), tagless], [found, shows])
   const extensions = useMemo(() => [...EXTENSIONS, ...found?.size ? [tree({ name: 'home-files', change: linkHomeFiles(found)() })] : [], tree({ name: 'file-lines', change: fileLines(shows)() }), tree({ name: 'tagless', change: withoutTags })], [found, shows])
-  // Match Streamdown's inner wrapper so the same first/last block margins
-  // apply to code fences, tables, and quotes after the stream finishes.
-  // Streamdown keeps the newline after each break it draws, so the newline alone breaks the line.
-  // Keep the same video element when the final text replaces a streaming reply.
-  if (!drawing || hasInlineVideo(text)) return <ShownFiles value={shows}><div dir="auto" className="msg-t lines text-sm"><div><Rendered text={text} extensions={extensions} components={REPLY_PARTS} /></div></div></ShownFiles>
-  return <ShownFiles value={shows}><div ref={box} dir="auto" data-streaming={fades || undefined} className="msg-t lines text-sm [&_br]:hidden"><Streamdown prefix="sd" isAnimating remarkPlugins={plugins} rehypePlugins={NO_HTML} components={REPLY_PARTS}>{text}</Streamdown></div></ShownFiles>
+  return <ShownFiles value={shows}><div dir="auto" data-streaming={fades || undefined} className="msg-t lines text-sm"><div><Rendered text={text} extensions={extensions} components={REPLY_PARTS} /></div></div></ShownFiles>
 })
 
 export function CopyMenu({ text, message, children }: { text: string; message?: BotMessage; children: ReactElement }) {
@@ -335,8 +349,8 @@ export function CopyMenu({ text, message, children }: { text: string; message?: 
   const phone = useMedia(PHONE)
   const put = message?.role === 'assistant' ? copyMarkdown : copyText
   const reply = useReply(message)
-  if (!(touch || phone) || !(text || reply)) return children
-  return <><LongPressMenu cancelOnDrag menu={<>
+  if (!(touch || phone)) return children
+  return <><LongPressMenu cancelOnDrag menu={(text || reply) && <>
     {reply && <DropdownMenuItem onClick={reply}><I icon={ArrowTurnBackwardIcon} size={16} />Reply</DropdownMenuItem>}
     {text && <DropdownMenuItem onClick={() => void copy(text, put)}><I icon={Copy01Icon} size={16} />Copy</DropdownMenuItem>}
   </>}>{children}</LongPressMenu>{feedback}</>
@@ -407,12 +421,15 @@ export function uiMessageOf(message: ChatMessage): BotMessage {
   return known
 }
 
+// When it was written and after which step, from the server.
+const notedIn = ({ providerMetadata }: Record<string, unknown>) => providerMetadata ? { providerMetadata: providerMetadata as { openhut: { at: number } } } : {}
+
 export function read(message: ChatMessage): BotMessage {
   return { id: message.id, role: message.role, metadata: message.metadata, parts: message.parts.flatMap((part): BotPart[] => {
     const kind = part.type as PartKind
     switch (kind) {
-      case 'text': return typeof part.text === 'string' ? [{ type: 'text', text: part.text }] : []
-      case 'reasoning': return typeof part.text === 'string' ? [{ type: 'reasoning', text: part.text, state: part.state === 'streaming' ? 'streaming' : 'done' }] : []
+      case 'text': return typeof part.text === 'string' ? [{ type: 'text', text: part.text, ...notedIn(part) }] : []
+      case 'reasoning': return typeof part.text === 'string' ? [{ type: 'reasoning', text: part.text, state: part.state === 'streaming' ? 'streaming' : 'done', ...notedIn(part) }] : []
       case 'data-tool': return [{ type: 'data-tool', data: z.safeParse(ToolProgress, part.data).data ?? {} }]
       case 'data-work': return z.safeParse(Work, part.data).data ? [{ type: 'data-work', id: 'work', data: z.parse(Work, part.data) }] : []
       case 'data-calls': return [{ type: 'data-calls', data: z.safeParse(z.array(ChatCall), part.data).data ?? [] }]

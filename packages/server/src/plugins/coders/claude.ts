@@ -10,6 +10,13 @@ const mcpFor = (threadId: string) => quoted(JSON.stringify({ mcpServers: { openh
 const said = (input: Json): string | undefined => typeof input.description === 'string' && input.description ? input.description : undefined
 const resultText = (content: unknown): string => typeof content === 'string' ? content : Array.isArray(content) ? (content as Json[]).map((part) => typeof part.text === 'string' ? part.text : '').join('\n') : ''
 
+// As T3 Code says it: "Plan 2/5 · Fix the login".
+function planLine(todos: Json[]): string {
+  const done = todos.filter(({ status }) => status === 'completed').length
+  const now = todos.find(({ status }) => status === 'in_progress') ?? todos.find(({ status }) => status !== 'completed')
+  return [`Plan ${done}/${todos.length}`, now && String(now.content ?? '')].filter(Boolean).join(' · ')
+}
+
 function callOf({ name, input }: { name: string; input: Json }): Call {
   const doing = said(input)
   if (name === 'Bash') return { tool: 'terminal', label: doing ?? 'Run a command', past: doing ?? 'Ran a command', kind: 'other', input: jsonOf({ command: input.command }) }
@@ -19,8 +26,11 @@ function callOf({ name, input }: { name: string; input: Json }): Call {
   if (name === 'Grep' || name === 'Glob') return { tool: 'search_files', label: 'Search the code', past: 'Searched the code', kind: 'read', input: jsonOf({ pattern: input.pattern, path: input.path }) }
   if (name === 'WebFetch') return { tool: 'web_fetch', label: 'Read a page', past: 'Read a page', kind: 'read', input: jsonOf({ url: input.url }) }
   if (name === 'WebSearch') return { tool: 'web_search', label: 'Search the web', past: 'Searched the web', kind: 'read', input: jsonOf({ query: input.query }) }
-  if (name === 'TodoWrite') return { tool: 'todo', label: 'Update the plan', past: 'Updated the plan', kind: 'other', input: cut(((input.todos ?? []) as Json[]).map((todo) => `${todo.status === 'completed' ? '✓' : '·'} ${String(todo.content ?? '')}`).join('\n')) }
-  if (name === 'ToolSearch') return { tool: 'tools', label: 'Look up a tool', past: 'Looked up a tool', kind: 'read', input: jsonOf({ query: input.query }) }
+  if (name === 'TodoWrite') {
+    const todos = (input.todos ?? []) as Json[]
+    const plan = planLine(todos)
+    return { tool: 'todo', label: plan, past: plan, kind: 'other', input: cut(todos.map((todo) => `${todo.status === 'completed' ? '✓' : '·'} ${String(todo.content ?? '')}`).join('\n')) }
+  }
   if (name === 'Task' || name === 'Agent') return { tool: 'task', label: doing ?? 'Hand off a task', past: doing ?? 'Handed off a task', kind: 'other', input: jsonOf({ prompt: input.prompt }) }
   if (name.startsWith(APPS)) return appCall({ name: name.slice(APPS.length), input })
   return { tool: name, label: name, past: name, kind: 'other', input: jsonOf(input) }
@@ -45,7 +55,8 @@ function event(read: Read, event: Json): void {
   read.status = 'working'
   for (const block of ((event.message as Json | undefined)?.content ?? []) as Json[]) {
     if (block.type === 'text' && typeof block.text === 'string' && block.text.trim()) read.notes.push({ type: 'text', text: block.text.trim() })
-    if (block.type !== 'tool_use') continue
+    // Claude Code loads its own tools with ToolSearch before it uses them, which isn't work to show.
+    if (block.type !== 'tool_use' || block.name === 'ToolSearch') continue
     const input = (block.input ?? {}) as Json
     if (block.name === 'TodoWrite') read.plan = ((input.todos ?? []) as Json[]).map((todo) => ({ text: String(todo.content ?? ''), done: todo.status === 'completed' }))
     read.notes.push({ type: 'call', id: String(block.id ?? ''), call: callOf({ name: String(block.name), input }), at } satisfies Note)

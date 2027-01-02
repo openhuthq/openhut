@@ -14,7 +14,8 @@ export type ToolResult = string | { text: string; isError: boolean }
 export type Tool<S extends z.ZodRawShape = z.ZodRawShape> = {
   description: string
   input: S
-  run(input: z.infer<z.ZodObject<S>>, ctx: { bot: GatewayBot; origin: unknown; signal?: AbortSignal }): Promise<ToolResult>
+  // `call` is the id of the step in the bot's reply, or `<step>/<n>` for one that a script makes.
+  run(input: z.infer<z.ZodObject<S>>, ctx: { bot: GatewayBot; origin: unknown; call?: string; signal?: AbortSignal }): Promise<ToolResult>
 }
 
 export const AskDescription = z.string()

@@ -116,7 +116,9 @@ test('a call that asks first holds the run, and the answer carries it on in its 
   const held = await threadService.get({ id })
   assert.equal(held.progress?.state, 'needs_you')
   assert.equal(held.progress?.waitingOn, `an approval: ${ask.title}`)
-  assert.deepEqual(held.messages.at(-1)?.parts.find((part) => part.type === 'data-asks')?.data, [ask.id], 'its card is in the run\'s thread')
+  assert.ok(!held.messages.some(message => message.parts.some(part => part.type === 'data-asks')))
+  const approvals = async () => (await threadService.get({ id: BOT })).messages.flatMap(message => message.parts.flatMap(part => part.type === 'data-asks' && Array.isArray(part.data) ? part.data : []))
+  assert.deepEqual((await approvals()).filter(id => id === ask.id), [ask.id], 'the approval appears once in the parent chat')
   assert.match(woken.at(-1)!, /: waiting\..*It isn't finished: it waits for an approval/s)
   assert.deepEqual(digitalocean!.invoked, [])
 
@@ -127,5 +129,6 @@ test('a call that asks first holds the run, and the answer carries it on in its 
   }
   assert.deepEqual(digitalocean!.invoked, ['databases/db-cluster-delete'])
   assert.equal((await threadService.get({ id })).progress?.state, 'done')
+  assert.deepEqual((await approvals()).filter(id => id === ask.id), [ask.id], 'the answer stays in the parent history')
   assert.match(woken[1]!, /: done\..*It said: Deleted it\./s)
 })

@@ -207,7 +207,7 @@ function openhutTools() {
       const script = api.callId.includes('/') ? api.callId.slice(0, api.callId.lastIndexOf('/')) : ''
       if (waiting.has(script)) throw new Error(NOT_RUN)
       const { agent: bot, session, org } = await originOf(api.conversationId)
-      const result = await orgScope.run(org, () => tool.run(args as never, { bot, origin: { platform: APP_PLATFORM, chat_id: session }, signal: context.abortSignal }))
+      const result = await orgScope.run(org, () => tool.run(args as never, { bot, origin: { platform: APP_PLATFORM, chat_id: session }, call: api.callId, signal: context.abortSignal }))
       const { text, isError } = typeof result === 'string' ? { text: result, isError: false } : result
       if (isError) throw new Error(text)
       if (script && isAsk(text)) throw new Error(`${text}\n${stop(script)}`)
@@ -255,7 +255,7 @@ const terminal = defineTool({
   execute: async (args, api, context) => {
     const { agent: bot, org, session } = await originOf(api.conversationId)
     const { command, description = '', timeout_seconds: seconds, background } = args as { command: string; description?: string; timeout_seconds?: number; background?: boolean }
-    if (BY_HAND.test(command)) throw new Error('Start Claude Code, Codex and Gemini with delegate (through call_tool), not the terminal: only delegate puts the run\'s card in the chat and follows it with no time limit.')
+    if (BY_HAND.test(command)) throw new Error('Start Claude Code, Codex and Gemini with delegate (through call_tool), not the terminal: only delegate puts the run\'s row in your reply and follows it with no time limit.')
     if (!background && longestSleep(command) >= LONG_SLEEP_S) throw new Error(NO_SLEEP)
     if (background) {
       const { jobs } = await import('../plugins/computer/jobs.ts')

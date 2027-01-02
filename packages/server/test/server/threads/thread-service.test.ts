@@ -190,8 +190,10 @@ test('a turn streams the bot\'s reply in order, with one work part that stores e
   assert.equal(work.length, 1)
   const [search, query] = work[0].data.calls
   assert.equal(work[0].data.calls.length, 2)
-  assert.deepEqual({ ...search, ms: 0 }, { id: 'b', tool: 'web_search', app: null, kind: 'read', label: 'Search the web', past: 'Searched the web', input: 'orders table', ms: 0, status: 'done' })
-  assert.deepEqual({ ...query, ms: 0 }, {
+  assert.ok(search.at <= query.at, 'each says when it began')
+  assert.deepEqual({ ...search, at: undefined, ms: 0 }, { at: undefined, id: 'b', tool: 'web_search', app: null, kind: 'read', label: 'Search the web', past: 'Searched the web', input: 'orders table', ms: 0, status: 'done' })
+  assert.deepEqual({ ...query, at: undefined, ms: 0 }, {
+    at: undefined,
     id: 'c', tool: 'query', app: 'Postgres', connectionId: 'cn_chatpgsql', kind: 'read', label: 'count orders', past: 'count orders',
     input: '{\n  "sql": "select count(*) from orders"\n}', error: 'connect ETIMEDOUT 10.0.0.5:5432', ms: 0, status: 'failed',
   })

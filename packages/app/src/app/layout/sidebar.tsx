@@ -73,7 +73,8 @@ function useCalmOrder(target: Contact[], box: HTMLElement | null) {
       const delta = (from.tops.get(row) ?? from.bottom) - (to.tops.get(row) ?? to.bottom)
       if (!delta) continue
       // Keep the bot moving up legible as the others slide under it.
-      const front = delta > 0 ? { zIndex: 1, backgroundColor: 'var(--sidebar)' } : {}
+      const own = getComputedStyle(row).backgroundColor
+      const front = delta > 0 ? { zIndex: 1, background: `linear-gradient(${own}, ${own}), var(--sidebar)` } : {}
       row.animate([{ ...front, transform: `translateY(${delta}px)` }, { ...front, transform: 'translateY(0)' }], { duration: 150, easing: EASE_OUT })
     }
   }, [shown, box])

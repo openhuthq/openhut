@@ -56,8 +56,8 @@ export function readSkill({ name, list = plugins() }: { name: string; list?: Plu
 
 export const schemaOf = (tool: Tool): unknown => z.toJSONSchema(z.object(tool.input), { io: 'input', unrepresentable: 'any' })
 
-export async function callOwn({ owned, args, bot, origin }: { owned: Owned; args: Record<string, unknown>; bot: GatewayBot; origin: unknown }): Promise<ToolResult> {
+export async function callOwn({ owned, args, bot, origin, call }: { owned: Owned; args: Record<string, unknown>; bot: GatewayBot; origin: unknown; call?: string }): Promise<ToolResult> {
   const parsed = z.object(owned.tool.input).safeParse(args)
   if (!parsed.success) return { text: `Invalid arguments for ${owned.name}: ${describeIssues(parsed.error.issues)}. Call describe_tool to see what it takes.`, isError: true }
-  return owned.tool.run(parsed.data, { bot, origin })
+  return owned.tool.run(parsed.data, { bot, origin, call })
 }
